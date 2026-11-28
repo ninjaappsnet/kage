@@ -113,6 +113,10 @@ struct ContentView: View {
     ) { renameStore in
       RenameBranchView(store: renameStore)
     }
+    .sheet(item: $store.scope(state: \.devCleanup.review, action: \.devCleanup.review)) { reviewStore in
+      DevCleanupReviewView(store: reviewStore)
+    }
+    .modifier(DevCleanupDebugTrigger(store: store.scope(state: \.devCleanup, action: \.devCleanup)))
     .modifier(TerminalColorSchemeModifier(terminalManager: terminalManager))
     .focusedSceneAction(\.toggleLeftSidebarAction, enabled: true) {
       withAnimation(.easeOut(duration: 0.2)) {

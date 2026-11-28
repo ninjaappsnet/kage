@@ -173,6 +173,9 @@ private struct SettingsSidebarView: View {
       Label("Remote Hosts", systemImage: "server.rack")
         .appFont(.body)
         .tag(SettingsSection.remoteHosts)
+      Label("Disk Cleanup", systemImage: "externaldrive.badge.minus")
+        .appFont(.body)
+        .tag(SettingsSection.diskCleanup)
       if UpstreamLicensingAvailability.isEnabled {
         Label("License", systemImage: "key")
           .appFont(.body)
@@ -224,6 +227,7 @@ private struct SettingsDetailView: View {
   let claudeAccountsStore: StoreOf<ClaudeAccountsFeature>
   let dotfilesSyncStore: StoreOf<DotfilesSyncFeature>
   let remoteKageSettingsStore: StoreOf<RemoteKageSettingsFeature>
+  let devCleanupStore: StoreOf<DevCleanupFeature>
   @Environment(GhosttyShortcutManager.self) private var ghosttyShortcuts: GhosttyShortcutManager?
 
   var body: some View {
@@ -250,6 +254,8 @@ private struct SettingsDetailView: View {
       DotfilesSyncSettingsView(store: dotfilesSyncStore)
     case .remoteHosts:
       RemoteKageSettingsView(store: remoteKageSettingsStore)
+    case .diskCleanup:
+      DevCleanupSettingsView(store: devCleanupStore)
     case .claudeAccounts:
       ClaudeAccountsSettingsView(
         store: claudeAccountsStore,
@@ -348,7 +354,8 @@ struct SettingsView: View {
         licenseStore: store.scope(state: \.license, action: \.license),
         claudeAccountsStore: store.scope(state: \.claudeAccounts, action: \.claudeAccounts),
         dotfilesSyncStore: store.scope(state: \.dotfilesSync, action: \.dotfilesSync),
-        remoteKageSettingsStore: store.scope(state: \.remoteKage.settings, action: \.remoteKage.settings)
+        remoteKageSettingsStore: store.scope(state: \.remoteKage.settings, action: \.remoteKage.settings),
+        devCleanupStore: store.scope(state: \.devCleanup, action: \.devCleanup)
       )
     }
     .toolbar {
