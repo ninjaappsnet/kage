@@ -209,5 +209,6 @@ tab under another one, as locally. Built on `feat/claude-launch-replay-remote-ac
 - Remote worktrees nest by branch prefix like local ones (PR #16, merge 89021b25). `HostSnapshot.Worktree.branch` is optional, so no schema bump.
 - File explorer import, drag/drop and paste, local and remote (PR #17). Remote copy is `tar` over one `ssh -T`, so the host needs no update. Checked in the sandbox against mini-1 with a scratch folder in `/tmp` (removed afterwards). A real Finder drag and Cmd+V were not driven: the sandbox has no Accessibility permission.
 - Disk cleanup after merge (branch `feat/dev-cleanup-after-merge`). Real read-only scans: this Mac about 9 s, mini-1 about 8 s (including its external SSD). Review sheet snapshotted with real candidates. Deletion was run only against temporary test repositories, never on a real disk or host.
-- Target release: 1.7.0.
+- Released as 1.7.0 on 2026-11-28 (PRs #16, #17, #18; bump 6ec7c4e7). AppFeature wiring tests cover PR merged → scan and worktree activity → direct-merge check. A live ssh scan of mini-1 through the app's own invocation passed (`DevCleanupLiveHostTests`).
+- Still open: see a real merge raise the review. Run a real (opt-in) deletion. Snapshot Settings → Disk Cleanup. Drive a Finder drag and Cmd+V import by hand.
 
