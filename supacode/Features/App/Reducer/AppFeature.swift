@@ -95,6 +95,7 @@ struct AppFeature {
     var claudeAccounts = ClaudeAccountsFeature.State()
     var remoteKage = RemoteKageFeature.State()
     var dotfilesSync = DotfilesSyncFeature.State()
+    var devCleanup = DevCleanupFeature.State()
     var commandPalette = CommandPaletteFeature.State()
     /// Terminal-orchestration state. Owns the per-tab feature collection so
     /// tab-bar views scope through `\.terminals` (narrow) instead of the full
@@ -300,6 +301,7 @@ struct AppFeature {
     case claudeAccounts(ClaudeAccountsFeature.Action)
     case remoteKage(RemoteKageFeature.Action)
     case dotfilesSync(DotfilesSyncFeature.Action)
+    case devCleanup(DevCleanupFeature.Action)
     case updates(UpdatesFeature.Action)
     case commandPalette(CommandPaletteFeature.Action)
     case openActionSelectionChanged(OpenWorktreeAction)
@@ -1591,6 +1593,18 @@ struct AppFeature {
         return .none
       case .dotfilesSync:
         return .none
+      case .devCleanup(.delegate(.requestScan(let reason))):
+        let inputs = DevCleanupInputs.make(repositories: state.repositories.repositories, remoteKage: state.remoteKage)
+        return .send(.devCleanup(.scan(reason, inputs)))
+      case .devCleanup:
+        return .none
+      case .repositories(.repositoryPullRequestsLoaded(_, let pullRequests)):
+        return .send(.devCleanup(.pullRequestsObserved(DevCleanupInputs.pullRequestStates(pullRequests))))
+      case .repositories(.worktreeInfoEvent(.branchChanged(let worktreeID))),
+        .repositories(.worktreeInfoEvent(.filesChanged(let worktreeID))):
+        guard let root = DevCleanupInputs.localRoot(containing: worktreeID, in: state.repositories.repositories)
+        else { return .none }
+        return .send(.devCleanup(.repositoryActivity(root: root)))
       case .repositories(.createRandomWorktreeSucceeded(let worktree, _, let pendingID, _)):
         // Bind this creation's ack (matched by its pending id) to the real
         // worktree id so its first tab resolves it.
@@ -2181,6 +2195,9 @@ struct AppFeature {
     RemoteKageSelectionSync()
     Scope(state: \.dotfilesSync, action: \.dotfilesSync) {
       DotfilesSyncFeature()
+    }
+    Scope(state: \.devCleanup, action: \.devCleanup) {
+      DevCleanupFeature()
     }
     Scope(state: \.updates, action: \.updates) {
       UpdatesFeature()
