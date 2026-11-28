@@ -47,6 +47,8 @@ struct RemoteKageFeature {
     var pendingNewTabs: [RemoteKageTabKey: PendingNewTab] = [:]
     /// Tabs asked to restart (`restartTab`) whose new session the host hasn't reported yet.
     var pendingRestarts: [RemoteKageTabKey: PendingRestart] = [:]
+    /// Updating hosts' Kage from this Mac (`RemoteKageUpdateFeature`).
+    var update = RemoteKageUpdateFeature.State()
 
     // Polling bookkeeping. Changes on every tick and no view reads it, so it
     // stays out of observation.
@@ -147,6 +149,7 @@ struct RemoteKageFeature {
     case settings(RemoteKageSettingsFeature.Action)
     case newTabCreated(RemoteKageTabKey)
     case dismissError
+    case update(RemoteKageUpdateFeature.Action)
     /// A tab on the host whose Claude Code runs as one of the host's accounts.
     case newTabWithClaudeAccount(RemoteKageSelection, accountID: String)
     /// Restart a host tab under one of the host's accounts (confirmed by the view).
@@ -173,6 +176,9 @@ struct RemoteKageFeature {
   var body: some Reducer<State, Action> {
     Scope(state: \.settings, action: \.settings) {
       RemoteKageSettingsFeature()
+    }
+    Scope(state: \.update, action: \.update) {
+      RemoteKageUpdateFeature()
     }
     Reduce { state, action in
       switch action {
@@ -243,6 +249,13 @@ struct RemoteKageFeature {
           state.pendingNewTabs[key] = nil
         }
         state.lastError = error.localizedDescription
+        return .none
+
+      case .update(.delegate(.hostUpdated(let hostID))):
+        // Re-poll now so the new version (or Kage starting up) shows at once.
+        return fetchSnapshot(hostID, &state)
+
+      case .update:
         return .none
 
       case .dismissError:

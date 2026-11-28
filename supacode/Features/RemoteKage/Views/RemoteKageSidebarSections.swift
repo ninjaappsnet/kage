@@ -11,7 +11,7 @@ import SwiftUI
 /// invalidates a local row. Worktree rows tag `SidebarSelection.remoteKage`
 /// and share the list's selection with the local rows.
 struct RemoteKageSidebarSections: View {
-  let store: StoreOf<RemoteKageFeature>
+  @Bindable var store: StoreOf<RemoteKageFeature>
   @Shared(.sidebarRemoteHostsExpanded) private var isRemoteHostsExpanded: Bool
   @Shared(.remoteKageSidebarExpansion) private var expansion: RemoteKageSidebarExpansion
 
@@ -24,9 +24,11 @@ struct RemoteKageSidebarSections: View {
         summary: SidebarMachineGroup.remoteHosts.summary(count: model.hosts.count),
         isAwaitingInput: model.isAwaitingInput
       )
+      .modifier(RemoteKageUpdateDebugTrigger(store: store))
       if isRemoteHostsExpanded {
         ForEach(model.hosts) { host in
           RemoteKageHostSection(
+            store: store,
             host: host,
             isHostExpanded: hostBinding(for: host.id),
             groupBinding: { groupBinding(host: host.id, group: $0) }
@@ -55,6 +57,7 @@ struct RemoteKageSidebarSections: View {
 }
 
 private struct RemoteKageHostSection: View {
+  let store: StoreOf<RemoteKageFeature>
   let host: RemoteKageSidebarModel.Host
   @Binding var isHostExpanded: Bool
   let groupBinding: (RemoteKageSidebarModel.Group.GroupID) -> Binding<Bool>
@@ -65,6 +68,7 @@ private struct RemoteKageHostSection: View {
     // the whole band clickable and the awaiting mark visible while collapsed.
     Section {
       RemoteKageHostHeaderRow(host: host, isExpanded: $isHostExpanded)
+      RemoteKageUpdateRow(store: store, hostID: host.id)
       if isHostExpanded {
         if let groups = host.groups {
           if groups.isEmpty {
