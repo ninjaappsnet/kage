@@ -23,12 +23,12 @@ extension DevCleanupInputs {
     )
   }
 
-  /// Merged-or-not per worktree path, for the worktrees that have a pull request.
-  static func pullRequestStates(_ pullRequests: [Worktree.ID: ForgePullRequest?]) -> [String: Bool] {
-    var states: [String: Bool] = [:]
+  /// Merged-or-not per worktree path; nil for a worktree without a pull request.
+  static func pullRequestStates(_ pullRequests: [Worktree.ID: ForgePullRequest?]) -> [String: Bool?] {
+    var states: [String: Bool?] = [:]
     for (worktreeID, pullRequest) in pullRequests {
-      guard let pullRequest, let path = DevCleanupScript.normalized(worktreeID.rawValue) else { continue }
-      states[path] = pullRequest.state == .merged
+      guard let path = DevCleanupScript.normalized(worktreeID.rawValue) else { continue }
+      states[path] = .some(pullRequest.map { $0.state == .merged })
     }
     return states
   }

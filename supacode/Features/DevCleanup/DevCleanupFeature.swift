@@ -46,7 +46,8 @@ struct DevCleanupFeature {
   }
 
   enum Action {
-    case pullRequestsObserved([String: Bool])
+    /// Merged-or-not per worktree path; nil means the worktree has no pull request now.
+    case pullRequestsObserved([String: Bool?])
     case repositoryActivity(root: String)
     case directMergesLoaded(root: String, merged: Set<String>)
     case scanNowTapped
@@ -77,6 +78,13 @@ struct DevCleanupFeature {
     case .pullRequestsObserved(let observed):
       var newlyMerged = false
       for (path, isMerged) in observed {
+        // A worktree that moved to a branch without a pull request must not
+        // keep counting as merged. Forgetting (not `false`) means a merged
+        // pull request seen next is a first sighting, which never triggers.
+        guard let isMerged else {
+          state.pullRequestMerged.removeValue(forKey: path)
+          continue
+        }
         if isMerged, state.pullRequestMerged[path] == false { newlyMerged = true }
         state.pullRequestMerged[path] = isMerged
       }

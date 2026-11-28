@@ -49,6 +49,15 @@ struct DevCleanupFeatureTests {
     }
   }
 
+  @Test func aWorktreeThatLosesItsPullRequestIsForgotten() async {
+    var state = DevCleanupFeature.State()
+    state.pullRequestMerged = ["/wt/a": true, "/wt/b": false]
+    let store = Self.makeStore(state)
+    await store.send(.pullRequestsObserved(["/wt/a": nil, "/wt/b": false])) {
+      $0.pullRequestMerged = ["/wt/b": false]
+    }
+  }
+
   @Test func aDirectMergeAsksOnlyAfterABaselineAndNotTooOften() async {
     let answers = LockIsolated<[Set<String>]>([["/wt/b"], ["/wt/b", "/wt/c"]])
     var client = DevCleanupClient.testValue
