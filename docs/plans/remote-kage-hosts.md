@@ -212,3 +212,8 @@ tab under another one, as locally. Built on `feat/claude-launch-replay-remote-ac
 - Released as 1.7.0 on 2026-11-28 (PRs #16, #17, #18; bump 6ec7c4e7). AppFeature wiring tests cover PR merged → scan and worktree activity → direct-merge check. A live ssh scan of mini-1 through the app's own invocation passed (`DevCleanupLiveHostTests`).
 - Still open: see a real merge raise the review. Run a real (opt-in) deletion. Snapshot Settings → Disk Cleanup. Drive a Finder drag and Cmd+V import by hand.
 
+## Updating a host's Kage from this Mac (2026-11-29)
+
+- Branch `feat/remote-kage-update`. A row under a host's band offers "Update to <this Mac's version>" when the host is older (or too old to answer a snapshot); confirmed, one POSIX script over `ssh -T` downloads the GitHub release, verifies checksum, version, signature, Team ID and Gatekeeper, quits the host's Kage, swaps the app and relaunches it (rollback if it doesn't start). Works on any old host: nothing from Kage is needed there.
+- Found while checking against mini-1: moving the app bundle right after Kage exits makes macOS SIGTERM all zmx daemons, so the first live run (1.4.1 → 1.7.0) lost mini-1's 8 terminal sessions. Reproduced 4/4 with the same build and no version change; a 0.5 s pause after exit was already safe. The script now waits 5 s; afterwards upgrade, downgrade and an update driven from the sandbox UI kept all 5 test sessions.
+- Checked: dry run of the real v1.7.0 release on mini-1 into a scratch path, three live installs on mini-1 (script ×2, sandbox UI ×1), confirmation alert snapshotted. mini-1 is back on 1.7.0. mini-2 (CI runners) and mini-3 were not touched.
