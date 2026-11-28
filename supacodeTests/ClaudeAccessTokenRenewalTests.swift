@@ -51,7 +51,7 @@ struct ClaudeAccessTokenRenewalTests {
     #expect(store.state.usageFailures["work"] == nil)
   }
 
-  @Test(.dependencies) func aRenewalThatDidNotHelpIsNotRetriedWithinTheHour() async {
+  @Test(.dependencies) func aRenewalThatDidNotHelpIsRetriedOnTheNextPanelRefresh() async {
     let renewals = LockIsolated(0)
     let now = LockIsolated(Date(timeIntervalSince1970: 1_000_000))
     let store = TestStore(initialState: state()) {
@@ -76,11 +76,32 @@ struct ClaudeAccessTokenRenewalTests {
     await store.finish()
     #expect(renewals.value == 1)
 
-    now.withValue { $0.addTimeInterval(ClaudeAccountsFeature.accessTokenRenewalInterval) }
+    // The panel re-fetches every 5 minutes; that fetch tries again.
+    now.withValue { $0.addTimeInterval(5 * 60) }
     await store.send(.refreshUsage("work"))
     await store.receive(\.usageLoaded)
     await store.receive(\.accessTokenRenewed)
     #expect(renewals.value == 2)
+  }
+
+  @Test(.dependencies) func aRejectedTokenIsRenewedLikeAnExpiredOne() async {
+    // A token revoked or replaced before its stored expiry: the usage request
+    // answers 401 although Kage's own expiry check passed.
+    let renewals = LockIsolated(0)
+    let store = TestStore(initialState: state()) {
+      ClaudeAccountsFeature()
+    } withDependencies: {
+      $0.date = .constant(Date(timeIntervalSince1970: 1_000_000))
+      $0[ClaudeAccountsClient.self].usage = { _ in throw ClaudeUsageError.httpStatus(401) }
+      $0[ClaudeAccountsClient.self].renewAccessToken = { _ in renewals.withValue { $0 += 1 } }
+    }
+    store.exhaustivity = .off(showSkippedAssertions: false)
+    await store.send(.refreshUsage("work"))
+    await store.receive(\.usageLoaded)
+    await store.receive(\.accessTokenRenewed)
+    await store.receive(\.usageLoaded)
+    await store.finish()
+    #expect(renewals.value == 1)
   }
 
   @Test(.dependencies) func aLoggedOutAccountIsNeverRenewed() async {
@@ -125,6 +146,25 @@ struct ClaudeAccessTokenRenewalTests {
     await store.receive(\.accessTokenRenewed)
     await store.finish()
     #expect(store.state.usageFailures["work"] == .tokenExpired)
+  }
+
+  @Test(.dependencies) func logInAgainOpensSettingsAndStartsTheLogin() async {
+    let started = LockIsolated<[ClaudeAccountID]>([])
+    let store = TestStore(initialState: state(loggedIn: false)) {
+      ClaudeAccountsFeature()
+    } withDependencies: {
+      $0[ClaudeAccountsClient.self].startLogin = { account in
+        started.withValue { $0.append(account.id) }
+        return AsyncStream { $0.finish() }
+      }
+    }
+    store.exhaustivity = .off(showSkippedAssertions: false)
+    await store.send(.logInAgainTapped("work"))
+    await store.receive(\.delegate.openSettings)
+    await store.receive(\.loginButtonTapped)
+    await store.finish()
+    #expect(store.state.login?.accountID == "work")
+    #expect(started.value == ["work"])
   }
 }
 

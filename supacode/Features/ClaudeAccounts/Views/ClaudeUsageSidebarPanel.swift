@@ -23,7 +23,10 @@ struct ClaudeUsageSidebarPanel: View {
                   name: account.name,
                   weekly: store.usages[account.id]?.usage?.sevenDay,
                   placeholder: placeholder(for: account.id),
-                  now: context.date
+                  now: context.date,
+                  logIn: Self.needsLogin(
+                    status: store.statuses[account.id], usageFailure: store.usageFailures[account.id])
+                    ? { store.send(.logInAgainTapped(account.id)) } : nil
                 )
               }
             }
@@ -54,15 +57,24 @@ struct ClaudeUsageSidebarPanel: View {
     usageFailure: ClaudeUsageError?
   ) -> String {
     switch (status, usageFailure) {
-    case (.loaded(let status), _) where !status.loggedIn: "Not logged in"
-    // The login is fine; the short-lived token Kage reads is refreshed only by
-    // Claude Code running as the account, which Kage never does for it.
-    case (.loaded, .tokenExpired): "Updates when Claude Code next runs as this account"
+    case (.loaded(let status), _) where !status.loggedIn: "Logged out"
+    // The login is fine; Kage has Claude Code renew the short-lived token Kage
+    // reads on each refresh (`ClaudeAccessTokenRenewal`) until it works.
+    case (.loaded, .tokenExpired): "Access token expired, renewing…"
     case (.loaded, .httpStatus(let code)): "Usage unavailable (HTTP \(code))"
-    case (.loaded, .notLoggedIn): "Not logged in"
+    case (.loaded, .notLoggedIn): "Logged out"
     case (.loaded, nil): "Usage unavailable"
     case (.failed, _): "Status unavailable"
     case (.loading, _), (nil, _): "Checking…"
+    }
+  }
+
+  /// Whether the row offers "Log In": the login itself lapsed (or was ended).
+  static func needsLogin(status: ClaudeAccountsFeature.StatusEntry?, usageFailure: ClaudeUsageError?) -> Bool {
+    switch (status, usageFailure) {
+    case (.loaded(let status), _) where !status.loggedIn: true
+    case (.loaded, .notLoggedIn): true
+    default: false
     }
   }
 }
@@ -72,6 +84,7 @@ private struct ClaudeUsageSidebarRow: View {
   let weekly: ClaudeUsage.Window?
   let placeholder: String
   let now: Date
+  let logIn: (() -> Void)?
 
   var body: some View {
     VStack(alignment: .leading, spacing: 3) {
@@ -103,9 +116,17 @@ private struct ClaudeUsageSidebarRow: View {
             .truncationMode(.middle)
         }
       } else {
-        Text(placeholder)
-          .appFont(.caption2)
-          .foregroundStyle(.secondary)
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+          Text(placeholder)
+            .appFont(.caption2)
+            .foregroundStyle(.secondary)
+          if let logIn {
+            Button("Log In", action: logIn)
+              .buttonStyle(.link)
+              .appFont(.caption2)
+              .help("Log \(name) in to Claude again (opens Settings → Claude Accounts)")
+          }
+        }
       }
     }
   }

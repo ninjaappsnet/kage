@@ -101,6 +101,10 @@ struct ClaudeAccountsFeature {
     case setDefaultAccount(ClaudeAccountID)
     case setRepositoryAccount(repositoryRootPath: String, ClaudeAccountID?)
     case loginButtonTapped(ClaudeAccountID)
+    /// The usage panel's "Log In" on a logged-out account: open Settings → Claude
+    /// Accounts (where the login sheet lives) and start the login there.
+    case logInAgainTapped(ClaudeAccountID)
+    case delegate(Delegate)
     case loginEvent(ClaudeLoginSession.Event)
     case loginFailedToStart(String)
     case loginCodeChanged(String)
@@ -127,6 +131,11 @@ struct ClaudeAccountsFeature {
     case confirmRemove(ClaudeAccountID)
   }
 
+  @CasePathable
+  enum Delegate: Equatable {
+    case openSettings
+  }
+
   /// How often statuses, reminders and the MCP sync re-run in the background.
   nonisolated static let refreshInterval: Duration = .seconds(30 * 60)
   /// Minimum gap between two usage requests for the same account, however often
@@ -134,8 +143,10 @@ struct ClaudeAccountsFeature {
   nonisolated static let usageMinimumInterval: TimeInterval = 60
   /// How often the sidebar usage panel re-fetches while it is visible.
   nonisolated static let usagePanelRefreshInterval: Duration = .seconds(5 * 60)
-  /// Minimum gap between two access-token renewals for the same account.
-  nonisolated static let accessTokenRenewalInterval: TimeInterval = 60 * 60
+  /// Minimum gap between two access-token renewals for the same account: just
+  /// under the panel's 5-minute refresh, so every refresh that still sees a bad
+  /// token tries again, while a burst of fetches runs Claude Code once.
+  nonisolated static let accessTokenRenewalInterval: TimeInterval = 4 * 60
   /// Minimum gap between two reminders about the same account.
   nonisolated static let reminderInterval: TimeInterval = 24 * 60 * 60
 
@@ -255,6 +266,7 @@ struct ClaudeAccountsFeature {
         return .cancel(id: CancelID.usagePanel)
 
       case .accessTokenRenewed(let id, .success):
+        Self.logger.info("Claude Code ran to renew the access token of Claude account \(id); fetching usage again.")
         // The fetch this follows failed: try again now, past the once-a-minute throttle.
         state.usages[id]?.fetchedAt = .distantPast
         return .send(.refreshUsage(id))
@@ -362,6 +374,12 @@ struct ClaudeAccountsFeature {
       case .setRepositoryAccount(let repositoryRootPath, let id):
         let key = ClaudeAccountEnvironment.normalizedPath(repositoryRootPath)
         state.$file.withLock { $0.repositoryAccountIDs[key] = id }
+        return .none
+
+      case .logInAgainTapped(let id):
+        return .concatenate(.send(.delegate(.openSettings)), .send(.loginButtonTapped(id)))
+
+      case .delegate:
         return .none
 
       case .loginButtonTapped(let id):
@@ -491,20 +509,26 @@ struct ClaudeAccountsFeature {
 
   /// An expired access token while the login itself is valid: Claude Code renews
   /// it only when it next needs it, so an account no session is using shows no
-  /// usage. Have Claude Code renew it (`ClaudeAccessTokenRenewal`), at most once
-  /// an hour per account, so a renewal that doesn't help never loops.
+  /// usage. Have Claude Code renew it (`ClaudeAccessTokenRenewal`) whenever a usage
+  /// fetch finds the token expired or rejected (401), at most every
+  /// `accessTokenRenewalInterval`, so a renewal that doesn't help never loops.
   private func renewAccessTokenIfNeeded(
     _ id: ClaudeAccountID,
     after error: Error,
     _ state: inout State
   ) -> Effect<Action> {
-    guard (error as? ClaudeUsageError) == .tokenExpired,
+    guard let failure = error as? ClaudeUsageError, failure.needsTokenRenewal,
       case .loaded(let status) = state.statuses[id], status.loggedIn,
       let account = state.file.account(id: id)
     else { return .none }
     if let last = state.accessTokenRenewals[id], now.timeIntervalSince(last) < Self.accessTokenRenewalInterval {
+      if now.timeIntervalSince(last) < Self.usageMinimumInterval * 2 {
+        // The fetch right after a renewal: Claude Code ran but left the token expired.
+        Self.logger.warning("Access token of Claude account \(id) is still expired after renewing; retrying later.")
+      }
       return .none
     }
+    Self.logger.info("Access token of Claude account \(id) expired; having Claude Code renew it.")
     state.accessTokenRenewals[id] = now
     return .run { [client] send in
       await send(.accessTokenRenewed(id, Result { try await client.renewAccessToken(account) }))

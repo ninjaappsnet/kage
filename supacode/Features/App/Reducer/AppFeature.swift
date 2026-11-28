@@ -1587,6 +1587,8 @@ struct AppFeature {
         return .send(.license(.deactivate))
       case .license:
         return .none
+      case .claudeAccounts(.delegate(.openSettings)):
+        return .send(.settings(.setSelection(.claudeAccounts)))
       case .claudeAccounts:
         return .none
       case .remoteKage:

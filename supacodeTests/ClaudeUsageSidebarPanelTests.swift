@@ -105,26 +105,36 @@ struct SidebarBottomCardAnnouncementTests {
 struct ClaudeUsageSidebarPlaceholderTests {
   private let loggedIn = ClaudeAccountsFeature.StatusEntry.loaded(ClaudeAuthStatus(loggedIn: true))
 
-  @Test func anExpiredAccessTokenSaysWhenTheUsageComesBackInsteadOfAskingForALogin() {
-    // The login (refresh token) is still good; only Claude Code running as the
-    // account refreshes the short-lived token Kage reads.
+  @Test func anExpiredAccessTokenSaysItIsBeingRenewedInsteadOfAskingForALogin() {
+    // The login (refresh token) is still good; Kage has Claude Code renew the
+    // short-lived token on every refresh until it works.
     #expect(
       ClaudeUsageSidebarPanel.placeholder(status: loggedIn, usageFailure: .tokenExpired)
-        == "Updates when Claude Code next runs as this account")
+        == "Access token expired, renewing…")
+    #expect(!ClaudeUsageSidebarPanel.needsLogin(status: loggedIn, usageFailure: .tokenExpired))
+  }
+
+  @Test func aLapsedLoginSaysLoggedOutAndOffersALogin() {
+    let loggedOut = ClaudeAccountsFeature.StatusEntry.loaded(ClaudeAuthStatus(loggedIn: false))
+    #expect(ClaudeUsageSidebarPanel.placeholder(status: loggedOut, usageFailure: nil) == "Logged out")
+    #expect(ClaudeUsageSidebarPanel.placeholder(status: loggedIn, usageFailure: .notLoggedIn) == "Logged out")
+    #expect(ClaudeUsageSidebarPanel.needsLogin(status: loggedOut, usageFailure: nil))
+    #expect(ClaudeUsageSidebarPanel.needsLogin(status: loggedIn, usageFailure: .notLoggedIn))
+    #expect(!ClaudeUsageSidebarPanel.needsLogin(status: loggedIn, usageFailure: nil))
+    #expect(!ClaudeUsageSidebarPanel.needsLogin(status: nil, usageFailure: nil))
   }
 
   @Test func otherFailuresNameTheirCause() {
     #expect(
       ClaudeUsageSidebarPanel.placeholder(status: loggedIn, usageFailure: .httpStatus(429))
         == "Usage unavailable (HTTP 429)")
-    #expect(ClaudeUsageSidebarPanel.placeholder(status: loggedIn, usageFailure: .notLoggedIn) == "Not logged in")
     #expect(ClaudeUsageSidebarPanel.placeholder(status: loggedIn, usageFailure: nil) == "Usage unavailable")
   }
 
   @Test func theLoginStatusComesFirst() {
     #expect(
       ClaudeUsageSidebarPanel.placeholder(
-        status: .loaded(ClaudeAuthStatus(loggedIn: false)), usageFailure: .tokenExpired) == "Not logged in")
+        status: .loaded(ClaudeAuthStatus(loggedIn: false)), usageFailure: .tokenExpired) == "Logged out")
     #expect(ClaudeUsageSidebarPanel.placeholder(status: .failed("x"), usageFailure: nil) == "Status unavailable")
     #expect(ClaudeUsageSidebarPanel.placeholder(status: nil, usageFailure: nil) == "Checking…")
   }

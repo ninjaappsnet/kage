@@ -106,6 +106,15 @@ nonisolated struct ClaudeUsage: Equatable, Sendable {
 }
 
 nonisolated enum ClaudeUsageError: LocalizedError, Equatable {
+  /// The token is the problem, so Claude Code renewing it can help: past its
+  /// stored expiry, or rejected (401) before it.
+  var needsTokenRenewal: Bool {
+    switch self {
+    case .tokenExpired, .httpStatus(401): true
+    default: false
+    }
+  }
+
   /// No stored login for the account.
   case notLoggedIn
   /// The stored access token has expired. Kage never refreshes it (refreshing
