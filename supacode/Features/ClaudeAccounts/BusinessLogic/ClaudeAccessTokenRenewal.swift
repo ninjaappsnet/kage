@@ -13,7 +13,8 @@ import Foundation
 /// `claude doctor` makes no model request (it uses no plan quota) and renews an
 /// expired token on start. Checked on Claude Code 2.1.332, 2026-11-28. Nothing
 /// documents that, so a release that stops doing it only leaves the usage
-/// panel's "Updates when Claude Code next runs as this account" in place.
+/// panel's "Access token expired, renewing…" in place, and the log says
+/// "still expired after renewing".
 nonisolated enum ClaudeAccessTokenRenewal {
   static let arguments = ["doctor"]
   /// It takes about 1.5 s; a run past this is stuck (say, waiting for a terminal).
