@@ -121,9 +121,82 @@ struct RemoteKageSidebarModelTests {
     #expect(repositories[0].worktrees.map(\.name) == ["main", "feat"])
     #expect(repositories[0].worktrees.map(\.isMain) == [true, false])
     #expect(repositories[0].worktrees[1].selection == RemoteKageSelection(hostID: hostID, worktreeID: "a-feat"))
-    #expect(repositories[0].soleWorktree == nil)
     #expect(repositories[1].color == nil)
-    #expect(repositories[1].soleWorktree?.selection.worktreeID == "b-main")
+  }
+
+  // MARK: - One layout for every machine.
+
+  @Test func aGitRepositoryIsAProjectHeadingOverBranchRowsEvenWithOneWorktree() {
+    let snapshot = snapshot(repositories: [repository("a", worktrees: [worktree("a-main", isMain: true)])])
+
+    let repository = RemoteKageSidebarModel.groups(for: snapshot, hostID: hostID)[0].repositories[0]
+
+    #expect(repository.layout == .section)
+  }
+
+  @Test func aFolderIsOneRowWithoutAHeadingLikeALocalFolder() {
+    var folder = repository("notes", worktrees: [worktree("notes", isMain: true)])
+    folder.isGitRepository = false
+    let snapshot = snapshot(repositories: [folder])
+
+    let repository = RemoteKageSidebarModel.groups(for: snapshot, hostID: hostID)[0].repositories[0]
+
+    #expect(repository.layout == .folderRow(repository.worktrees[0]))
+  }
+
+  // MARK: - Workspace picker.
+
+  private var workspacesSnapshot: HostSnapshot {
+    snapshot(
+      workspaces: [.init(id: "w2", name: "Work"), .init(id: "w1", name: "Side"), .init(id: "w3", name: "Empty")],
+      repositories: [
+        repository("loose", worktrees: [worktree("loose-main", isMain: true)]),
+        repository("a", workspaceID: "w1", worktrees: [worktree("a-main", isMain: true)]),
+        repository("b", workspaceID: "w2", worktrees: [worktree("b-main", isMain: true)]),
+        repository("c", workspaceID: "w1", worktrees: [worktree("c-main", isMain: true)]),
+      ]
+    )
+  }
+
+  @Test func thePickerOffersTheWorkspacesHoldingProjectsInHostOrder() {
+    let groups = RemoteKageSidebarModel.groups(for: workspacesSnapshot, hostID: hostID)
+
+    #expect(
+      RemoteKageSidebarModel.workspaces(in: groups) == [
+        .init(id: "w2", name: "Work"), .init(id: "w1", name: "Side"),
+      ])
+  }
+
+  @Test func allProjectsListsEveryRepositoryInGroupOrder() {
+    let groups = RemoteKageSidebarModel.groups(for: workspacesSnapshot, hostID: hostID)
+
+    let visible = RemoteKageSidebarModel.visibleRepositories(in: groups, workspaceID: nil)
+
+    #expect(visible.map(\.id) == ["b", "a", "c", "loose"])
+  }
+
+  @Test func aChosenWorkspaceListsOnlyItsRepositories() {
+    let groups = RemoteKageSidebarModel.groups(for: workspacesSnapshot, hostID: hostID)
+
+    let visible = RemoteKageSidebarModel.visibleRepositories(in: groups, workspaceID: "w1")
+
+    #expect(visible.map(\.id) == ["a", "c"])
+  }
+
+  @Test func aWorkspaceTheHostNoLongerHasFallsBackToAllProjects() {
+    let groups = RemoteKageSidebarModel.groups(for: workspacesSnapshot, hostID: hostID)
+
+    let visible = RemoteKageSidebarModel.visibleRepositories(in: groups, workspaceID: "gone")
+
+    #expect(visible.map(\.id) == ["b", "a", "c", "loose"])
+  }
+
+  @Test func thePickerTitleNamesTheWorkspaceOrAllProjects() {
+    let groups = RemoteKageSidebarModel.groups(for: workspacesSnapshot, hostID: hostID)
+
+    #expect(RemoteKageSidebarModel.pickerTitle(in: groups, workspaceID: "w2") == "Work")
+    #expect(RemoteKageSidebarModel.pickerTitle(in: groups, workspaceID: nil) == "All Projects")
+    #expect(RemoteKageSidebarModel.pickerTitle(in: groups, workspaceID: "gone") == "All Projects")
   }
 
   // MARK: - Agents.

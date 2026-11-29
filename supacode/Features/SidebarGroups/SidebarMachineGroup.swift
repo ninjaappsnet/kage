@@ -1,60 +1,52 @@
 import Foundation
 import Sharing
 
-/// The two top-level accordion groups the sidebar shows once a remote Kage
-/// host is configured: every local section under "This Mac", every host
-/// section under "Remote Hosts". With no host configured the groups do not
-/// exist and the sidebar renders as it always did.
+/// This Mac's machine heading, which the sidebar shows once a remote Kage
+/// host is configured. Every machine (this Mac and each host) gets the same
+/// heading (`SidebarMachineHeading`) as a peer at the top level; there is no
+/// separate "Remote Hosts" group. With no host configured there is no heading
+/// and the sidebar renders as it always did.
 enum SidebarMachineGroup: String, Equatable, Sendable, CaseIterable {
   case thisMac
-  case remoteHosts
 
-  var title: String {
-    switch self {
-    case .thisMac: "This Mac"
-    case .remoteHosts: "Remote Hosts"
-    }
-  }
+  var title: String { "This Mac" }
 
-  var systemImage: String {
-    switch self {
-    case .thisMac: "laptopcomputer"
-    case .remoteHosts: "network"
-    }
-  }
+  var systemImage: String { "laptopcomputer" }
 
-  /// The short count shown on a collapsed group's band: projects on this Mac,
-  /// hosts under Remote Hosts.
+  /// The short count shown on a collapsed machine heading.
   func summary(count: Int) -> String {
-    switch self {
-    case .thisMac:
-      switch count {
-      case 0: "No projects"
-      case 1: "1 project"
-      default: "\(count) projects"
-      }
-    case .remoteHosts:
-      count == 1 ? "1 host" : "\(count) hosts"
-    }
+    Self.projectSummary(count: count)
   }
 
-  /// The collapsed band's summary when the band also carries the workspace
-  /// picker: just the number for "This Mac" (the name beside it is the
-  /// workspace, so "projects" would only crowd it out), unchanged for hosts.
+  /// The collapsed heading's summary next to the workspace picker: just the
+  /// number (the name beside it is the workspace, so "projects" would only
+  /// crowd it out).
   func compactSummary(count: Int) -> String {
-    switch self {
-    case .thisMac: "\(count)"
-    case .remoteHosts: summary(count: count)
+    "\(count)"
+  }
+
+  /// A collapsed machine heading's summary, the same rule for every machine:
+  /// the bare count beside a workspace picker, "N projects" without one.
+  static func headingSummary(count: Int, hasWorkspacePicker: Bool) -> String {
+    hasWorkspacePicker ? "\(count)" : projectSummary(count: count)
+  }
+
+  /// "3 projects": what a collapsed machine heading hides.
+  static func projectSummary(count: Int) -> String {
+    switch count {
+    case 0: "No projects"
+    case 1: "1 project"
+    default: "\(count) projects"
     }
   }
 
-  /// The group a sidebar selection lives in, so a selection made while that
-  /// group is collapsed (hotkey, notification click, palette) can open it.
+  /// The group a sidebar selection lives in, so a selection made while it is
+  /// collapsed (hotkey, notification click, palette) can open it. A remote
+  /// selection opens its own host instead (`SidebarMachineGroupsReveal`).
   static func containing(_ selection: SidebarSelection?) -> Self? {
     switch selection {
     case .worktree, .archivedWorktrees, .failedRepository: .thisMac
-    case .remoteKage: .remoteHosts
-    case nil: nil
+    case .remoteKage, nil: nil
     }
   }
 }
@@ -84,10 +76,5 @@ nonisolated extension SharedReaderKey where Self == AppStorageKey<Bool>.Default 
   /// "This Mac" group open / closed. Open by default.
   static var sidebarThisMacExpanded: Self {
     Self[.appStorage("sidebarThisMacExpanded"), default: true]
-  }
-
-  /// "Remote Hosts" group open / closed. Open by default.
-  static var sidebarRemoteHostsExpanded: Self {
-    Self[.appStorage("sidebarRemoteHostsExpanded"), default: true]
   }
 }

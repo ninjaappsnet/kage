@@ -720,7 +720,15 @@ struct WorktreeDetailView: View {
         WorktreeHistoryToolbarButtonsHost(repositoriesStore: repositoriesStore)
       }
 
-      if showsToolbarPlaceholder {
+      if let remoteKageSelection = repositories.selection?.remoteKageSelection {
+        RemoteKageToolbarContent(
+          store: store.scope(state: \.remoteKage, action: \.remoteKage),
+          selection: remoteKageSelection,
+          scheme: scheme,
+          isFileExplorerVisible: isFileExplorerVisible,
+          onToggleFileExplorer: onToggleFileExplorer
+        )
+      } else if showsToolbarPlaceholder {
         ToolbarPlaceholderContent(scheme: scheme, includesStatusSkeleton: !showsLoadingWorktree)
         if showsLoadingWorktree {
           TrailingStatusToolbarContent(

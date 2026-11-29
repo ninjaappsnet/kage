@@ -2,7 +2,7 @@ import ComposableArchitecture
 import Sharing
 import SwiftUI
 
-/// Opens whatever machine group, host and workspace holds a row the sidebar
+/// Opens whatever machine, host workspace and branch group holds a row the sidebar
 /// is asked to show: any selection change (hotkey, notification click,
 /// palette, remote click-through) and every reveal request. Lives on the
 /// sidebar `List` as one appended modifier so `SidebarListView` stays free
@@ -13,8 +13,8 @@ struct SidebarMachineGroupsReveal: ViewModifier {
   let pendingRevealID: Int?
   @Environment(\.remoteKageStore) private var remoteKageStore
   @Shared(.sidebarThisMacExpanded) private var isThisMacExpanded: Bool
-  @Shared(.sidebarRemoteHostsExpanded) private var isRemoteHostsExpanded: Bool
   @Shared(.remoteKageSidebarExpansion) private var expansion: RemoteKageSidebarExpansion
+  @Shared(.remoteKageWorkspaceFilter) private var workspaceFilter: RemoteKageWorkspaceFilter
 
   func body(content: Content) -> some View {
     content
@@ -38,18 +38,16 @@ struct SidebarMachineGroupsReveal: ViewModifier {
 
   private func reveal(_ selection: SidebarSelection?) {
     guard hasGroups, let remoteKageStore else { return }
-    switch SidebarMachineGroup.containing(selection) {
-    case .thisMac:
+    if SidebarMachineGroup.containing(selection) == .thisMac {
       revealThisMac()
-    case .remoteHosts:
-      if !isRemoteHostsExpanded { $isRemoteHostsExpanded.withLock { $0 = true } }
-      guard let selected = selection?.remoteKageSelection else { return }
-      let model = RemoteKageSidebarModel.make(hosts: remoteKageStore.hosts, hostStates: remoteKageStore.hostStates)
-      guard let target = model.revealTarget(for: selected) else { return }
-      let revealed = expansion.revealing(target)
-      if revealed != expansion { $expansion.withLock { $0 = revealed } }
-    case nil:
-      break
+      return
     }
+    guard let selected = selection?.remoteKageSelection else { return }
+    let model = RemoteKageSidebarModel.make(hosts: remoteKageStore.hosts, hostStates: remoteKageStore.hostStates)
+    guard let target = model.revealTarget(for: selected) else { return }
+    let revealed = expansion.revealing(target)
+    if revealed != expansion { $expansion.withLock { $0 = revealed } }
+    let filtered = workspaceFilter.revealing(host: target.hostID, group: target.groupID)
+    if filtered != workspaceFilter { $workspaceFilter.withLock { $0 = filtered } }
   }
 }

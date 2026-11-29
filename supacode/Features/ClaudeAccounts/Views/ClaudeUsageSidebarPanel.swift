@@ -3,42 +3,88 @@ import Sharing
 import SupacodeSettingsShared
 import SwiftUI
 
-/// Bottom-of-sidebar card listing every Claude account with its weekly plan
-/// usage, when the week resets, and how long until then. Shown while
-/// View → Show Claude Usage in Sidebar is on; dismissing turns that off.
-/// Keeps the numbers fresh only while on screen (`usagePanelAppeared`).
+/// Slim footer at the bottom of the sidebar listing every Claude account's
+/// weekly plan usage as one line each: name, a thin bar and the percentage.
+/// The reset time and what is left until then sit in each line's tooltip and
+/// in the detail popover the heading opens. Shown while View → Show Claude
+/// Usage in Sidebar is on; dismissing turns that off. Drawn on the bar
+/// material, so sidebar rows never show through it. Keeps the numbers fresh
+/// only while on screen (`usagePanelAppeared`).
 struct ClaudeUsageSidebarPanel: View {
   let store: StoreOf<ClaudeAccountsFeature>
   @Shared(.claudeUsageSidebarPanelVisible) private var isVisible: Bool
+  @State private var isDetailPresented = false
 
   var body: some View {
     if isVisible {
-      SidebarCard(
-        onDismiss: { $isVisible.withLock { $0 = false } },
-        content: {
+      VStack(alignment: .leading, spacing: 6) {
+        HStack(spacing: 6) {
+          Button {
+            isDetailPresented.toggle()
+          } label: {
+            Label("Claude Usage", systemImage: "gauge.with.dots.needle.33percent")
+              .appFont(.caption, weight: .semibold)
+              .foregroundStyle(.secondary)
+              .contentShape(.rect)
+          }
+          .buttonStyle(.plain)
+          .help("Show when each account's weekly limit resets")
+          Spacer(minLength: 4)
+          Button {
+            $isVisible.withLock { $0 = false }
+          } label: {
+            Image(systemName: "xmark")
+              .imageScale(.small)
+              .foregroundStyle(.tertiary)
+              .contentShape(.rect)
+          }
+          .buttonStyle(.plain)
+          .accessibilityLabel("Hide Claude Usage")
+          .help("Hide Claude Usage (View → Show Claude Usage in Sidebar brings it back)")
+        }
+        // The lines open the detail too; "Log In" inside stays its own button.
+        Button {
+          isDetailPresented.toggle()
+        } label: {
           TimelineView(.everyMinute) { context in
-            VStack(alignment: .leading, spacing: 10) {
+            Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 4) {
               ForEach(store.file.allAccounts) { account in
-                ClaudeUsageSidebarRow(
+                ClaudeUsageCompactLine(
                   name: account.name,
                   weekly: store.usages[account.id]?.usage?.sevenDay,
                   placeholder: placeholder(for: account.id),
                   now: context.date,
-                  logIn: Self.needsLogin(
-                    status: store.statuses[account.id], usageFailure: store.usageFailures[account.id])
-                    ? { store.send(.logInAgainTapped(account.id)) } : nil
+                  logIn: logIn(for: account.id)
                 )
               }
             }
+            .contentShape(.rect)
           }
-        },
-        header: {
-          Label("Claude Usage", systemImage: "gauge.with.dots.needle.33percent")
-            .appFont(.subheadline)
-            .fontWeight(.semibold)
         }
-      )
-      .help("Weekly plan limit used by each Claude account. Hide it from View → Show Claude Usage in Sidebar.")
+        .buttonStyle(.plain)
+      }
+      .padding(.horizontal, 12)
+      .padding(.vertical, 8)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .background(.bar)
+      .overlay(alignment: .top) { Divider() }
+      .popover(isPresented: $isDetailPresented, arrowEdge: .trailing) {
+        TimelineView(.everyMinute) { context in
+          VStack(alignment: .leading, spacing: 10) {
+            ForEach(store.file.allAccounts) { account in
+              ClaudeUsageSidebarRow(
+                name: account.name,
+                weekly: store.usages[account.id]?.usage?.sevenDay,
+                placeholder: placeholder(for: account.id),
+                now: context.date,
+                logIn: logIn(for: account.id)
+              )
+            }
+          }
+          .padding(14)
+          .frame(width: 280, alignment: .leading)
+        }
+      }
       .task {
         store.send(.usagePanelAppeared)
       }
@@ -46,6 +92,11 @@ struct ClaudeUsageSidebarPanel: View {
         store.send(.usagePanelDisappeared)
       }
     }
+  }
+
+  private func logIn(for id: ClaudeAccountID) -> (() -> Void)? {
+    Self.needsLogin(status: store.statuses[id], usageFailure: store.usageFailures[id])
+      ? { store.send(.logInAgainTapped(id)) } : nil
   }
 
   private func placeholder(for id: ClaudeAccountID) -> String {
@@ -68,6 +119,31 @@ struct ClaudeUsageSidebarPanel: View {
     case (.loading, _), (nil, _): "Checking…"
     }
   }
+
+  /// How close an account is to its weekly limit, which tints its bar.
+  enum Level: Equatable {
+    case normal
+    case high
+    case critical
+  }
+
+  static func level(percentUsed: Double) -> Level {
+    if percentUsed >= 90 { return .critical }
+    if percentUsed >= 75 { return .high }
+    return .normal
+  }
+
+  /// The compact line's tooltip: the usage, plus the reset time and what is
+  /// left until then, which the line itself leaves out.
+  static func compactHelp(name: String, weekly: ClaudeUsage.Window, now: Date) -> String {
+    let usage = "\(name): \(weekly.percentLabel) of the weekly limit used."
+    guard let resetsAt = weekly.resetsAt, let left = weekly.timeUntilReset(now: now) else { return usage }
+    return "\(usage) Resets \(resetsAt.formatted(resetFormat)) · \(left) left."
+  }
+
+  /// "Mon 17 Nov 14:00", in the user's locale.
+  static let resetFormat = Date.FormatStyle.dateTime
+    .weekday(.abbreviated).day().month(.abbreviated).hour().minute()
 
   /// Whether the row offers "Log In": the login itself lapsed (or was ended).
   static func needsLogin(status: ClaudeAccountsFeature.StatusEntry?, usageFailure: ClaudeUsageError?) -> Bool {
@@ -104,11 +180,11 @@ private struct ClaudeUsageSidebarRow: View {
       if let weekly {
         ProgressView(value: min(max(weekly.percentUsed, 0), 100), total: 100)
           .progressViewStyle(.linear)
-          .tint(weekly.percentUsed >= 90 ? .red : weekly.percentUsed >= 75 ? .orange : .accentColor)
+          .tint(ClaudeUsageSidebarPanel.level(percentUsed: weekly.percentUsed).tint)
           .accessibilityLabel("\(name) weekly limit used")
           .accessibilityValue(weekly.percentLabel)
         if let resetsAt = weekly.resetsAt, let left = weekly.timeUntilReset(now: now) {
-          Text("Resets \(resetsAt.formatted(Self.resetFormat)) · \(left) left")
+          Text("Resets \(resetsAt.formatted(ClaudeUsageSidebarPanel.resetFormat)) · \(left) left")
             .appFont(.caption2)
             .monospacedDigit()
             .foregroundStyle(.secondary)
@@ -130,8 +206,64 @@ private struct ClaudeUsageSidebarRow: View {
       }
     }
   }
+}
 
-  /// "Mon 17 Nov 14:00", in the user's locale.
-  private static let resetFormat = Date.FormatStyle.dateTime
-    .weekday(.abbreviated).day().month(.abbreviated).hour().minute()
+/// One account in the compact footer: name, thin bar, percentage, one grid
+/// row so the bars line up. Without usage, the reason (and "Log In" when the
+/// login lapsed) takes the bar's place.
+private struct ClaudeUsageCompactLine: View {
+  let name: String
+  let weekly: ClaudeUsage.Window?
+  let placeholder: String
+  let now: Date
+  let logIn: (() -> Void)?
+
+  var body: some View {
+    GridRow {
+      Text(name)
+        .appFont(.caption, weight: .medium)
+        .lineLimit(1)
+        .truncationMode(.tail)
+      if let weekly {
+        ProgressView(value: min(max(weekly.percentUsed, 0), 100), total: 100)
+          .progressViewStyle(.linear)
+          .controlSize(.mini)
+          .tint(ClaudeUsageSidebarPanel.level(percentUsed: weekly.percentUsed).tint)
+          .gridColumnAlignment(.leading)
+          .accessibilityLabel("\(name) weekly limit used")
+          .accessibilityValue(weekly.percentLabel)
+        Text(weekly.percentLabel)
+          .appFont(.caption)
+          .monospacedDigit()
+          .foregroundStyle(.secondary)
+          .gridColumnAlignment(.trailing)
+      } else {
+        HStack(spacing: 6) {
+          Text(placeholder)
+            .appFont(.caption2)
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+          if let logIn {
+            Button("Log In", action: logIn)
+              .buttonStyle(.link)
+              .appFont(.caption2)
+              .help("Log \(name) in to Claude again (opens Settings → Claude Accounts)")
+          }
+        }
+        .gridCellColumns(2)
+      }
+    }
+    .help(
+      weekly.map { ClaudeUsageSidebarPanel.compactHelp(name: name, weekly: $0, now: now) } ?? "\(name): \(placeholder)")
+  }
+}
+
+extension ClaudeUsageSidebarPanel.Level {
+  var tint: Color {
+    switch self {
+    case .normal: .accentColor
+    case .high: .orange
+    case .critical: .red
+    }
+  }
 }

@@ -1,4 +1,5 @@
 import Foundation
+import SupacodeSettingsShared
 
 /// The keys the remote detail can type into an awaiting-input session without
 /// attaching (`RemoteKageFeature.Action.quickAnswer`).
@@ -162,13 +163,35 @@ enum RemoteKageWorktreeDetail {
     }
   }
 
-  /// "Host · repository · worktree", or just the host name when the snapshot
-  /// doesn't (or no longer) carry the worktree.
-  static func title(hostName: String, snapshot: HostSnapshot?, worktreeID: String) -> String {
+  /// The toolbar title, laid out like a local worktree's: the worktree over
+  /// its project, with the host as the remote mark (the same `hostInfo` a
+  /// Remote SSH repository shows) and its name spelled out after it
+  /// ("app 📶 · mini-1"), so two hosts with the same project tell apart
+  /// without hovering. Nil while the snapshot lacks the worktree.
+  static func toolbarTitle(hostName: String, snapshot: HostSnapshot?, worktreeID: String)
+    -> WorktreeToolbarTitleContent?
+  {
     guard let snapshot,
       let repository = snapshot.repositories.first(where: { $0.worktrees.contains { $0.id == worktreeID } }),
       let worktree = repository.worktrees.first(where: { $0.id == worktreeID })
-    else { return hostName }
-    return "\(hostName) · \(repository.name) · \(worktree.name)"
+    else { return nil }
+    let color = repository.color.flatMap { RepositoryColor.parse($0.rawValue) }
+    guard repository.isGitRepository else {
+      return .folder(name: "\(repository.name) · \(hostName)", tint: color, hostInfo: hostName)
+    }
+    return .git(
+      .init(
+        displayTitle: worktree.name,
+        branchName: worktree.branch ?? worktree.name,
+        repositoryName: repository.name,
+        repositoryColor: color,
+        // The trail slot carries the host name; `.default` keeps it neutral.
+        worktreeSubtitle: hostName,
+        worktreeTint: nil,
+        accent: .default,
+        rootURL: URL(filePath: repository.rootPath),
+        hostInfo: hostName
+      )
+    )
   }
 }
