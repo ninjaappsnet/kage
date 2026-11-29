@@ -216,6 +216,20 @@ struct RemoteKageWorktreeDetailTests {
     #expect(title == .folder(name: "notes · Mini 1", tint: nil, hostInfo: "Mini 1"))
   }
 
+  @Test func toolbarAccessibilityLabelNamesTheHostAsAHostNotAWorktree() {
+    #expect(
+      RemoteKageWorktreeDetail.toolbarAccessibilityLabel(
+        hostName: "Mini 1", snapshot: snapshot(), worktreeID: "/r/app") == "Branch main in app on Mini 1")
+    var folder = snapshot()
+    folder.repositories[0].isGitRepository = false
+    #expect(
+      RemoteKageWorktreeDetail.toolbarAccessibilityLabel(hostName: "Mini 1", snapshot: folder, worktreeID: "/r/app")
+        == "Folder app on Mini 1")
+    #expect(
+      RemoteKageWorktreeDetail.toolbarAccessibilityLabel(hostName: "Mini 1", snapshot: nil, worktreeID: "/r/app")
+        == "Mini 1")
+  }
+
   @Test func toolbarTitleIsNilWhileTheWorktreeIsUnknown() {
     #expect(RemoteKageWorktreeDetail.toolbarTitle(hostName: "Mini 1", snapshot: nil, worktreeID: "/r/app") == nil)
     #expect(

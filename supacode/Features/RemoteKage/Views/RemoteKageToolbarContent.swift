@@ -36,10 +36,23 @@ struct RemoteKageToolbarContent: ToolbarContent {
         TerminalSchemeHost(scheme: scheme) {
           WorktreeToolbarTitleView(content: title)
             .appChromeTextSize(settingsFile.global.chromeTextSize)
+            // One element with the remote wording; the shared view would
+            // call the host a worktree.
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(accessibilityLabel)
         }
       }
       .sharedBackgroundVisibility(.hidden)
     }
+  }
+
+  private var accessibilityLabel: String {
+    guard let host = store.hosts.first(where: { $0.id == selection.hostID }) else { return "" }
+    return RemoteKageWorktreeDetail.toolbarAccessibilityLabel(
+      hostName: host.name,
+      snapshot: store.hostStates[host.id]?.lastSnapshot,
+      worktreeID: selection.worktreeID
+    )
   }
 
   private var title: WorktreeToolbarTitleContent? {

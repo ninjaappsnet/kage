@@ -163,6 +163,17 @@ enum RemoteKageWorktreeDetail {
     }
   }
 
+  /// What VoiceOver reads for the remote toolbar title. The shared title view
+  /// would call the host (which rides in its trail slot) a worktree.
+  static func toolbarAccessibilityLabel(hostName: String, snapshot: HostSnapshot?, worktreeID: String) -> String {
+    guard let snapshot,
+      let repository = snapshot.repositories.first(where: { $0.worktrees.contains { $0.id == worktreeID } }),
+      let worktree = repository.worktrees.first(where: { $0.id == worktreeID })
+    else { return hostName }
+    guard repository.isGitRepository else { return "Folder \(repository.name) on \(hostName)" }
+    return "Branch \(worktree.branch ?? worktree.name) in \(repository.name) on \(hostName)"
+  }
+
   /// The toolbar title, laid out like a local worktree's: the worktree over
   /// its project, with the host as the remote mark (the same `hostInfo` a
   /// Remote SSH repository shows) and its name spelled out after it
