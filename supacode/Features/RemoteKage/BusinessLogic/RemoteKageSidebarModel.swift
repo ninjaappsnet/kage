@@ -21,6 +21,9 @@ struct RemoteKageSidebarModel: Equatable {
     /// Some agent on the host waits for input (shown on the header, so a
     /// collapsed section still says so).
     var isAwaitingInput: Bool
+    /// Some worktree on the host has an unread notification (shown on the
+    /// header, so a collapsed section still says so).
+    var hasUnreadNotifications = false
   }
 
   /// One of the host's workspaces, or its ungrouped repositories (last).
@@ -39,6 +42,11 @@ struct RemoteKageSidebarModel: Equatable {
     /// Some worktree in the group waits for input (shown on a collapsed group).
     var isAwaitingInput: Bool {
       repositories.contains { $0.worktrees.contains(where: \.isAwaitingInput) }
+    }
+
+    /// Some worktree in the group has an unread notification.
+    var hasUnreadNotifications: Bool {
+      repositories.contains { $0.worktrees.contains { $0.unreadNotificationCount > 0 } }
     }
   }
 
@@ -86,6 +94,9 @@ struct RemoteKageSidebarModel: Equatable {
     var isBusy: Bool
     /// The branch to nest by (`HostSnapshot.Worktree.branch`); nil from an older host.
     var branch: String?
+    /// The host's unread notifications for the worktree, minus the reads and
+    /// dismissals still pending here. 0 when unknown (an older host).
+    var unreadNotificationCount = 0
 
     var id: RemoteKageSelection { selection }
   }
@@ -118,20 +129,24 @@ struct RemoteKageSidebarModel: Equatable {
 
   static func make(
     hosts: [RemoteKageHost],
-    hostStates: [RemoteKageHost.ID: RemoteKageFeature.HostState]
+    hostStates: [RemoteKageHost.ID: RemoteKageFeature.HostState],
+    notificationReads: [RemoteKageHost.ID: RemoteKageNotificationReads] = [:]
   ) -> Self {
     Self(
       hosts: hosts.map { host in
         let hostState = hostStates[host.id] ?? RemoteKageFeature.HostState()
         let snapshot = hostState.lastSnapshot
-        let groups = snapshot.map { groups(for: $0, hostID: host.id) }
+        let groups = snapshot.map {
+          groups(for: $0, hostID: host.id, reads: notificationReads[host.id])
+        }
         let isAwaitingInput = groups?.contains(where: \.isAwaitingInput) ?? false
         return Host(
           id: host.id,
           name: host.name,
           indicator: RemoteKageHostIndicator.make(status: hostState.status, snapshot: snapshot),
           groups: groups,
-          isAwaitingInput: isAwaitingInput
+          isAwaitingInput: isAwaitingInput,
+          hasUnreadNotifications: groups?.contains(where: \.hasUnreadNotifications) ?? false
         )
       }
     )
@@ -167,24 +182,39 @@ struct RemoteKageSidebarModel: Equatable {
   /// The host's own grouping: its workspaces in switcher order (empty ones
   /// omitted), each with its repositories in sidebar order, then the
   /// repositories in no (or an unknown) workspace.
-  static func groups(for snapshot: HostSnapshot, hostID: RemoteKageHost.ID) -> [Group] {
+  static func groups(
+    for snapshot: HostSnapshot,
+    hostID: RemoteKageHost.ID,
+    reads: RemoteKageNotificationReads? = nil
+  ) -> [Group] {
     let workspaceIDs = Set(snapshot.workspaces.map(\.id))
     var groups: [Group] = snapshot.workspaces.compactMap { workspace in
       let repositories = snapshot.repositories
         .filter { $0.workspaceID == workspace.id }
-        .map { repository(from: $0, hostID: hostID) }
+        .map { repository(from: $0, hostID: hostID, reads: reads) }
       guard !repositories.isEmpty else { return nil }
       return Group(id: .workspace(workspace.id), title: workspace.name, repositories: repositories)
     }
     let ungrouped = snapshot.repositories
       .filter { repository in repository.workspaceID.map { !workspaceIDs.contains($0) } ?? true }
-      .map { repository(from: $0, hostID: hostID) }
+      .map { repository(from: $0, hostID: hostID, reads: reads) }
     if !ungrouped.isEmpty {
       groups.append(
         Group(id: .ungrouped, title: groups.isEmpty ? nil : ungroupedTitle, repositories: ungrouped)
       )
     }
     return groups
+  }
+
+  /// The worktree's unread count with the pending reads applied; 0 for a host
+  /// that does not report notifications (never read as "unread").
+  static func unreadNotificationCount(
+    of worktree: HostSnapshot.Worktree,
+    reads: RemoteKageNotificationReads?
+  ) -> Int {
+    guard let count = worktree.unreadNotificationCount ?? worktree.notifications?.count else { return 0 }
+    guard let reads else { return count }
+    return reads.unreadCount(count, among: worktree.notifications ?? [], worktreeID: worktree.id)
   }
 
   /// Every agent across `tabs`, duplicates kept, as badge instances.
@@ -213,7 +243,8 @@ struct RemoteKageSidebarModel: Equatable {
 
   private static func repository(
     from repository: HostSnapshot.Repository,
-    hostID: RemoteKageHost.ID
+    hostID: RemoteKageHost.ID,
+    reads: RemoteKageNotificationReads?
   ) -> Repository {
     Repository(
       id: repository.id,
@@ -232,7 +263,8 @@ struct RemoteKageSidebarModel: Equatable {
           unknownAgentCount: agents.unknownCount,
           isAwaitingInput: worktree.tabs.contains(where: \.isAwaitingInput),
           isBusy: worktree.tabs.contains(where: \.isBusy),
-          branch: worktree.branch
+          branch: worktree.branch,
+          unreadNotificationCount: unreadNotificationCount(of: worktree, reads: reads)
         )
       }
     )

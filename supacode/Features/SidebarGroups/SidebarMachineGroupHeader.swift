@@ -19,6 +19,8 @@ struct SidebarMachineHeading<Accessory: View>: View {
   var summary: String?
   /// Marks a collapsed machine that hides an agent waiting for input.
   var isAwaitingInput = false
+  /// Marks a collapsed machine that hides unread notifications.
+  var hasUnreadNotifications = false
   @ViewBuilder var accessory: Accessory
 
   var body: some View {
@@ -53,6 +55,9 @@ struct SidebarMachineHeading<Accessory: View>: View {
           if !isExpanded {
             if isAwaitingInput {
               RemoteKageAwaitingInputMark()
+            }
+            if hasUnreadNotifications {
+              SidebarUnreadDot()
             }
             if let summary {
               Text(summary)
@@ -183,6 +188,17 @@ struct SidebarWorkspaceBandMenu: View {
     .accessibilityLabel("Switch workspace")
     .accessibilityValue(activeTitle)
     .help("Switch workspace (now \(activeTitle)): create, rename, or delete one to filter the projects shown")
+  }
+}
+
+/// The orange unread mark local worktree rows show, for remote rows and a
+/// collapsed host heading.
+struct SidebarUnreadDot: View {
+  var body: some View {
+    Circle()
+      .fill(.orange)
+      .frame(width: 6, height: 6)
+      .accessibilityLabel("Unread notifications")
   }
 }
 

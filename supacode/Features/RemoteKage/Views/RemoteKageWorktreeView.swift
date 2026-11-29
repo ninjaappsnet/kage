@@ -180,6 +180,12 @@ private struct RemoteKageWorktreeContent: View {
       guard let newValue, store.selectedTabByWorktree[selection] != newValue else { return }
       store.send(.selectTab(selection, tabID: newValue))
     }
+    // Seen by viewing, as focusing a local surface is: the shown tab's unread
+    // notifications are marked read on the host, now and as new ones land.
+    .task(id: RemoteKageShownTab(tabID: selectedTabID, unreadIDs: shownTabUnreadIDs(selectedTabID))) {
+      guard let selectedTabID, !shownTabUnreadIDs(selectedTabID).isEmpty else { return }
+      store.send(.remoteTabShown(selection, tabID: selectedTabID))
+    }
     // Holds the host's file channel while the explorer or the viewer is on
     // screen; leaving (or closing both) releases it, and it closes 30 s later.
     .task(id: RemoteKageFilesLease(hostID: host.id, isNeeded: needsFiles)) {
@@ -233,6 +239,11 @@ private struct RemoteKageWorktreeContent: View {
         runDebugCommand(command)
       }
     #endif
+  }
+
+  private func shownTabUnreadIDs(_ tabID: String?) -> [String] {
+    guard let tabID else { return [] }
+    return (store.state.notifications(for: selection) ?? []).filter { $0.tabID == tabID }.map(\.id)
   }
 
   private func toggleFileExplorer() {
@@ -577,4 +588,11 @@ private struct RemoteKageNewTabControls: View {
     }
     .foregroundStyle(.secondary)
   }
+}
+
+/// The `.task` identity for "this tab is on screen with these unread
+/// notifications": a change of either re-runs the seen-by-viewing read.
+private struct RemoteKageShownTab: Hashable {
+  let tabID: String?
+  let unreadIDs: [String]
 }

@@ -49,6 +49,21 @@ nonisolated struct RemoteKageClient: Sendable {
     @Sendable (
       _ host: RemoteKageHost, _ cliPath: String, _ worktreeID: String, _ tabID: String, _ accountID: String
     ) async throws -> Void
+  /// Marks a notification of a host worktree read or dismisses it, or every one
+  /// of the worktree's when `notificationID` is nil
+  /// (`supacode host notifications read|dismiss`). An older host answers with
+  /// `RemoteKageError.needsUpdate`.
+  var notificationCommand:
+    @Sendable (
+      _ host: RemoteKageHost, _ cliPath: String, _ action: RemoteKageNotificationCommand.Action,
+      _ worktreeID: String, _ notificationID: String?
+    ) async throws -> Void
+  /// Runs a pull request action on the host (`supacode host pr <action>`). An
+  /// older host answers with `RemoteKageError.needsUpdate`.
+  var pullRequestCommand:
+    @Sendable (
+      _ host: RemoteKageHost, _ cliPath: String, _ worktreeID: String, _ action: HostPullRequestRequest.Action
+    ) async throws -> Void
 }
 
 nonisolated extension RemoteKageClient: DependencyKey {
@@ -60,7 +75,10 @@ nonisolated extension RemoteKageClient: DependencyKey {
     let cliPaths = LockIsolated<[RemoteKageHost.ID: String]>([:])
     return Self(
       snapshot: { host in
-        let cliPath = cliPaths.value[host.id] ?? RemoteKageCommand.defaultCLIPath
+        // A Debug override (KAGE_REMOTE_CLI_PATH_OVERRIDE) wins, so a sandbox
+        // can poll a CLI the host's Kage does not ship yet.
+        let cliPath = RemoteKageServeCommand.cliPath(
+          reported: cliPaths.value[host.id], environment: ProcessInfo.processInfo.environment)
         do {
           let stdout = try await RemoteKageTransport.run(
             host: host,
@@ -119,6 +137,23 @@ nonisolated extension RemoteKageClient: DependencyKey {
           arguments: RemoteKageCommand.restartTabArguments(worktreeID: worktreeID, tabID: tabID, accountID: accountID),
           timeout: RemoteKageCommand.newTabTimeout
         )
+      },
+      notificationCommand: { host, cliPath, action, worktreeID, notificationID in
+        _ = try await RemoteKageTransport.run(
+          host: host,
+          executable: cliPath,
+          arguments: RemoteKageNotificationCommand.arguments(
+            action: action, worktreeID: worktreeID, notificationID: notificationID),
+          timeout: RemoteKageNotificationCommand.timeout
+        )
+      },
+      pullRequestCommand: { host, cliPath, worktreeID, action in
+        _ = try await RemoteKageTransport.run(
+          host: host,
+          executable: cliPath,
+          arguments: RemoteKagePullRequestCommand.arguments(worktreeID: worktreeID, action: action),
+          timeout: RemoteKageCommand.newTabTimeout
+        )
       }
     )
   }()
@@ -129,7 +164,9 @@ nonisolated extension RemoteKageClient: DependencyKey {
     send: unimplemented("RemoteKageClient.send"),
     newTab: unimplemented("RemoteKageClient.newTab"),
     newClaudeAccountTab: unimplemented("RemoteKageClient.newClaudeAccountTab"),
-    restartTab: unimplemented("RemoteKageClient.restartTab")
+    restartTab: unimplemented("RemoteKageClient.restartTab"),
+    notificationCommand: unimplemented("RemoteKageClient.notificationCommand"),
+    pullRequestCommand: unimplemented("RemoteKageClient.pullRequestCommand")
   )
 }
 
