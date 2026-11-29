@@ -1,5 +1,4 @@
 import ComposableArchitecture
-import ConcurrencyExtras
 import Dependencies
 import DependenciesTestSupport
 import Foundation
@@ -22,47 +21,10 @@ struct RemoteKageNotificationReadsExplorerTests {
     #expect(result.reachedAcknowledgedRead)
   }
 
-  @Test(.dependencies) func theGuaranteesRestOnACancelledFetchNeverAnswering() {
+  @Test(.dependencies) func aReplacedFetchThatStillAnswersCannotBringAReadBack() {
     let result = RemoteKageReadExplorer(host: .appliesReads, cancelledFetchesCanAnswer: true).explore()
-    let assumption = "TCA drops a cancelled effect's send; if a cancelled fetch could still answer, this is what breaks"
-    withKnownIssue(Comment(rawValue: assumption)) {
-      if let violation = result.violation { Issue.record("\(violation)") }
-    }
-  }
-
-  @Test(.dependencies) func aFetchStartedBeforeAnAcknowledgedReadIsCancelledNotApplied() async {
-    let clock = TestClock()
-    let calls = LockIsolated(0)
-    let store = TestStore(initialState: RemoteKageReadExplorer.onlineState()) {
-      RemoteKageFeature()
-    } withDependencies: {
-      $0.continuousClock = clock
-      $0.date = .constant(RemoteKageReadExplorer.now)
-      $0.remoteKageClient.notificationCommand = { _, _, _, _, _ in }
-      $0.remoteKageClient.snapshot = { _ in
-        let call = calls.withValue { calls in
-          calls += 1
-          return calls
-        }
-        try await clock.sleep(for: .seconds(call == 1 ? 60 : 1))
-        return RemoteKageReadExplorer.snapshot(unread: call == 1)
-      }
-    }
-    store.exhaustivity = .off(showSkippedAssertions: false)
-    let selection = RemoteKagePollingFixtures.selection
-
-    await store.send(.pollTick)
-    await store.send(.notificationsRead(selection, notificationID: "n1"))
-    await store.receive(\.notificationSyncSucceeded)
-    await clock.advance(by: .seconds(1))
-    await store.receive(\.snapshotResponse)
-    await clock.advance(by: .seconds(60))
-    await store.skipReceivedActions(strict: false)
-
-    #expect(calls.value == 2)
-    #expect(store.state.notifications(for: selection)?.map(\.id) == [])
-    #expect(store.state.unreadNotificationCount(for: selection) == 0)
-    await store.skipInFlightEffects(strict: false)
+    #expect(result.violation == nil, "\(result.violation?.description ?? "")")
+    #expect(result.reachedAcknowledgedRead)
   }
 }
 
