@@ -47,19 +47,32 @@ jobs:
       - uses: actions/checkout@v6
         with:
           submodules: recursive
-      - uses: ./.github/actions/setup-macos
+      # Overtaken by a newer push? That run builds and tests this commit's changes
+      # too, so this one stops (green) instead of doing the same work twice. A
+      # release commit never stops. Re-checked before the slow steps below.
+      - name: Bow out if a newer run supersedes this one
+        if: env.SUPERSEDED != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash ./.github/scripts/superseded.sh
+      - if: env.SUPERSEDED != 'true'
+        uses: ./.github/actions/setup-macos
         with:
           # The remote-shell quoting suite runs its generated ssh command through
           # a real fish parser. Without this the whole suite goes red here, which
           # blocks the stable release — `ci.yml` has always passed it.
           install-fish: true
       - parallel:
-          - run: make lint
-          - run: make inspect-dependencies
-      - run: make build-app
+          - if: env.SUPERSEDED != 'true'
+            run: make lint
+          - if: env.SUPERSEDED != 'true'
+            run: make inspect-dependencies
+      - if: env.SUPERSEDED != 'true'
+        run: make build-app
         env:
           XCODEBUILD_FLAGS: -showBuildTimingSummary
-      - run: make test
+      - if: env.SUPERSEDED != 'true'
+        run: make test
 
   check:
     runs-on: ubuntu-latest
@@ -84,6 +97,9 @@ jobs:
     runs-on: [self-hosted, macOS, ARM64, kage-release]
     needs: [check]
     if: needs.check.outputs.should_skip != 'true'
+    outputs:
+      # true when a newer run took over (superseded.sh); tip publishing skips.
+      superseded: ${{ steps.bowed-out.outputs.superseded }}
     permissions:
       contents: read
       id-token: write
@@ -103,11 +119,21 @@ jobs:
       - uses: actions/checkout@v6
         with:
           submodules: recursive
-      - uses: ./.github/actions/setup-macos
+      # Overtaken by a newer push? That run builds and tests this commit's changes
+      # too, so this one stops (green) instead of doing the same work twice. A
+      # release commit never stops. Re-checked before the slow steps below.
+      - name: Bow out if a newer run supersedes this one
+        if: env.SUPERSEDED != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash ./.github/scripts/superseded.sh
+      - if: env.SUPERSEDED != 'true'
+        uses: ./.github/actions/setup-macos
         with:
           disable-tools: spm:swiftlang/swift-format
       - parallel:
-          - name: Prepare build overrides
+          - if: env.SUPERSEDED != 'true'
+            name: Prepare build overrides
             run: |
               set -euo pipefail
               # Epoch build number: monotonic, computed once here so the single binary reused by tip and stable carries one version.
@@ -118,7 +144,8 @@ jobs:
               EOF
               echo "BUILD_NUMBER=$BUILD_NUMBER" >> "$GITHUB_ENV"
               echo "XCODE_XCCONFIG_FILE=$PWD/build/ReleaseOverrides.xcconfig" >> "$GITHUB_ENV"
-          - name: Setup keychain
+          - if: env.SUPERSEDED != 'true'
+            name: Setup keychain
             run: |
               echo "$DEVELOPER_ID_CERT_P12" | base64 --decode > build-cert.p12
               security create-keychain -p "$KEYCHAIN_PASSWORD" build.keychain
@@ -134,13 +161,20 @@ jobs:
                 exit 1
               fi
               echo "DEVELOPER_ID_IDENTITY_SHA=$DEVELOPER_ID_IDENTITY_SHA" >> "$GITHUB_ENV"
-      - name: Archive workspace
+      - name: Re-check before archiving
+        if: env.SUPERSEDED != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash ./.github/scripts/superseded.sh
+      - if: env.SUPERSEDED != 'true'
+        name: Archive workspace
         run: make archive
       # signingCertificate takes the SHA-1 of the identity imported into build.keychain,
       # not its name. The runner's login keychain can hold a different certificate with
       # the same "Developer ID Application: …" name; selecting by name let the export
       # pick that one, whose key is locked in the runner session (errSecInternalComponent).
-      - run: |
+      - if: env.SUPERSEDED != 'true'
+        run: |
           cat > build/ExportOptions.plist <<EOF
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -158,7 +192,8 @@ jobs:
           </plist>
           EOF
           make export-archive
-      - name: Re-sign frameworks
+      - if: env.SUPERSEDED != 'true'
+        name: Re-sign frameworks
         run: |
           set -ex
           APP_PATH="$(find build/export -name "Kage.app" -maxdepth 3 -print -quit)"
@@ -170,12 +205,14 @@ jobs:
       # Release-only regression guard: the unit tests build Debug and cannot reach
       # this. At -O the optimizer miscompiled MarkdownUI's `Markdown: View`
       # associated-type witness and every .md file aborted the app on open.
-      - name: Smoke-check the markdown renderer
+      - if: env.SUPERSEDED != 'true'
+        name: Smoke-check the markdown renderer
         run: |
           set -euo pipefail
           APP_PATH="$(find build/export -name "Kage.app" -maxdepth 3 -print -quit)"
           SUPACODE_MD_SMOKE=1 "$APP_PATH/Contents/MacOS/Kage"
-      - name: Store notarization credentials
+      - if: env.SUPERSEDED != 'true'
+        name: Store notarization credentials
         run: |
           echo "$APPLE_NOTARIZATION_KEY" > notarization_key.p8
           xcrun notarytool store-credentials "notarytool-profile" \
@@ -187,12 +224,19 @@ jobs:
       # Before the DMG is built, so the image carries an app that already has its
       # ticket. Stapling the app after create-dmg only fixes the copy left in
       # build/export — the one users drag out of the DMG stays ticketless.
-      - name: Notarize and staple the app
+      - name: Re-check before notarizing
+        if: env.SUPERSEDED != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash ./.github/scripts/superseded.sh
+      - if: env.SUPERSEDED != 'true'
+        name: Notarize and staple the app
         run: |
           set -euo pipefail
           APP_PATH="$(find build/export -name "Kage.app" -maxdepth 3 -print -quit)"
           bash ./.github/scripts/notarize.sh "$APP_PATH" "notarytool-profile"
-      - name: Build DMG
+      - if: env.SUPERSEDED != 'true'
+        name: Build DMG
         run: |
           APP_PATH="$(find build/export -name "Kage.app" -maxdepth 3 -print -quit)"
 
@@ -207,15 +251,18 @@ jobs:
           fi
       # The app inside was already notarized and stapled above; this covers the
       # image itself so the download carries its own ticket too.
-      - name: Notarize and staple the DMG
+      - if: env.SUPERSEDED != 'true'
+        name: Notarize and staple the DMG
         run: |
           set -euo pipefail
           bash ./.github/scripts/notarize.sh build/Kage.dmg "notarytool-profile"
-      - name: Create app zip for Sparkle
+      - if: env.SUPERSEDED != 'true'
+        name: Create app zip for Sparkle
         run: |
           APP_PATH="$(find build/export -name "Kage.app" -maxdepth 3 -print -quit)"
           ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" build/Kage.app.zip
-      - name: Generate tip appcast
+      - if: env.SUPERSEDED != 'true'
+        name: Generate tip appcast
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -244,7 +291,8 @@ jobs:
           sed -i '' 's|<enclosure |<sparkle:channel>tip</sparkle:channel>\n            <enclosure |' "$STAGING/appcast.xml"
           cp "$STAGING/appcast.xml" build/appcast.xml
           find "$STAGING" -name "*.delta" -exec cp {} build/ \; 2>/dev/null || true
-      - uses: actions/upload-artifact@v6
+      - if: env.SUPERSEDED != 'true'
+        uses: actions/upload-artifact@v6
         with:
           name: build-artifacts
           path: |
@@ -256,6 +304,10 @@ jobs:
       # A hosted runner is discarded after the job; a self-hosted one is not, so the
       # signing keychain and the search-list/default changes above have to be undone
       # or they outlive the run and break the machine's normal keychain use.
+      - name: Report whether this run bowed out
+        id: bowed-out
+        if: always()
+        run: echo "superseded=${SUPERSEDED:-false}" >> "$GITHUB_OUTPUT"
       - name: Restore keychain state
         if: always()
         run: |
@@ -272,6 +324,7 @@ jobs:
   detect:
     runs-on: ubuntu-latest
     needs: [build]
+    if: needs.build.outputs.superseded != 'true'
     permissions:
       contents: read
     outputs:
@@ -303,7 +356,8 @@ jobs:
   tag:
     runs-on: ubuntu-latest
     needs: [check, build]
-    if: needs.check.outputs.should_skip != 'true'
+    # A run that bowed out has no binary; the newer run moves tip instead.
+    if: needs.check.outputs.should_skip != 'true' && needs.build.outputs.superseded != 'true'
     permissions:
       contents: write
     steps:
@@ -433,7 +487,7 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     needs: [check, build, tag, publish-stable]
-    if: ${{ !cancelled() && needs.check.outputs.should_skip != 'true' && needs.build.result == 'success' && needs.tag.result == 'success' && (needs.publish-stable.result == 'success' || needs.publish-stable.result == 'skipped') }}
+    if: ${{ !cancelled() && needs.check.outputs.should_skip != 'true' && needs.build.result == 'success' && needs.build.outputs.superseded != 'true' && needs.tag.result == 'success' && (needs.publish-stable.result == 'success' || needs.publish-stable.result == 'skipped') }}
     permissions:
       contents: write
     steps:

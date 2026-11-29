@@ -24,6 +24,17 @@ Deliberately *not* ignored, because they change what gets built or tested:
 code — `supacode/`, `Features/`, `Resources/`, `Project.swift`, `Info.plist`,
 package dependencies. Never a deliberate act; just merge.
 
+**Superseded runs bow out.** `main.yml`'s macOS jobs run
+`.github/scripts/superseded.sh` at the start, before archiving and before
+notarizing. When a newer `main.yml` run on `main` exists (queued, running or
+done, not cancelled or skipped), the older run skips its remaining steps, ends
+green and leaves `tip` to the newer run, which builds the same changes and
+more. A merge followed by a version bump therefore notarizes once, not twice.
+A release commit (its `v<MARKETING_VERSION>` tag points at the SHA) never bows
+out, and neither does a run that can't read the tag or the run list. A push
+skipped by `paths-ignore` starts no run, so it never takes an app build's place.
+Tests: `bash .github/scripts/superseded_test.sh` (stubbed `gh` / `git`, needs `jq`).
+
 **Versioned release.** Only via `make bump-and-release VERSION=x.y.z`, and only
 when a user-facing change is complete and the maintainer asks for it. Never bump
 a version unprompted.
