@@ -1,9 +1,10 @@
 import Foundation
 import Sharing
 
-/// Which remote hosts and which of a host's workspaces are collapsed in the
-/// sidebar. Stores only what is collapsed, so a new host or workspace is open
-/// by default. Persisted as one JSON string in `UserDefaults`; kept out of
+/// Which remote hosts and which of their branch groups are collapsed in the
+/// sidebar. Stores only what is collapsed, so a new host or group is open by
+/// default. (A host's workspaces are not collapsed but picked, like This Mac's:
+/// `RemoteKageWorkspaceFilter`.) Persisted as one JSON string in `UserDefaults`; kept out of
 /// `SidebarStructure` so toggling a remote group never touches local rows.
 nonisolated struct RemoteKageSidebarExpansion: Equatable, RawRepresentable, Sendable {
   private var collapsed: Set<String> = []
@@ -26,20 +27,8 @@ nonisolated struct RemoteKageSidebarExpansion: Equatable, RawRepresentable, Send
     !collapsed.contains(Self.key(host: hostID))
   }
 
-  func isGroupExpanded(host hostID: RemoteKageHost.ID, group: RemoteKageSidebarModel.Group.GroupID) -> Bool {
-    !collapsed.contains(Self.key(host: hostID, group: group))
-  }
-
   mutating func setHost(_ hostID: RemoteKageHost.ID, expanded: Bool) {
     set(Self.key(host: hostID), expanded: expanded)
-  }
-
-  mutating func setGroup(
-    host hostID: RemoteKageHost.ID,
-    group: RemoteKageSidebarModel.Group.GroupID,
-    expanded: Bool
-  ) {
-    set(Self.key(host: hostID, group: group), expanded: expanded)
   }
 
   /// The repository's collapsed branch groups (`RemoteKageBranchNesting`).
@@ -76,14 +65,12 @@ nonisolated struct RemoteKageSidebarExpansion: Equatable, RawRepresentable, Send
     return "\(hostID.uuidString)/branch/\(encoded)/"
   }
 
-  /// Opens the host and the workspace the target names, leaving everything
-  /// else as the user left it.
+  /// Opens the host and the branch groups above the target, leaving
+  /// everything else as the user left it. (The workspace is
+  /// `RemoteKageWorkspaceFilter.revealing`'s job.)
   func revealing(_ target: RemoteKageSidebarModel.RevealTarget) -> Self {
     var next = self
     next.setHost(target.hostID, expanded: true)
-    if let groupID = target.groupID {
-      next.setGroup(host: target.hostID, group: groupID, expanded: true)
-    }
     if let repositoryID = target.repositoryID, let branch = target.branch {
       // Every group prefix above the branch, as `SidebarBranchNesting.ancestorPrefixes`.
       let parts = branch.split(separator: "/", omittingEmptySubsequences: true)
@@ -108,13 +95,6 @@ nonisolated struct RemoteKageSidebarExpansion: Equatable, RawRepresentable, Send
 
   private static func key(host hostID: RemoteKageHost.ID) -> String {
     hostID.uuidString
-  }
-
-  private static func key(host hostID: RemoteKageHost.ID, group: RemoteKageSidebarModel.Group.GroupID) -> String {
-    switch group {
-    case .workspace(let id): "\(hostID.uuidString)/workspace/\(id)"
-    case .ungrouped: "\(hostID.uuidString)/ungrouped"
-    }
   }
 }
 

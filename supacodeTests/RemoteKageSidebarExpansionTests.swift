@@ -12,82 +12,47 @@ struct RemoteKageSidebarExpansionTests {
     let expansion = RemoteKageSidebarExpansion()
 
     #expect(expansion.isHostExpanded(hostA))
-    #expect(expansion.isGroupExpanded(host: hostA, group: .workspace("w1")))
-    #expect(expansion.isGroupExpanded(host: hostA, group: .ungrouped))
+    #expect(expansion.collapsedBranchGroups(host: hostA, repository: "/r/a").isEmpty)
   }
 
-  @Test func collapsingAHostLeavesOtherHostsAndItsOwnGroupsAlone() {
+  @Test func collapsingAHostLeavesOtherHostsAlone() {
     var expansion = RemoteKageSidebarExpansion()
 
     expansion.setHost(hostA, expanded: false)
 
     #expect(!expansion.isHostExpanded(hostA))
     #expect(expansion.isHostExpanded(hostB))
-    #expect(expansion.isGroupExpanded(host: hostA, group: .workspace("w1")))
-  }
-
-  @Test func groupsAreKeyedPerHostAndWorkspace() {
-    var expansion = RemoteKageSidebarExpansion()
-
-    expansion.setGroup(host: hostA, group: .workspace("w1"), expanded: false)
-    expansion.setGroup(host: hostB, group: .ungrouped, expanded: false)
-
-    #expect(!expansion.isGroupExpanded(host: hostA, group: .workspace("w1")))
-    #expect(expansion.isGroupExpanded(host: hostA, group: .workspace("w2")))
-    #expect(expansion.isGroupExpanded(host: hostA, group: .ungrouped))
-    #expect(expansion.isGroupExpanded(host: hostB, group: .workspace("w1")))
-    #expect(!expansion.isGroupExpanded(host: hostB, group: .ungrouped))
-    #expect(expansion.isHostExpanded(hostA))
-  }
-
-  @Test func aWorkspaceNamedLikeUngroupedIsNotConfusedWithIt() {
-    var expansion = RemoteKageSidebarExpansion()
-
-    expansion.setGroup(host: hostA, group: .workspace("ungrouped"), expanded: false)
-
-    #expect(expansion.isGroupExpanded(host: hostA, group: .ungrouped))
   }
 
   @Test func expandingAgainForgetsTheCollapse() {
     var expansion = RemoteKageSidebarExpansion()
     expansion.setHost(hostA, expanded: false)
-    expansion.setGroup(host: hostA, group: .workspace("w1"), expanded: false)
 
     expansion.setHost(hostA, expanded: true)
-    expansion.setGroup(host: hostA, group: .workspace("w1"), expanded: true)
 
     #expect(expansion == RemoteKageSidebarExpansion())
   }
 
-  @Test func revealingOpensTheHostAndTheWorkspaceButNothingElse() {
+  @Test func revealingOpensTheHostAndTheBranchGroupsAboveTheWorktreeButNothingElse() {
     var expansion = RemoteKageSidebarExpansion()
     expansion.setHost(hostA, expanded: false)
-    expansion.setGroup(host: hostA, group: .workspace("w1"), expanded: false)
-    expansion.setGroup(host: hostA, group: .workspace("w2"), expanded: false)
     expansion.setHost(hostB, expanded: false)
+    let feature = RemoteKageBranchNesting.GroupKey(bucket: .unpinned, prefix: "feature")
+    let other = RemoteKageBranchNesting.GroupKey(bucket: .unpinned, prefix: "other")
+    expansion.setBranchGroup(host: hostA, repository: "/r/a", feature, expanded: false)
+    expansion.setBranchGroup(host: hostA, repository: "/r/a", other, expanded: false)
 
-    let revealed = expansion.revealing(.init(hostID: hostA, groupID: .workspace("w1")))
+    let revealed = expansion.revealing(
+      .init(hostID: hostA, groupID: .workspace("w1"), repositoryID: "/r/a", branch: "feature/login"))
 
     #expect(revealed.isHostExpanded(hostA))
-    #expect(revealed.isGroupExpanded(host: hostA, group: .workspace("w1")))
-    #expect(!revealed.isGroupExpanded(host: hostA, group: .workspace("w2")))
     #expect(!revealed.isHostExpanded(hostB))
-  }
-
-  @Test func revealingAHostWithoutKnownGroupOnlyOpensTheHost() {
-    var expansion = RemoteKageSidebarExpansion()
-    expansion.setHost(hostA, expanded: false)
-    expansion.setGroup(host: hostA, group: .ungrouped, expanded: false)
-
-    let revealed = expansion.revealing(.init(hostID: hostA, groupID: nil))
-
-    #expect(revealed.isHostExpanded(hostA))
-    #expect(!revealed.isGroupExpanded(host: hostA, group: .ungrouped))
+    #expect(revealed.collapsedBranchGroups(host: hostA, repository: "/r/a") == [other])
   }
 
   @Test func revealingSomethingAlreadyVisibleChangesNothing() {
     var expansion = RemoteKageSidebarExpansion()
-    expansion.setGroup(host: hostB, group: .workspace("w9"), expanded: false)
+    expansion.setHost(hostB, expanded: false)
 
     let revealed = expansion.revealing(.init(hostID: hostA, groupID: .workspace("w1")))
 
@@ -97,8 +62,8 @@ struct RemoteKageSidebarExpansionTests {
   @Test func roundTripsThroughItsPersistedRawValue() throws {
     var expansion = RemoteKageSidebarExpansion()
     expansion.setHost(hostA, expanded: false)
-    expansion.setGroup(host: hostB, group: .workspace("w1"), expanded: false)
-    expansion.setGroup(host: hostB, group: .ungrouped, expanded: false)
+    expansion.setBranchGroup(
+      host: hostB, repository: "/r/b", .init(bucket: .pinned, prefix: "feat"), expanded: false)
 
     let restored = try #require(RemoteKageSidebarExpansion(rawValue: expansion.rawValue))
 

@@ -46,7 +46,6 @@ private struct RemoteKageWorktreeContent: View {
   let snapshot: HostSnapshot?
   /// Shared with local worktrees, so ⌥⌘E means the same thing everywhere.
   @Shared(.appStorage("fileExplorerVisible")) private var isFileExplorerVisible = false
-  @Shared(.settingsFile) private var settingsFile
   /// One viewer per remote worktree, so switching worktrees and back keeps an
   /// unsaved buffer instead of dropping it.
   @State private var viewers: [RemoteKageSelection: FileViewerModel] = [:]
@@ -102,22 +101,11 @@ private struct RemoteKageWorktreeContent: View {
         .transition(.move(edge: .leading).combined(with: .opacity))
       }
       VStack(spacing: 0) {
-        RemoteKageWorktreeHeader(
-          title: RemoteKageWorktreeDetail.title(
-            hostName: host.name,
-            snapshot: snapshot,
-            worktreeID: selection.worktreeID
-          ),
-          hostName: host.name,
-          isFileExplorerVisible: isFileExplorerVisible,
-          fileExplorerShortcut: AppShortcuts.toggleFileExplorer.effective(from: settingsFile.global.shortcutOverrides),
-          toggleFileExplorer: toggleFileExplorer,
-          newTab: { command in store.send(.newTab(selection, command: command)) },
-          claudeAccounts: claudeAccounts,
-          newClaudeTab: { accountID in store.send(.newTabWithClaudeAccount(selection, accountID: accountID)) }
-        )
+        // The title and the file explorer toggle live in the window toolbar
+        // (`RemoteKageToolbarContent`), like a local worktree's.
         RemoteKageTabStrip(
           hostID: host.id,
+          hostName: host.name,
           tabs: worktree.tabs,
           selectedTabID: selectedTabID,
           attachedTabs: store.attachedTabs,
@@ -126,7 +114,9 @@ private struct RemoteKageWorktreeContent: View {
           select: { tabID in store.send(.selectTab(selection, tabID: tabID)) },
           restart: { tab, account in
             pendingRestart = RemoteKageRestartRequest(tabID: tab.id, tabTitle: tab.title, account: account)
-          }
+          },
+          newTab: { command in store.send(.newTab(selection, command: command)) },
+          newClaudeTab: { accountID in store.send(.newTabWithClaudeAccount(selection, accountID: accountID)) }
         )
         Divider()
         HStack(spacing: 0) {
@@ -321,71 +311,6 @@ private struct RemoteKageFilesLease: Hashable {
   let isNeeded: Bool
 }
 
-private struct RemoteKageWorktreeHeader: View {
-  let title: String
-  let hostName: String
-  let isFileExplorerVisible: Bool
-  let fileExplorerShortcut: AppShortcut?
-  let toggleFileExplorer: () -> Void
-  let newTab: (_ command: String?) -> Void
-  let claudeAccounts: [HostSnapshot.ClaudeAccountInfo]
-  let newClaudeTab: (_ accountID: String) -> Void
-
-  var body: some View {
-    HStack(spacing: 8) {
-      Button(action: toggleFileExplorer) {
-        Image(systemName: "folder")
-          .symbolVariant(isFileExplorerVisible ? .fill : .none)
-          .accessibilityLabel(isFileExplorerVisible ? "Hide File Explorer" : "Show File Explorer")
-      }
-      .buttonStyle(.borderless)
-      .help(
-        AppShortcut.helpText(
-          isFileExplorerVisible ? "Hide the files of \(hostName)" : "Browse the files of \(hostName)",
-          shortcut: fileExplorerShortcut
-        )
-      )
-      Image(systemName: "desktopcomputer")
-        .foregroundStyle(.secondary)
-        .accessibilityHidden(true)
-      Text(title)
-        .appFont(.headline)
-        .lineLimit(1)
-        .truncationMode(.middle)
-      Spacer(minLength: 8)
-      Button("New Tab", systemImage: "plus") {
-        newTab(nil)
-      }
-      .help("Open a new shell tab in this worktree on \(hostName)")
-      if claudeAccounts.isEmpty {
-        Button("New Claude Tab", systemImage: "sparkles") {
-          newTab("claude")
-        }
-        .help("Open a new tab running claude in this worktree on \(hostName)")
-      } else {
-        Menu {
-          Section("New Claude Tab as") {
-            ForEach(claudeAccounts, id: \.id) { account in
-              Button(account.menuTitle) {
-                newClaudeTab(account.id)
-              }
-              .help("Open a new tab on \(hostName) running claude as \(account.name)")
-            }
-          }
-        } label: {
-          Label("New Claude Tab", systemImage: "sparkles")
-        } primaryAction: {
-          newTab("claude")
-        }
-        .fixedSize()
-        .help("Open a new tab running claude in this worktree on \(hostName); the arrow picks the Claude account")
-      }
-    }
-    .padding(.horizontal, 12)
-    .padding(.vertical, 8)
-  }
-}
-
 /// A restart asked for from a tab's context menu, awaiting confirmation.
 private struct RemoteKageRestartRequest: Equatable {
   let tabID: String
@@ -395,6 +320,7 @@ private struct RemoteKageRestartRequest: Equatable {
 
 private struct RemoteKageTabStrip: View {
   let hostID: RemoteKageHost.ID
+  let hostName: String
   let tabs: [HostSnapshot.Tab]
   let selectedTabID: String?
   let attachedTabs: Set<RemoteKageTabKey>
@@ -402,8 +328,24 @@ private struct RemoteKageTabStrip: View {
   let restartingTabs: Set<RemoteKageTabKey>
   let select: (String) -> Void
   let restart: (HostSnapshot.Tab, HostSnapshot.ClaudeAccountInfo) -> Void
+  let newTab: (_ command: String?) -> Void
+  let newClaudeTab: (_ accountID: String) -> Void
 
   var body: some View {
+    HStack(spacing: 4) {
+      tabList
+      RemoteKageNewTabControls(
+        hostName: hostName,
+        claudeAccounts: claudeAccounts,
+        newTab: newTab,
+        newClaudeTab: newClaudeTab
+      )
+      .padding(.trailing, 10)
+      .padding(.bottom, 6)
+    }
+  }
+
+  private var tabList: some View {
     ScrollView(.horizontal) {
       HStack(spacing: 4) {
         ForEach(tabs) { tab in
@@ -580,5 +522,59 @@ private struct RemoteKageTabActionBar: View {
         .disabled(true)
         .help(reason)
     }
+  }
+}
+
+/// The new-tab controls at the right end of a remote worktree's tab strip,
+/// where a local worktree's strip has them: `+` opens a shell tab, the
+/// chevron menu a Claude tab (as any of the host's accounts).
+private struct RemoteKageNewTabControls: View {
+  let hostName: String
+  let claudeAccounts: [HostSnapshot.ClaudeAccountInfo]
+  let newTab: (_ command: String?) -> Void
+  let newClaudeTab: (_ accountID: String) -> Void
+
+  var body: some View {
+    HStack(spacing: 2) {
+      Button {
+        newTab(nil)
+      } label: {
+        Image(systemName: "plus")
+          .frame(width: 22, height: 22)
+          .contentShape(.rect)
+      }
+      .buttonStyle(.borderless)
+      .accessibilityLabel("New Tab")
+      .help("New Tab: open a shell in this worktree on \(hostName)")
+      Menu {
+        Button("New Claude Tab", systemImage: "sparkles") {
+          newTab("claude")
+        }
+        .help("Open a tab running claude in this worktree on \(hostName)")
+        if !claudeAccounts.isEmpty {
+          Section("New Claude Tab as") {
+            ForEach(claudeAccounts, id: \.id) { account in
+              Button(account.menuTitle) {
+                newClaudeTab(account.id)
+              }
+              .help("Open a tab on \(hostName) running claude as \(account.name)")
+            }
+          }
+        }
+      } label: {
+        Image(systemName: "chevron.down")
+          .imageScale(.small)
+          .frame(width: 16, height: 22)
+          .contentShape(.rect)
+          .accessibilityHidden(true)
+      }
+      .menuStyle(.button)
+      .buttonStyle(.borderless)
+      .menuIndicator(.hidden)
+      .fixedSize()
+      .accessibilityLabel("More New Tab Options")
+      .help("More ways to open a tab on \(hostName), such as a Claude tab")
+    }
+    .foregroundStyle(.secondary)
   }
 }
