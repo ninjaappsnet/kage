@@ -35,6 +35,14 @@ nonisolated enum HostSnapshotBuilder {
     var activity: String
   }
 
+  /// One worktree's notification state as the host's sidebar row holds it.
+  struct NotificationsInput: Equatable, Sendable {
+    /// Sum of the row's unseen counters. Survives the host trimming old
+    /// entries, so it can exceed `notifications.count`.
+    var unreadCount: Int
+    var notifications: [WorktreeTerminalNotification]
+  }
+
   struct Inputs: Sendable {
     var repositories: [Repository]
     var sidebar: SidebarState
@@ -45,6 +53,8 @@ nonisolated enum HostSnapshotBuilder {
     var kageVersion: String
     var machineName: String
     var claudeAccounts: [HostSnapshot.ClaudeAccountInfo]?
+    var notificationsByWorktree: [Worktree.ID: NotificationsInput] = [:]
+    var pullRequestsByWorktree: [Worktree.ID: ForgePullRequest] = [:]
   }
 
   static func build(_ inputs: Inputs) -> HostSnapshot {
@@ -61,13 +71,15 @@ nonisolated enum HostSnapshotBuilder {
         isGitRepository: repository.isGitRepository,
         color: section?.color.map { HostSnapshot.RepositoryColorValue(rawValue: $0.rawValue) },
         worktrees: worktrees(of: repository, section: section).map { entry in
-          HostSnapshot.Worktree(
+          let tabs = (inputs.tabsByWorktree[entry.worktree.id] ?? []).filter(\.isTerminal)
+          let notifications = inputs.notificationsByWorktree[entry.worktree.id]
+          return HostSnapshot.Worktree(
             id: entry.worktree.id.rawValue,
             name: entry.name,
             path: entry.worktree.workingDirectory.path(percentEncoded: false),
             isMain: entry.worktree.isMainWorktree,
             isPinned: entry.isPinned,
-            tabs: (inputs.tabsByWorktree[entry.worktree.id] ?? []).filter(\.isTerminal).map { tab in
+            tabs: tabs.map { tab in
               HostSnapshot.Tab(
                 id: tab.id.uuidString,
                 title: tab.title,
@@ -81,7 +93,10 @@ nonisolated enum HostSnapshotBuilder {
                 claudeAccountID: tab.claudeAccountID
               )
             },
-            branch: entry.worktree.name
+            branch: entry.worktree.name,
+            unreadNotificationCount: notifications?.unreadCount ?? 0,
+            notifications: wireNotifications(notifications?.notifications ?? [], tabs: tabs),
+            pullRequest: inputs.pullRequestsByWorktree[entry.worktree.id].map(wirePullRequest)
           )
         }
       )
@@ -95,6 +110,62 @@ nonisolated enum HostSnapshotBuilder {
       workspaces: inputs.sidebar.workspaces.values.map { .init(id: $0.id, name: $0.name) },
       repositories: repositories,
       claudeAccounts: inputs.claudeAccounts
+    )
+  }
+
+  /// Unread notifications, newest first, capped and with long bodies cut, so
+  /// one chatty worktree cannot bloat the 5-second poll. `tabID` is the tab
+  /// whose surface posted it, nil once that surface is no longer a tab.
+  static func wireNotifications(
+    _ notifications: [WorktreeTerminalNotification],
+    tabs: [TabInput]
+  ) -> [HostSnapshot.Notification] {
+    let tabIDBySurface = Dictionary(tabs.map { ($0.surfaceID, $0.id) }, uniquingKeysWith: { first, _ in first })
+    return
+      notifications
+      .filter { !$0.isRead }
+      .sorted { $0.createdAt > $1.createdAt }
+      .prefix(HostSnapshot.Notification.perWorktreeLimit)
+      .map { notification in
+        HostSnapshot.Notification(
+          id: notification.id.uuidString,
+          tabID: tabIDBySurface[notification.surfaceID]?.uuidString,
+          title: notification.title,
+          body: truncated(notification.body, to: HostSnapshot.Notification.bodyLimit),
+          createdAt: notification.createdAt.timeIntervalSince1970,
+          isRead: notification.isRead
+        )
+      }
+  }
+
+  /// At most `limit` characters in total, the last being "…" when cut.
+  static func truncated(_ text: String, to limit: Int) -> String {
+    guard text.count > limit else { return text }
+    return String(text.prefix(max(limit - 1, 0))) + "…"
+  }
+
+  static func wirePullRequest(_ pullRequest: ForgePullRequest) -> HostSnapshot.PullRequest {
+    HostSnapshot.PullRequest(
+      number: pullRequest.number,
+      numberSigil: pullRequest.numberSigil,
+      title: pullRequest.title,
+      state: pullRequest.state.displayLabel,
+      isDraft: pullRequest.isDraft,
+      url: pullRequest.url,
+      reviewDecision: pullRequest.reviewDecision,
+      mergeable: pullRequest.mergeable,
+      mergeStateStatus: pullRequest.mergeStateStatus,
+      additions: pullRequest.additions,
+      deletions: pullRequest.deletions,
+      headRefName: pullRequest.headRefName,
+      baseRefName: pullRequest.baseRefName,
+      authorLogin: pullRequest.authorLogin,
+      checks: pullRequest.statusCheckRollup.map { rollup in
+        rollup.checks.prefix(HostSnapshot.PullRequest.checkLimit).map {
+          HostSnapshot.Check(
+            name: $0.name, detailsUrl: $0.detailsUrl, status: $0.status, conclusion: $0.conclusion, state: $0.state)
+        }
+      }
     )
   }
 

@@ -57,6 +57,11 @@ enum HostQueryRuntime {
   ) {
     if resource == HostClaudeTabRequest.resource {
       HostClaudeTabRuntime.respond(params: params, clientFD: clientFD, terminalManager: terminalManager, store: store)
+    } else if resource == HostNotificationsRequest.resource {
+      HostNotificationsRuntime.respond(
+        params: params, clientFD: clientFD, terminalManager: terminalManager, store: store)
+    } else if resource == HostPullRequestRequest.resource {
+      HostPullRequestRuntime.respond(params: params, clientFD: clientFD, store: store)
     } else {
       HostSnapshotRuntime.respond(clientFD: clientFD, store: store)
     }
