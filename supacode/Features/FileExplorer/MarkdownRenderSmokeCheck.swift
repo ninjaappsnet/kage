@@ -6,7 +6,7 @@ import SwiftUI
 /// Guards a Release-only failure that no unit test can reach: tests build Debug,
 /// and at -O the optimizer miscompiled MarkdownUI's associated-type witness for
 /// `Markdown: View`, so every .md file aborted the app the moment its body was
-/// built. Tuist/Package.swift pins MarkdownUI to -Onone to avoid it; this check
+/// built. Project.swift builds the MarkdownUI target at -Onone to avoid it; this check
 /// is what proves the pin still works, by exercising an optimized Release binary
 /// the way only a real build can.
 ///
