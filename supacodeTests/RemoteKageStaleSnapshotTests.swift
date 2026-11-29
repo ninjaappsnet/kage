@@ -26,11 +26,19 @@ private enum StaleFetch {
     return snapshot
   }
 
-  static func stateWithSecondFetchInFlight() -> RemoteKageFeature.State {
+  static func replacedFetchSnapshot() -> HostSnapshot {
+    var snapshot = Fixtures.snapshot(tabs: [Fixtures.tab("t1"), Fixtures.tab("t2")])
+    snapshot.repositories[0].worktrees[0].unreadNotificationCount = 7
+    return snapshot
+  }
+
+  static func stateWithSecondFetchInFlight(
+    status: RemoteKageFeature.HostStatus = .online
+  ) -> RemoteKageFeature.State {
     var state = RemoteKageFeature.State()
     state.$file.withLock { $0 = RemoteKageHostsFile(hosts: [Fixtures.host]) }
     state.hostStates[Fixtures.hostID] = RemoteKageFeature.HostState(
-      status: .online, lastSnapshot: snapshot(unread: true), lastUpdated: earlier)
+      status: status, lastSnapshot: snapshot(unread: true), lastUpdated: earlier)
     var reads = RemoteKageNotificationReads()
     let request = reads.begin(worktreeID: Fixtures.worktreeID, scope: .one(notificationID))
     reads.acknowledge(request, afterFetch: 1)
@@ -40,8 +48,8 @@ private enum StaleFetch {
     return state
   }
 
-  static func store() -> TestStoreOf<RemoteKageFeature> {
-    let store = TestStore(initialState: stateWithSecondFetchInFlight()) {
+  static func store(status: RemoteKageFeature.HostStatus) -> TestStoreOf<RemoteKageFeature> {
+    let store = TestStore(initialState: stateWithSecondFetchInFlight(status: status)) {
       RemoteKageFeature()
     } withDependencies: {
       $0.date = .constant(now)
@@ -52,9 +60,10 @@ private enum StaleFetch {
 
   static func send(
     _ action: RemoteKageFeature.Action,
+    from status: RemoteKageFeature.HostStatus = .online,
     expecting change: (inout RemoteKageFeature.State) -> Void = { _ in }
   ) async {
-    let store = store()
+    let store = store(status: status)
     var expected = store.state
     change(&expected)
     await store.send(action)
@@ -66,7 +75,13 @@ private enum StaleFetch {
 struct RemoteKageStaleSnapshotTests {
   @Test(.dependencies) func aReplyFromAReplacedFetchChangesNothing() async {
     await StaleFetch.send(
-      .snapshotResponse(Fixtures.hostID, .success(StaleFetch.snapshot(unread: true)), generation: 1))
+      .snapshotResponse(Fixtures.hostID, .success(StaleFetch.replacedFetchSnapshot()), generation: 1))
+  }
+
+  @Test(.dependencies) func aReplyFromAReplacedFetchDoesNotBringAnUnreachableHostOnline() async {
+    await StaleFetch.send(
+      .snapshotResponse(Fixtures.hostID, .success(StaleFetch.replacedFetchSnapshot()), generation: 1),
+      from: RemoteKageFeature.HostStatus(.unreachable("down")))
   }
 
   @Test(.dependencies) func theCurrentFetchsReplyIsApplied() async {
