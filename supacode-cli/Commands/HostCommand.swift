@@ -5,7 +5,7 @@ struct HostCommand: ParsableCommand {
   static let configuration = CommandConfiguration(
     commandName: "host",
     abstract: "Describe this Kage to another Kage.",
-    subcommands: [Snapshot.self, Serve.self, ClaudeTab.self]
+    subcommands: [Snapshot.self, Serve.self, ClaudeTab.self, Notifications.self, PullRequest.self]
   )
 }
 
@@ -107,6 +107,117 @@ extension HostCommand.ClaudeTab {
       _ = try QueryDispatcher.query(
         resource: HostCommand.ClaudeTab.resource,
         params: ["action": "restart", "worktreeID": worktree, "tabID": tab, "accountID": account],
+        timeoutSeconds: timeoutOption.timeout
+      )
+    }
+  }
+}
+
+extension HostCommand {
+  /// A viewing Kage marks read or dismisses this Kage's notifications (ids from
+  /// `host snapshot`). The app answers the `host-notifications` query
+  /// (`HostNotificationsRequest`); keep the parameter names in step.
+  struct Notifications: ParsableCommand {
+    static let configuration = CommandConfiguration(
+      commandName: "notifications",
+      abstract: "Mark this Kage's notifications read or dismiss them.",
+      subcommands: [Read.self, Dismiss.self]
+    )
+
+    static let resource = "host-notifications"
+
+    /// Sends one action; a refusal surfaces as the error text and a non-zero exit.
+    static func send(action: String, worktree: String, id: String?, timeout: Int) throws {
+      // Like `snapshot`, never launch Kage for this: exit 69 says it isn't running.
+      let hasEnvironmentSocket = SocketDiscovery.fromEnvironment().map(SocketDiscovery.isAlive) ?? false
+      if !hasEnvironmentSocket, try SocketDiscovery.listAll().isEmpty {
+        FileHandle.standardError.write(Data("Error: Kage isn't running.\n".utf8))
+        throw ExitCode(69)
+      }
+      var params = ["action": action, "worktreeID": worktree]
+      if let id { params["notificationID"] = id }
+      _ = try QueryDispatcher.query(resource: resource, params: params, timeoutSeconds: timeout)
+    }
+  }
+}
+
+extension HostCommand.Notifications {
+  struct Read: ParsableCommand {
+    static let configuration = CommandConfiguration(
+      abstract: "Mark a notification read, or all of a worktree's when --id is omitted."
+    )
+
+    @Option(name: [.short, .long], help: "Worktree ID, as `worktree list` prints it.")
+    var worktree: String
+
+    @Option(name: .long, help: "Notification UUID, as `host snapshot` reports it. Omit for all.")
+    var id: String?
+
+    @OptionGroup var timeoutOption: TimeoutOption
+
+    func run() throws {
+      try HostCommand.Notifications.send(
+        action: "read", worktree: worktree, id: id, timeout: timeoutOption.timeout)
+    }
+  }
+
+  struct Dismiss: ParsableCommand {
+    static let configuration = CommandConfiguration(
+      abstract: "Dismiss a notification, or all of a worktree's when --id is omitted."
+    )
+
+    @Option(name: [.short, .long], help: "Worktree ID, as `worktree list` prints it.")
+    var worktree: String
+
+    @Option(name: .long, help: "Notification UUID, as `host snapshot` reports it. Omit for all.")
+    var id: String?
+
+    @OptionGroup var timeoutOption: TimeoutOption
+
+    func run() throws {
+      try HostCommand.Notifications.send(
+        action: "dismiss", worktree: worktree, id: id, timeout: timeoutOption.timeout)
+    }
+  }
+}
+
+extension HostCommand {
+  /// A viewing Kage merges, closes or otherwise acts on the pull request of one of
+  /// this Kage's worktrees. The app answers the `host-pull-request` query
+  /// (`HostPullRequestRequest`); keep the parameter names and actions in step.
+  struct PullRequest: ParsableCommand {
+    static let configuration = CommandConfiguration(
+      commandName: "pr",
+      abstract: "Run a pull request action on one of this Kage's worktrees."
+    )
+
+    static let resource = "host-pull-request"
+    static let actions = ["merge", "close", "mark-ready", "rerun-failed-jobs"]
+
+    @Argument(help: "One of: merge, close, mark-ready, rerun-failed-jobs.")
+    var action: String
+
+    @Option(name: [.short, .long], help: "Worktree ID, as `worktree list` prints it.")
+    var worktree: String
+
+    @OptionGroup var timeoutOption: TimeoutOption
+
+    func validate() throws {
+      guard Self.actions.contains(action) else {
+        throw ValidationError("Unknown action \"\(action)\". Use one of: \(Self.actions.joined(separator: ", ")).")
+      }
+    }
+
+    func run() throws {
+      // Like `snapshot`, never launch Kage for this: exit 69 says it isn't running.
+      let hasEnvironmentSocket = SocketDiscovery.fromEnvironment().map(SocketDiscovery.isAlive) ?? false
+      if !hasEnvironmentSocket, try SocketDiscovery.listAll().isEmpty {
+        FileHandle.standardError.write(Data("Error: Kage isn't running.\n".utf8))
+        throw ExitCode(69)
+      }
+      _ = try QueryDispatcher.query(
+        resource: Self.resource,
+        params: ["action": action, "worktreeID": worktree],
         timeoutSeconds: timeoutOption.timeout
       )
     }

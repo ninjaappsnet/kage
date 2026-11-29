@@ -19,7 +19,8 @@ struct RemoteKageSidebarSections: View {
   @Shared(.remoteKageWorkspaceFilter) private var workspaceFilter: RemoteKageWorkspaceFilter
 
   var body: some View {
-    let model = RemoteKageSidebarModel.make(hosts: store.hosts, hostStates: store.hostStates)
+    let model = RemoteKageSidebarModel.make(
+      hosts: store.hosts, hostStates: store.hostStates, notificationReads: store.notificationReads)
     ForEach(Array(model.hosts.enumerated()), id: \.element.id) { index, host in
       RemoteKageHostSection(
         store: store,
@@ -65,7 +66,8 @@ private struct RemoteKageHostSection: View {
       summary: host.groups.map { _ in
         SidebarMachineGroup.headingSummary(count: repositories.count, hasWorkspacePicker: !workspaces.isEmpty)
       },
-      isAwaitingInput: host.isAwaitingInput
+      isAwaitingInput: host.isAwaitingInput,
+      hasUnreadNotifications: host.hasUnreadNotifications
     ) {
       if !workspaces.isEmpty {
         RemoteKageWorkspaceMenu(
@@ -257,6 +259,9 @@ private struct RemoteKageWorktreeRowView: View {
           .accessibilityLabel("\(worktree.unknownAgentCount) other agents")
       }
       AgentAvatarGroupView(instances: worktree.agents)
+      if worktree.unreadNotificationCount > 0 {
+        SidebarUnreadDot()
+      }
     }
     .contentShape(.rect)
     .moveDisabled(true)
@@ -266,7 +271,8 @@ private struct RemoteKageWorktreeRowView: View {
   private var helpText: String {
     let tabs = worktree.tabCount == 1 ? "1 tab" : "\(worktree.tabCount) tabs"
     let waiting = worktree.isAwaitingInput ? " · waiting for input" : ""
-    return "\(hostName) · \(repositoryName) · \(worktree.name) (\(tabs)\(waiting))"
+    let unread = worktree.unreadNotificationCount > 0 ? " · \(worktree.unreadNotificationCount) unread" : ""
+    return "\(hostName) · \(repositoryName) · \(worktree.name) (\(tabs)\(waiting)\(unread))"
   }
 }
 

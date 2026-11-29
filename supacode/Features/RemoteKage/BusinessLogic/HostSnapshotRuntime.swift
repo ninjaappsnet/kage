@@ -24,6 +24,22 @@ enum HostSnapshotRuntime {
         activity: record.activity.rawValue
       )
     }
+    let notifications = Dictionary(
+      uniqueKeysWithValues: repositories.sidebarItems.map { item in
+        (
+          item.id,
+          HostSnapshotBuilder.NotificationsInput(
+            unreadCount: item.unseenSurfaces.reduce(0) { $0 + $1.count },
+            notifications: Array(item.notifications)
+          )
+        )
+      }
+    )
+    let pullRequests = Dictionary(
+      uniqueKeysWithValues: repositories.sidebarItems.compactMap { item in
+        item.pullRequest.map { (item.id, $0) }
+      }
+    )
     let resources = Bundle.main.resourceURL
     return HostSnapshotBuilder.Inputs(
       repositories: Array(repositories.repositories),
@@ -35,7 +51,9 @@ enum HostSnapshotRuntime {
       kageVersion: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown",
       machineName: Host.current().localizedName ?? ProcessInfo.processInfo.hostName,
       claudeAccounts: HostSnapshotBuilder.claudeAccounts(
-        file: store.claudeAccounts.file, usages: store.claudeAccounts.usages)
+        file: store.claudeAccounts.file, usages: store.claudeAccounts.usages),
+      notificationsByWorktree: notifications,
+      pullRequestsByWorktree: pullRequests
     )
   }
 

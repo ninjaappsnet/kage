@@ -216,9 +216,48 @@ struct RemoteKageWorktreeDetailTests {
     #expect(title == .folder(name: "notes · Mini 1", tint: nil, hostInfo: "Mini 1"))
   }
 
+  @Test func toolbarAccessibilityLabelNamesTheHostAsAHostNotAWorktree() {
+    #expect(
+      RemoteKageWorktreeDetail.toolbarAccessibilityLabel(
+        hostName: "Mini 1", snapshot: snapshot(), worktreeID: "/r/app") == "Branch main in app on Mini 1")
+    var folder = snapshot()
+    folder.repositories[0].isGitRepository = false
+    #expect(
+      RemoteKageWorktreeDetail.toolbarAccessibilityLabel(hostName: "Mini 1", snapshot: folder, worktreeID: "/r/app")
+        == "Folder app on Mini 1")
+    #expect(
+      RemoteKageWorktreeDetail.toolbarAccessibilityLabel(hostName: "Mini 1", snapshot: nil, worktreeID: "/r/app")
+        == "Mini 1")
+  }
+
   @Test func toolbarTitleIsNilWhileTheWorktreeIsUnknown() {
     #expect(RemoteKageWorktreeDetail.toolbarTitle(hostName: "Mini 1", snapshot: nil, worktreeID: "/r/app") == nil)
     #expect(
       RemoteKageWorktreeDetail.toolbarTitle(hostName: "Mini 1", snapshot: snapshot(), worktreeID: "/r/gone") == nil)
+  }
+
+  // MARK: - Seen by viewing.
+
+  @Test func aShownTabIsReadOnlyWhileSomeoneCanSeeIt() {
+    let seen = WindowActivityState(isKeyWindow: true, isVisible: true)
+    #expect(
+      RemoteKageWorktreeDetail.tabToMarkRead(tabID: "t1", unreadIDs: ["n1"], activity: seen, isAppActive: true)
+        == "t1")
+    // A window parked in the background must not clear the host's bell.
+    #expect(
+      RemoteKageWorktreeDetail.tabToMarkRead(tabID: "t1", unreadIDs: ["n1"], activity: seen, isAppActive: false)
+        == nil)
+    #expect(
+      RemoteKageWorktreeDetail.tabToMarkRead(
+        tabID: "t1", unreadIDs: ["n1"], activity: WindowActivityState(isKeyWindow: false, isVisible: true),
+        isAppActive: true) == nil)
+    #expect(
+      RemoteKageWorktreeDetail.tabToMarkRead(
+        tabID: "t1", unreadIDs: ["n1"], activity: WindowActivityState(isKeyWindow: true, isVisible: false),
+        isAppActive: true) == nil)
+    #expect(
+      RemoteKageWorktreeDetail.tabToMarkRead(tabID: "t1", unreadIDs: [], activity: seen, isAppActive: true) == nil)
+    #expect(
+      RemoteKageWorktreeDetail.tabToMarkRead(tabID: nil, unreadIDs: ["n1"], activity: seen, isAppActive: true) == nil)
   }
 }

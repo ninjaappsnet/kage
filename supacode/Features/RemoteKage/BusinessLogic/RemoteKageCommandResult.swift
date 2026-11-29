@@ -38,7 +38,11 @@ nonisolated enum RemoteKageCommandResult {
     }
     if lowered.contains("unknown resource: host-snapshot")
       || lowered.contains("unknown resource: host-claude-tab")
-      || (exitCode == usageExitCode && (lowered.contains("'host'") || lowered.contains("'claude-tab'")))
+      || lowered.contains("unknown resource: host-notifications")
+      || lowered.contains("unknown resource: host-pull-request")
+      || (exitCode == usageExitCode
+        && (lowered.contains("'host'") || lowered.contains("'claude-tab'") || lowered.contains("'notifications'")
+          || lowered.contains("'pr'")))
     {
       return .needsUpdate
     }

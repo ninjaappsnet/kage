@@ -49,6 +49,12 @@ struct RemoteKageFeature {
     var pendingRestarts: [RemoteKageTabKey: PendingRestart] = [:]
     /// Updating hosts' Kage from this Mac (`RemoteKageUpdateFeature`).
     var update = RemoteKageUpdateFeature.State()
+    /// Notification reads and dismissals asked for here that a host's snapshots
+    /// have not caught up with, per host (`RemoteKageNotificationReads`).
+    var notificationReads: [RemoteKageHost.ID: RemoteKageNotificationReads] = [:]
+    /// Hosts whose Kage is too old to take notification reads. Reading there
+    /// does nothing until the host is updated.
+    var notificationSyncUnsupportedHosts: Set<RemoteKageHost.ID> = []
 
     // Polling bookkeeping. Changes on every tick and no view reads it, so it
     // stays out of observation.
@@ -56,6 +62,15 @@ struct RemoteKageFeature {
     @ObservationStateIgnored var snapshotsInFlight: Set<RemoteKageHost.ID> = []
     @ObservationStateIgnored var pollSchedules: [RemoteKageHost.ID: RemoteKagePollSchedule] = [:]
     @ObservationStateIgnored var screensInFlight: Set<RemoteKageTabKey> = []
+    /// Per host, how many snapshot fetches have started. A fetch carries the
+    /// number it started under, so a read acknowledged mid-fetch can tell that
+    /// fetch's (possibly older) snapshot from one that began afterwards.
+    @ObservationStateIgnored var fetchGenerations: [RemoteKageHost.ID: Int] = [:]
+    /// Per host, the notification ids showing a tab has already asked the host
+    /// to read. Showing never asks twice for one id, so a host that answers yes
+    /// yet keeps reporting it unread (or a failing host) can't start an ssh loop
+    /// as the view re-fires. Kept while a snapshot still reports the id unread.
+    @ObservationStateIgnored var shownReadRequests: [RemoteKageHost.ID: Set<String>] = [:]
 
     var hosts: [RemoteKageHost] { file.hosts }
 
@@ -80,6 +95,29 @@ struct RemoteKageFeature {
         .flatMap(\.worktrees)
         .flatMap(\.tabs)
         .first { $0.id == key.tabID }
+    }
+
+    /// The host's unread notifications for a worktree with this Mac's pending
+    /// reads and dismissals applied; nil when the host does not report them
+    /// (an older Kage), which is not the same as none.
+    func notifications(for selection: RemoteKageSelection) -> [HostSnapshot.Notification]? {
+      guard let notifications = worktree(for: selection)?.notifications else { return nil }
+      guard let reads = notificationReads[selection.hostID] else { return notifications }
+      return reads.notifications(notifications, worktreeID: selection.worktreeID)
+    }
+
+    /// The worktree's unread count with the same overlay; nil for an older host.
+    func unreadNotificationCount(for selection: RemoteKageSelection) -> Int? {
+      guard let worktree = worktree(for: selection),
+        let count = worktree.unreadNotificationCount ?? worktree.notifications?.count
+      else { return nil }
+      guard let reads = notificationReads[selection.hostID] else { return count }
+      return reads.unreadCount(count, among: worktree.notifications ?? [], worktreeID: selection.worktreeID)
+    }
+
+    /// The pull request the host shows for the worktree, if any.
+    func pullRequest(for selection: RemoteKageSelection) -> ForgePullRequest? {
+      worktree(for: selection)?.pullRequest.map(RemoteKagePullRequestMapping.forgePullRequest)
     }
 
     /// The tab the detail currently shows: the selected worktree's selected tab.
@@ -121,6 +159,9 @@ struct RemoteKageFeature {
     /// Last good snapshot, kept across failures.
     var lastSnapshot: HostSnapshot?
     var lastUpdated: Date?
+    /// Why the last notification read or dismissal here failed on the host;
+    /// cleared by the next one that succeeds.
+    var notificationSyncError: String?
   }
 
   enum HostStatus: Equatable, Sendable {
@@ -135,7 +176,9 @@ struct RemoteKageFeature {
     case task
     case hostsFileChanged
     case pollTick
-    case snapshotResponse(RemoteKageHost.ID, Result<HostSnapshot, RemoteKageError>)
+    /// `generation` is the host's fetch generation the request started under;
+    /// nil (tests) means the latest one.
+    case snapshotResponse(RemoteKageHost.ID, Result<HostSnapshot, RemoteKageError>, generation: Int? = nil)
     case select(RemoteKageSelection?)
     case selectTab(RemoteKageSelection, tabID: String)
     case attachTab(RemoteKageTabKey)
@@ -156,6 +199,19 @@ struct RemoteKageFeature {
     case restartTab(RemoteKageTabKey, accountID: String)
     case restartTabSent(RemoteKageTabKey)
     case restartTabFailed(RemoteKageTabKey, RemoteKageError)
+    /// Mark a worktree's notification read on the host (nil: all of its notifications).
+    case notificationsRead(RemoteKageSelection, notificationID: String?)
+    /// Dismiss a worktree's notification on the host (nil: all of its notifications).
+    case notificationsDismissed(RemoteKageSelection, notificationID: String?)
+    /// The user is looking at this tab: mark its unread notifications read on
+    /// the host, the way focusing a local surface does.
+    case remoteTabShown(RemoteKageSelection, tabID: String)
+    case notificationSyncSucceeded(RemoteKageHost.ID, requestID: Int)
+    case notificationSyncFailed(RemoteKageHost.ID, requestID: Int, RemoteKageError)
+    /// Run a pull request action on the host with its own forge login (merge,
+    /// close, mark ready, re-run failed jobs); the rest run on this Mac.
+    case pullRequestAction(RemoteKageSelection, RepositoriesFeature.PullRequestAction)
+    case pullRequestActionFinished(RemoteKageHost.ID, RemoteKageError?)
   }
 
   nonisolated enum CancelID: Hashable, Sendable {
@@ -191,8 +247,8 @@ struct RemoteKageFeature {
       case .pollTick:
         return pollTick(&state)
 
-      case .snapshotResponse(let hostID, let result):
-        return snapshotResponse(hostID, result, &state)
+      case .snapshotResponse(let hostID, let result, let generation):
+        return snapshotResponse(hostID, result, generation: generation, &state)
 
       case .select(let selection):
         return select(selection, &state)
@@ -252,7 +308,9 @@ struct RemoteKageFeature {
         return .none
 
       case .update(.delegate(.hostUpdated(let hostID))):
-        // Re-poll now so the new version (or Kage starting up) shows at once.
+        // The new Kage may take notification reads; re-poll now so the new
+        // version (or Kage starting up) shows at once.
+        state.notificationSyncUnsupportedHosts.remove(hostID)
         return fetchSnapshot(hostID, &state)
 
       case .update:
@@ -278,6 +336,54 @@ struct RemoteKageFeature {
       case .restartTabFailed(let key, let error):
         state.pendingRestarts[key] = nil
         state.lastError = error.localizedDescription
+        return .none
+
+      case .notificationsRead(let selection, let notificationID):
+        return syncNotifications(.read, selection, notificationIDs: [notificationID], &state)
+
+      case .pullRequestAction(let selection, let action):
+        guard let host = state.host(selection.hostID),
+          let hostAction = RemoteKagePullRequestCommand.hostAction(for: action)
+        else { return .none }
+        let reportedCLIPath = state.snapshot(for: host.id)?.cliPath ?? ""
+        let cliPath = reportedCLIPath.isEmpty ? RemoteKageCommand.defaultCLIPath : reportedCLIPath
+        let worktreeID = selection.worktreeID
+        return .run { [client] send in
+          do {
+            try await client.pullRequestCommand(host, cliPath, worktreeID, hostAction)
+            await send(.pullRequestActionFinished(host.id, nil))
+          } catch is CancellationError {
+            return
+          } catch {
+            await send(.pullRequestActionFinished(host.id, RemoteKageError.wrapping(error)))
+          }
+        }
+
+      case .pullRequestActionFinished(let hostID, let error):
+        if let error {
+          state.lastError = error.localizedDescription
+          return .none
+        }
+        // The host dispatched it; its own refresh lands in the next snapshot.
+        return fetchSnapshot(hostID, &state)
+
+      case .notificationsDismissed(let selection, let notificationID):
+        return syncNotifications(.dismiss, selection, notificationIDs: [notificationID], &state)
+
+      case .remoteTabShown(let selection, let tabID):
+        let asked = state.shownReadRequests[selection.hostID] ?? []
+        let ids = (state.notifications(for: selection) ?? [])
+          .filter { $0.tabID == tabID && !$0.isRead && !asked.contains($0.id) }
+          .map(\.id)
+        guard !ids.isEmpty else { return .none }
+        state.shownReadRequests[selection.hostID, default: []].formUnion(ids)
+        return syncNotifications(.read, selection, notificationIDs: ids, &state)
+
+      case .notificationSyncSucceeded(let hostID, let requestID):
+        return notificationSyncSucceeded(hostID, requestID: requestID, &state)
+
+      case .notificationSyncFailed(let hostID, let requestID, let error):
+        notificationSyncFailed(hostID, requestID: requestID, error, &state)
         return .none
       }
     }
@@ -335,6 +441,9 @@ struct RemoteKageFeature {
     state.polledHosts[hostID] = nil
     state.pollSchedules[hostID] = nil
     state.snapshotsInFlight.remove(hostID)
+    state.fetchGenerations[hostID] = nil
+    state.notificationReads[hostID] = nil
+    state.notificationSyncUnsupportedHosts.remove(hostID)
     if state.hostStates[hostID] != nil {
       state.hostStates[hostID] = nil
     }
@@ -386,13 +495,15 @@ struct RemoteKageFeature {
   private func fetchSnapshot(_ hostID: RemoteKageHost.ID, _ state: inout State) -> Effect<Action> {
     guard let host = state.host(hostID) else { return .none }
     state.snapshotsInFlight.insert(hostID)
+    let generation = (state.fetchGenerations[hostID] ?? 0) + 1
+    state.fetchGenerations[hostID] = generation
     return .run { [client] send in
       do {
-        await send(.snapshotResponse(hostID, .success(try await client.snapshot(host))))
+        await send(.snapshotResponse(hostID, .success(try await client.snapshot(host)), generation: generation))
       } catch is CancellationError {
         return
       } catch {
-        await send(.snapshotResponse(hostID, .failure(.wrapping(error))))
+        await send(.snapshotResponse(hostID, .failure(.wrapping(error)), generation: generation))
       }
     }
     .cancellable(id: CancelID.snapshot(hostID), cancelInFlight: true)
@@ -401,6 +512,7 @@ struct RemoteKageFeature {
   private func snapshotResponse(
     _ hostID: RemoteKageHost.ID,
     _ result: Result<HostSnapshot, RemoteKageError>,
+    generation: Int?,
     _ state: inout State
   ) -> Effect<Action> {
     guard let host = state.host(hostID) else { return .none }
@@ -418,6 +530,14 @@ struct RemoteKageFeature {
 
     case .success(let snapshot):
       state.pollSchedules[hostID, default: RemoteKagePollSchedule()].recordSuccess()
+      if state.notificationReads[hostID]?.isEmpty == false {
+        let fetchGeneration = generation ?? state.fetchGenerations[hostID] ?? 0
+        state.notificationReads[hostID]?.snapshotApplied(fetchGeneration: fetchGeneration)
+      }
+      if let asked = state.shownReadRequests[hostID] {
+        let stillUnread = asked.intersection(snapshot.unreadNotificationIDs)
+        state.shownReadRequests[hostID] = stillUnread.isEmpty ? nil : stillUnread
+      }
       let previous = hostState.lastSnapshot
       hostState.status = .online
       if previous != snapshot {
@@ -639,6 +759,106 @@ extension RemoteKageFeature {
         await send(.attachTab(key))
       }
     }
+  }
+}
+
+// MARK: - Notification reads.
+
+extension RemoteKageFeature {
+  /// One request of a batch: its overlay id and the notification it targets.
+  private struct NotificationRequest: Equatable, Sendable {
+    var requestID: Int
+    var notificationID: String?
+  }
+
+  /// Hides what the requests target at once, then asks the host to do it, one
+  /// command per request in order. The first failure fails the rest without
+  /// calling the host again, so a host that is down costs one timeout, not ten.
+  /// A nil id targets every notification of the worktree.
+  fileprivate func syncNotifications(
+    _ action: RemoteKageNotificationCommand.Action,
+    _ selection: RemoteKageSelection,
+    notificationIDs: [String?],
+    _ state: inout State
+  ) -> Effect<Action> {
+    guard let host = state.host(selection.hostID) else { return .none }
+    guard let visible = state.notifications(for: selection) else { return .none }
+    guard !state.notificationSyncUnsupportedHosts.contains(host.id) else {
+      state.lastError = RemoteKageError.needsUpdate.localizedDescription
+      return .none
+    }
+    // Nothing to do for what is already read, hidden or gone from the host.
+    let targets = notificationIDs.filter { id in
+      guard let id else { return !visible.isEmpty || (state.unreadNotificationCount(for: selection) ?? 0) > 0 }
+      return visible.contains { $0.id == id }
+    }
+    guard !targets.isEmpty else { return .none }
+    var pending: [NotificationRequest] = []
+    for id in targets {
+      let scope: RemoteKageNotificationReads.Scope = id.map { .one($0) } ?? .all
+      let requestID = state.notificationReads[host.id, default: RemoteKageNotificationReads()]
+        .begin(worktreeID: selection.worktreeID, scope: scope)
+      pending.append(NotificationRequest(requestID: requestID, notificationID: id))
+    }
+    let reportedCLIPath = state.snapshot(for: host.id)?.cliPath ?? ""
+    let cliPath = reportedCLIPath.isEmpty ? RemoteKageCommand.defaultCLIPath : reportedCLIPath
+    let worktreeID = selection.worktreeID
+    let requests = pending
+    return .run { [client, requests] send in
+      var failure: RemoteKageError?
+      for request in requests {
+        if let failure {
+          await send(.notificationSyncFailed(host.id, requestID: request.requestID, failure))
+          continue
+        }
+        do {
+          try await client.notificationCommand(host, cliPath, action, worktreeID, request.notificationID)
+          await send(.notificationSyncSucceeded(host.id, requestID: request.requestID))
+        } catch is CancellationError {
+          return
+        } catch {
+          let wrapped = RemoteKageError.wrapping(error)
+          failure = wrapped
+          await send(.notificationSyncFailed(host.id, requestID: request.requestID, wrapped))
+        }
+      }
+    }
+  }
+
+  /// The host did it. The request keeps hiding until a snapshot fetched from
+  /// now on arrives, so re-poll at once (also dropping an in-flight fetch that
+  /// may predate the change).
+  fileprivate func notificationSyncSucceeded(
+    _ hostID: RemoteKageHost.ID,
+    requestID: Int,
+    _ state: inout State
+  ) -> Effect<Action> {
+    guard state.host(hostID) != nil else { return .none }
+    let fetchGeneration = state.fetchGenerations[hostID] ?? 0
+    state.notificationReads[hostID]?.acknowledge(requestID, afterFetch: fetchGeneration)
+    if state.hostStates[hostID]?.notificationSyncError != nil {
+      state.hostStates[hostID]?.notificationSyncError = nil
+    }
+    return fetchSnapshot(hostID, &state)
+  }
+
+  /// The host did not do it: show the notifications again and say why. A host
+  /// too old to take reads is remembered, so this Mac stops asking it.
+  fileprivate func notificationSyncFailed(
+    _ hostID: RemoteKageHost.ID,
+    requestID: Int,
+    _ error: RemoteKageError,
+    _ state: inout State
+  ) {
+    guard state.host(hostID) != nil else { return }
+    state.notificationReads[hostID]?.discard(requestID)
+    if error == .needsUpdate {
+      state.notificationSyncUnsupportedHosts.insert(hostID)
+    }
+    let message = error.localizedDescription
+    state.hostStates[hostID]?.notificationSyncError = message
+    state.lastError = message
+    Self.logger.warning("Notification sync on host \(hostID) failed: \(message)")
   }
 }
 

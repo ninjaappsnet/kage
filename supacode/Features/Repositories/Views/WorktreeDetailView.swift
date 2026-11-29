@@ -168,6 +168,13 @@ struct WorktreeDetailView: View {
         onOpenFile: { store.send(.openFile($0, with: $1)) },
         onActivateFile: { store.send(.openFileFromExplorer($0)) }
       )
+      .modifier(
+        RemoteKageInspectorSwap(
+          store: store.scope(state: \.remoteKage, action: \.remoteKage),
+          selection: repositories.selection?.remoteKageSelection,
+          pane: inspectorPane
+        )
+      )
       .inspectorColumnWidth(min: 280, ideal: 320, max: 480)
       // Match the inspector's accent to the terminal background.
       .tint(terminalManager.chromeOverlayTint())
@@ -726,7 +733,11 @@ struct WorktreeDetailView: View {
           selection: remoteKageSelection,
           scheme: scheme,
           isFileExplorerVisible: isFileExplorerVisible,
-          onToggleFileExplorer: onToggleFileExplorer
+          onToggleFileExplorer: onToggleFileExplorer,
+          terminalManager: terminalManager,
+          inspectorPane: inspectorPane,
+          inspectorPresented: inspectorPresented,
+          onActivateInspector: { repositoriesStore.send(.toggleInspectorPane($0)) }
         )
       } else if showsToolbarPlaceholder {
         ToolbarPlaceholderContent(scheme: scheme, includesStatusSkeleton: !showsLoadingWorktree)

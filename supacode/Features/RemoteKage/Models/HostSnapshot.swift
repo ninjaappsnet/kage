@@ -72,6 +72,72 @@ nonisolated struct HostSnapshot: Codable, Equatable, Sendable {
     /// The git branch the worktree is on; `name` may be a custom title. Nil from
     /// an older host, whose viewer then nests by `name`.
     var branch: String?
+    /// The host's outstanding unread notification count for the worktree
+    /// (its unseen counters, which survive the host trimming old entries).
+    /// Nil from an older host: never read that as "no notifications".
+    var unreadNotificationCount: Int?
+    /// The worktree's unread notifications, newest first, at most
+    /// `HostSnapshot.Notification.perWorktreeLimit`, bodies cut to
+    /// `bodyLimit`. Nil from an older host.
+    var notifications: [Notification]?
+    /// The pull request the host shows for the worktree, nil when none (or
+    /// from an older host; `unreadNotificationCount` tells the two apart).
+    var pullRequest: PullRequest?
+  }
+
+  /// One terminal notification on the host (`WorktreeTerminalNotification`).
+  nonisolated struct Notification: Codable, Equatable, Sendable, Identifiable {
+    static let perWorktreeLimit = 10
+    static let bodyLimit = 300
+
+    /// The host's notification UUID string; pass it back to
+    /// `kage host notifications read|dismiss --id`.
+    var id: String
+    /// The host tab whose surface posted it, nil when that surface is no
+    /// longer a tab.
+    var tabID: String?
+    var title: String
+    var body: String
+    /// Seconds since 1970 (explicit, so no encoder date strategy is involved).
+    var createdAt: Double
+    var isRead: Bool
+  }
+
+  /// The host's pull request for a worktree: a wire copy of the fields the
+  /// viewer's status button and git pane read (`ForgePullRequest` itself is
+  /// not part of the contract).
+  nonisolated struct PullRequest: Codable, Equatable, Sendable {
+    static let checkLimit = 30
+
+    var number: Int
+    /// "#" (GitHub) or "!" (GitLab).
+    var numberSigil: String
+    var title: String
+    /// `PullRequestState.displayLabel`: "OPEN", "MERGED", "CLOSED" or the raw value.
+    var state: String
+    var isDraft: Bool
+    var url: String
+    var reviewDecision: String?
+    var mergeable: String?
+    var mergeStateStatus: String?
+    var additions: Int?
+    var deletions: Int?
+    var headRefName: String?
+    var baseRefName: String?
+    var authorLogin: String?
+    /// At most `checkLimit`; nil when the host has no check rollup.
+    var checks: [Check]?
+    /// Nil from a host that predates it (the inspector then shows 0, as it
+    /// does locally for a forge that doesn't report it).
+    var commitsCount: Int?
+  }
+
+  nonisolated struct Check: Codable, Equatable, Sendable {
+    var name: String?
+    var detailsUrl: String?
+    var status: String?
+    var conclusion: String?
+    var state: String?
   }
 
   nonisolated struct Tab: Codable, Equatable, Sendable, Identifiable {
