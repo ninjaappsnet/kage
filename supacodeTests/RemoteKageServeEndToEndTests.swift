@@ -61,13 +61,14 @@ nonisolated struct RemoteKageServeEndToEndTests {
     defer { events.cancel() }
     let watchedURL = URL(filePath: watched, directoryHint: .isDirectory)
     watch.setWatchedDirectories([watchedURL])
-    // Give the host's watch request time to land before touching the directory.
     _ = try await source.stat(watchedURL)
-    var created = false
+    var filesCreated = 0
+    var lastCreated = ContinuousClock.now - .seconds(1)
     let changed = await serveEventually(timeout: .seconds(30)) {
-      if !created {
-        created = true
-        _ = try? scratch.makeFile("watched/new.txt", contents: "x")
+      if ContinuousClock.now - lastCreated >= .seconds(1) {
+        filesCreated += 1
+        lastCreated = .now
+        _ = try? scratch.makeFile("watched/new-\(filesCreated).txt", contents: "x")
       }
       return events.events.value.contains { event in
         if case .changed(let directories) = event {
