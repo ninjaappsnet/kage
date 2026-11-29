@@ -165,7 +165,9 @@ enum RemoteKageWorktreeDetail {
 
   /// The toolbar title, laid out like a local worktree's: the worktree over
   /// its project, with the host as the remote mark (the same `hostInfo` a
-  /// Remote SSH repository shows). Nil while the snapshot lacks the worktree.
+  /// Remote SSH repository shows) and its name spelled out after it
+  /// ("app 📶 · mini-1"), so two hosts with the same project tell apart
+  /// without hovering. Nil while the snapshot lacks the worktree.
   static func toolbarTitle(hostName: String, snapshot: HostSnapshot?, worktreeID: String)
     -> WorktreeToolbarTitleContent?
   {
@@ -175,7 +177,7 @@ enum RemoteKageWorktreeDetail {
     else { return nil }
     let color = repository.color.flatMap { RepositoryColor.parse($0.rawValue) }
     guard repository.isGitRepository else {
-      return .folder(name: repository.name, tint: color, hostInfo: hostName)
+      return .folder(name: "\(repository.name) · \(hostName)", tint: color, hostInfo: hostName)
     }
     return .git(
       .init(
@@ -183,9 +185,10 @@ enum RemoteKageWorktreeDetail {
         branchName: worktree.branch ?? worktree.name,
         repositoryName: repository.name,
         repositoryColor: color,
-        worktreeSubtitle: nil,
+        // The trail slot carries the host name; `.default` keeps it neutral.
+        worktreeSubtitle: hostName,
         worktreeTint: nil,
-        accent: WorktreeAccent.derive(isMainWorktree: worktree.isMain, isPinned: worktree.isPinned),
+        accent: .default,
         rootURL: URL(filePath: repository.rootPath),
         hostInfo: hostName
       )

@@ -199,8 +199,10 @@ struct RemoteKageWorktreeDetailTests {
     #expect(payload.branchName == "main")
     #expect(payload.repositoryName == "app")
     #expect(payload.hostInfo == "Mini 1")
-    #expect(payload.worktreeSubtitle == nil)
-    #expect(payload.accent == .main)
+    // The host shows as visible text after the remote glyph ("app 📶 · Mini 1"),
+    // in the neutral trail color rather than the main-worktree yellow.
+    #expect(payload.worktreeSubtitle == "Mini 1")
+    #expect(payload.accent == .default)
     #expect(payload.rootURL == URL(filePath: "/r/app"))
   }
 
@@ -211,7 +213,7 @@ struct RemoteKageWorktreeDetailTests {
 
     let title = RemoteKageWorktreeDetail.toolbarTitle(hostName: "Mini 1", snapshot: snapshot, worktreeID: "/r/app")
 
-    #expect(title == .folder(name: "notes", tint: nil, hostInfo: "Mini 1"))
+    #expect(title == .folder(name: "notes · Mini 1", tint: nil, hostInfo: "Mini 1"))
   }
 
   @Test func toolbarTitleIsNilWhileTheWorktreeIsUnknown() {
