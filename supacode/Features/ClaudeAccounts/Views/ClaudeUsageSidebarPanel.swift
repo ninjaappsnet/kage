@@ -42,19 +42,26 @@ struct ClaudeUsageSidebarPanel: View {
           .accessibilityLabel("Hide Claude Usage")
           .help("Hide Claude Usage (View → Show Claude Usage in Sidebar brings it back)")
         }
-        TimelineView(.everyMinute) { context in
-          Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 4) {
-            ForEach(store.file.allAccounts) { account in
-              ClaudeUsageCompactLine(
-                name: account.name,
-                weekly: store.usages[account.id]?.usage?.sevenDay,
-                placeholder: placeholder(for: account.id),
-                now: context.date,
-                logIn: logIn(for: account.id)
-              )
+        // The lines open the detail too; "Log In" inside stays its own button.
+        Button {
+          isDetailPresented.toggle()
+        } label: {
+          TimelineView(.everyMinute) { context in
+            Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 4) {
+              ForEach(store.file.allAccounts) { account in
+                ClaudeUsageCompactLine(
+                  name: account.name,
+                  weekly: store.usages[account.id]?.usage?.sevenDay,
+                  placeholder: placeholder(for: account.id),
+                  now: context.date,
+                  logIn: logIn(for: account.id)
+                )
+              }
             }
+            .contentShape(.rect)
           }
         }
+        .buttonStyle(.plain)
       }
       .padding(.horizontal, 12)
       .padding(.vertical, 8)
