@@ -1,6 +1,6 @@
 # Remote Kage hosts: bell and pull requests
 
-Status: built 2026-11-29 on `feat/remote-kage-bell-prs` (PR #23); verified in
+Status: released in 2.0.0 (2026-11-29, PR #23 merged as 239f8352); verified in
 the dev sandbox against a fake host CLI on mini-1. End to end against a host
 running this build waits on a release (ssh to this Mac is off, so no loopback). Decisions (user,
 2026-11-29): remote notifications show where local ones do (sidebar rows +
