@@ -1,6 +1,8 @@
 # Remote Kage hosts: bell and pull requests
 
-Status: planned 2026-11-29 on `feat/remote-kage-bell-prs`. Decisions (user,
+Status: built 2026-11-29 on `feat/remote-kage-bell-prs` (PR pending); verified in
+the dev sandbox against a fake host CLI on mini-1. End to end against a host
+running this build waits on a release (ssh to this Mac is off, so no loopback). Decisions (user,
 2026-11-29): remote notifications show where local ones do (sidebar rows +
 toolbar bell / inspector), reading here marks read on the host too, and pull
 requests come from the host's snapshot (no `gh` on this Mac).
@@ -45,15 +47,19 @@ exit 64 → `needsUpdate`.
   heading shows it too.
 - Toolbar: `RemoteKageToolbarContent` adds the PR status button and the bell,
   toggling the shared inspector panes; the appended inspector modifier shows
-  the remote PR (actions off, "Open on GitHub" only) and the host's unread
+  the remote PR (open / copy here; merge, close, mark ready, re-run failed jobs
+  on the host via `kage host pr`, merge and close confirmed here) and the host's unread
   notifications. Clicking one selects the remote worktree and tab and marks it
   read on the host.
 - Seen by viewing: showing a remote tab marks its notifications read on the
   host, as focusing a local surface does.
 - Read sync: optimistic local overlay, cleared only by a snapshot whose fetch
   started after the host acknowledged.
+- Showing a tab asks the host at most once per notification id
+  (`shownReadRequests`): the sandbox caught a resend loop, about two ssh calls a
+  second, against a host that acknowledged reads without applying them.
 - Not in v1: dock badge, macOS notifications for the remote bell (awaiting
-  input already notifies), PR merge / close from here.
+  input already notifies). A failed PR action shows its error on the host only.
 
 ## Phases (each test-first; host and viewer commits each build alone)
 

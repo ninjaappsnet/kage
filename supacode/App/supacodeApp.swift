@@ -513,7 +513,8 @@ struct SupacodeApp: App {
       handleWorktreeAppearanceQuery(params: params, repos: repos, clientFD: clientFD, store: store)
     case "scripts":
       handleScriptsQuery(params: params, repos: repos, clientFD: clientFD, store: store)
-    case "host-snapshot", HostClaudeTabRequest.resource:
+    case "host-snapshot", HostClaudeTabRequest.resource, HostNotificationsRequest.resource,
+      HostPullRequestRequest.resource:
       HostQueryRuntime.respond(
         resource: resource, params: params, clientFD: clientFD, terminalManager: terminalManager, store: store)
     default:
