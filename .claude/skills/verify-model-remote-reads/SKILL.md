@@ -34,11 +34,12 @@ About a minute with a warm build, 15 s of it the exploration. Run `make generate
 
 Replay the steps against the code, one action at a time (a TestStore test is the quickest way). A step the real system cannot take (an event ssh or TCA cannot produce in that order) is an explorer error: fix the explorer's world, never the rule. Otherwise it is a real bug: report the steps and the harm, and do not change product code unless asked.
 
-The explorer runs the code itself, so it has no model to keep in sync. When the reducer gains a new action or effect that touches reads, fetch generations or `shownReadRequests`, add it as an event, or list it under "Left out".
+The reducer runs for real, but the explorer's effect layer is a hand-written model of what the effects do. It trusts: a fetch starts exactly when `fetchGenerations` grows; a read request starts exactly when `notificationReads` gains an entry; an older fetch is cancelled once a newer one has started (`.cancellable(id: CancelID.snapshot(hostID), cancelInFlight: true)` in `fetchSnapshot`); a cancelled fetch never answers. `aFetchStartedBeforeAnAcknowledgedReadIsCancelledNotApplied` runs the real effects on a `TestClock` and pins the cancellation; the explorer alone stays green without it. When the reducer gains an action or effect that touches reads, fetch generations or `shownReadRequests`, add it as an event and its assumption here, or list it under "Left out".
 
 ## Proven
 
 On 2026-11-29 at `ce5c86d4`, each of these changes turned the explorer red and was restored:
 - dropping `!asked.contains($0.id)` in `remoteTabShown` (R1, 3 steps);
 - `generation > acknowledged` to `>=` in `RemoteKageNotificationReads.snapshotApplied` (R2, 6 steps);
-- clearing `notificationReads` when a fetch fails (R2, 4 steps), which every existing unit test let through.
+- clearing `notificationReads` when a fetch fails (R2, 4 steps), which every existing unit test let through;
+- removing `cancelInFlight: true` from `fetchSnapshot`: the explorer and every existing test stay green; only `aFetchStartedBeforeAnAcknowledgedReadIsCancelledNotApplied` turns red (n1 back, count 1).

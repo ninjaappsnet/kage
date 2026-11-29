@@ -1,4 +1,5 @@
 import ComposableArchitecture
+import ConcurrencyExtras
 import Dependencies
 import DependenciesTestSupport
 import Foundation
@@ -27,6 +28,41 @@ struct RemoteKageNotificationReadsExplorerTests {
     withKnownIssue(Comment(rawValue: assumption)) {
       if let violation = result.violation { Issue.record("\(violation)") }
     }
+  }
+
+  @Test(.dependencies) func aFetchStartedBeforeAnAcknowledgedReadIsCancelledNotApplied() async {
+    let clock = TestClock()
+    let calls = LockIsolated(0)
+    let store = TestStore(initialState: RemoteKageReadExplorer.onlineState()) {
+      RemoteKageFeature()
+    } withDependencies: {
+      $0.continuousClock = clock
+      $0.date = .constant(RemoteKageReadExplorer.now)
+      $0.remoteKageClient.notificationCommand = { _, _, _, _, _ in }
+      $0.remoteKageClient.snapshot = { _ in
+        let call = calls.withValue { calls in
+          calls += 1
+          return calls
+        }
+        try await clock.sleep(for: .seconds(call == 1 ? 60 : 1))
+        return RemoteKageReadExplorer.snapshot(unread: call == 1)
+      }
+    }
+    store.exhaustivity = .off(showSkippedAssertions: false)
+    let selection = RemoteKagePollingFixtures.selection
+
+    await store.send(.pollTick)
+    await store.send(.notificationsRead(selection, notificationID: "n1"))
+    await store.receive(\.notificationSyncSucceeded)
+    await clock.advance(by: .seconds(1))
+    await store.receive(\.snapshotResponse)
+    await clock.advance(by: .seconds(60))
+    await store.skipReceivedActions(strict: false)
+
+    #expect(calls.value == 2)
+    #expect(store.state.notifications(for: selection)?.map(\.id) == [])
+    #expect(store.state.unreadNotificationCount(for: selection) == 0)
+    await store.skipInFlightEffects(strict: false)
   }
 }
 
@@ -85,9 +121,9 @@ struct RemoteKageReadExplorer {
   }
 
   private typealias Fixtures = RemoteKagePollingFixtures
-  private static let notificationID = "n1"
-  private static let tabID = "t1"
-  private static let now = Date(timeIntervalSince1970: 1_000_000)
+  nonisolated private static let notificationID = "n1"
+  nonisolated private static let tabID = "t1"
+  static let now = Date(timeIntervalSince1970: 1_000_000)
 
   let host: HostBehaviour
   let cancelledFetchesCanAnswer: Bool
@@ -113,15 +149,19 @@ struct RemoteKageReadExplorer {
     return result
   }
 
-  private func initialWorld() -> World {
+  static func onlineState() -> RemoteKageFeature.State {
     var state = RemoteKageFeature.State()
     state.$file.withLock { $0 = RemoteKageHostsFile(hosts: [Fixtures.host]) }
     state.hostStates[Fixtures.hostID] = RemoteKageFeature.HostState(
       status: .online, lastSnapshot: Self.snapshot(unread: true), lastUpdated: Self.now)
-    return World(feature: state)
+    return state
   }
 
-  private static func snapshot(unread: Bool) -> HostSnapshot {
+  private func initialWorld() -> World {
+    World(feature: Self.onlineState())
+  }
+
+  nonisolated static func snapshot(unread: Bool) -> HostSnapshot {
     var snapshot = Fixtures.snapshot(tabs: [Fixtures.tab(tabID)])
     snapshot.repositories[0].worktrees[0].notifications =
       unread
