@@ -21,7 +21,7 @@ nonisolated enum RemoteKagePullRequestMapping {
       url: pullRequest.url,
       headRefName: pullRequest.headRefName,
       baseRefName: pullRequest.baseRefName,
-      commitsCount: nil,
+      commitsCount: pullRequest.commitsCount,
       authorLogin: pullRequest.authorLogin,
       // Nil means the host has no rollup, which is not the same as an empty one.
       statusCheckRollup: pullRequest.checks.map { checks in

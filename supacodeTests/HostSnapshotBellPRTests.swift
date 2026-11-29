@@ -148,6 +148,7 @@ struct HostSnapshotBellPRTests {
     #expect(result.additions == 3 && result.deletions == 1)
     #expect(result.headRefName == "feat" && result.baseRefName == "main")
     #expect(result.authorLogin == "ahmet")
+    #expect(result.commitsCount == 2)
     #expect(result.reviewDecision == "APPROVED")
     #expect(
       result.checks == [.init(name: "build", detailsUrl: "u", status: "COMPLETED", conclusion: "SUCCESS", state: nil)])

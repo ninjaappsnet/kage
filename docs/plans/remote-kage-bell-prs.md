@@ -55,6 +55,9 @@ exit 64 → `needsUpdate`.
   host, as focusing a local surface does.
 - Read sync: optimistic local overlay, cleared only by a snapshot whose fetch
   started after the host acknowledged.
+- Showing a tab reads only while the window is key and visible in the active
+  app (`RemoteKageWorktreeDetail.tabToMarkRead`); a sandbox opened in the
+  background read the host's notifications within seconds before this gate.
 - Showing a tab asks the host at most once per notification id
   (`shownReadRequests`): the sandbox caught a resend loop, about two ssh calls a
   second, against a host that acknowledged reads without applying them.

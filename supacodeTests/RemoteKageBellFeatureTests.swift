@@ -123,7 +123,7 @@ struct RemoteKageBellFeatureTests {
     // The host does not send these.
     #expect(pullRequest.updatedAt == nil)
     #expect(pullRequest.mergedAt == nil)
-    #expect(pullRequest.commitsCount == nil)
+    #expect(pullRequest.commitsCount == nil)  // an older host leaves it out
     #expect(pullRequest.mergeQueueEntry == nil)
   }
 
@@ -135,6 +135,12 @@ struct RemoteKageBellFeatureTests {
     #expect(RemoteKagePullRequestMapping.forgePullRequest(wire).state == .closed)
     wire.state = "weird"
     #expect(RemoteKagePullRequestMapping.forgePullRequest(wire).state == .unknown("WEIRD"))
+  }
+
+  @Test func theCommitCountComesAcrossWhenTheHostSendsIt() {
+    var wire = hostPullRequest
+    wire.commitsCount = 3
+    #expect(RemoteKagePullRequestMapping.forgePullRequest(wire).commitsCount == 3)
   }
 
   @Test func aPullRequestWithoutChecksHasNoRollup() {

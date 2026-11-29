@@ -165,7 +165,8 @@ nonisolated enum HostSnapshotBuilder {
           HostSnapshot.Check(
             name: $0.name, detailsUrl: $0.detailsUrl, status: $0.status, conclusion: $0.conclusion, state: $0.state)
         }
-      }
+      },
+      commitsCount: pullRequest.commitsCount
     )
   }
 

@@ -145,49 +145,53 @@ private struct RemoteKageNotificationsPane: View {
         )
       } else {
         List {
-          Section {
-            ForEach(notifications) { notification in
-              RemoteKageNotificationRow(
-                notification: notification,
-                onSelect: {
-                  if let tabID = notification.tabID {
-                    store.send(.selectTab(selection, tabID: tabID))
-                  }
-                  store.send(.notificationsRead(selection, notificationID: notification.id))
-                },
-                onMarkRead: { store.send(.notificationsRead(selection, notificationID: notification.id)) },
-                onDismiss: { store.send(.notificationsDismissed(selection, notificationID: notification.id)) }
-              )
-            }
-          } header: {
-            HStack {
-              Text("Unread on \(hostName)")
-                .appFont(.subheadline, weight: .medium)
-                .textCase(nil)
-              Spacer()
-              Menu {
-                Button {
-                  store.send(.notificationsRead(selection, notificationID: nil))
-                } label: {
-                  Label("Mark All as Read", systemImage: "checkmark.circle")
+          ForEach(notifications) { notification in
+            RemoteKageNotificationRow(
+              notification: notification,
+              onSelect: {
+                if let tabID = notification.tabID {
+                  store.send(.selectTab(selection, tabID: tabID))
                 }
-                Button(role: .destructive) {
-                  store.send(.notificationsDismissed(selection, notificationID: nil))
-                } label: {
-                  Label("Dismiss All", systemImage: "trash")
-                }
-              } label: {
-                Image(systemName: "ellipsis")
-                  .appFont(.headline)
-                  .contentShape(.rect)
-                  .accessibilityLabel("More notification actions")
-              }
-              .menuStyle(.borderlessButton)
-              .menuIndicator(.hidden)
-              .fixedSize()
-              .help("Mark all of this worktree's notifications read, or dismiss them, on \(hostName)")
-            }
+                store.send(.notificationsRead(selection, notificationID: notification.id))
+              },
+              onMarkRead: { store.send(.notificationsRead(selection, notificationID: notification.id)) },
+              onDismiss: { store.send(.notificationsDismissed(selection, notificationID: notification.id)) }
+            )
           }
+        }
+        // Laid out like the local notifications pane (`NotificationsInspectorContent`).
+        .listStyle(.inset)
+        .scrollContentBackground(.hidden)
+        .scrollEdgeEffectStyle(.soft, for: .all)
+        .safeAreaBar(edge: .top) {
+          HStack {
+            Text("Unread on \(hostName)")
+              .appFont(.subheadline, weight: .medium)
+            Spacer()
+            Menu {
+              Button {
+                store.send(.notificationsRead(selection, notificationID: nil))
+              } label: {
+                Label("Mark All as Read", systemImage: "checkmark.circle")
+              }
+              Button(role: .destructive) {
+                store.send(.notificationsDismissed(selection, notificationID: nil))
+              } label: {
+                Label("Dismiss All", systemImage: "trash")
+              }
+            } label: {
+              Image(systemName: "ellipsis")
+                .appFont(.headline)
+                .contentShape(.rect)
+                .accessibilityLabel("More notification actions")
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("Mark all of this worktree's notifications read, or dismiss them, on \(hostName)")
+          }
+          .padding(.horizontal)
+          .padding(.vertical)
         }
       }
     } else {

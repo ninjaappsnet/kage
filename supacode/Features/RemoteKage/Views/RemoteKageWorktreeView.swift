@@ -55,6 +55,8 @@ private struct RemoteKageWorktreeContent: View {
   @State private var debugExplorerRoot: URL?
   /// A tab restart under another host account, awaiting confirmation.
   @State private var pendingRestart: RemoteKageRestartRequest?
+  /// Whether this window is key and visible; a shown tab is read only then.
+  @State private var windowActivity: WindowActivityState = .inactive
 
   /// The host's accounts the menus offer; empty with one account or an older host.
   private var claudeAccounts: [HostSnapshot.ClaudeAccountInfo] {
@@ -182,10 +184,21 @@ private struct RemoteKageWorktreeContent: View {
     }
     // Seen by viewing, as focusing a local surface is: the shown tab's unread
     // notifications are marked read on the host, now and as new ones land.
-    .task(id: RemoteKageShownTab(tabID: selectedTabID, unreadIDs: shownTabUnreadIDs(selectedTabID))) {
-      guard let selectedTabID, !shownTabUnreadIDs(selectedTabID).isEmpty else { return }
-      store.send(.remoteTabShown(selection, tabID: selectedTabID))
+    .task(
+      id: RemoteKageShownTab(
+        tabID: selectedTabID, unreadIDs: shownTabUnreadIDs(selectedTabID), activity: windowActivity)
+    ) {
+      guard
+        let tabID = RemoteKageWorktreeDetail.tabToMarkRead(
+          tabID: selectedTabID,
+          unreadIDs: shownTabUnreadIDs(selectedTabID),
+          activity: windowActivity,
+          isAppActive: NSApplication.shared.isActive
+        )
+      else { return }
+      store.send(.remoteTabShown(selection, tabID: tabID))
     }
+    .background(WindowFocusObserverView { windowActivity = $0 })
     // Holds the host's file channel while the explorer or the viewer is on
     // screen; leaving (or closing both) releases it, and it closes 30 s later.
     .task(id: RemoteKageFilesLease(hostID: host.id, isNeeded: needsFiles)) {
@@ -592,7 +605,8 @@ private struct RemoteKageNewTabControls: View {
 
 /// The `.task` identity for "this tab is on screen with these unread
 /// notifications": a change of either re-runs the seen-by-viewing read.
-private struct RemoteKageShownTab: Hashable {
+private struct RemoteKageShownTab: Equatable {
   let tabID: String?
   let unreadIDs: [String]
+  let activity: WindowActivityState
 }

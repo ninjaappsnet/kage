@@ -127,6 +127,9 @@ nonisolated struct HostSnapshot: Codable, Equatable, Sendable {
     var authorLogin: String?
     /// At most `checkLimit`; nil when the host has no check rollup.
     var checks: [Check]?
+    /// Nil from a host that predates it (the inspector then shows 0, as it
+    /// does locally for a forge that doesn't report it).
+    var commitsCount: Int?
   }
 
   nonisolated struct Check: Codable, Equatable, Sendable {

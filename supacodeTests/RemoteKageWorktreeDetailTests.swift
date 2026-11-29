@@ -235,4 +235,29 @@ struct RemoteKageWorktreeDetailTests {
     #expect(
       RemoteKageWorktreeDetail.toolbarTitle(hostName: "Mini 1", snapshot: snapshot(), worktreeID: "/r/gone") == nil)
   }
+
+  // MARK: - Seen by viewing.
+
+  @Test func aShownTabIsReadOnlyWhileSomeoneCanSeeIt() {
+    let seen = WindowActivityState(isKeyWindow: true, isVisible: true)
+    #expect(
+      RemoteKageWorktreeDetail.tabToMarkRead(tabID: "t1", unreadIDs: ["n1"], activity: seen, isAppActive: true)
+        == "t1")
+    // A window parked in the background must not clear the host's bell.
+    #expect(
+      RemoteKageWorktreeDetail.tabToMarkRead(tabID: "t1", unreadIDs: ["n1"], activity: seen, isAppActive: false)
+        == nil)
+    #expect(
+      RemoteKageWorktreeDetail.tabToMarkRead(
+        tabID: "t1", unreadIDs: ["n1"], activity: WindowActivityState(isKeyWindow: false, isVisible: true),
+        isAppActive: true) == nil)
+    #expect(
+      RemoteKageWorktreeDetail.tabToMarkRead(
+        tabID: "t1", unreadIDs: ["n1"], activity: WindowActivityState(isKeyWindow: true, isVisible: false),
+        isAppActive: true) == nil)
+    #expect(
+      RemoteKageWorktreeDetail.tabToMarkRead(tabID: "t1", unreadIDs: [], activity: seen, isAppActive: true) == nil)
+    #expect(
+      RemoteKageWorktreeDetail.tabToMarkRead(tabID: nil, unreadIDs: ["n1"], activity: seen, isAppActive: true) == nil)
+  }
 }

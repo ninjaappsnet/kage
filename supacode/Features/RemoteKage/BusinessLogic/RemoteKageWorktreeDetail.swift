@@ -206,3 +206,19 @@ enum RemoteKageWorktreeDetail {
     )
   }
 }
+
+extension RemoteKageWorktreeDetail {
+  /// The shown tab whose notifications to mark read on the host, nil while
+  /// nobody can see it: like a local surface, only a visible key window of the
+  /// active app counts, so a window parked in the background never clears the
+  /// host's bell.
+  static func tabToMarkRead(
+    tabID: String?,
+    unreadIDs: [String],
+    activity: WindowActivityState,
+    isAppActive: Bool
+  ) -> String? {
+    guard let tabID, !unreadIDs.isEmpty, isAppActive, activity.isKeyWindow, activity.isVisible else { return nil }
+    return tabID
+  }
+}
