@@ -515,6 +515,7 @@ struct RemoteKageFeature {
     generation: Int?,
     _ state: inout State
   ) -> Effect<Action> {
+    if let generation, generation != state.fetchGenerations[hostID] { return .none }
     guard let host = state.host(hostID) else { return .none }
     state.snapshotsInFlight.remove(hostID)
     var hostState = state.hostStates[hostID] ?? HostState()
