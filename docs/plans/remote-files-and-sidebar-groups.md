@@ -14,6 +14,13 @@ sandbox (d4ad86f6; Remote Hosts band purple). Workspace picker moved into the
 This Mac band (merged 2026-11-25, aa8bffc9; checked in the sandbox). Follows
 `docs/plans/remote-kage-hosts.md` (released in 1.3.2).
 
+Superseded 2026-11-29 (branch `feat/sidebar-toolbar-consistency`, 74883261 +
+bae15fb1): the This Mac / Remote Hosts accordions and collapsible host
+workspaces below were replaced by machines as peers (one plain heading per
+machine, each with a workspace picker), remote projects laid out like local
+ones, the remote title in the window toolbar and a compact Claude Usage
+footer. AGENTS.md ("Machines as peers", "Remote toolbar") is current.
+
 ## Goal
 
 1. For a remote Kage host's worktree, show the same docked file explorer
