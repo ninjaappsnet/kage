@@ -45,7 +45,7 @@ let appDependencies: [TargetDependency] = [
   .external(name: "Highlightr"),
   .external(name: "IdentifiedCollections"),
   .external(name: "Kingfisher"),
-  .external(name: "MarkdownUI"),
+  .target(name: "MarkdownUI"),
   .external(name: "OrderedCollections"),
   .external(name: "Sharing"),
   .external(name: "Sparkle"),
@@ -66,7 +66,7 @@ let testDependencies: [TargetDependency] = [
   .external(name: "OrderedCollections"),
   .external(name: "PostHog"),
   .external(name: "Sharing"),
-  .external(name: "MarkdownUI"),
+  .target(name: "MarkdownUI"),
 ]
 
 // Tests are split into three host-app bundles so xcodebuild can run them in
@@ -223,6 +223,52 @@ let project = Project(
         .script(ghosttyFingerprintInputScript),
       ],
       output: .xcframework(path: ghosttyXCFrameworkPath, linking: .static)
+    ),
+    // Vendored swift-markdown-ui 2.4.1 with Kage's patches (see
+    // ThirdParty/swift-markdown-ui/KAGE-PATCHES.md). Built here rather than as a
+    // local package: a `.package(path:)` in Tuist/Package.swift made SwifterPM fail
+    // most fresh `tuist install` runs ("Could not find Package.swift").
+    // The settings reproduce the package build: Swift 5 mode, no MainActor default
+    // isolation or other project-wide Swift 6 settings, warnings suppressed.
+    .target(
+      name: "MarkdownUI",
+      destinations: .macOS,
+      product: .staticFramework,
+      bundleId: "net.ninjaapps.kage.markdownui",
+      deploymentTargets: .macOS("12.0"),
+      infoPlist: .default,
+      buildableFolders: [
+        "ThirdParty/swift-markdown-ui/Sources/MarkdownUI",
+      ],
+      dependencies: [
+        .external(name: "cmark-gfm"),
+        .external(name: "cmark-gfm-extensions"),
+        .external(name: "NetworkImage"),
+      ],
+      settings: .settings(
+        base: [
+          "GCC_WARN_INHIBIT_ALL_WARNINGS": "YES",
+          "SWIFT_ACTIVE_COMPILATION_CONDITIONS": "$(inherited) SWIFT_PACKAGE",
+          "SWIFT_APPROACHABLE_CONCURRENCY": "NO",
+          "SWIFT_DEFAULT_ACTOR_ISOLATION": "nonisolated",
+          // Optimizing MarkdownUI miscompiles the associated-type witness for its
+          // `Markdown: View` conformance: at -O the runtime reads a corrupt mangled
+          // name for `Body` and aborts the first time a Markdown view's body is
+          // built — "failed to demangle witness for associated type 'Body' ...
+          // subject type q_ does not conform to protocol View". Release-only, so it
+          // never shows up in a Debug build or in tests; it crashed every .md file
+          // in the viewer. -Onone costs nothing measurable (markdown rendering is
+          // not hot) and leaves the app itself optimized. Revisit on a MarkdownUI or
+          // Xcode bump. MarkdownRenderSmokeCheck proves it on the Release build.
+          "SWIFT_OPTIMIZATION_LEVEL": "-Onone",
+          "SWIFT_SUPPRESS_WARNINGS": "YES",
+          "SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY": "NO",
+          "SWIFT_VERSION": "5.0",
+        ],
+        debug: ["SWIFT_COMPILATION_MODE": "singlefile"],
+        release: ["SWIFT_COMPILATION_MODE": "wholemodule"],
+        defaultSettings: .essential
+      )
     ),
     .target(
       name: "SupacodeSettingsShared",

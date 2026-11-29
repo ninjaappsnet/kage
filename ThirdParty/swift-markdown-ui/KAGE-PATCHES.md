@@ -6,7 +6,11 @@ used by the file viewer's rendered markdown mode (`supacode/Features/FileExplore
 
 It is vendored rather than pulled from GitHub because 2.4.1 is the last release (the library is
 in maintenance mode) and Kage needs a fix in it. Only `Sources/MarkdownUI` and `LICENSE` are
-kept; the DocC catalog, tests and snapshot-testing dependency are dropped. Every change from
+kept; the DocC catalog, tests, snapshot-testing dependency and `Package.swift` are dropped.
+Kage builds it as the `MarkdownUI` target in `Project.swift`, whose settings reproduce the
+package build (Swift 5 mode, `-Onone`, warnings suppressed); its dependencies NetworkImage and
+swift-cmark are pinned in `Tuist/Package.swift`. A local `.package(path:)` was used until
+2026-11-29 and made `tuist install` fail most fresh runs on the CI runners. Every change from
 upstream is marked `KAGE PATCH` in the source and listed here.
 
 ## Patches
@@ -37,4 +41,6 @@ upstream is marked `KAGE PATCH` in the source and listed here.
 
 Re-copy `Sources/MarkdownUI` (minus `Documentation.docc`) from the new tag, re-apply each patch
 above, and re-run `MarkdownPreviewDeepParagraphTests` plus a Release build with
-`SUPACODE_MD_SMOKE=1` (see the `-Onone` note in `Tuist/Package.swift`).
+`SUPACODE_MD_SMOKE=1` (see the `-Onone` note on the `MarkdownUI` target in `Project.swift`).
+Keep the NetworkImage and swift-cmark versions in `Tuist/Package.swift` in step with the new
+tag's `Package.swift`.

@@ -13,17 +13,6 @@ import ProjectDescription
 let packageSettings = PackageSettings(
   productTypes: [
     "Sparkle": .framework,
-  ],
-  targetSettings: [
-    // Optimizing MarkdownUI miscompiles the associated-type witness for its
-    // `Markdown: View` conformance: at -O the runtime reads a corrupt mangled name
-    // for `Body` and aborts the first time a Markdown view's body is built —
-    // "failed to demangle witness for associated type 'Body' ... subject type q_
-    // does not conform to protocol View". Release-only, so it never shows up in a
-    // Debug build or in tests; it crashed every .md file in the viewer.
-    // -Onone here costs nothing measurable (markdown rendering is not hot) and
-    // leaves the app itself optimized. Revisit on a MarkdownUI or Xcode bump.
-    "MarkdownUI": ["SWIFT_OPTIMIZATION_LEVEL": "-Onone"],
   ]
 )
 #endif
@@ -35,8 +24,11 @@ let package = Package(
     .package(url: "https://github.com/apple/swift-collections", exact: "1.3.0"),
     .package(url: "https://github.com/raspu/Highlightr", exact: "2.3.0"),
     .package(url: "https://github.com/onevcat/Kingfisher.git", exact: "8.8.0"),
-    // Vendored 2.4.1 carrying a stack-overflow fix; see ThirdParty/swift-markdown-ui/KAGE-PATCHES.md.
-    .package(path: "../ThirdParty/swift-markdown-ui"),
+    // MarkdownUI's own dependencies. MarkdownUI itself is vendored and built as a
+    // target in Project.swift: declaring it here as a local path package made SwifterPM fail most
+    // fresh `tuist install` runs with "Could not find Package.swift".
+    .package(url: "https://github.com/gonzalezreal/NetworkImage", exact: "6.0.1"),
+    .package(url: "https://github.com/swiftlang/swift-cmark", exact: "0.8.0"),
     .package(url: "https://github.com/PostHog/posthog-ios.git", exact: "3.64.6"),
     .package(url: "https://github.com/getsentry/sentry-cocoa/", exact: "9.3.0"),
     .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.9.0-beta.2"),
