@@ -58,18 +58,19 @@ struct SidebarMachineGroupsTests {
     #expect(SidebarMachineGroup.containing(.failedRepository("/r")) == .thisMac)
   }
 
-  @Test func remoteSelectionBelongsToRemoteHosts() {
-    #expect(SidebarMachineGroup.containing(.remoteKage(selection)) == .remoteHosts)
+  @Test func aRemoteSelectionIsNotInThisMac() {
+    // Each host is its own machine heading now; the reveal opens the host itself.
+    #expect(SidebarMachineGroup.containing(.remoteKage(selection)) == nil)
   }
 
   @Test func noSelectionBelongsToNoGroup() {
     #expect(SidebarMachineGroup.containing(nil) == nil)
   }
 
-  @Test func groupsCarryAStableTitleAndIcon() {
+  @Test func thisMacCarriesAStableTitleAndIcon() {
+    #expect(SidebarMachineGroup.allCases == [.thisMac])
     #expect(SidebarMachineGroup.thisMac.title == "This Mac")
-    #expect(SidebarMachineGroup.remoteHosts.title == "Remote Hosts")
-    #expect(SidebarMachineGroup.thisMac.systemImage != SidebarMachineGroup.remoteHosts.systemImage)
+    #expect(SidebarMachineGroup.thisMac.systemImage == "laptopcomputer")
   }
 
   // MARK: - Collapsed summary.
@@ -80,8 +81,9 @@ struct SidebarMachineGroupsTests {
     #expect(SidebarMachineGroup.thisMac.summary(count: 4) == "4 projects")
   }
 
-  @Test func remoteHostsSummaryCountsHosts() {
-    #expect(SidebarMachineGroup.remoteHosts.summary(count: 1) == "1 host")
-    #expect(SidebarMachineGroup.remoteHosts.summary(count: 2) == "2 hosts")
+  @Test func aCollapsedHostCountsItsProjectsLikeThisMac() {
+    #expect(SidebarMachineGroup.projectSummary(count: 0) == "No projects")
+    #expect(SidebarMachineGroup.projectSummary(count: 1) == "1 project")
+    #expect(SidebarMachineGroup.projectSummary(count: 3) == "3 projects")
   }
 }

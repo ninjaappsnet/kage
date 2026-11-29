@@ -3,53 +3,52 @@ import OrderedCollections
 import SupacodeSettingsShared
 import SwiftUI
 
-extension SidebarMachineGroup {
-  /// System tints that tell the two groups apart at a glance.
-  var tint: Color {
-    switch self {
-    case .thisMac: .accentColor
-    case .remoteHosts: .purple
-    }
-  }
-}
-
-/// The prominent top-level row above a machine group's sections ("This Mac" /
-/// "Remote Hosts"): a full-width tinted band, so it reads as the level above
-/// the repository and host headers and as something to click. A plain,
-/// unselectable row in the sidebar `List`; the whole band toggles the group,
-/// except the optional `accessory` (the workspace picker on "This Mac"),
-/// which is its own control between the title and the collapsed summary.
-struct SidebarMachineGroupHeader<Accessory: View>: View {
-  let group: SidebarMachineGroup
+/// A machine's heading at the top level of the sidebar: "This Mac" and every
+/// remote host get this same row, as peers. No fill and no per-machine tint:
+/// the machine glyph, the name in headline weight, a host's status mark, an
+/// optional accessory (the workspace picker) and, on the right, what a
+/// collapsed machine hides plus the disclosure chevron. A plain, unselectable
+/// row in the sidebar `List`; everything but the accessory toggles it.
+struct SidebarMachineHeading<Accessory: View>: View {
+  let title: String
+  let systemImage: String
+  /// A remote host's connection state, shown right after its name.
+  var status: RemoteKageHostIndicator?
   @Binding var isExpanded: Bool
-  /// Shown on the right while the group is collapsed ("3 projects").
+  /// Shown on the right while the machine is collapsed ("3 projects").
   var summary: String?
-  /// Marks a collapsed group that hides an agent waiting for input.
+  /// Marks a collapsed machine that hides an agent waiting for input.
   var isAwaitingInput = false
   @ViewBuilder var accessory: Accessory
 
   var body: some View {
     HStack(spacing: 6) {
       toggleButton {
-        HStack(spacing: 8) {
-          Image(systemName: group.systemImage)
-            .foregroundStyle(group.tint)
-            .frame(width: 22)
+        HStack(spacing: 6) {
+          Image(systemName: systemImage)
+            .foregroundStyle(.secondary)
+            .frame(width: 20)
             .accessibilityHidden(true)
-          Text(group.title)
+          Text(title)
             .appFont(.headline)
             .foregroundStyle(.primary)
             .lineLimit(1)
             .fixedSize()
+          if let status {
+            Image(systemName: status.systemImage)
+              .imageScale(.small)
+              .foregroundStyle(status.tint.color)
+              .accessibilityHidden(true)
+          }
         }
       }
-      .accessibilityLabel(group.title)
+      .accessibilityLabel(status.map { "\(title), \($0.label)" } ?? title)
       .accessibilityValue(isExpanded ? "expanded" : "collapsed")
       .accessibilityAddTraits(.isHeader)
       accessory
         .layoutPriority(1)
       toggleButton {
-        HStack(spacing: 8) {
+        HStack(spacing: 6) {
           Spacer(minLength: 4)
           if !isExpanded {
             if isAwaitingInput {
@@ -62,20 +61,25 @@ struct SidebarMachineGroupHeader<Accessory: View>: View {
                 .lineLimit(1)
             }
           }
-          SidebarDisclosureChevron(isExpanded: isExpanded, isProminent: true)
+          SidebarDisclosureChevron(isExpanded: isExpanded)
         }
         .contentShape(.rect)
       }
-      // The leading button already announces the group; this one only
+      // The leading button already announces the machine; this one only
       // widens the click target.
       .accessibilityHidden(true)
     }
-    .padding(.horizontal, 10)
-    .padding(.vertical, 7)
-    .background(group.tint.opacity(0.2), in: .rect(cornerRadius: 8))
-    .contentShape(.rect(cornerRadius: 8))
+    .padding(.top, 8)
+    .padding(.bottom, 2)
+    .contentShape(.rect)
     .selectionDisabled()
     .moveDisabled(true)
+  }
+
+  private var helpText: String {
+    let action = isExpanded ? "Collapse \(title)" : "Expand \(title)"
+    guard let status else { return action }
+    return "\(status.help)\n\(action)"
   }
 
   private func toggleButton<ButtonLabel: View>(@ViewBuilder label: () -> ButtonLabel) -> some View {
@@ -85,19 +89,23 @@ struct SidebarMachineGroupHeader<Accessory: View>: View {
       label()
     }
     .buttonStyle(.plain)
-    .help(isExpanded ? "Collapse \(group.title)" : "Expand \(group.title)")
+    .help(helpText)
   }
 }
 
-extension SidebarMachineGroupHeader where Accessory == EmptyView {
+extension SidebarMachineHeading where Accessory == EmptyView {
   init(
-    group: SidebarMachineGroup,
+    title: String,
+    systemImage: String,
+    status: RemoteKageHostIndicator? = nil,
     isExpanded: Binding<Bool>,
     summary: String? = nil,
     isAwaitingInput: Bool = false
   ) {
     self.init(
-      group: group,
+      title: title,
+      systemImage: systemImage,
+      status: status,
       isExpanded: isExpanded,
       summary: summary,
       isAwaitingInput: isAwaitingInput,
@@ -106,9 +114,54 @@ extension SidebarMachineGroupHeader where Accessory == EmptyView {
   }
 }
 
-/// The workspace picker as it sits in the "This Mac" band: "<workspace> ⌃⌄"
-/// next to the group title. Same menu and prompt as the pinned strip
-/// (`WorkspacePickerMenu`); only the label differs.
+/// This Mac's heading. Kept under this name so the one call in
+/// `SidebarListView` needs no change.
+struct SidebarMachineGroupHeader<Accessory: View>: View {
+  let group: SidebarMachineGroup
+  @Binding var isExpanded: Bool
+  var summary: String?
+  var isAwaitingInput = false
+  @ViewBuilder var accessory: Accessory
+
+  var body: some View {
+    SidebarMachineHeading(
+      title: group.title,
+      systemImage: group.systemImage,
+      isExpanded: $isExpanded,
+      summary: summary,
+      isAwaitingInput: isAwaitingInput,
+      accessory: { accessory }
+    )
+  }
+}
+
+/// The workspace picker's label wherever it sits on a machine heading:
+/// "· <workspace> ⌃⌄". Shared by This Mac and the remote hosts so both read
+/// the same.
+struct SidebarWorkspaceMenuLabel: View {
+  let title: String
+
+  var body: some View {
+    HStack(spacing: 4) {
+      Text("·")
+        .foregroundStyle(.secondary)
+        .accessibilityHidden(true)
+      Text(SidebarWorkspacePicker.bandTitle(title))
+        .appFont(.footnote, weight: .medium)
+        .foregroundStyle(.secondary)
+        .lineLimit(1)
+        .fixedSize(horizontal: true, vertical: false)
+      Image(systemName: "chevron.up.chevron.down")
+        .font(.caption2)
+        .foregroundStyle(.tertiary)
+        .accessibilityHidden(true)
+    }
+    .contentShape(.rect)
+  }
+}
+
+/// The workspace picker on This Mac's heading. Same menu and prompt as the
+/// pinned strip (`WorkspacePickerMenu`); only the label differs.
 struct SidebarWorkspaceBandMenu: View {
   let store: StoreOf<RepositoriesFeature>
 
@@ -120,21 +173,7 @@ struct SidebarWorkspaceBandMenu: View {
 
   var body: some View {
     WorkspacePickerMenu(store: store) { title in
-      HStack(spacing: 4) {
-        Text("·")
-          .foregroundStyle(.secondary)
-          .accessibilityHidden(true)
-        Text(SidebarWorkspacePicker.bandTitle(title))
-          .appFont(.footnote, weight: .medium)
-          .foregroundStyle(.primary)
-          .lineLimit(1)
-          .fixedSize(horizontal: true, vertical: false)
-        Image(systemName: "chevron.up.chevron.down")
-          .font(.caption2)
-          .foregroundStyle(.secondary)
-          .accessibilityHidden(true)
-      }
-      .contentShape(.rect)
+      SidebarWorkspaceMenuLabel(title: title)
     }
     // A SwiftUI-drawn label (`.button` + plain): the `.borderlessButton` style
     // hands the label to AppKit, which drops everything but the first image.
@@ -147,35 +186,32 @@ struct SidebarWorkspaceBandMenu: View {
   }
 }
 
-/// The disclosure chevron shared by the group, host and workspace headers.
+/// The disclosure chevron of the machine headings and branch groups.
 struct SidebarDisclosureChevron: View {
   let isExpanded: Bool
-  /// A clearly visible chevron for the group and host bands; the subtle one
-  /// is for workspace headings.
-  var isProminent = false
 
   var body: some View {
     Image(systemName: "chevron.right")
-      .imageScale(isProminent ? .medium : .small)
+      .imageScale(.small)
       .fontWeight(.semibold)
-      .foregroundStyle(isProminent ? .secondary : .tertiary)
+      .foregroundStyle(.secondary)
       .rotationEffect(.degrees(isExpanded ? 90 : 0))
       .accessibilityHidden(true)
   }
 }
 
-#Preview("Machine group headers") {
-  VStack(spacing: 8) {
-    SidebarMachineGroupHeader(group: .thisMac, isExpanded: .constant(true))
-    SidebarMachineGroupHeader(group: .thisMac, isExpanded: .constant(false), summary: "4 projects")
-    SidebarMachineGroupHeader(group: .remoteHosts, isExpanded: .constant(true))
-    SidebarMachineGroupHeader(
-      group: .remoteHosts,
+#Preview("Machine headings") {
+  List {
+    SidebarMachineHeading(title: "This Mac", systemImage: "laptopcomputer", isExpanded: .constant(true))
+    SidebarMachineHeading(
+      title: "mini-1",
+      systemImage: "desktopcomputer",
+      status: .make(status: .online, snapshot: nil),
       isExpanded: .constant(false),
-      summary: "2 hosts",
+      summary: "4 projects",
       isAwaitingInput: true
     )
   }
-  .padding()
-  .frame(width: 260)
+  .listStyle(.sidebar)
+  .frame(width: 260, height: 160)
 }

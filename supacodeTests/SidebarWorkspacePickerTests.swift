@@ -58,7 +58,10 @@ struct SidebarWorkspacePickerTests {
     #expect(SidebarMachineGroup.thisMac.compactSummary(count: 0) == "0")
   }
 
-  @Test func theCompactSummaryOfRemoteHostsMatchesTheFullOne() {
-    #expect(SidebarMachineGroup.remoteHosts.compactSummary(count: 2) == "2 hosts")
+  @Test func aHostHeadingFollowsTheSameRuleAsThisMac() {
+    // With a workspace picker beside the name: the bare count, like This Mac.
+    #expect(SidebarMachineGroup.headingSummary(count: 4, hasWorkspacePicker: true) == "4")
+    // Without one there is room to say what is counted.
+    #expect(SidebarMachineGroup.headingSummary(count: 4, hasWorkspacePicker: false) == "4 projects")
   }
 }

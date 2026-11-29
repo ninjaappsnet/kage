@@ -186,13 +186,37 @@ struct RemoteKageWorktreeDetailTests {
     )
   }
 
-  // MARK: - Title.
+  // MARK: - Toolbar title, same layout as a local worktree.
 
-  @Test func titleNamesHostRepositoryAndWorktree() {
-    let snap = snapshot()
+  @Test func toolbarTitleShowsTheWorktreeOverItsProjectAndHost() throws {
+    let title = RemoteKageWorktreeDetail.toolbarTitle(hostName: "Mini 1", snapshot: snapshot(), worktreeID: "/r/app")
+
+    guard case .git(let payload) = try #require(title) else {
+      Issue.record("Expected a git title, got \(String(describing: title))")
+      return
+    }
+    #expect(payload.displayTitle == "main")
+    #expect(payload.branchName == "main")
+    #expect(payload.repositoryName == "app")
+    #expect(payload.hostInfo == "Mini 1")
+    #expect(payload.worktreeSubtitle == nil)
+    #expect(payload.accent == .main)
+    #expect(payload.rootURL == URL(filePath: "/r/app"))
+  }
+
+  @Test func toolbarTitleForAFolderProjectIsTheFolderName() {
+    var snapshot = snapshot()
+    snapshot.repositories[0].isGitRepository = false
+    snapshot.repositories[0].name = "notes"
+
+    let title = RemoteKageWorktreeDetail.toolbarTitle(hostName: "Mini 1", snapshot: snapshot, worktreeID: "/r/app")
+
+    #expect(title == .folder(name: "notes", tint: nil, hostInfo: "Mini 1"))
+  }
+
+  @Test func toolbarTitleIsNilWhileTheWorktreeIsUnknown() {
+    #expect(RemoteKageWorktreeDetail.toolbarTitle(hostName: "Mini 1", snapshot: nil, worktreeID: "/r/app") == nil)
     #expect(
-      RemoteKageWorktreeDetail.title(hostName: "Mini 1", snapshot: snap, worktreeID: "/r/app") == "Mini 1 · app · main")
-    #expect(RemoteKageWorktreeDetail.title(hostName: "Mini 1", snapshot: snap, worktreeID: "/nope") == "Mini 1")
-    #expect(RemoteKageWorktreeDetail.title(hostName: "Mini 1", snapshot: nil, worktreeID: "/r/app") == "Mini 1")
+      RemoteKageWorktreeDetail.toolbarTitle(hostName: "Mini 1", snapshot: snapshot(), worktreeID: "/r/gone") == nil)
   }
 }

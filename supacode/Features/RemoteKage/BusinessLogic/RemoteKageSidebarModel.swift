@@ -49,8 +49,26 @@ struct RemoteKageSidebarModel: Equatable {
     var isGitRepository: Bool
     var worktrees: [Worktree]
 
-    /// A repository with a single worktree renders as that one row.
-    var soleWorktree: Worktree? { worktrees.count == 1 ? worktrees.first : nil }
+    /// How the sidebar lays the repository out, the same way as a local one: a
+    /// git repository is a project heading over one row per worktree (even
+    /// when it has just one), a folder is a single row with no heading.
+    var layout: Layout {
+      if !isGitRepository, worktrees.count == 1, let worktree = worktrees.first {
+        return .folderRow(worktree)
+      }
+      return .section
+    }
+
+    enum Layout: Equatable {
+      case section
+      case folderRow(Worktree)
+    }
+  }
+
+  /// A workspace the host's picker offers.
+  struct Workspace: Equatable, Identifiable {
+    let id: String
+    var name: String
   }
 
   struct Worktree: Equatable, Identifiable {
@@ -73,6 +91,30 @@ struct RemoteKageSidebarModel: Equatable {
   }
 
   static let ungroupedTitle = "Other Projects"
+
+  /// The workspaces the host's picker offers: those holding a project, in the
+  /// host's switcher order.
+  static func workspaces(in groups: [Group]) -> [Workspace] {
+    groups.compactMap { group in
+      guard case .workspace(let id) = group.id else { return nil }
+      return Workspace(id: id, name: group.title ?? id)
+    }
+  }
+
+  /// The repositories the host's section lists: every group's for all projects
+  /// (or a workspace the host no longer has), else the chosen workspace's.
+  static func visibleRepositories(in groups: [Group], workspaceID: String?) -> [Repository] {
+    if let workspaceID, let group = groups.first(where: { $0.id == .workspace(workspaceID) }) {
+      return group.repositories
+    }
+    return groups.flatMap(\.repositories)
+  }
+
+  /// The picker's label: the chosen workspace's name, or "All Projects".
+  static func pickerTitle(in groups: [Group], workspaceID: String?) -> String {
+    let name = workspaceID.flatMap { id in workspaces(in: groups).first(where: { $0.id == id })?.name }
+    return SidebarWorkspacePicker.title(activeWorkspaceName: name)
+  }
 
   static func make(
     hosts: [RemoteKageHost],

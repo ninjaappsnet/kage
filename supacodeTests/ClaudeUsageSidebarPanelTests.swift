@@ -179,3 +179,32 @@ struct ClaudeUsageFailureTests {
     #expect(store.state.usages["work"]?.usage == weekly)
   }
 }
+
+// MARK: - Compact footer line.
+
+struct ClaudeUsageCompactLineTests {
+  private let now = Date(timeIntervalSince1970: 1_000_000)
+
+  @Test func theTooltipCarriesTheResetTimeTheLineLeavesOut() throws {
+    let weekly = ClaudeUsage.Window(percentUsed: 42, resetsAt: now.addingTimeInterval(2 * 86_400 + 5 * 3_600 + 12 * 60))
+
+    let help = ClaudeUsageSidebarPanel.compactHelp(name: "Work", weekly: weekly, now: now)
+
+    #expect(help.hasPrefix("Work: 42% of the weekly limit used. Resets "))
+    #expect(help.hasSuffix(" · 2d 5h 12m left."))
+  }
+
+  @Test func withoutAResetTheTooltipIsJustTheUsage() {
+    let weekly = ClaudeUsage.Window(percentUsed: 7, resetsAt: nil)
+
+    #expect(
+      ClaudeUsageSidebarPanel.compactHelp(name: "Work", weekly: weekly, now: now)
+        == "Work: 7% of the weekly limit used.")
+  }
+
+  @Test func theBarWarnsNearTheLimit() {
+    #expect(ClaudeUsageSidebarPanel.level(percentUsed: 10) == .normal)
+    #expect(ClaudeUsageSidebarPanel.level(percentUsed: 75) == .high)
+    #expect(ClaudeUsageSidebarPanel.level(percentUsed: 90) == .critical)
+  }
+}
