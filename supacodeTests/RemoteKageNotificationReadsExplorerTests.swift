@@ -8,21 +8,22 @@ import Testing
 
 @MainActor
 struct RemoteKageNotificationReadsExplorerTests {
-  @Test(.dependencies) func aHostThatAppliesReadsIsAskedOnceAndTheReadNeverComesBack() {
-    let result = RemoteKageReadExplorer(host: .appliesReads, cancelledFetchesCanAnswer: false).explore()
+  @Test(.dependencies) func aHostThatAppliesReadsIsAskedOnceAndTheReadNeverComesBack() async {
+    let result = await RemoteKageReadExplorer(host: .appliesReads, cancelledFetchesCanAnswer: false).explore()
     #expect(result.violation == nil, "\(result.violation?.description ?? "")")
     #expect(result.reachedAcknowledgedRead)
     #expect(result.statesExplored > 1_000)
   }
 
-  @Test(.dependencies) func aHostThatAcknowledgesWithoutApplyingIsStillAskedOnlyOnce() {
-    let result = RemoteKageReadExplorer(host: .acknowledgesWithoutApplying, cancelledFetchesCanAnswer: false).explore()
+  @Test(.dependencies) func aHostThatAcknowledgesWithoutApplyingIsStillAskedOnlyOnce() async {
+    let result = await RemoteKageReadExplorer(host: .acknowledgesWithoutApplying, cancelledFetchesCanAnswer: false)
+      .explore()
     #expect(result.violation == nil, "\(result.violation?.description ?? "")")
     #expect(result.reachedAcknowledgedRead)
   }
 
-  @Test(.dependencies) func aReplacedFetchThatStillAnswersCannotBringAReadBack() {
-    let result = RemoteKageReadExplorer(host: .appliesReads, cancelledFetchesCanAnswer: true).explore()
+  @Test(.dependencies) func aReplacedFetchThatStillAnswersCannotBringAReadBack() async {
+    let result = await RemoteKageReadExplorer(host: .appliesReads, cancelledFetchesCanAnswer: true).explore()
     #expect(result.violation == nil, "\(result.violation?.description ?? "")")
     #expect(result.reachedAcknowledgedRead)
   }
@@ -91,7 +92,9 @@ struct RemoteKageReadExplorer {
   let cancelledFetchesCanAnswer: Bool
   var bounds = Bounds()
 
-  func explore() -> Result {
+  static let statesBetweenYields = 16
+
+  func explore() async -> Result {
     var result = Result()
     var visited: Set<String> = []
     var queue = [initialWorld()]
@@ -101,6 +104,7 @@ struct RemoteKageReadExplorer {
       head += 1
       guard visited.insert(key(world)).inserted else { continue }
       result.statesExplored += 1
+      if result.statesExplored.isMultiple(of: Self.statesBetweenYields) { await Task.yield() }
       if world.acknowledged { result.reachedAcknowledgedRead = true }
       if let rule = brokenRule(world) {
         result.violation = Violation(rule: rule, trace: world.trace)
