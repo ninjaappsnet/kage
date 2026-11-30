@@ -68,11 +68,9 @@ jobs:
           - if: env.SUPERSEDED != 'true'
             run: make inspect-dependencies
       - if: env.SUPERSEDED != 'true'
-        run: make build-app
-        env:
-          XCODEBUILD_FLAGS: -showBuildTimingSummary
-      - if: env.SUPERSEDED != 'true'
         run: make test
+      - if: env.SUPERSEDED != 'true'
+        run: make check-app-deinits
 
   check:
     runs-on: ubuntu-latest
