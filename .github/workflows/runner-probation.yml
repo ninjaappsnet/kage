@@ -1,0 +1,30 @@
+name: runner-probation
+
+# A new self-hosted Mac runs kage's whole test suite here under its probation label, before it gets the labels every
+# org job requests (scripts/ci-runner, docs/kage-fork-operations.md). Dispatch with the runner's probation label.
+on:
+  workflow_dispatch:
+    inputs:
+      label:
+        description: The probation label of the runner under test (probation-<host>)
+        required: true
+
+jobs:
+  test:
+    runs-on: ${{ inputs.label }}
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      MISE_HTTP_TIMEOUT: 120
+      MISE_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: recursive
+      - uses: ./.github/actions/setup-macos
+        with:
+          install-fish: true
+      - run: zsh scripts/ci-runner/facts.sh
+      - run: make test
