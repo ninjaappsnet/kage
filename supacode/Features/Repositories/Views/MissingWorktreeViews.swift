@@ -39,7 +39,7 @@ struct MissingWorktreeDetailView: View {
       }
     } actions: {
       Button("Delete Worktree…", systemImage: "trash", role: .destructive, action: requestDelete)
-        .help("Delete this worktree from Supacode.")
+        .help("Delete this worktree from Kage.")
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
   }
@@ -64,7 +64,7 @@ struct MissingWorktreeBanner: View {
       Spacer(minLength: 0)
       Button("Delete Worktree…", systemImage: "trash", role: .destructive, action: requestDelete)
         .controlSize(.small)
-        .help("Delete this worktree from Supacode.")
+        .help("Delete this worktree from Kage.")
     }
     .padding(.horizontal, 12)
     .padding(.vertical, 6)
