@@ -19,6 +19,7 @@ on:
       - "LICENSE"
       - ".editorconfig"
       - ".gitattributes"
+      - "apps/supacode.sh/**"
 
   workflow_dispatch: {}
 

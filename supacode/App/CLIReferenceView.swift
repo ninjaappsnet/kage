@@ -108,6 +108,12 @@ struct CLIReferenceView: View {
       description: "Close a pane and all its tabs. Defaults to the focused pane."
     ),
     .init(command: "supacode pane zoom [-w <id>] [-p <token>]", description: "Toggle a pane's zoom."),
+    .init(
+      command: "supacode pane resize [-w <id>] [-p <token>] -d l|r|u|d [--amount <points> | --ratio <0.1-0.9>]",
+      description:
+        "Move a pane's divider toward a direction, or set the pane's share of the split with --ratio. "
+        + "Defaults to the focused pane and one shortcut step."
+    ),
     .init(command: "supacode pane equalize [-w <id>]", description: "Equalize every split ratio."),
     .init(command: "supacode pane window [-w <id>] [-p <token>]", description: "Toggle a pane's window mode."),
   ]

@@ -462,7 +462,8 @@ struct RepositoriesFeature {
       pin: Bool = false,
       licensePermit: LicenseCreationPermit? = nil
     )
-    case worktreeCreationRejected(pendingID: Worktree.ID?, message: String, licenseRequired: Bool)
+    case worktreeCreationRejected(
+      pendingID: Worktree.ID?, message: String, licenseRequirement: LicenseRequirement?)
     case remoteWorktreeCreationCompleted(pendingID: Worktree.ID, worktreeID: Worktree.ID)
     case promptedWorktreeCreationDataLoaded(
       repositoryID: Repository.ID,
@@ -624,6 +625,7 @@ struct RepositoriesFeature {
     case openRepositorySettings(Repository.ID)
     case requestCustomizeRepository(Repository.ID)
     case requestCustomizeWorktree(Worktree.ID, Repository.ID)
+    case requestCustomizeSelectedAppearance
     /// Deeplink / CLI appearance update: overwrites the row's sidebar title and tint.
     /// `nil` clears the field; omit-vs-clear was already resolved upstream in `AppFeature`.
     case setWorktreeAppearance(Worktree.ID, Repository.ID, title: String?, color: RepositoryColor?)
@@ -689,7 +691,7 @@ struct RepositoriesFeature {
     case openRepositorySettings(Repository.ID)
     case openWorktreeInApp(Worktree.ID, OpenWorktreeAction)
     case worktreeCreated(Worktree)
-    case licenseRequired
+    case licenseRequired(LicenseRequirement)
     case licenseSnapshotUpdated(LicenseSnapshot)
     case runBlockingScript(
       Worktree, repositoryID: Repository.ID, kind: BlockingScriptKind, script: String,
@@ -1206,8 +1208,9 @@ struct RepositoriesFeature {
         let buttonLabel = count == 1 ? "Delete worktree" : "Delete \(count) worktrees"
         let message: String =
           switch (count, deleteBranchOnDeleteWorktree, allMissing) {
-          case (1, _, true): "Removes the orphan worktree entry from this repository."
-          case (_, _, true): "Removes \(count) orphan worktree entries from this repository."
+          case (1, _, true): "Removes the orphan worktree entry from this repository and closes any open terminals."
+          case (_, _, true):
+            "Removes \(count) orphan worktree entries from this repository and closes any open terminals."
           case (1, true, false): "This deletes the worktree directory and its local branch."
           case (1, false, false): "This deletes the worktree directory but keeps the local branch."
           case (_, true, false):
@@ -1961,10 +1964,12 @@ struct RepositoriesFeature {
                   licensePermit: permit
                 ))
             } catch {
+              let licenseRequirement: LicenseRequirement? =
+                if case .licenseRequired(let requirement) = error as? LicenseError { requirement } else { nil }
               await send(
                 .worktreeCreationRejected(
                   pendingID: providedPendingID, message: error.localizedDescription,
-                  licenseRequired: error as? LicenseError == .licenseRequired
+                  licenseRequirement: licenseRequirement
                 ))
             }
           }
@@ -2606,10 +2611,10 @@ struct RepositoriesFeature {
             )
           }
         }
-      case .worktreeCreationRejected(_, let message, let licenseRequired):
-        if licenseRequired {
+      case .worktreeCreationRejected(_, let message, let licenseRequirement):
+        if let licenseRequirement {
           analyticsClient.capture("license_required", nil)
-          return .send(.delegate(.licenseRequired))
+          return .send(.delegate(.licenseRequired(licenseRequirement)))
         }
         state.alert = messageAlert(title: "Unable to create worktree", message: message)
         return .none
@@ -2627,7 +2632,7 @@ struct RepositoriesFeature {
     .run { send in
       if let permit { await licenseClient.cancelCreation(permit) }
       await send(
-        .worktreeCreationRejected(pendingID: pendingID, message: message, licenseRequired: false))
+        .worktreeCreationRejected(pendingID: pendingID, message: message, licenseRequirement: nil))
     }
   }
 
@@ -4974,6 +4979,7 @@ struct RepositoriesFeature {
         return .none
 
       case .requestCustomizeWorktree,
+        .requestCustomizeSelectedAppearance,
         .setWorktreeAppearance,
         .worktreeCustomization:
         // Handled by `WorktreeCustomizationParentReducer` below; main switch is at type-checker

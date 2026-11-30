@@ -226,6 +226,7 @@ private nonisolated enum DeeplinkParser {
     // "tab/<tab-uuid>" → focus tab.
     // "tab/new" → create new tab.
     // "tab/<tab-uuid>/rename" → rename tab.
+    // "tab/<tab-uuid>/send" → type into the tab's terminal and submit.
     // "tab/<tab-uuid>/destroy" → close tab.
     // "tab/<tab-uuid>/surface/<surface-uuid>" → focus surface.
     // "tab/<tab-uuid>/surface/<surface-uuid>/split" → split surface.
@@ -266,6 +267,13 @@ private nonisolated enum DeeplinkParser {
         id: worktreeID,
         action: .tabRename(tabID: tabUUID, title: titleItem.value ?? "")
       )
+    }
+    if pathSegments.count >= 4, pathSegments[3] == "send" {
+      guard let input = queryItems.first(where: { $0.name == "input" })?.value, !input.isEmpty else {
+        logger.warning("Tab send deeplink missing input")
+        return nil
+      }
+      return .worktree(id: worktreeID, action: .tabSend(tabID: tabUUID, input: input))
     }
     if pathSegments.count >= 4, pathSegments[3] == "destroy" {
       return .worktree(id: worktreeID, action: .tabDestroy(tabID: tabUUID))
@@ -389,10 +397,52 @@ private nonisolated enum DeeplinkParser {
       return .worktree(id: worktreeID, action: .paneZoom(token: token))
     case "window":
       return .worktree(id: worktreeID, action: .paneWindow(token: token))
+    case "resize":
+      return parseWorktreePaneResize(worktreeID: worktreeID, token: token, queryItems: queryItems)
     default:
       logger.warning("Unrecognized pane action: \(pathSegments[3])")
       return nil
     }
+  }
+
+  private static func parseWorktreePaneResize(
+    worktreeID: Worktree.ID,
+    token: UUID,
+    queryItems: [URLQueryItem]
+  ) -> Deeplink? {
+    let directionRaw = queryItems.first(where: { $0.name == "direction" })?.value ?? ""
+    guard let direction = TerminalSplitMenuDirection(deeplinkValue: directionRaw) else {
+      logger.warning("Invalid pane resize direction '\(directionRaw)'.")
+      return nil
+    }
+    let amountItem = queryItems.first(where: { $0.name == "amount" })
+    let ratioItem = queryItems.first(where: { $0.name == "ratio" })
+    let amount: PaneResizeAmount?
+    switch (amountItem, ratioItem) {
+    case (let amountItem?, nil):
+      let rawAmount = amountItem.value ?? ""
+      guard let points = UInt16(rawAmount), points > 0 else {
+        logger.warning("Invalid pane resize amount '\(rawAmount)'.")
+        return nil
+      }
+      amount = .points(points)
+    case (nil, let ratioItem?):
+      let rawRatio = ratioItem.value ?? ""
+      guard let ratio = Double(rawRatio), PaneResizeAmount.ratioRange.contains(ratio) else {
+        logger.warning("Invalid pane resize ratio '\(rawRatio)'.")
+        return nil
+      }
+      amount = .ratio(ratio)
+    case (nil, nil):
+      amount = nil
+    case (_?, _?):
+      logger.warning("Pane resize takes either an amount or a ratio, not both.")
+      return nil
+    }
+    return .worktree(
+      id: worktreeID,
+      action: .paneResize(token: token, direction: direction, amount: amount)
+    )
   }
 
   // MARK: - Repo.

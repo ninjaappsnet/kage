@@ -46,9 +46,9 @@ nonisolated struct NewTabSpec: Equatable, Sendable {
 }
 
 /// Creates live content for a tab; the real surface-backed factory is wired
-/// by the integration layer.
+/// by the integration layer. `nil` refuses the request, leaving the layout untouched.
 nonisolated struct LayoutContentFactory: Sendable {
-  var make: @MainActor @Sendable (ContentRequest) -> any TabContent
+  var make: @MainActor @Sendable (ContentRequest) -> (any TabContent)?
 }
 
 nonisolated extension LayoutContentFactory: DependencyKey {
@@ -216,7 +216,8 @@ struct LayoutFeature {
     case contentRequestedFocusSplit(content: ContentID, direction: SplitTree<PaneID>.FocusDirection)
     case contentRequestedToggleZoom(content: ContentID)
     /// A content asked to grow its pane by `amount` pixels toward `direction`.
-    case contentRequestedResize(content: ContentID, direction: SplitTree<PaneID>.SpatialDirection, amount: UInt16)
+    case contentRequestedResize(
+      content: ContentID, direction: SplitTree<PaneID>.SpatialDirection, amount: PaneResizeAmount)
     case contentRequestedGotoTab(content: ContentID, target: TabTarget)
     /// A content asked to reorder its tab by `amount` strip positions,
     /// wrapping at the ends.
@@ -824,7 +825,7 @@ extension LayoutFeature {
         inheritedFrom: nil
       )
     )
-    guard contentRuntime.provision(content, at: geometry) else {
+    guard let content, contentRuntime.provision(content, at: geometry) else {
       Self.logger.warning("wakeTab provision refused for \(snapshot.id.rawValue)")
       return .none
     }
@@ -943,13 +944,14 @@ extension LayoutFeature {
     return reduceSplitPane(&state, anchorID: located.pane.id, direction: direction, spec: spec)
   }
 
-  /// Grows the content's pane by `amount` pixels. Mirrors the legacy resize
-  /// binding, including its side effect of clearing any zoom.
+  /// Grows the content's pane by `amount` pixels, or sets its share of the
+  /// nearest split along `direction`'s axis to a ratio. Mirrors the legacy
+  /// resize binding, including its side effect of clearing any zoom.
   private func reduceContentRequestedResize(
     _ state: inout State,
     contentID: ContentID,
     direction: SplitTree<PaneID>.SpatialDirection,
-    amount: UInt16
+    amount: PaneResizeAmount
   ) -> Effect<Action> {
     guard let located = state.layout.tab(containingContent: contentID),
       let node = state.layout.tree.find(id: located.pane.id.rawValue)
@@ -959,32 +961,44 @@ extension LayoutFeature {
       Self.logger.info("resize refused: pane \(located.pane.id.rawValue) is windowed")
       return .none
     }
-    // Pane extents come from each pane's visible renderer; a pane mid-wake
-    // reports zero, and a degenerate total would slam ratios to the clamp.
-    // A windowed pane's renderer sizes its own window, not its placeholder,
-    // so it must not feed main-tree geometry; the total then under-reports
-    // the placeholder's area, an accepted approximation.
-    let panes = state.layout.panes
-    let windowedPaneIDs = state.windowedPaneIDs
-    let size = state.layout.tree.viewBounds { paneID in
-      guard !windowedPaneIDs.contains(paneID), let selected = panes[id: paneID]?.selectedTab else { return .zero }
-      return contentRuntime.renderer(for: selected.content.id)?.bounds.size ?? .zero
-    }
-    guard size.width >= 1, size.height >= 1 else {
-      Self.logger.info("resize skipped: pane extents are degenerate.")
-      return .none
-    }
     do {
-      state.layout.tree = try state.layout.tree.resizing(
-        node: node,
-        by: amount,
-        in: direction,
-        with: CGRect(origin: .zero, size: size)
-      )
+      switch amount {
+      case .ratio(let ratio):
+        state.layout.tree = try state.layout.tree.resizing(node: node, toRatio: ratio, along: direction)
+      case .points(let points):
+        let size = paneTreeSize(state)
+        guard size.width >= 1, size.height >= 1 else {
+          Self.logger.info("resize skipped: pane extents are degenerate.")
+          return .none
+        }
+        state.layout.tree = try state.layout.tree.resizing(
+          node: node,
+          by: points,
+          in: direction,
+          with: CGRect(origin: .zero, size: size)
+        )
+      }
     } catch {
       Self.logger.warning("contentRequestedResize found no resizable split for \(contentID.rawValue)")
     }
     return .none
+  }
+
+  /// The pane tree's size. On screen the tree's own view is exact. Off screen
+  /// the extents come from each pane's visible renderer, which leaves out the
+  /// pane's strip; a pane mid-wake reports zero, and a degenerate total would
+  /// slam ratios to the clamp. A windowed pane's renderer sizes its own window,
+  /// not its placeholder, so it must not feed main-tree geometry; the total
+  /// then under-reports the placeholder's area, an accepted approximation.
+  private func paneTreeSize(_ state: State) -> CGSize {
+    var renderers: [PaneID: NSView] = [:]
+    for pane in state.layout.panes where !state.windowedPaneIDs.contains(pane.id) {
+      renderers[pane.id] = pane.selectedTab.flatMap { contentRuntime.renderer(for: $0.content.id) }
+    }
+    if let mountedSize = renderers.values.lazy.compactMap({ LayoutAXContainerView.size(enclosing: $0) }).first {
+      return mountedSize
+    }
+    return state.layout.tree.viewBounds { renderers[$0]?.bounds.size ?? .zero }
   }
 
   private func reduceClosePane(_ state: inout State, paneID: PaneID) -> Effect<Action> {
@@ -1178,15 +1192,18 @@ extension LayoutFeature {
     }
   }
 
-  /// Creates and provisions content; false when the runtime refuses
-  /// (tombstoned or already registered), dropping the freshly made content
-  /// unprovisioned.
+  /// Creates and provisions content; false when the factory refuses the
+  /// request or the runtime refuses the content (tombstoned or already
+  /// registered), dropping the freshly made content unprovisioned.
   private func provisionContent(
     _ request: ContentRequest,
     at geometry: ContentGeometry,
     operation: StaticString
   ) -> Bool {
-    let content = layoutContentFactory.make(request)
+    guard let content = layoutContentFactory.make(request) else {
+      Self.logger.info("\(operation) refused by the content factory for \(request.contentID.rawValue)")
+      return false
+    }
     guard contentRuntime.provision(content, at: geometry) else {
       Self.logger.warning("\(operation) provision refused for content \(request.contentID.rawValue)")
       return false

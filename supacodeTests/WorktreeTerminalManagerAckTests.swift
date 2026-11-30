@@ -1,3 +1,4 @@
+import AppKit
 import ComposableArchitecture
 import Dependencies
 import DependenciesTestSupport
@@ -37,7 +38,10 @@ struct WorktreeTerminalManagerAckTests {
   private func makeHarness(
     storage: SettingsFileStorage = .inMemory(),
     defaults: UserDefaults = .inMemory,
-    killRemoteSession: @escaping @Sendable (RemoteHost, String) -> Void = { _, _ in }
+    killRemoteSession: @escaping @Sendable (RemoteHost, String) -> Void = { _, _ in },
+    makeContent: @escaping @MainActor @Sendable (ContentRequest) -> any TabContent = { request in
+      InertTabContent(id: request.contentID, state: request.content)
+    }
   ) -> Harness {
     let worktree = makeWorktree()
     let manager = withDependencies {
@@ -65,9 +69,7 @@ struct WorktreeTerminalManagerAckTests {
       // One shared registry: the per-access `testValue` would otherwise hand
       // provision and lookup different runtimes.
       $0.contentRuntime = ContentRuntime()
-      $0[LayoutContentFactory.self] = LayoutContentFactory { request in
-        InertTabContent(id: request.contentID, state: request.content)
-      }
+      $0[LayoutContentFactory.self] = LayoutContentFactory(make: makeContent)
       $0[ContentSessionKiller.self] = ContentSessionKiller(kill: { _, _ in })
     }
     manager.appStore = store
@@ -75,8 +77,8 @@ struct WorktreeTerminalManagerAckTests {
   }
 
   /// One long-lived subscription per test: resubscribing between commands
-  /// would strand one-shot events in the abandoned stream. Pulls creation
-  /// events only; state replays (indicator counts, projections) pass through.
+  /// would strand one-shot events in the abandoned stream. Pulls creation and
+  /// send acks only; state replays (indicator counts, projections) pass through.
   private final class CreationEvents {
     // Tests pull sequentially on one task; the iterator only needs to escape
     // the actor so its mutating async `next` can run across suspensions.
@@ -92,7 +94,7 @@ struct WorktreeTerminalManagerAckTests {
       var events: [TerminalClient.Event] = []
       while events.count < count, let event = await iterator.next() {
         switch event {
-        case .tabCreated, .surfaceCreated, .surfaceCreationFailed, .initialTabCreationFailed:
+        case .tabCreated, .surfaceCreated, .surfaceCreationFailed, .initialTabCreationFailed, .tabInputSent:
           events.append(event)
         default:
           continue
@@ -115,6 +117,33 @@ struct WorktreeTerminalManagerAckTests {
     // The documented invariant: the initial surface ID equals the tab ID.
     let layout = harness.store.withState { $0.terminals.layouts[id: harness.worktree.id]?.layout }
     #expect(layout?.pane(containingTab: TabID(rawValue: id))?.tabs[id: TabID(rawValue: id)]?.content.id.rawValue == id)
+  }
+
+  @Test(.dependencies) func sendInputToAMissingTabSettlesWithNoTerminal() async {
+    let harness = makeHarness()
+    let pump = CreationEvents(harness.manager)
+    harness.manager.handleCommand(
+      .sendInput(
+        harness.worktree, tabID: TabID(rawValue: UUID()), input: "run the tests", focusing: false,
+        requestID: 7))
+
+    #expect(await pump.next(1) == [.tabInputSent(requestID: 7, delivery: .noTerminal)])
+  }
+
+  @Test(.dependencies) func sendInputToAHibernatedTabWakesItWithoutTyping() async {
+    let harness = makeHarness()
+    let pump = CreationEvents(harness.manager)
+    let id = UUID()
+    harness.manager.handleCommand(
+      .createTab(harness.worktree, runSetupScriptIfNew: false, id: id, focusing: false))
+    _ = await pump.next(2)
+
+    harness.manager.handleCommand(
+      .sendInput(
+        harness.worktree, tabID: TabID(rawValue: id), input: "run the tests", focusing: false,
+        requestID: 8))
+
+    #expect(await pump.next(1) == [.tabInputSent(requestID: 8, delivery: .waking)])
   }
 
   @Test(.dependencies) func createWithoutAStoreDrainsTheAckAsFailure() async {
@@ -300,6 +329,94 @@ struct WorktreeTerminalManagerAckTests {
     let kill = await kills.next()
     #expect(kill?.0 == "build-box")
     #expect(kill?.1 == ZmxSessionID.make(surfaceID: contentID))
+  }
+
+  private final class SizedTabContent: TabContent {
+    let id: ContentID
+    let kind: ContentKind = .terminal
+    let renderer: NSView? = NSView(frame: NSRect(x: 0, y: 0, width: 640, height: 480))
+
+    init(id: ContentID) {
+      self.id = id
+    }
+
+    nonisolated deinit {}
+
+    func startSession(at geometry: ContentGeometry) {}
+
+    func hibernate() {}
+
+    func snapshot() -> ContentSnapshot {
+      ContentSnapshot(id: id, state: .terminal(TerminalContentState(workingDirectory: nil)))
+    }
+  }
+
+  private func layOutLeftPaneBesideTopOverFocusedBottom(_ harness: Harness) async -> (left: UUID, top: UUID) {
+    harness.manager.handleCommand(.setSelectedWorktreeID(harness.worktree.id))
+    let pump = CreationEvents(harness.manager)
+    let (left, top) = (UUID(), UUID())
+    harness.manager.handleCommand(
+      .createTab(harness.worktree, runSetupScriptIfNew: false, id: left))
+    _ = await pump.next(2)
+    harness.manager.handleCommand(
+      .splitPane(harness.worktree, paneToken: left, direction: .horizontal, input: nil, id: top))
+    _ = await pump.next(1)
+    harness.manager.handleCommand(
+      .splitPane(harness.worktree, paneToken: top, direction: .vertical, input: nil, id: UUID()))
+    _ = await pump.next(1)
+    return (left, top)
+  }
+
+  private func dividerRatios(_ harness: Harness) -> (columns: Double?, stack: Double?) {
+    let root = harness.store.withState { $0.terminals.layouts[id: harness.worktree.id]?.layout.tree.root }
+    guard case .split(let columns) = root else { return (nil, nil) }
+    guard case .split(let stack) = columns.right else { return (columns.ratio, nil) }
+    return (columns.ratio, stack.ratio)
+  }
+
+  @Test(.dependencies) func resizePaneWithoutATokenStepsTheFocusedPanesDividers() async {
+    let harness = makeHarness(makeContent: { SizedTabContent(id: $0.contentID) })
+    _ = await layOutLeftPaneBesideTopOverFocusedBottom(harness)
+
+    harness.manager.handleCommand(.resizePane(harness.worktree, direction: .down))
+    #expect(dividerRatios(harness).stack == 0.5 + 10.0 / 960)
+    #expect(dividerRatios(harness).columns == 0.5)
+
+    harness.manager.handleCommand(.resizePane(harness.worktree, direction: .left))
+    #expect(dividerRatios(harness).columns == 0.5 - 10.0 / 1280)
+  }
+
+  @Test(.dependencies) func resizePaneWithATokenMovesThatPanesDividerByTheGivenAmount() async {
+    let harness = makeHarness(makeContent: { SizedTabContent(id: $0.contentID) })
+    let panes = await layOutLeftPaneBesideTopOverFocusedBottom(harness)
+
+    harness.manager.handleCommand(
+      .resizePane(harness.worktree, paneToken: panes.left, direction: .down, amount: .points(120)))
+    #expect(dividerRatios(harness).stack == 0.5)
+
+    harness.manager.handleCommand(
+      .resizePane(harness.worktree, paneToken: panes.top, direction: .up, amount: .points(120)))
+    #expect(dividerRatios(harness).stack == 0.375)
+
+    harness.manager.handleCommand(
+      .resizePane(harness.worktree, paneToken: panes.left, direction: .right, amount: .points(160)))
+    #expect(dividerRatios(harness).columns == 0.625)
+  }
+
+  @Test(.dependencies) func resizePaneWithARatioSetsThatPanesShareOfItsSplit() async {
+    let harness = makeHarness(makeContent: { SizedTabContent(id: $0.contentID) })
+    let panes = await layOutLeftPaneBesideTopOverFocusedBottom(harness)
+
+    harness.manager.handleCommand(
+      .resizePane(harness.worktree, paneToken: panes.left, direction: .left, amount: .ratio(0.4)))
+    #expect(dividerRatios(harness).columns == 0.4)
+
+    harness.manager.handleCommand(
+      .resizePane(harness.worktree, paneToken: panes.top, direction: .right, amount: .ratio(0.3)))
+    #expect(dividerRatios(harness).columns == 0.7)
+
+    harness.manager.handleCommand(.resizePane(harness.worktree, direction: .up, amount: .ratio(0.75)))
+    #expect(dividerRatios(harness).stack == 0.25)
   }
 
   @Test(.dependencies) func anchoredCreateLandsInTheAnchorsPane() async {
