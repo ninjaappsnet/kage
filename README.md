@@ -1,26 +1,12 @@
 # Kage
 
-**A native macOS command center for running coding agents in parallel.**
+**A personal fork of [Supacode](https://github.com/supabitapp/supacode), for my own use.**
 
-Run several coding agents side by side from one window: each task gets its own git worktree and
-its own real terminal. Sessions persist in the background, so quitting the app or dropping an SSH
-connection loses nothing.
-
-Kage is a fork of [Supacode](https://github.com/supabitapp/supacode) by
-[supabit](https://supacode.sh). Everything Supacode does, Kage does — this fork tracks upstream
-closely and adds a docked file explorer and viewer, sidebar workspaces, and no telemetry. Credit
-for the app and the great majority of its code belongs upstream.
-
-## Install
-
-Download the latest `.dmg` from [Releases](https://github.com/ninjaappsnet/kage/releases) and drag
-Kage to `/Applications`. Builds are signed and notarized. Sparkle keeps the app up to date on one
-of two channels, selectable in Settings → Updates:
-
-- **Stable** — tagged releases.
-- **Tip** — a nightly pre-release cut from `main`.
-
-Or build from source; see [Quick start](#quick-start).
+Kage is not a product and is not offered or supported for anyone else. The repository and its
+release builds are public only so that my own Macs can build from it and update themselves;
+there is no issue tracker and no support. If you want this app, use
+[Supacode](https://supacode.sh) by supabit, which made it and deserves the credit for the great
+majority of this code.
 
 ## What this fork adds
 
@@ -71,64 +57,11 @@ says so instead.
 The analytics and crash-reporting SDKs are unlinked in this fork. Kage phones home only for Sparkle
 update checks, and only to this repository's appcast.
 
-## Features
+## Upstream features
 
-### Worktree-first workflow
-
-Each task gets its own git worktree and terminal, so agents run in parallel without colliding.
-Create one from the sidebar, a hotkey, the command palette, the CLI, or a deeplink. The sidebar
-refreshes branch, file, and pull request state live, nests rows by branch, and hoists the
-worktrees that need you (an agent awaiting input, a running script) to the top. Pin, archive,
-auto-delete after N days, and jump to any with ⌃1 to ⌃9.
-
-### Background session persistence
-
-Sessions run inside [zmx](https://zmx.sh), a lightweight session daemon, not as children of the
-app. Quit and relaunch, and every session reattaches exactly where you left it, scrollback
-included. On by default; a quit option tears everything down when you want a clean start.
-
-### Remote SSH repositories (Beta)
-
-Point Kage at a repository on a remote host over SSH and it manages that repo's worktrees like a
-local one. Every git probe and the terminal share one multiplexed SSH connection, so you
-authenticate (or touch your security key) once. When the host has zmx, remote sessions survive
-dropped connections and laptop sleep: the connection retries and reattaches instead of
-restarting. Beta, with some local-only features reduced.
-
-### Folders and repositories
-
-Git repositories and plain folders are both first-class in the sidebar. A folder gets a real
-persistent terminal rooted there, with the same tabs, scripts, pinning, and appearance as a repo,
-minus the git-only tools. You can also clone a remote URL straight into a folder.
-
-### Coding agent presence
-
-Kage detects the agent in each pane and shows a live badge: busy, awaiting input, or idle. It
-supports the common agents (Claude, Codex, Copilot) through hooks it installs, works locally and
-over SSH, and drives notifications so you know the moment an agent needs you.
-
-### The CLI and deeplinks
-
-Drive the app from any terminal, script, or other tool. The `supacode` CLI manages worktrees,
-tabs, splits, and repos, and every session exports its repo, worktree, tab, and surface IDs, so
-commands default to the session you run them in. Deeplinks (`supacode://...`) mirror the CLI, so
-you can bind an action to a hotkey or fire it from another app. The CLI name and URL scheme are
-deliberately unchanged from upstream, so existing scripts and hooks keep working.
-
-### More
-
-- **A real terminal.** libghostty renders every session, with tabs, horizontal and vertical
-  splits, per-surface backgrounds, and theme sync with the app's appearance.
-- **Command palette.** Fuzzy-search and run any action without the mouse: jump to a worktree, open
-  or clone a repo, manage worktrees, run scripts, and drive the full set of pull request actions.
-- **Pull request tracking.** With GitHub integration on, each worktree's PR state, checks, and
-  merge readiness show in the sidebar and refresh live, with configurable merge strategy.
-- **Notifications and bells.** In-app and optional system notifications, a selectable sound,
-  per-surface muting, and an option to float a notified worktree to the top.
-- **Custom scripts.** Named commands with an icon and tint, per repository or global, that run in
-  their own tab and appear in the Script Menu, the palette, and as deeplinks. Repositories also
-  get setup and archive scripts.
-- **Auto-updates** through Sparkle, with a selectable update channel.
+Everything else (worktrees, session persistence, remote SSH repositories, agent presence, the CLI
+and deeplinks, the command palette, pull request tracking, scripts) comes from Supacode; see
+[its documentation](https://supacode.sh).
 
 ## Requirements
 
@@ -199,20 +132,10 @@ diverge. Fork changes are written to minimize conflict surface: new features liv
 files, and integration into upstream files is kept to thin, appended edits. The rules are in
 [AGENTS.md](AGENTS.md#minimizing-upstream-merge-conflicts).
 
-If you hit a bug that is not specific to the features listed under
-[What this fork adds](#what-this-fork-adds), it is most likely an upstream bug — report it
-upstream, where it will help everyone.
-
 ## Contributing
 
-Contributions are reviewed personally, line by line, and a clear issue is worth more than a
-large pull request. Start by opening an issue, wait for the `ready` label, then open a focused
-pull request that links it. The full process, including the rule that a human (never an AI
-agent) is the accountable author, is in the [Contributing guide](CONTRIBUTING.md).
-
-- [Contributing guide](CONTRIBUTING.md)
-- [Code of Conduct](CODE_OF_CONDUCT.md)
-- [Security policy](SECURITY.md)
+This fork does not take issues or pull requests. Report bugs and ideas
+[upstream](https://github.com/supabitapp/supacode).
 
 ## License
 
