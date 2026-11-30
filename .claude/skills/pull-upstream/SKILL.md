@@ -104,6 +104,11 @@ Commit the merge and the rebrand separately when the merge had conflicts, so the
 rebrand stays reviewable on its own. Commit only files this sync touched; never
 `git add .`.
 
+If the sync added a workflow under `.github/workflows/`, say so in the report:
+once pushed, check `gh workflow list -R ninjaappsnet/kage --all` and disable any
+that does not apply to this fork (see "Upstream workflows switched off on GitHub"
+in `docs/kage-fork-operations.md`). Disable, never delete.
+
 Do not bump a version and do not push unless the user asks. Pushing to `main`
 triggers a nightly `tip` build if any app code changed.
 

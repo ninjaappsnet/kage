@@ -142,6 +142,22 @@ Because the repo is public and PR CI is self-hosted, untrusted code from a pull
 request executes on that machine. Keep "Require approval for all outside
 collaborators" enabled.
 
+## Upstream workflows switched off on GitHub
+
+Some upstream workflows have no use on this fork. They are disabled in GitHub
+(`gh workflow disable <file> -R ninjaappsnet/kage`) rather than deleted, so an
+upstream edit to them still merges without a conflict:
+
+| Workflow | Why it is off |
+| --- | --- |
+| `pr-policy.yml`, `labels.yml`, `issue-normalize.yml`, `issue-ready.yml`, `issue-received.yml` | Need upstream's paid `depot-ubuntu-24.04` runners; runs queued for 24 h and were cancelled. |
+| `website.yml` | Builds and deploys upstream's supacode.sh site (`apps/supacode.sh/`). Deploy is gated on repository variables and Cloudflare secrets this fork does not have. |
+
+GitHub only lists a workflow after it reaches `main`, so a new upstream
+workflow can only be disabled after the push that brings it in. Check
+`gh workflow list -R ninjaappsnet/kage --all` after pushing every sync.
+`pullfrog.yml` stays enabled: it only runs on `workflow_dispatch`.
+
 ## Signing and notarization secrets
 
 `main.yml` needs these Actions secrets on the repo:
