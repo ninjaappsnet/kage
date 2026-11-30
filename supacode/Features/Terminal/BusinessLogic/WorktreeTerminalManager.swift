@@ -307,6 +307,9 @@ final class WorktreeTerminalManager {
   }
 
   func handleCommand(_ command: TerminalClient.Command) {
+    if handleForkCommand(command) {
+      return
+    }
     if handleTabCommand(command) {
       return
     }
@@ -450,8 +453,6 @@ final class WorktreeTerminalManager {
       }
       sendLayout(worktree.id, .closeTab(id: owningTab))
       emit(.tabRemoved(worktreeID: worktree.id, tabID: owningTab))
-    case .restartTab(let worktree, let tabID, let resume, let focus):
-      restartTab(in: worktree, tabID: tabID, resume: resume, focus: focus)
     default:
       return false
     }
@@ -574,9 +575,7 @@ final class WorktreeTerminalManager {
       .navigateSearchNext, .navigateSearchPrevious, .selectTab, .selectTabAtIndex, .selectRelativeTab,
       .focusSurface, .sendInput, .splitSurface, .destroyTab, .destroySurface, .renameTab, .prune, .removeWorktreeLayout,
       .setNotificationsEnabled, .enforceNotificationRetentionLimit, .setSelectedWorktreeID, .beginTabRename,
-      .setTerminalHibernationEnabled, .toggleWindowModeForFocusedPane:
-      return false
-    case .restartTab:
+      .setTerminalHibernationEnabled, .toggleWindowModeForFocusedPane, .restartTab:
       return false
     }
     return true

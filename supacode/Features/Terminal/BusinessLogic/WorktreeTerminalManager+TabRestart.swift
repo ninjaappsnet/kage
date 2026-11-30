@@ -7,6 +7,14 @@ import SupacodeSettingsShared
 extension WorktreeTerminalManager {
   private static let restartLogger = SupaLogger("TerminalTabRestart")
 
+  /// Fork-only commands, dispatched before upstream's handlers so their
+  /// switches stay within the lint limits upstream sized them to.
+  func handleForkCommand(_ command: TerminalClient.Command) -> Bool {
+    guard case .restartTab(let worktree, let tabID, let resume, let focus) = command else { return false }
+    restartTab(in: worktree, tabID: tabID, resume: resume, focus: focus)
+    return true
+  }
+
   /// Replaces the tab's terminal with a fresh shell under a new content id, so
   /// the surface factory resolves its environment again (the tab's Claude
   /// account included) and zmx starts a new session instead of reattaching the
