@@ -4,7 +4,7 @@ description: Install + cache mise tools and ThirdParty build outputs (Ghostty, z
 inputs:
   disable-tools:
     description: Comma-separated mise tools to skip, so CI installs only what it needs.
-    default: spm:swiftlang/swift-format,npm:create-dmg
+    default: spm:swiftlang/swift-format,npm:create-dmg,node
   install-fish:
     description: Install Fish for shell-compatibility regression tests.
     default: "false"
