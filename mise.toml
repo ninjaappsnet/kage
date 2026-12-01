@@ -8,4 +8,7 @@ xcbeautify = "3.2.1"
 # the Swift toolchain: 602.x ↔ Swift 6.2.
 "spm:swiftlang/swift-format" = "602.0.0"
 "github:ldomaradzki/xcsift" = "latest"
+# create-dmg loads a native module built for one Node ABI; an unpinned Node
+# follows whatever each Mac has installed and breaks the release DMG step.
+node = "24"
 "npm:create-dmg" = "latest"
