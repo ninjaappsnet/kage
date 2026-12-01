@@ -88,7 +88,7 @@ jobs:
           fi
 
   build:
-    runs-on: [self-hosted, macOS, ARM64]
+    runs-on: [self-hosted, macOS, ARM64, kage-release]
     needs: [check]
     if: needs.check.outputs.should_skip != 'true'
     # Shares the group with test and ci.yml's build — see the note on test above.
@@ -334,7 +334,7 @@ jobs:
   # Stable release: reuses the SAME notarized binaries build produced (no second
   # archive or notarization) and publishes them with auto-generated notes.
   publish-stable:
-    runs-on: [self-hosted, macOS, ARM64]
+    runs-on: [self-hosted, macOS, ARM64, kage-release]
     # `test` is a gate, not just a signal: v0.11.0 shipped while the suite was red
     # because this job only waited on build and detect. A stable release now
     # requires green tests; the tip nightly deliberately does not, so a broken
