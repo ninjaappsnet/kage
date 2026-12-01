@@ -19,6 +19,7 @@ jq=yes
 jdk17=yes
 android=build-tools/37.0.0,cmake/3.22.1,ndk/27.1.12297006,platforms/android-36,platforms/android-37.0
 free_gb=77
+external_dev=
 """
 
 
@@ -34,6 +35,17 @@ class MacRequirements(unittest.TestCase):
         found = " | ".join(problems(facts))
         for expected in ["Xcode 26.3", "first launch", "Metal", "iOS 27.2", "xcodegen", "JDK 17", "ndk/27.1.12297006", "31 GB"]:
             self.assertIn(expected, found)
+
+    def test_a_runner_folder_on_an_external_volume_is_named(self):
+        facts = parse_facts(GOOD.replace("external_dev=", "external_dev=~/Library/Developer/Xcode,~/Library/Caches/org.swift.swiftpm"))
+        found = " | ".join(problems(facts))
+        self.assertIn("~/Library/Developer/Xcode", found)
+        self.assertIn("~/Library/Caches/org.swift.swiftpm", found)
+        self.assertIn("internal disk", found)
+
+    def test_a_mac_that_does_not_report_its_folder_volumes_fails(self):
+        facts = parse_facts(GOOD.replace("external_dev=\n", ""))
+        self.assertIn("external_dev", " | ".join(problems(facts)))
 
 
 class RuntimePins(unittest.TestCase):

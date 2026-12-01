@@ -51,6 +51,11 @@ def problems(facts: Dict[str, str]) -> List[str]:
         free = 0
     if free < MIN_FREE_GB:
         found.append("only %d GB free (needs %d)" % (free, MIN_FREE_GB))
+    if "external_dev" not in facts:
+        found.append("facts.sh did not report external_dev (where the runner's folders live)")
+    elif facts["external_dev"]:
+        found.append("runner folders on another volume, which macOS gates behind a consent the runner loses on every "
+                     "re-register; move them to the internal disk: %s" % facts["external_dev"].replace(",", ", "))
     return found
 
 

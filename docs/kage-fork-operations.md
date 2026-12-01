@@ -154,14 +154,15 @@ GitHub-hosted. The code and its checks are in `scripts/ci-runner/` (contract
   with first launch done and the Metal Toolchain, only the iOS 27.2 simulator runtime,
   xcodegen, node, gh, jq, JDK 17 with pl-liceum-app's Android SDK packages, and at least
   50 GB free. A workflow or test that pins a runtime some Mac lacks fails that check.
-- **A Mac whose developer folders sit on an external volume needs the runner allowed
-  to open it once.** On the minis, `~/Library/Developer/{Xcode,DVTDownloads,CoreSimulator}`
-  and `~/Library/Caches/{com.apple.dt.*,org.swift.swiftpm}` are symlinks into
-  `/Volumes/SSD`. A newly registered runner touching them makes macOS ask for consent
-  on that Mac's screen, and the job waits on the answer without failing: `simctl`,
-  `swift package` and `xcodebuild -showComponent` simply hang. Answer the prompt
-  through Screen Sharing (ssh sessions are already allowed, so a check over ssh never
-  shows it). Probation's simulator boot step has a time limit so this fails visibly.
+- **The runner's developer folders stay on the internal disk.** macOS gates
+  external volumes behind a per-program consent: a runner touching `/Volumes/...`
+  first hangs on a prompt nobody sees, and after any re-register the grant is gone
+  (on 2026-12-01 ahmets-mac-mini's runner was denied, and SwiftPM failed with
+  "Operation not permitted"). `~/Library/Developer/*`, `~/Library/Caches/org.swift.swiftpm`,
+  `~/Library/org.swift.swiftpm`, `~/Library/Caches/com.apple.dt.*`, mise and the runner
+  folder must not be symlinks to another volume; `tests/check-fleet-requirements.sh`
+  names any that are. The minis' old SSD copies were kept as
+  `*.moved-to-internal-20261201` on `/Volumes/SSD`.
 - **Cleanup hooks** (`scripts/ci-runner/hooks/`, installed to
   `~/actions-runner-hooks`): the job-completed hook cleans the job's workspace; the
   daily sweep (`local.dev-cleanup`, 04:00) cleans idle workspaces, old `_diag` logs and
