@@ -15,6 +15,7 @@ struct SidebarCommands: Commands {
   @Shared(.sidebarGroupPinnedRows) private var groupPinnedRows: Bool
   @Shared(.sidebarGroupActiveRows) private var groupActiveRows: Bool
   @Shared(.sidebarSectionSort) private var sectionSort: SidebarSectionSort
+  @Shared(.sidebarActiveProjectsFirst) private var activeProjectsFirst: Bool
 
   var body: some Commands {
     let overrides = settingsFile.global.shortcutOverrides
@@ -83,7 +84,10 @@ struct SidebarCommands: Commands {
       Menu("Group Relevant Sidebar Rows") {
         Toggle("Group Pinned Rows", isOn: Binding($groupPinnedRows))
         Toggle("Group Active Rows", isOn: Binding($groupActiveRows))
+          .disabled(activeProjectsFirst)
       }
+      Toggle("Active Projects First", isOn: Binding($activeProjectsFirst))
+        .help("List projects with an agent, a running script or unread notifications at the top of each machine")
       Picker("Sort Sidebar Sections", selection: Binding($sectionSort)) {
         ForEach(SidebarSectionSort.allCases) { mode in
           Text(mode.menuTitle).tag(mode)

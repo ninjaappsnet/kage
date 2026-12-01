@@ -41,6 +41,7 @@ struct SidebarItemView: View {
   var nestDepth: Int = 0
   /// Non-nil only inside the global Pinned / Active sections.
   var highlightSubtitle: SidebarHighlightRepoTag?
+  @Environment(\.sidebarTreeGutter) private var treeGutter
 
   var body: some View {
     let resolved = ResolvedRowDisplay(
@@ -86,7 +87,7 @@ struct SidebarItemView: View {
       )
     }
     .labelStyle(.verticallyCentered)
-    .listRowInsets(.leading, CGFloat(nestDepth) * SidebarNestLayout.indentStep)
+    .listRowInsets(.leading, CGFloat(nestDepth) * SidebarNestLayout.indentStep + treeGutter)
     .listRowInsets(.trailing, 4)
     .listRowInsets(.vertical, 6)
   }
@@ -505,7 +506,6 @@ private struct TrailingView: View {
   let showsPullRequestInfo: Bool
 
   var body: some View {
-    let hasHint = shortcutHint != nil
     let display = WorktreePullRequestDisplay(
       worktreeName: store.branchName,
       pullRequest: showsPullRequestInfo ? store.pullRequest : nil,
@@ -522,8 +522,7 @@ private struct TrailingView: View {
     let hasStats = added + removed > 0
     let hasStatus = !scriptColors.isEmpty || showsNotificationIndicator
 
-    // Cross-fade via opacity so flipping ⌘ doesn't snap the row.
-    ZStack(alignment: .trailing) {
+    HStack(spacing: 6) {
       HStack(spacing: 6) {
         if store.kind == .folder, let host = store.host {
           Image(systemName: "wifi")
@@ -559,15 +558,11 @@ private struct TrailingView: View {
       }
       // Title takes the squeeze under narrow widths, not the counters.
       .fixedSize(horizontal: true, vertical: false)
-      .opacity(hasHint ? 0 : 1)
-      .allowsHitTesting(!hasHint)
 
-      Text(shortcutHint ?? "")
-        .appFont(.caption)
-        .foregroundStyle(.secondary)
-        .opacity(hasHint ? 1 : 0)
+      if let shortcutHint {
+        SidebarShortcutHintText(hint: shortcutHint)
+      }
     }
-    .animation(.easeInOut(duration: 0.15), value: hasHint)
   }
 }
 

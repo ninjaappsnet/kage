@@ -287,6 +287,8 @@ struct SidebarStructure: Equatable, Sendable {
   /// this to translate `.onMove` flat offsets into the index space the
   /// `.repositoriesMoved` reducer action expects.
   var reorderableRepositoryIDs: [Repository.ID]
+  /// Whether projects may be drag-reordered: only while they show in saved order.
+  var allowsRepositoryReordering = true
 
   static let empty = SidebarStructure(
     sections: [],
@@ -319,10 +321,12 @@ extension RepositoriesFeature.State {
     @Shared(.sidebarGroupPinnedRows) var groupPinned
     @Shared(.sidebarGroupActiveRows) var groupActive
     @Shared(.sidebarSectionSort) var sectionSort
+    @Shared(.sidebarActiveProjectsFirst) var activeProjectsFirst
     let new = computeSidebarStructure(
       groupPinned: groupPinned,
       groupActive: groupActive,
-      sectionSort: sectionSort
+      sectionSort: sectionSort,
+      activeProjectsFirst: activeProjectsFirst
     )
     if new != sidebarStructure {
       sidebarStructure = new
@@ -751,7 +755,8 @@ extension RepositoriesFeature.State {
   func computeSidebarStructure(
     groupPinned: Bool,
     groupActive: Bool,
-    sectionSort: SidebarSectionSort = .default
+    sectionSort: SidebarSectionSort = .default,
+    activeProjectsFirst: Bool = false
   ) -> SidebarStructure {
     if !isInitialLoadComplete, repositories.isEmpty {
       return SidebarStructure(
@@ -768,13 +773,14 @@ extension RepositoriesFeature.State {
     let visibleRepositoryIDs = workspaceVisibleRepositoryIDs()
     let hoists = computeHighlightHoists(
       groupPinned: groupPinned,
-      groupActive: groupActive,
+      groupActive: groupActive && !activeProjectsFirst,
       visibleRepositoryIDs: visibleRepositoryIDs
     )
     let repoSections = buildRepositorySections(
       hoisted: hoists.hoistedSet,
       visibleRepositoryIDs: visibleRepositoryIDs,
-      sectionSort: sectionSort
+      sectionSort: sectionSort,
+      activeProjectsFirst: activeProjectsFirst
     )
 
     var sections: [SidebarStructure.Section] = []
@@ -805,7 +811,8 @@ extension RepositoriesFeature.State {
       slotByID: hotkey.slotByID,
       repositoryHighlightByID: highlightProjections.tags,
       hoistSummaryByRepositoryID: highlightProjections.summaries,
-      reorderableRepositoryIDs: repoSections.reorderableRepositoryIDs
+      reorderableRepositoryIDs: repoSections.reorderableRepositoryIDs,
+      allowsRepositoryReordering: repoSections.allowsReordering
     )
   }
 
@@ -879,12 +886,14 @@ extension RepositoriesFeature.State {
   private struct RepositorySectionsBuild {
     var sections: [SidebarStructure.Section]
     var reorderableRepositoryIDs: [Repository.ID]
+    var allowsReordering: Bool
   }
 
   private func buildRepositorySections(
     hoisted: Set<Worktree.ID>,
     visibleRepositoryIDs: Set<Repository.ID>?,
-    sectionSort: SidebarSectionSort
+    sectionSort: SidebarSectionSort,
+    activeProjectsFirst: Bool
   ) -> RepositorySectionsBuild {
     var sections: [SidebarStructure.Section] = []
     var reorderableRepositoryIDs: [Repository.ID] = []
@@ -914,9 +923,12 @@ extension RepositoriesFeature.State {
     // re-sorted array.
     let persistedRepositoryIDs = orderedRepositoryIDs()
       .filter { visibleRepositoryIDs?.contains($0) ?? true }
-    let displayRepositoryIDs = sectionSort.ordered(persistedRepositoryIDs) { id in
-      repositorySidebarSortName(for: id, localRootsByID: localRootsByID)
-    }
+    let displayRepositoryIDs = liftingActiveProjects(
+      sectionSort.ordered(persistedRepositoryIDs) { id in
+        repositorySidebarSortName(for: id, localRootsByID: localRootsByID)
+      },
+      when: activeProjectsFirst
+    )
     reorderableRepositoryIDs = persistedRepositoryIDs
     for repositoryID in displayRepositoryIDs {
       let repository = repositories[id: repositoryID]
@@ -979,7 +991,9 @@ extension RepositoriesFeature.State {
 
     return RepositorySectionsBuild(
       sections: sections,
-      reorderableRepositoryIDs: reorderableRepositoryIDs
+      reorderableRepositoryIDs: reorderableRepositoryIDs,
+      allowsReordering: sectionSort.allowsReordering
+        && SidebarActiveProjects.keepsShownOrder(sections, persisted: persistedRepositoryIDs)
     )
   }
 

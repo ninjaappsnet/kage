@@ -15,12 +15,23 @@ import SwiftUI
 /// list's selection with the local rows.
 struct RemoteKageSidebarSections: View {
   @Bindable var store: StoreOf<RemoteKageFeature>
+  /// The first worktree shortcut slot left after This Mac's rows.
+  var firstSlot = 0
   @Shared(.remoteKageSidebarExpansion) private var expansion: RemoteKageSidebarExpansion
   @Shared(.remoteKageWorkspaceFilter) private var workspaceFilter: RemoteKageWorkspaceFilter
+  @Shared(.sidebarActiveProjectsFirst) private var activeProjectsFirst: Bool
+  @Shared(.sidebarNestWorktreesByBranch) private var nestWorktreesByBranch: Bool
+  @Shared(.settingsFile) private var settingsFile
 
   var body: some View {
     let model = RemoteKageSidebarModel.make(
       hosts: store.hosts, hostStates: store.hostStates, notificationReads: store.notificationReads)
+    let rows = SidebarHotkeyTargets.remoteRows(
+      in: model, expansion: expansion, workspaceFilter: workspaceFilter, activeFirst: activeProjectsFirst,
+      nestByBranch: nestWorktreesByBranch)
+    let hints = SidebarShortcutHints.remote(
+      slots: SidebarHotkeyTargets.remoteSlots(rows, firstSlot: firstSlot),
+      overrides: settingsFile.global.shortcutOverrides)
     ForEach(Array(model.hosts.enumerated()), id: \.element.id) { index, host in
       RemoteKageHostSection(
         store: store,
@@ -30,6 +41,7 @@ struct RemoteKageSidebarSections: View {
         workspaceID: workspaceBinding(for: host.id)
       )
     }
+    .environment(\.remoteKageShortcutHints, hints)
   }
 
   private func hostBinding(for hostID: RemoteKageHost.ID) -> Binding<Bool> {
@@ -53,10 +65,12 @@ private struct RemoteKageHostSection: View {
   let isFirst: Bool
   @Binding var isHostExpanded: Bool
   @Binding var workspaceID: String?
+  @Shared(.sidebarActiveProjectsFirst) private var activeProjectsFirst: Bool
 
   var body: some View {
     let groups = host.groups ?? []
-    let repositories = RemoteKageSidebarModel.visibleRepositories(in: groups, workspaceID: workspaceID)
+    let repositories = RemoteKageSidebarModel.visibleRepositories(
+      in: groups, workspaceID: workspaceID, activeFirst: activeProjectsFirst)
     let workspaces = RemoteKageSidebarModel.workspaces(in: groups)
     SidebarMachineHeading(
       title: host.name,
@@ -91,8 +105,9 @@ private struct RemoteKageHostSection: View {
           .selectionDisabled()
           .moveDisabled(true)
       }
-      ForEach(repositories) { repository in
+      ForEach(Array(repositories.enumerated()), id: \.element.id) { band, repository in
         RemoteKageRepositorySection(hostID: host.id, hostName: host.name, repository: repository)
+          .environment(\.sidebarProjectBand, band)
       }
     }
   }
@@ -160,6 +175,7 @@ private struct RemoteKageRepositorySection: View {
   /// The local setting: remote worktrees nest by branch exactly when local ones do.
   @Shared(.sidebarNestWorktreesByBranch) private var nestWorktreesByBranch: Bool
   @Shared(.remoteKageSidebarExpansion) private var expansion: RemoteKageSidebarExpansion
+  @Environment(\.sidebarProjectBand) private var band
 
   var body: some View {
     switch repository.layout {
@@ -174,6 +190,7 @@ private struct RemoteKageRepositorySection: View {
           worktree: worktree
         )
         .tag(SidebarSelection.remoteKage(worktree.selection))
+        .listRowBackground(SidebarProjectBackdrop(band: band))
       } header: {
         EmptyView()
       }
@@ -184,7 +201,8 @@ private struct RemoteKageRepositorySection: View {
           nestByBranch: nestWorktreesByBranch,
           collapsed: expansion.collapsedBranchGroups(host: hostID, repository: repository.id)
         )
-        ForEach(rows) { row in
+        let guides = SidebarTreeGuides.guides(depths: rows.map(\.depth))
+        ForEach(Array(zip(rows, guides)), id: \.0.id) { row, guide in
           switch row {
           case .worktree(let worktree, let depth, let title):
             RemoteKageWorktreeRowView(
@@ -195,15 +213,17 @@ private struct RemoteKageRepositorySection: View {
               tint: nil,
               worktree: worktree
             )
-            .listRowInsets(.leading, CGFloat(depth) * SidebarNestLayout.indentStep)
+            .listRowInsets(.leading, CGFloat(depth) * SidebarNestLayout.indentStep + SidebarTreeLayout.gutter)
             .tag(SidebarSelection.remoteKage(worktree.selection))
+            .listRowBackground(SidebarProjectBackdrop(band: band, guide: guide, depth: depth))
           case .group(let group):
             RemoteKageBranchGroupHeader(group: group) {
               $expansion.withLock {
                 $0.setBranchGroup(host: hostID, repository: repository.id, group.key, expanded: group.isCollapsed)
               }
             }
-            .listRowInsets(.leading, CGFloat(group.depth) * SidebarNestLayout.indentStep)
+            .listRowInsets(.leading, CGFloat(group.depth) * SidebarNestLayout.indentStep + SidebarTreeLayout.gutter)
+            .listRowBackground(SidebarProjectBackdrop(band: band, guide: guide, depth: group.depth))
           }
         }
       } header: {
@@ -223,6 +243,7 @@ private struct RemoteKageWorktreeRowView: View {
   let isFolder: Bool
   let tint: RepositoryColor?
   let worktree: RemoteKageSidebarModel.Worktree
+  @Environment(\.remoteKageShortcutHints) private var shortcutHints
 
   var body: some View {
     HStack(spacing: 8) {
@@ -261,6 +282,9 @@ private struct RemoteKageWorktreeRowView: View {
       AgentAvatarGroupView(instances: worktree.agents)
       if worktree.unreadNotificationCount > 0 {
         SidebarUnreadDot()
+      }
+      if let hint = shortcutHints[worktree.selection] {
+        SidebarShortcutHintText(hint: hint)
       }
     }
     .contentShape(.rect)
