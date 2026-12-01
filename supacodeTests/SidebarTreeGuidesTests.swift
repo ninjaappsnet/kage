@@ -44,4 +44,23 @@ struct SidebarTreeGuidesTests {
         corner,
       ])
   }
+
+  @MainActor
+  @Test func aProjectsMainRowIsFollowedByItsPinnedRows() {
+    let alpha = ActiveProjectsFixture.repository("alpha", branches: ["x", "y"])
+    var state = ActiveProjectsFixture.state([alpha])
+    ActiveProjectsFixture.pin(WorktreeID("/tmp/alpha/x"), in: alpha.id, state: &state)
+    let structure = state.computeSidebarStructure(groupPinned: false, groupActive: false, activeProjectsFirst: true)
+    let groups = structure.sections.flatMap { section -> [SidebarItemGroup] in
+      if case .repository(_, let groups) = section { return groups }
+      return []
+    }
+    let shown = groups.filter { !$0.rowIDs.isEmpty }
+    #expect(shown.count >= 2)
+
+    let follow = SidebarItemGroup.rowsFollow(groups)
+
+    #expect(shown.dropLast().allSatisfy { follow[$0.id] == true })
+    #expect(follow[shown.last!.id] == false)
+  }
 }

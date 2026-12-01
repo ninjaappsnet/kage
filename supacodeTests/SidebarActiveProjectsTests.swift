@@ -8,7 +8,7 @@ import Testing
 @testable import supacode
 
 @MainActor
-private enum ActiveProjectsFixture {
+enum ActiveProjectsFixture {
   static func repository(_ name: String, branches: [String] = []) -> Repository {
     let root = URL(fileURLWithPath: "/tmp/\(name)")
     let main = Worktree(
@@ -177,6 +177,46 @@ struct SidebarActiveProjectsFirstTests {
     let structure = state.computeSidebarStructure(groupPinned: false, groupActive: false, activeProjectsFirst: true)
 
     #expect(Fixture.sectionIDs(structure) == [alpha.id, archivedRepo.id, closing.id])
+  }
+
+  @Test func aMissingRowDoesNotLiftItsProject() {
+    let alpha = Fixture.repository("alpha")
+    let root = URL(fileURLWithPath: "/tmp/bmissing")
+    let main = Worktree(
+      id: WorktreeID(root.path(percentEncoded: false)), name: "main", detail: "", workingDirectory: root,
+      repositoryRootURL: root)
+    let gone = Worktree(
+      id: WorktreeID("/tmp/bmissing/gone"), name: "gone", detail: "",
+      workingDirectory: URL(fileURLWithPath: "/tmp/bmissing/gone"), repositoryRootURL: root, isMissing: true)
+    let missingRepo = Repository(
+      id: RepositoryID(root.path(percentEncoded: false)), rootURL: root, name: "bmissing",
+      worktrees: IdentifiedArray(uniqueElements: [main, gone]))
+    var state = Fixture.state([alpha, missingRepo])
+    #expect(state.sidebarItems[id: gone.id]?.isMissing == true)
+    state.sidebarItems[id: gone.id]?.agentSnapshot.agents = [.init(agent: .claude, activity: .busy)]
+
+    let structure = state.computeSidebarStructure(groupPinned: false, groupActive: false, activeProjectsFirst: true)
+
+    #expect(Fixture.sectionIDs(structure) == [alpha.id, missingRepo.id])
+  }
+
+  @Test func theLiveRebuildLiftsUnderTheDefaultSetting() {
+    withDependencies {
+      $0.defaultAppStorage = .inMemory
+    } operation: {
+      let alpha = Fixture.repository("alpha")
+      let bravo = Fixture.repository("bravo", branches: ["feat"])
+      var state = Fixture.state([alpha, bravo])
+      state.sidebarItems[id: WorktreeID("/tmp/bravo/feat")]?.agentSnapshot.agents = [
+        .init(agent: .claude, activity: .busy)
+      ]
+
+      state.recomputeSidebarStructureIfChanged()
+
+      #expect(Fixture.sectionIDs(state.sidebarStructure) == [bravo.id, alpha.id])
+      #expect(!Fixture.highlightKinds(state.sidebarStructure).contains(.active))
+      #expect(state.sidebarStructure.allowsRepositoryReordering == false)
+    }
   }
 
   @Test func aPinnedActiveRowStillLiftsItsProject() {

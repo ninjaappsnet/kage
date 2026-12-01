@@ -159,4 +159,41 @@ struct SidebarHotkeysAcrossMachinesTests {
       return selections == [expected]
     }
   }
+
+  @Test func numberingFollowsTheHostsChosenWorkspace() {
+    var inWorkspace = repository("in", [worktree("w1")])
+    inWorkspace.workspaceID = "ws"
+    var host = snapshot([repository("out", [worktree("o1")]), inWorkspace])
+    host.workspaces = [HostSnapshot.Workspace(id: "ws", name: "WS")]
+    let model = model([(hostA, host)])
+    var filter = RemoteKageWorkspaceFilter()
+    filter.setWorkspace("ws", for: hostA.id)
+
+    let rows = SidebarHotkeyTargets.remoteRows(
+      in: model, expansion: RemoteKageSidebarExpansion(), workspaceFilter: filter,
+      activeFirst: true, nestByBranch: false
+    ).map(\.worktreeID)
+
+    #expect(rows == ["w1"])
+  }
+
+  @Test func pressingALocalRowsShortcutSelectsIt() async {
+    var state = AppFeature.State()
+    var repositories = ActiveProjectsFixture.state([ActiveProjectsFixture.repository("alpha", branches: ["x"])])
+    withDependencies {
+      $0.defaultAppStorage = .inMemory
+    } operation: {
+      repositories.recomputeSidebarStructureIfChanged()
+    }
+    state.repositories = repositories
+    let first = repositories.sidebarStructure.hotkeySlots.first!.id
+    let store = TestStore(initialState: state) { SidebarHotkeySlotDispatch() }
+
+    await store.send(.sidebarHotkeySlotPressed(0))
+
+    await store.receive { action in
+      guard case .repositories(.selectWorktree(let id, let focus)) = action else { return false }
+      return id == first && focus
+    }
+  }
 }
