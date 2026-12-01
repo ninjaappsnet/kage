@@ -133,8 +133,11 @@ GitHub-hosted. The code and its checks are in `scripts/ci-runner/` (contract
   resumes after 6 calm checks in a row and never stops a runner with a job (a job
   counts from the listener's "job received", and it checks again right before
   stopping). Its own job's leftovers never count. On the MacBook it also needs AC
-  power and 10 minutes without keyboard or mouse input (`--laptop`). It only logs
-  unless the plist passes `--enforce` (the MacBook enforces since 2026-12-01).
+  power and 10 minutes without keyboard or mouse input (`--laptop`). Every Mac
+  runs it with `--enforce` (since 2026-12-01: a mini whose gate only logged kept
+  taking jobs while overloaded), so a busy Mac takes itself out of the pool; when all
+  are busy, jobs wait in the queue. `check-fleet.sh` counts a runner its gate paused
+  as healthy.
 - **New Macs join on probation.** `install.sh` registers a runner with only
   `probation-<host>` (no default labels); `runner-probation.yml`, dispatched with
   that label, runs `facts.sh` (2-minute limit), boots an iOS 27.2 simulator and runs kage's `make test` there. Only after it is green and
