@@ -185,3 +185,8 @@ bump-version: # Bump app version (usage: make bump-version VERSION=x.y.z [BUILD=
 # main.yml detects the tag at HEAD and cuts the release, prepending its headline.
 bump-and-release: bump-version # Bump version and push tags to trigger the release (usage: make bump-and-release VERSION=x.y.z [TITLE=… BODY=…])
 	git push --follow-tags
+
+.PHONY: check-app-deinits
+check-app-deinits: # Check the Debug app and CLI already built (by make test or make build-app) for isolated deinits
+	@test -d "$(DEBUG_APP_BUNDLE)" || { echo "error: $(DEBUG_APP_BUNDLE) not found; run make test or make build-app first" >&2; exit 1; }
+	./scripts/check-isolated-deinits.sh "$(DEBUG_APP_BUNDLE)"/Contents/MacOS/* "$(DEBUG_APP_BUNDLE)"/Contents/Resources/bin/supacode

@@ -28,7 +28,5 @@ jobs:
       - parallel:
           - run: make lint
           - run: make inspect-dependencies
-      - run: make build-app
-        env:
-          XCODEBUILD_FLAGS: -showBuildTimingSummary
       - run: make test
+      - run: make check-app-deinits
