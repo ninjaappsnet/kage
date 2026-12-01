@@ -131,11 +131,16 @@ so any `[self-hosted, macOS]` job can land on any Mac. The Ubuntu jobs stay
 GitHub-hosted. The code and its checks are in `scripts/ci-runner/` (contract
 `runner-gate`, accepted 2026-12-01).
 
-- **`kage-release` pins the release.** `main.yml`'s `build` (archive, sign,
-  notarize) and `publish-stable` request `kage-release`, which only
-  `ahmets-mac-mini-2` carries: its login keychain and notarization setup are the
-  known-good ones. `tests/check-workflow-labels.sh` fails if any other job in the org
-  asks for it, or for a label no Mac carries.
+- **`kage-release` pins the release to the minis.** `main.yml`'s `build` (archive,
+  sign, notarize) and `publish-stable` request `kage-release`, which the three
+  minis carry and the MacBook does not. Nothing a release needs lives on the Mac:
+  the Developer ID identity, the notarization key and the Sparkle key all come from
+  secrets each run, so any mini signs the same way and Sparkle accepts its updates.
+  The MacBook is left out because `build` switches the user's default keychain to
+  a throwaway one for the run and only switches it back in its last step; a Mac that
+  sleeps or loses its runner mid-release keeps pointing at a deleted keychain.
+  `tests/check-workflow-labels.sh` fails if any other job in the org asks for it,
+  or for a label no Mac carries.
 - **The gate** (`ci-runner-gate`, launchd agent `net.ninjaapps.ci-runner-gate`, log in
   `~/Library/Logs/ci-runner-gate.log`) checks every 30 s and pauses the Mac's runner
   while file events take over 2 s to arrive (the fseventsd overload that timed out
