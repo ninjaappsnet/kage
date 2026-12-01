@@ -3,13 +3,17 @@ import Kingfisher
 import SwiftUI
 
 extension GitHubOwnerAvatar {
+  static var cacheOptions: KingfisherParsedOptionsInfo {
+    applyingCachePolicy(to: KingfisherParsedOptionsInfo(nil))
+  }
+
   /// Owner avatars change rarely but do change; Kingfisher's defaults keep a shown image forever.
-  static var cacheOptions: KingfisherOptionsInfo {
-    [
-      .diskCacheExpiration(.days(1)),
-      .diskCacheAccessExtendingExpiration(.none),
-      .memoryCacheAccessExtendingExpiration(.none),
-    ]
+  static func applyingCachePolicy(to options: KingfisherParsedOptionsInfo) -> KingfisherParsedOptionsInfo {
+    var options = options
+    options.diskCacheExpiration = .days(1)
+    options.diskCacheAccessExtendingExpiration = .none
+    options.memoryCacheAccessExtendingExpiration = .none
+    return options
   }
 
   static func source(for url: URL) -> Source {
@@ -18,7 +22,7 @@ extension GitHubOwnerAvatar {
 
   static func image(_ url: URL?) -> KFImage {
     let image = KFImage(source: url.map(source(for:)))
-    image.options = KingfisherParsedOptionsInfo(cacheOptions)
+    image.options = applyingCachePolicy(to: image.options)
     return image
   }
 }

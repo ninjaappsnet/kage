@@ -34,14 +34,14 @@ struct GitHubOwnerAvatarCacheTests {
     let key = GitHubOwnerAvatar.source(for: url).cacheKey
 
     try await cache.store(
-      image, original: data, forKey: key, options: KingfisherParsedOptionsInfo(GitHubOwnerAvatar.cacheOptions))
+      image, original: data, forKey: key, options: GitHubOwnerAvatar.cacheOptions)
 
     let oneDay = Date().addingTimeInterval(24 * 60 * 60)
     #expect(abs(try expiry(of: key, in: cache).timeIntervalSince(oneDay)) < 120)
   }
 
   @Test func showingAnAvatarDoesNotPushItsExpiryOut() {
-    let options = KingfisherParsedOptionsInfo(GitHubOwnerAvatar.cacheOptions)
+    let options = GitHubOwnerAvatar.cacheOptions
 
     guard case .none = options.diskCacheAccessExtendingExpiration else {
       Issue.record("disk reads extend the avatar's expiry: \(options.diskCacheAccessExtendingExpiration)")
@@ -78,6 +78,25 @@ struct GitHubOwnerAvatarCacheTests {
     }
   }
 
+  @Test func theImageStillShowsADiskCachedAvatarWithoutAPlaceholderFlash() {
+    #expect(GitHubOwnerAvatar.image(url).options.loadDiskFileSynchronously)
+  }
+
+  @Test func theImageLoadsUnderTheVersionedKey() throws {
+    let source = try #require(Self.firstSource(in: GitHubOwnerAvatar.image(url)))
+
+    #expect(source.cacheKey == GitHubOwnerAvatar.source(for: url).cacheKey)
+  }
+
+  private static func firstSource(in value: Any, depth: Int = 0) -> Source? {
+    if let source = value as? Source { return source }
+    guard depth < 6 else { return nil }
+    for child in Mirror(reflecting: value).children {
+      if let source = firstSource(in: child.value, depth: depth + 1) { return source }
+    }
+    return nil
+  }
+
   @Test(arguments: [
     "supacode/Features/Repositories/Views/WorktreeDetailTitleView.swift",
     "supacode/Features/Settings/Views/SettingsView.swift",
@@ -88,5 +107,6 @@ struct GitHubOwnerAvatarCacheTests {
 
     #expect(source.contains("GitHubOwnerAvatar.image("))
     #expect(!source.contains("KFImage(avatarURL)"))
+    #expect(!source.contains("CacheExpiration"))
   }
 }
