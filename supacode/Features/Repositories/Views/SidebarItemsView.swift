@@ -46,6 +46,7 @@ private struct SidebarItemsDragOverlay: View {
   let nestWorktreesByBranch: Bool
 
   var body: some View {
+    let rowsFollow = SidebarItemGroup.rowsFollow(groups)
     ForEach(groups) { group in
       SidebarItemGroupView(
         repository: repository,
@@ -56,7 +57,8 @@ private struct SidebarItemsDragOverlay: View {
         hideSubtitle: group.hideSubtitle,
         moveBehavior: group.moveBehavior,
         shortcutHintByID: shortcutHintByID,
-        nestWorktreesByBranch: nestWorktreesByBranch && group.supportsBranchNesting
+        nestWorktreesByBranch: nestWorktreesByBranch && group.supportsBranchNesting,
+        rowsFollow: rowsFollow[group.id] ?? false
       )
     }
   }
@@ -72,6 +74,7 @@ private struct SidebarItemGroupView: View {
   let moveBehavior: SidebarItemGroup.MoveBehavior
   let shortcutHintByID: [Worktree.ID: String]
   let nestWorktreesByBranch: Bool
+  var rowsFollow = false
 
   var body: some View {
     let bucketID = moveBehavior.bucketID
@@ -95,6 +98,7 @@ private struct SidebarItemGroupView: View {
     let shortcutHintBuilder: (SidebarItemID) -> String? = { rowID in
       shortcutHintByID[rowID]
     }
+    let guides = SidebarTreeGuides.byRowID(nestedBranchRows, rowsFollow: rowsFollow)
     switch moveBehavior {
     case .disabled:
       ForEach(nestedBranchRows) { row in
@@ -109,6 +113,7 @@ private struct SidebarItemGroupView: View {
           moveMode: .alwaysDisabled,
           shortcutHint: shortcutHintBuilder
         )
+        .modifier(SidebarTreeRowStyle(guide: guides[row.id], depth: row.depth))
       }
     case .pinned, .unpinned:
       if groupingActive {
@@ -124,6 +129,7 @@ private struct SidebarItemGroupView: View {
             moveMode: .alwaysDisabled,
             shortcutHint: shortcutHintBuilder
           )
+          .modifier(SidebarTreeRowStyle(guide: guides[row.id], depth: row.depth))
         }
       } else {
         ForEach(nestedBranchRows) { row in
@@ -138,6 +144,7 @@ private struct SidebarItemGroupView: View {
             moveMode: .conditional,
             shortcutHint: shortcutHintBuilder
           )
+          .modifier(SidebarTreeRowStyle(guide: guides[row.id], depth: row.depth))
         }
         .onMove(perform: moveRows)
       }
@@ -259,6 +266,7 @@ private struct SidebarPathGroupHeaderRow: View {
   let isCollapsed: Bool
   let leafDescendantIDs: [SidebarItemID]
   @Bindable var store: StoreOf<RepositoriesFeature>
+  @Environment(\.sidebarTreeGutter) private var treeGutter
 
   var body: some View {
     let label = components.isEmpty ? prefix : components.joined(separator: "/")
@@ -297,7 +305,7 @@ private struct SidebarPathGroupHeaderRow: View {
       .contentShape(.interaction, .rect)
     }
     .buttonStyle(.plain)
-    .listRowInsets(.leading, CGFloat(depth) * SidebarNestLayout.indentStep)
+    .listRowInsets(.leading, CGFloat(depth) * SidebarNestLayout.indentStep + treeGutter)
     .listRowInsets(.vertical, 6)
     .moveDisabled(true)
     .help(isCollapsed ? "Expand \(label)" : "Collapse \(label)")

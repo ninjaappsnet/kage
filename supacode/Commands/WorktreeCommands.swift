@@ -182,7 +182,7 @@ private struct SelectWorktreeSubmenuItems: View {
     ForEach(0..<AppShortcuts.worktreeSelection.count, id: \.self) { index in
       let shortcut = AppShortcuts.worktreeSelection[index].effective(from: overrides)
       Button("Select Worktree \(index + 1)") {
-        store.send(.repositories(.selectWorktreeAtHotkeySlot(index)))
+        store.send(.sidebarHotkeySlotPressed(index))
       }
       .appKeyboardShortcut(shortcut)
       .help(AppShortcut.helpText("Select Worktree \(index + 1)", shortcut: shortcut))

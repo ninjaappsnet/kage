@@ -46,20 +46,22 @@ struct MenuBarNotificationListTests {
   }
 
   @Test func mirrorsTheSidebarActiveSection() {
-    let working = makeWorktree(id: "/tmp/repo/working", name: "working")
-    var state = RepositoriesFeature.State(
-      reconciledRepositories: [makeRepository(worktrees: [working])]
-    )
-    let instance = AgentPresenceFeature.AgentInstance(agent: .claude, activity: .busy)
-    state.sidebarItems[id: working.id]?.agentSnapshot = .init(agents: [instance], isWorking: true)
-    state.reconcileSidebarForTesting()
+    withActiveProjectsFirstOff {
+      let working = makeWorktree(id: "/tmp/repo/working", name: "working")
+      var state = RepositoriesFeature.State(
+        reconciledRepositories: [makeRepository(worktrees: [working])]
+      )
+      let instance = AgentPresenceFeature.AgentInstance(agent: .claude, activity: .busy)
+      state.sidebarItems[id: working.id]?.agentSnapshot = .init(agents: [instance], isWorking: true)
+      state.reconcileSidebarForTesting()
 
-    let sections = state.computeMenuBarSections()
+      let sections = state.computeMenuBarSections()
 
-    // The sidebar hoists a tracked agent into Active, so the menu must too.
-    #expect(state.sidebarStructure.hoistedRowIDs.contains(working.id))
-    #expect(sections.active == [working.id])
-    #expect(sections.unread.isEmpty)
+      // The sidebar hoists a tracked agent into Active, so the menu must too.
+      #expect(state.sidebarStructure.hoistedRowIDs.contains(working.id))
+      #expect(sections.active == [working.id])
+      #expect(sections.unread.isEmpty)
+    }
   }
 
   @Test func unreadSectionExcludesRowsTheHighlightSectionsAlreadyShow() {
@@ -324,6 +326,20 @@ struct MenuBarNotificationListTests {
   }
 
   @Test func postReduceHookRefreshesTheCache() {
+    withActiveProjectsFirstOff(assertPostReduceHookRefreshesTheCache)
+  }
+
+  private func withActiveProjectsFirstOff(_ operation: () -> Void) {
+    withDependencies {
+      $0.defaultAppStorage = .inMemory
+    } operation: {
+      @Shared(.sidebarActiveProjectsFirst) var activeProjectsFirst
+      $activeProjectsFirst.withLock { $0 = false }
+      operation()
+    }
+  }
+
+  private func assertPostReduceHookRefreshesTheCache() {
     let worktree = makeWorktree(id: "/tmp/repo/wt", name: "wt")
     var state = RepositoriesFeature.State(
       reconciledRepositories: [makeRepository(worktrees: [worktree])]

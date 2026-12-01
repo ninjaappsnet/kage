@@ -301,6 +301,7 @@ struct AppFeature {
     case license(LicenseFeature.Action)
     case claudeAccounts(ClaudeAccountsFeature.Action)
     case remoteKage(RemoteKageFeature.Action)
+    case sidebarHotkeySlotPressed(Int)
     case dotfilesSync(DotfilesSyncFeature.Action)
     case devCleanup(DevCleanupFeature.Action)
     case updates(UpdatesFeature.Action)
@@ -1587,7 +1588,7 @@ struct AppFeature {
         return .send(.settings(.setSelection(.claudeAccounts)))
       case .claudeAccounts:
         return .none
-      case .remoteKage:
+      case .remoteKage, .sidebarHotkeySlotPressed:
         return .none
       case .dotfilesSync:
         return .none
@@ -2202,6 +2203,7 @@ struct AppFeature {
       RemoteKageFeature()
     }
     RemoteKageSelectionSync()
+    SidebarHotkeySlotDispatch()
     Scope(state: \.dotfilesSync, action: \.dotfilesSync) {
       DotfilesSyncFeature()
     }

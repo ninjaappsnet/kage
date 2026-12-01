@@ -55,6 +55,27 @@ enum DebugWindowSnapshot {
     return bitmap.representation(using: .png, properties: [:])
   }
 
+  /// The outline drawn without vibrancy over the window background, so what
+  /// the window server blends (row fills, template glyphs) shows up.
+  private static func flatPNGData(of outline: NSOutlineView) -> Data? {
+    let isDark = outline.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+    let original = outline.appearance
+    outline.appearance = NSAppearance(named: isDark ? .darkAqua : .aqua)
+    defer { outline.appearance = original }
+    outline.layoutSubtreeIfNeeded()
+    outline.displayIfNeeded()
+    guard outline.bounds.width > 0, outline.bounds.height > 0,
+      let bitmap = outline.bitmapImageRepForCachingDisplay(in: outline.bounds)
+    else { return nil }
+    NSGraphicsContext.saveGraphicsState()
+    NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: bitmap)
+    (isDark ? NSColor(white: 0.16, alpha: 1) : NSColor(white: 0.95, alpha: 1)).setFill()
+    outline.bounds.fill()
+    NSGraphicsContext.restoreGraphicsState()
+    outline.cacheDisplay(in: outline.bounds, to: bitmap)
+    return bitmap.representation(using: .png, properties: [:])
+  }
+
   /// Outline views (the sidebar) sit inside a glass container the window
   /// server composites, so a whole-window drawing leaves them blank; drawn on
   /// their own they come out whole.
@@ -84,6 +105,12 @@ enum DebugWindowSnapshot {
         let outlineURL = directory.appending(path: "\(safeTag(tag))-\(index)-outline-\(outlineIndex).png")
         if (try? outlineData.write(to: outlineURL)) != nil {
           written.append("\(outlineURL.path(percentEncoded: false))\t\(window.title) outline")
+        }
+        if let flatData = flatPNGData(of: outline) {
+          let flatURL = directory.appending(path: "\(safeTag(tag))-\(index)-outline-\(outlineIndex)-flat.png")
+          if (try? flatData.write(to: flatURL)) != nil {
+            written.append("\(flatURL.path(percentEncoded: false))\t\(window.title) outline, flat")
+          }
         }
       }
     }

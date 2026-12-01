@@ -114,11 +114,16 @@ struct RemoteKageSidebarModel: Equatable {
 
   /// The repositories the host's section lists: every group's for all projects
   /// (or a workspace the host no longer has), else the chosen workspace's.
-  static func visibleRepositories(in groups: [Group], workspaceID: String?) -> [Repository] {
-    if let workspaceID, let group = groups.first(where: { $0.id == .workspace(workspaceID) }) {
-      return group.repositories
-    }
-    return groups.flatMap(\.repositories)
+  static func visibleRepositories(in groups: [Group], workspaceID: String?, activeFirst: Bool = false) -> [Repository] {
+    let repositories =
+      if let workspaceID, let group = groups.first(where: { $0.id == .workspace(workspaceID) }) {
+        group.repositories
+      } else {
+        groups.flatMap(\.repositories)
+      }
+    guard activeFirst else { return repositories }
+    let activeIDs = Set(repositories.filter(\.isActive).map(\.id))
+    return SidebarActiveProjects.lifted(repositories) { activeIDs.contains($0.id) }
   }
 
   /// The picker's label: the chosen workspace's name, or "All Projects".

@@ -9,7 +9,6 @@ struct SidebarListView: View {
   @Bindable var store: StoreOf<RepositoriesFeature>
   let terminalManager: WorktreeTerminalManager
   @FocusState private var isSidebarFocused: Bool
-  @Environment(CommandKeyObserver.self) private var commandKeyObserver
   @Shared(.settingsFile) private var settingsFile
   /// Read here purely so SwiftUI re-runs the body (and fires the `.onChange`
   /// below) when the menu writes a new value. The structure compute itself
@@ -18,6 +17,7 @@ struct SidebarListView: View {
   @Shared(.sidebarGroupActiveRows) private var groupActiveRows: Bool
   @Shared(.sidebarNestWorktreesByBranch) private var nestWorktreesByBranch: Bool
   @Shared(.sidebarSectionSort) private var sectionSort: SidebarSectionSort
+  @Shared(.sidebarActiveProjectsFirst) private var activeProjectsFirst: Bool
   @Environment(\.remoteKageStore) private var remoteKageStore
   @Shared(.sidebarThisMacExpanded) private var isThisMacExpanded: Bool
 
@@ -29,18 +29,14 @@ struct SidebarListView: View {
     let hasRemoteHosts =
       remoteKageStore.map { SidebarMachineGroups.showsGroupHeaders(hostCount: $0.hosts.count) } ?? false
 
-    // The only legal view-side computation: a trivial join from the
-    // reducer-derived `slotByID` against the Cmd state + shortcut overrides.
-    // Gated on `isPressed` so the dict is empty when no hints are visible.
-    let shortcutHintByID: [Worktree.ID: String]
-    if commandKeyObserver.isPressed {
-      let overrides = settingsFile.global.shortcutOverrides
-      shortcutHintByID = structure.slotByID.compactMapValues { index in
-        AppShortcuts.worktreeSelectionShortcutDisplay(atSlot: index, overrides: overrides)
-      }
-    } else {
-      shortcutHintByID = [:]
-    }
+    let overrides = settingsFile.global.shortcutOverrides
+    let shortcutHintByID = SidebarShortcutHints.local(
+      slotByID: structure.slotByID, hasRemoteHosts: hasRemoteHosts, isThisMacExpanded: isThisMacExpanded,
+      overrides: overrides)
+    let firstRemoteSlot = SidebarHotkeyTargets.localSlotIDs(
+      structure.hotkeySlots.map(\.id), hasRemoteHosts: hasRemoteHosts, isThisMacExpanded: isThisMacExpanded
+    ).count
+    let projectBands = SidebarProjectBands.bands(structure.sections.filter(\.isProject).map(\.id))
 
     return ScrollViewReader { scrollProxy in
       List(selection: $store.sidebarListSelection) {
@@ -64,9 +60,10 @@ struct SidebarListView: View {
             store: store,
             terminalManager: terminalManager
           )
+          .environment(\.sidebarProjectBand, projectBands[section.id])
         }
         .onMove(
-          perform: sectionSort.allowsReordering
+          perform: structure.allowsRepositoryReordering
             ? { offsets, destination in
               handleRepositoryMove(
                 offsets: offsets,
@@ -75,10 +72,14 @@ struct SidebarListView: View {
               )
             } : nil)
         if let remoteKageStore {
-          RemoteKageSidebarSections(store: remoteKageStore)
+          RemoteKageSidebarSections(store: remoteKageStore, firstSlot: firstRemoteSlot)
         }
       }
       .listStyle(.sidebar)
+      .environment(
+        \.emphasizedSidebarShortcutHints,
+        SidebarShortcutHints.emphasized(held: SidebarModifierKeys.shared.held, overrides: overrides)
+      )
       .focused($isSidebarFocused)
       .frame(minWidth: 220)
       .modifier(SidebarMachineGroupsReveal(selection: state.selection, pendingRevealID: pendingSidebarReveal?.id))
@@ -97,6 +98,9 @@ struct SidebarListView: View {
         // `@Shared` even when this view is unmounted). Animate a real toggle;
         // the initial appear (oldValue == newValue) resyncs without motion.
         store.send(.sidebarSectionSortChanged, animation: oldValue == newValue ? nil : .default)
+      }
+      .onChange(of: activeProjectsFirst, initial: false) { _, _ in
+        store.send(.sidebarSectionSortChanged, animation: .default)
       }
       .dropDestination(for: URL.self) { urls, _ in
         let fileURLs = urls.filter(\.isFileURL)
@@ -229,6 +233,7 @@ private struct SidebarSectionDispatcher: View {
   let shortcutHintByID: [Worktree.ID: String]
   @Bindable var store: StoreOf<RepositoriesFeature>
   let terminalManager: WorktreeTerminalManager
+  @Environment(\.sidebarProjectBand) private var projectBand
 
   var body: some View {
     switch section {
@@ -274,6 +279,7 @@ private struct SidebarSectionDispatcher: View {
             store: store,
             terminalManager: terminalManager
           )
+          .listRowBackground(SidebarProjectBackdrop(band: projectBand))
         } header: {
           EmptyView()
         }
@@ -302,6 +308,7 @@ private struct SidebarGitRepositorySection: View {
   let shortcutHintByID: [Worktree.ID: String]
   @Bindable var store: StoreOf<RepositoriesFeature>
   let terminalManager: WorktreeTerminalManager
+  @Environment(\.sidebarProjectBand) private var projectBand
   var body: some View {
     let isRemovingRepository = store.state.isRemovingRepository(repository)
     let isResolvingRemote = store.state.resolvingRemoteRepositoryIDs.contains(repository.id)
@@ -320,6 +327,7 @@ private struct SidebarGitRepositorySection: View {
           summary: hoistSummary,
           store: store
         )
+        .listRowBackground(SidebarProjectBackdrop(band: projectBand))
       }
     } header: {
       RepoSectionHeaderView(
