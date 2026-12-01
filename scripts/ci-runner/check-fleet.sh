@@ -13,15 +13,16 @@ while IFS=$'\t' read -r name address laptop extra; do
   want=$(echo "self-hosted,macOS,ARM64${extra:+,$extra}" | tr , '\n' | sort | paste -sd, -)
   line=$(echo "$runners" | awk -F'\t' -v n="$name" '$1 == n')
   if [[ $(echo "$line" | grep -c .) -ne 1 ]]; then echo "FAIL $name: $(echo "$line" | grep -c .) runners named so"; fail=1; continue; fi
-  status=$(echo "$line" | cut -f2); labels=$(echo "$line" | cut -f3)
-  [[ "$status" == online ]] || { echo "FAIL $name: $status"; fail=1; }
+  state=$(echo "$line" | cut -f2); labels=$(echo "$line" | cut -f3)
+  [[ "$state" == online ]] || { echo "FAIL $name: $state"; fail=1; }
   [[ "$labels" == "$want" ]] || { echo "FAIL $name: labels $labels, want $want"; fail=1; }
   probe='n=0; for d in ~/actions-runner-[0-9]*(N); do [[ -f $d/.runner ]] && n=$((n+1)); done; echo "runners=$n"
 grep -q "^ACTIONS_RUNNER_HOOK_JOB_COMPLETED=" ~/actions-runner-1/.env 2>/dev/null && echo hook=yes || echo hook=no
 launchctl print gui/$(id -u)/net.ninjaapps.ci-runner-gate >/dev/null 2>&1 && echo gate=loaded || echo gate=missing
-grep -q -- "--laptop" ~/Library/LaunchAgents/net.ninjaapps.ci-runner-gate.plist 2>/dev/null && echo laptop=yes || echo laptop=no'
-  if [[ "$address" == local ]]; then facts=$(zsh -c "$probe"); else facts=$(ssh -o BatchMode=yes -o ConnectTimeout=10 "$address" zsh -c "${(q)probe}"); fi
-  for want_fact in runners=1 hook=yes gate=loaded "laptop=$laptop"; do
+grep -q -- "--laptop" ~/Library/LaunchAgents/net.ninjaapps.ci-runner-gate.plist 2>/dev/null && echo laptop=yes || echo laptop=no
+PATH=$(<~/actions-runner-1/.path) whence -p brew >/dev/null && echo brew=yes || echo brew=no'
+  if [[ "$address" == local ]]; then facts=$(zsh -c "$probe"); else facts=$(ssh -n -o BatchMode=yes -o ConnectTimeout=10 "$address" zsh -c "${(q)probe}"); fi
+  for want_fact in runners=1 hook=yes gate=loaded "laptop=$laptop" brew=yes; do
     echo "$facts" | grep -qx "$want_fact" || { echo "FAIL $name: want $want_fact, has $(echo "$facts" | paste -sd' ' -)"; fail=1; }
   done
   echo "checked $name"

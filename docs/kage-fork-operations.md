@@ -140,6 +140,10 @@ GitHub-hosted. The code and its checks are in `scripts/ci-runner/` (contract
   that label, runs `facts.sh` (2-minute limit), boots an iOS 27.2 simulator and runs kage's `make test` there. Only after it is green and
   `tests/check-fleet-requirements.sh` passes is the runner registered again with the
   default labels. `check-fleet.sh` and `check-rollout.sh` check the result.
+- **A runner keeps the PATH it was configured with** (`~/actions-runner-1/.path`).
+  `install.sh` configures it with a login shell's PATH plus Homebrew, because one
+  installed over plain ssh got `/usr/bin:/bin:/usr/sbin:/sbin` and its jobs could not
+  find `brew` (2026-12-01). `check-fleet.sh` fails a Mac whose runner PATH lacks `brew`.
 - **One runner per Mac is why there is no `macos-runner` lock any more.** The lock
   existed because three runners on one Mac shared `~/.local/share/mise` and two
   concurrent installs corrupted it; one runner per Mac never runs two jobs at once.

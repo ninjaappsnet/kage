@@ -44,6 +44,8 @@ if [[ ! -x "$runner/config.sh" ]]; then
   mkdir -p "$runner"
   tar xzf "$tarball" -C "$runner"
 fi
+login_path=$(zsh -lc 'print -r -- $PATH' </dev/null 2>/dev/null) && [[ -n "$login_path" ]] && export PATH=$login_path
+[[ -x /opt/homebrew/bin/brew ]] && eval "$(/opt/homebrew/bin/brew shellenv)"
 cd "$runner"
 ./config.sh --unattended --url https://github.com/ninjaappsnet --token "$token" --name "$name" --labels "$labels" \
   --work _work --replace ${nodefault:+$nodefault}
