@@ -46,11 +46,7 @@ struct MenuBarNotificationListTests {
   }
 
   @Test func mirrorsTheSidebarActiveSection() {
-    withDependencies {
-      $0.defaultAppStorage = .inMemory
-    } operation: {
-      @Shared(.sidebarActiveProjectsFirst) var activeProjectsFirst
-      $activeProjectsFirst.withLock { $0 = false }
+    withActiveProjectsFirstOff {
       let working = makeWorktree(id: "/tmp/repo/working", name: "working")
       var state = RepositoriesFeature.State(
         reconciledRepositories: [makeRepository(worktrees: [working])]
@@ -330,14 +326,16 @@ struct MenuBarNotificationListTests {
   }
 
   @Test func postReduceHookRefreshesTheCache() {
-    // Unread rows lift their project under Active Projects First, which the
-    // narrow `.toolbarNotificationGroups` step below doesn't declare.
+    withActiveProjectsFirstOff(assertPostReduceHookRefreshesTheCache)
+  }
+
+  private func withActiveProjectsFirstOff(_ operation: () -> Void) {
     withDependencies {
       $0.defaultAppStorage = .inMemory
     } operation: {
       @Shared(.sidebarActiveProjectsFirst) var activeProjectsFirst
       $activeProjectsFirst.withLock { $0 = false }
-      assertPostReduceHookRefreshesTheCache()
+      operation()
     }
   }
 
