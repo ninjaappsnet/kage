@@ -1,0 +1,13 @@
+#!/bin/zsh
+# Prints what a Mac has for the org's self-hosted jobs, one key=value per line (read by fleet_requirements.py).
+export PATH=/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin:$PATH
+echo "xcode=$(xcodebuild -version 2>/dev/null | head -1)"
+xcodebuild -checkFirstLaunchStatus >/dev/null 2>&1 && echo "first_launch=done" || echo "first_launch=pending"
+echo "metal=$(xcodebuild -showComponent MetalToolchain 2>/dev/null | sed -n 's/^Status: //p')"
+echo "ios_runtimes=$(xcrun simctl list runtimes 2>/dev/null | sed -nE 's/^iOS ([0-9.]+) .*- com.apple.CoreSimulator.SimRuntime.*/\1/p' | sort -u | paste -sd, -)"
+for nvm_node in $HOME/.nvm/versions/node/*/bin(N); do PATH=$nvm_node:$PATH; done
+for tool in xcodegen node gh jq; do command -v $tool >/dev/null && echo "$tool=yes" || echo "$tool=no"; done
+[ -x /opt/homebrew/opt/openjdk@17/bin/java ] && echo "jdk17=yes" || echo "jdk17=no"
+sdk=/opt/homebrew/share/android-commandlinetools
+echo "android=$(cd $sdk 2>/dev/null && ls -d platforms/* build-tools/* ndk/* cmake/* 2>/dev/null | paste -sd, -)"
+echo "free_gb=$(df -g / | awk 'NR==2 {print $4}')"

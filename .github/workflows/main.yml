@@ -20,6 +20,7 @@ on:
       - ".editorconfig"
       - ".gitattributes"
       - "apps/supacode.sh/**"
+      - "scripts/ci-runner/**"
 
   workflow_dispatch: {}
 
