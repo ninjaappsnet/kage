@@ -67,6 +67,7 @@ let testDependencies: [TargetDependency] = [
   .external(name: "PostHog"),
   .external(name: "Sharing"),
   .target(name: "MarkdownUI"),
+  .external(name: "Kingfisher"),
 ]
 
 // Tests are split into three host-app bundles so xcodebuild can run them in

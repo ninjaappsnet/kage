@@ -198,7 +198,7 @@ private struct RepositoryOwnerAvatar: View {
   }
 
   var body: some View {
-    KFImage(avatarURL)
+    GitHubOwnerAvatar.image(avatarURL)
       .startLoadingBeforeViewAppear()
       .placeholder {
         Image(systemName: "arrow.trianglehead.branch")
