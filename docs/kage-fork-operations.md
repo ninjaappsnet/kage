@@ -112,20 +112,57 @@ git config user.signingkey <KEYID>     # or --global
 
 ## CI runs on self-hosted runners
 
-The macOS jobs run on org-level self-hosted runners named `mini-1`, `mini-2`,
-`mini-3`. All three are separate runner instances on a **single Mac**, under one
-account. The Ubuntu jobs stay GitHub-hosted.
+The macOS jobs of every ninjaappsnet repository run on **one org runner per Mac**:
+`ahmets-mac-mini`, `ahmets-mac-mini-2`, `ahmets-mac-mini-3` and the MacBook
+(`Ahmets-MacBook-Pro-2`), listed in `scripts/ci-runner/fleet.tsv`. Each runner lives
+in `~/actions-runner-1` with the default labels (`self-hosted`, `macOS`, `ARM64`),
+so any `[self-hosted, macOS]` job can land on any Mac. The Ubuntu jobs stay
+GitHub-hosted. The code and its checks are in `scripts/ci-runner/` (contract
+`runner-gate`, accepted 2026-12-01).
 
-Consequences that are not obvious from the workflow files:
-
-- **They share `~/.local/share/mise`.** Two jobs installing tools at once left a
-  half-written binary and `mise-action` died with `spawn Unknown system error
-  -88` (`EBADMACHO`). Every macOS job across both workflows is therefore in one
-  `macos-runner` concurrency group. `publish-stable` is deliberately excluded: it
-  never runs `setup-macos`, and a job *pending* in a group gets cancelled when a
-  newer one joins — which must never be able to happen to a release publish.
-- **`cancel-in-progress` must stay `false`** on that group, so a PR build can
-  never cancel a release build that already holds it.
+- **`kage-release` pins the release.** `main.yml`'s `build` (archive, sign,
+  notarize) and `publish-stable` request `kage-release`, which only
+  `ahmets-mac-mini-2` carries: its login keychain and notarization setup are the
+  known-good ones. `tests/check-workflow-labels.sh` fails if any other job in the org
+  asks for it, or for a label no Mac carries.
+- **The gate** (`ci-runner-gate`, launchd agent `net.ninjaapps.ci-runner-gate`, log in
+  `~/Library/Logs/ci-runner-gate.log`) checks every 30 s and pauses the Mac's runner
+  while file events take over 2 s to arrive (the fseventsd overload that timed out
+  kage's FSEvents tests on 2026-11-30), another session runs `xcodebuild`, `swift
+  build`/`swift test` or a simulator test run, or the disk has under 25 GB free. It
+  resumes after 6 calm checks in a row and never stops a runner with a job (a job
+  counts from the listener's "job received", and it checks again right before
+  stopping). Its own job's leftovers never count. On the MacBook it also needs AC
+  power and 10 minutes without keyboard or mouse input (`--laptop`). It only logs
+  unless the plist passes `--enforce` (the MacBook enforces since 2026-12-01).
+- **New Macs join on probation.** `install.sh` registers a runner with only
+  `probation-<host>` (no default labels); `runner-probation.yml`, dispatched with
+  that label, runs `facts.sh` (2-minute limit), boots an iOS 27.2 simulator and runs kage's `make test` there. Only after it is green and
+  `tests/check-fleet-requirements.sh` passes is the runner registered again with the
+  default labels. `check-fleet.sh` and `check-rollout.sh` check the result.
+- **A runner keeps the PATH it was configured with** (`~/actions-runner-1/.path`).
+  `install.sh` configures it with a login shell's PATH plus Homebrew, because one
+  installed over plain ssh got `/usr/bin:/bin:/usr/sbin:/sbin` and its jobs could not
+  find `brew` (2026-12-01). `check-fleet.sh` fails a Mac whose runner PATH lacks `brew`.
+- **One runner per Mac is why there is no `macos-runner` lock any more.** The lock
+  existed because three runners on one Mac shared `~/.local/share/mise` and two
+  concurrent installs corrupted it; one runner per Mac never runs two jobs at once.
+- **Every Mac carries the same set** (`tests/check-fleet-requirements.sh`): Xcode 27.2
+  with first launch done and the Metal Toolchain, only the iOS 27.2 simulator runtime,
+  xcodegen, node, gh, jq, JDK 17 with pl-liceum-app's Android SDK packages, and at least
+  50 GB free. A workflow or test that pins a runtime some Mac lacks fails that check.
+- **A Mac whose developer folders sit on an external volume needs the runner allowed
+  to open it once.** On the minis, `~/Library/Developer/{Xcode,DVTDownloads,CoreSimulator}`
+  and `~/Library/Caches/{com.apple.dt.*,org.swift.swiftpm}` are symlinks into
+  `/Volumes/SSD`. A newly registered runner touching them makes macOS ask for consent
+  on that Mac's screen, and the job waits on the answer without failing: `simctl`,
+  `swift package` and `xcodebuild -showComponent` simply hang. Answer the prompt
+  through Screen Sharing (ssh sessions are already allowed, so a check over ssh never
+  shows it). Probation's simulator boot step has a time limit so this fails visibly.
+- **Cleanup hooks** (`scripts/ci-runner/hooks/`, installed to
+  `~/actions-runner-hooks`): the job-completed hook cleans the job's workspace; the
+  daily sweep (`local.dev-cleanup`, 04:00) cleans idle workspaces, old `_diag` logs and
+  stale DerivedData.
 - **The runner group must allow public repositories.** kage is public; without
   that checkbox, jobs queue forever while the runners still display as Idle.
 - **Select the signing identity by SHA-1, never by name.** The runner's login
@@ -134,12 +171,12 @@ Consequences that are not obvious from the workflow files:
   runner session cannot use, and codesign fails with `errSecInternalComponent`
   (v1.0.0's export broke this way). Use `$DEVELOPER_ID_IDENTITY_SHA`, which
   `Setup keychain` reads from `build.keychain`.
-- **The runner host needs a full Xcode** with a macOS 26+ SDK (license accepted,
+- **The runner hosts need a full Xcode** with a macOS 26+ SDK (license accepted,
   first launch run, Metal Toolchain installed). Since the Zig 0.16 bump no
-  specific Xcode version is required. Verify the whole set there with `make doctor`.
+  specific Xcode version is required by kage itself. Verify the whole set there with `make doctor`.
 
 Because the repo is public and PR CI is self-hosted, untrusted code from a pull
-request executes on that machine. Keep "Require approval for all outside
+request executes on these machines. Keep "Require approval for all outside
 collaborators" enabled.
 
 ## Upstream workflows switched off on GitHub

@@ -27,4 +27,12 @@ jobs:
         with:
           install-fish: true
       - run: zsh scripts/ci-runner/facts.sh
+        timeout-minutes: 2
+      - name: Boot an iOS 27.2 simulator
+        timeout-minutes: 10
+        run: |
+          udid=$(xcrun simctl create "probation-$GITHUB_RUN_ID" com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro com.apple.CoreSimulator.SimRuntime.iOS-27-2)
+          trap 'xcrun simctl shutdown "$udid" 2>/dev/null; xcrun simctl delete "$udid"' EXIT
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid" -b
       - run: make test
