@@ -28,7 +28,7 @@ private struct RepositoryLabel: View {
       Text(name)
     } icon: {
       if isGitRepository {
-        KFImage(avatarURL)
+        GitHubOwnerAvatar.image(avatarURL)
           .startLoadingBeforeViewAppear()
           .placeholder {
             Image(systemName: "arrow.trianglehead.branch")
