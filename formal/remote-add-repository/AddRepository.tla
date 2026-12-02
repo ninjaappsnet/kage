@@ -5,14 +5,19 @@
    One target folder, operations aimed at it. Names map to code:
      vState      RemoteKageFeature.State.repositoryOperations (persisted here)
      hOps        HostRepositoryJournal (persisted on the host, pruned after 24 h)
-     Deliver     HostRepositoryRuntime.respond (one main-actor step; the journal
-                 entry is written before the reply and before the job starts)
-     Finish/Register  HostRepositoryJobs (clone into a temp folder, rename, then
-                 register the root)
-     Poll        a snapshot newer than the last one read *)
+     Deliver     HostRepositoryRuntime.respond + HostRepositoryJournal.receive
+                 (one main-actor step; the journal entry is written before the
+                 reply and before the job starts; the reply carries the entry)
+     Finish      HostRepositoryOperationsFeature clone effect + cloneFinished
+                 (clone into a temp folder, rename; an add or home skips it)
+     Register    HostRepositoryRegistration.register + registered (a failure
+                 leaves the saved roots as they were)
+     Answer      RemoteKageRepositoryOperations.answered
+     Poll        RemoteKageRepositoryOperations.applySnapshot, a snapshot fetched
+                 after the answer it settles *)
 EXTENDS Naturals, FiniteSets
 
-CONSTANTS Ops, Invalid, MaxLoss, MaxRestarts
+CONSTANTS Ops, Invalid, HomeOps, MaxLoss, MaxRestarts
 
 VARIABLES
   vState,     \* this Mac: what it shows per operation
@@ -46,33 +51,43 @@ Send(o) ==
 
 Busy == \E p \in Ops : hOps[p] \in {"running", "registering"}
 
+\* The reply carries the entry's phase as journaled in this step.
+Ack(o, ph) == [op |-> o, kind |-> "ack", ph |-> ph]
+
 \* One main-actor step on the host.
 Deliver(o) ==
   /\ o \in inflight
   /\ inflight' = inflight \ {o}
   /\ CASE o \in Invalid ->
             \* Refused before anything is written; every copy is refused alike.
-            /\ resp' = resp \cup {[op |-> o, kind |-> "refused"]}
+            /\ resp' = resp \cup {[op |-> o, kind |-> "refused", ph |-> "none"]}
             /\ UNCHANGED host
        [] hOps[o] # "none" ->
-            /\ resp' = resp \cup {[op |-> o, kind |-> "ack"]}
+            /\ resp' = resp \cup {Ack(o, hOps[o])}
             /\ UNCHANGED host
        [] expired[o] ->
-            /\ resp' = resp \cup {[op |-> o, kind |-> "expired"]}
+            /\ resp' = resp \cup {[op |-> o, kind |-> "expired", ph |-> "none"]}
             /\ UNCHANGED host
-       [] registered ->
-            /\ resp' = resp \cup {[op |-> o, kind |-> "ack"]}
-            /\ hOps' = [hOps EXCEPT ![o] = "done"]
-            /\ UNCHANGED <<hRuns, completed, registered>>
        [] Busy ->
-            /\ resp' = resp \cup {[op |-> o, kind |-> "ack"]}
+            /\ resp' = resp \cup {Ack(o, "failed")}
             /\ hOps' = [hOps EXCEPT ![o] = "failed"]
             /\ UNCHANGED <<hRuns, completed, registered>>
+       [] registered ->
+            \* Home is done; adding or cloning a folder already there is refused.
+            LET ph == IF o \in HomeOps THEN "done" ELSE "failed" IN
+            /\ resp' = resp \cup {Ack(o, ph)}
+            /\ hOps' = [hOps EXCEPT ![o] = ph]
+            /\ UNCHANGED <<hRuns, completed, registered>>
        [] OTHER ->
-            /\ resp' = resp \cup {[op |-> o, kind |-> "ack"]}
-            /\ hOps' = [hOps EXCEPT ![o] = "running"]
-            /\ hRuns' = [hRuns EXCEPT ![o] = @ + 1]
-            /\ UNCHANGED <<completed, registered>>
+            \* Starts, unless the disk says no (no folder to add, the clone's
+            \* folder exists already, no parent folder).
+            \/ /\ resp' = resp \cup {Ack(o, "running")}
+               /\ hOps' = [hOps EXCEPT ![o] = "running"]
+               /\ hRuns' = [hRuns EXCEPT ![o] = @ + 1]
+               /\ UNCHANGED <<completed, registered>>
+            \/ /\ resp' = resp \cup {Ack(o, "failed")}
+               /\ hOps' = [hOps EXCEPT ![o] = "failed"]
+               /\ UNCHANGED <<hRuns, completed, registered>>
   /\ UNCHANGED <<vState, expired, losses, hRestarts, vRestarts>>
 
 \* The clone (into a temp folder) ends: renamed into place, or failed and removed.
@@ -82,26 +97,25 @@ Finish(o) ==
      \/ hOps' = [hOps EXCEPT ![o] = "failed"]
   /\ UNCHANGED <<vState, inflight, resp, expired, hRuns, completed, registered, losses, hRestarts, vRestarts>>
 
-\* The renamed folder becomes a project.
+\* The folder becomes a project, or Kage can't read it (git blocked) and the
+\* saved roots are put back as they were.
 Register(o) ==
   /\ hOps[o] = "registering"
-  /\ hOps' = [hOps EXCEPT ![o] = "done"]
-  /\ completed' = [completed EXCEPT ![o] = TRUE]
-  /\ registered' = TRUE
+  /\ \/ /\ hOps' = [hOps EXCEPT ![o] = "done"]
+        /\ completed' = [completed EXCEPT ![o] = TRUE]
+        /\ registered' = TRUE
+     \/ /\ hOps' = [hOps EXCEPT ![o] = "failed"]
+        /\ UNCHANGED <<completed, registered>>
   /\ UNCHANGED <<vState, inflight, resp, expired, hRuns, losses, hRestarts, vRestarts>>
 
 \* The host's Kage quits. At the next launch the journal marks a running job
-\* failed (its temp folder deleted) and registers a job that was renamed already.
+\* failed (its temp folder deleted); a registration stays and is run again.
 HostRestart ==
   /\ hRestarts < MaxRestarts
   /\ hRestarts' = hRestarts + 1
-  /\ hOps' = [o \in Ops |-> CASE hOps[o] = "running" -> "failed"
-                              [] hOps[o] = "registering" -> "done"
-                              [] OTHER -> hOps[o]]
-  /\ completed' = [o \in Ops |-> completed[o] \/ hOps[o] = "registering"]
-  /\ registered' = (registered \/ \E o \in Ops : hOps[o] = "registering")
+  /\ hOps' = [o \in Ops |-> IF hOps[o] = "running" THEN "failed" ELSE hOps[o]]
   /\ resp' = {}
-  /\ UNCHANGED <<vState, inflight, expired, hRuns, losses, vRestarts>>
+  /\ UNCHANGED <<vState, inflight, expired, hRuns, completed, registered, losses, vRestarts>>
 
 \* This Mac's Kage quits: its saved operations come back as "unknown" and are retried.
 ViewerRestart ==
@@ -136,13 +150,16 @@ LoseResponse(r) ==
 
 Pending == {"sending", "unknown", "waiting", "resolving"}
 
-\* An answer arrives. Only a refusal is final; "expired" is settled by the next snapshot.
+\* An answer arrives. A refusal or a finished entry settles it; "expired" is
+\* settled by the next snapshot.
 Answer(r) ==
   /\ r \in resp
   /\ resp' = resp \ {r}
   /\ vState' = IF vState[r.op] \notin Pending THEN vState
                ELSE CASE r.kind = "refused" -> [vState EXCEPT ![r.op] = "failed"]
                       [] r.kind = "expired" -> [vState EXCEPT ![r.op] = "resolving"]
+                      [] r.ph = "done" -> [vState EXCEPT ![r.op] = "added"]
+                      [] r.ph = "failed" -> [vState EXCEPT ![r.op] = "failed"]
                       [] OTHER -> IF vState[r.op] \in {"sending", "unknown"}
                                   THEN [vState EXCEPT ![r.op] = "waiting"] ELSE vState
   /\ UNCHANGED <<inflight, hOps, expired, hRuns, completed, registered, losses, hRestarts, vRestarts>>
