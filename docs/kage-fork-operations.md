@@ -46,6 +46,14 @@ assets, making re-runs idempotent. Patch bumps need nothing extra; minor and
 major require a `## title` + blank line + body headline that rides the tag into
 both the release notes and the Sparkle appcast.
 
+To move a release tag (a release that failed, fixed on a later commit), run
+`make retag-release VERSION=x.y.z [TARGET=rev]`, never a hand-made `git tag`:
+git's default message cleanup strips the `## ` headline as a comment, and the
+release then ships without it (v2.2.0, 2026-12-01). It keeps the headline,
+refuses a commit whose `MARKETING_VERSION` differs, and prints the force-push.
+`detect` reads the tag after the build, so push it before that run's build
+ends, or re-run the run afterwards. Tests: `scripts/bump-version_test.sh`.
+
 ## Syncing from upstream
 
 Run the `/pull-upstream` skill (`.claude/skills/pull-upstream/`). It fetches,

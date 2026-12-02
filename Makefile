@@ -186,6 +186,10 @@ bump-version: # Bump app version (usage: make bump-version VERSION=x.y.z [BUILD=
 bump-and-release: bump-version # Bump version and push tags to trigger the release (usage: make bump-and-release VERSION=x.y.z [TITLE=… BODY=…])
 	git push --follow-tags
 
+.PHONY: retag-release
+retag-release: # Move an existing release tag, keeping its headline (usage: make retag-release VERSION=x.y.z [TARGET=rev] [TITLE=… BODY=…])
+	@./scripts/bump-version.sh --retag
+
 .PHONY: check-app-deinits
 check-app-deinits: # Check the Debug app and CLI already built (by make test or make build-app) for isolated deinits
 	@test -d "$(DEBUG_APP_BUNDLE)" || { echo "error: $(DEBUG_APP_BUNDLE) not found; run make test or make build-app first" >&2; exit 1; }
