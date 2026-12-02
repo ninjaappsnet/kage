@@ -4,11 +4,12 @@ import SupacodeSettingsShared
 import SwiftUI
 
 /// A machine's heading at the top level of the sidebar: "This Mac" and every
-/// remote host get this same row, as peers. No fill and no per-machine tint:
-/// the machine glyph, the name in headline weight, a host's status mark, an
-/// optional accessory (the workspace picker) and, on the right, what a
-/// collapsed machine hides plus the disclosure chevron. A plain, unselectable
-/// row in the sidebar `List`; everything but the accessory toggles it.
+/// remote host get this same row, as peers: the machine glyph and the name in
+/// title weight, both in the machine's colour (`sidebarMachineStyle`), a
+/// host's status mark, an optional accessory (the workspace picker) and, on
+/// the right, what a collapsed machine hides plus the disclosure chevron. A
+/// plain, unselectable row in the sidebar `List`; everything but the
+/// accessory toggles it.
 struct SidebarMachineHeading<Accessory: View>: View {
   let title: String
   let systemImage: String
@@ -21,19 +22,36 @@ struct SidebarMachineHeading<Accessory: View>: View {
   var isAwaitingInput = false
   /// Marks a collapsed machine that hides unread notifications.
   var hasUnreadNotifications = false
+  /// A rule above the heading, separating this machine from the one before.
+  var showsDivider = false
   @ViewBuilder var accessory: Accessory
+  @Environment(\.sidebarMachineStyle) private var machineStyle
+
+  /// The machine's colour on its glyph and name; nil draws them neutral.
+  private var tint: RepositoryColor? { machineStyle?.headingTint }
 
   var body: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      if showsDivider {
+        Divider()
+      }
+      headingRow
+    }
+    .padding(.top, showsDivider ? 4 : 8)
+    .padding(.bottom, 2)
+    .contentShape(.rect)
+    .selectionDisabled()
+    .moveDisabled(true)
+  }
+
+  private var headingRow: some View {
     HStack(spacing: 6) {
       toggleButton {
         HStack(spacing: 6) {
-          Image(systemName: systemImage)
-            .foregroundStyle(.secondary)
-            .frame(width: 20)
-            .accessibilityHidden(true)
+          SidebarMachineGlyph(systemImage: systemImage, tint: tint)
           Text(title)
-            .appFont(.headline)
-            .foregroundStyle(.primary)
+            .appFont(.title3, weight: .semibold)
+            .foregroundStyle(tint.map { AnyShapeStyle($0.color) } ?? AnyShapeStyle(.primary))
             .lineLimit(1)
             .fixedSize()
           if let status {
@@ -74,11 +92,6 @@ struct SidebarMachineHeading<Accessory: View>: View {
       // widens the click target.
       .accessibilityHidden(true)
     }
-    .padding(.top, 8)
-    .padding(.bottom, 2)
-    .contentShape(.rect)
-    .selectionDisabled()
-    .moveDisabled(true)
   }
 
   private var helpText: String {

@@ -12,12 +12,28 @@ nonisolated struct RemoteKageHost: Codable, Equatable, Sendable, Identifiable, H
   var username: String
   /// DNS name or IP address.
   var address: String
+  /// The host's sidebar colour; nil until one is assigned (a file from before colours).
+  var color: SidebarMachineColor?
 
-  init(id: UUID = UUID(), name: String, username: String, address: String) {
+  init(id: UUID = UUID(), name: String, username: String, address: String, color: SidebarMachineColor? = nil) {
     self.id = id
     self.name = name
     self.username = username
     self.address = address
+    self.color = color
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case id, name, username, address, color
+  }
+
+  init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    id = try container.decode(UUID.self, forKey: .id)
+    name = try container.decode(String.self, forKey: .name)
+    username = try container.decode(String.self, forKey: .username)
+    address = try container.decode(String.self, forKey: .address)
+    color = try? container.decodeIfPresent(SidebarMachineColor.self, forKey: .color)
   }
 
   /// `user@address` for ssh. Only valid for a host that passed validation.

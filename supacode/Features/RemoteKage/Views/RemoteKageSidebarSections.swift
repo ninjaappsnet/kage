@@ -22,6 +22,10 @@ struct RemoteKageSidebarSections: View {
   @Shared(.sidebarActiveProjectsFirst) private var activeProjectsFirst: Bool
   @Shared(.sidebarNestWorktreesByBranch) private var nestWorktreesByBranch: Bool
   @Shared(.settingsFile) private var settingsFile
+  @Shared(.sidebarThisMacColor) private var thisMacColor
+  @Shared(.sidebarMachineHeadingColor) private var headingColor
+  @Shared(.sidebarMachineRowTint) private var rowTint
+  @Shared(.sidebarMachineGuideColor) private var guideColor
 
   var body: some View {
     let model = RemoteKageSidebarModel.make(
@@ -32,6 +36,9 @@ struct RemoteKageSidebarSections: View {
     let hints = SidebarShortcutHints.remote(
       slots: SidebarHotkeyTargets.remoteSlots(rows, firstSlot: firstSlot),
       overrides: settingsFile.global.shortcutOverrides)
+    let machineStyles = SidebarMachineColors.styles(
+      hosts: store.hosts, thisMac: thisMacColor,
+      visuals: SidebarMachineVisuals(headingColor: headingColor, rowTint: rowTint, guideColor: guideColor))
     ForEach(Array(model.hosts.enumerated()), id: \.element.id) { index, host in
       RemoteKageHostSection(
         store: store,
@@ -40,6 +47,7 @@ struct RemoteKageSidebarSections: View {
         isHostExpanded: hostBinding(for: host.id),
         workspaceID: workspaceBinding(for: host.id)
       )
+      .environment(\.sidebarMachineStyle, machineStyles.hosts[host.id])
     }
     .environment(\.remoteKageShortcutHints, hints)
   }
@@ -66,6 +74,7 @@ private struct RemoteKageHostSection: View {
   @Binding var isHostExpanded: Bool
   @Binding var workspaceID: String?
   @Shared(.sidebarActiveProjectsFirst) private var activeProjectsFirst: Bool
+  @Environment(\.sidebarMachineStyle) private var machineStyle
 
   var body: some View {
     let groups = host.groups ?? []
@@ -81,7 +90,8 @@ private struct RemoteKageHostSection: View {
         SidebarMachineGroup.headingSummary(count: repositories.count, hasWorkspacePicker: !workspaces.isEmpty)
       },
       isAwaitingInput: host.isAwaitingInput,
-      hasUnreadNotifications: host.hasUnreadNotifications
+      hasUnreadNotifications: host.hasUnreadNotifications,
+      showsDivider: true
     ) {
       if !workspaces.isEmpty {
         RemoteKageWorkspaceMenu(
@@ -176,6 +186,7 @@ private struct RemoteKageRepositorySection: View {
   @Shared(.sidebarNestWorktreesByBranch) private var nestWorktreesByBranch: Bool
   @Shared(.remoteKageSidebarExpansion) private var expansion: RemoteKageSidebarExpansion
   @Environment(\.sidebarProjectBand) private var band
+  @Environment(\.sidebarMachineStyle) private var machineStyle
 
   var body: some View {
     switch repository.layout {
@@ -190,7 +201,7 @@ private struct RemoteKageRepositorySection: View {
           worktree: worktree
         )
         .tag(SidebarSelection.remoteKage(worktree.selection))
-        .listRowBackground(SidebarProjectBackdrop(band: band))
+        .listRowBackground(SidebarProjectBackdrop(band: band, machineStyle: machineStyle))
       } header: {
         EmptyView()
       }
@@ -215,7 +226,8 @@ private struct RemoteKageRepositorySection: View {
             )
             .listRowInsets(.leading, CGFloat(depth) * SidebarNestLayout.indentStep + SidebarTreeLayout.gutter)
             .tag(SidebarSelection.remoteKage(worktree.selection))
-            .listRowBackground(SidebarProjectBackdrop(band: band, guide: guide, depth: depth))
+            .listRowBackground(
+              SidebarProjectBackdrop(band: band, guide: guide, depth: depth, machineStyle: machineStyle))
           case .group(let group):
             RemoteKageBranchGroupHeader(group: group) {
               $expansion.withLock {
@@ -223,7 +235,8 @@ private struct RemoteKageRepositorySection: View {
               }
             }
             .listRowInsets(.leading, CGFloat(group.depth) * SidebarNestLayout.indentStep + SidebarTreeLayout.gutter)
-            .listRowBackground(SidebarProjectBackdrop(band: band, guide: guide, depth: group.depth))
+            .listRowBackground(
+              SidebarProjectBackdrop(band: band, guide: guide, depth: group.depth, machineStyle: machineStyle))
           }
         }
       } header: {

@@ -86,6 +86,7 @@ final class SupacodeAppDelegate: NSObject, NSApplicationDelegate {
     // Apply the saved Dock/menu-bar visibility before the first window shows.
     NSApplication.shared.applyActivationPolicy(for: appStore.state.settings.appVisibility)
     appStore.send(.appLaunched)
+    RemoteKageHostColorBackfill.run(appStore)
   }
 
   func applicationDidBecomeActive(_ notification: Notification) {

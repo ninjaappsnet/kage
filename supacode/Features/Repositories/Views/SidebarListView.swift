@@ -72,6 +72,7 @@ struct SidebarListView: View {
         }
       }
       .listStyle(.sidebar)
+      .modifier(SidebarThisMacStyle(hasRemoteHosts: hasRemoteHosts))
       .environment(
         \.emphasizedSidebarShortcutHints,
         SidebarShortcutHints.emphasized(held: SidebarModifierKeys.shared.held, overrides: overrides)

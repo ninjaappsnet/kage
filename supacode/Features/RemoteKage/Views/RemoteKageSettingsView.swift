@@ -37,6 +37,7 @@ struct RemoteKageSettingsView: View {
           """
         )
       }
+      RemoteKageMachineColorsSection(store: store)
     }
     .formStyle(.grouped)
     .navigationTitle("Remote Hosts")

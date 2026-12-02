@@ -82,11 +82,12 @@ struct SidebarTreeRowStyle: ViewModifier {
   let guide: SidebarTreeGuide?
   let depth: Int
   @Environment(\.sidebarProjectBand) private var band
+  @Environment(\.sidebarMachineStyle) private var machineStyle
 
   func body(content: Content) -> some View {
     content
       .environment(\.sidebarTreeGutter, guide == nil ? 0 : SidebarTreeLayout.gutter)
-      .listRowBackground(SidebarProjectBackdrop(band: band, guide: guide, depth: depth))
+      .listRowBackground(SidebarProjectBackdrop(band: band, guide: guide, depth: depth, machineStyle: machineStyle))
   }
 }
 
@@ -97,6 +98,10 @@ struct SidebarProjectBackdrop: View {
   let band: Int?
   var guide: SidebarTreeGuide?
   var depth = 0
+  /// The machine's style, read where the row is built: a row background only
+  /// sees the list's environment, which carries This Mac's style.
+  var machineStyle: SidebarMachineStyle?
+  @Environment(\.sidebarMachineStyle) private var listMachineStyle
 
   var body: some View {
     ZStack(alignment: .topLeading) {
@@ -106,15 +111,22 @@ struct SidebarProjectBackdrop: View {
           guide: guide, depth: depth, step: SidebarNestLayout.indentStep, originX: SidebarTreeLayout.originX,
           gutter: SidebarTreeLayout.gutter, elbow: SidebarTreeLayout.elbowLength
         )
-        .stroke(Color(nsColor: .tertiaryLabelColor), style: StrokeStyle(lineWidth: 1, lineCap: .round))
+        .stroke(guideColor, style: StrokeStyle(lineWidth: 1, lineCap: .round))
         .accessibilityHidden(true)
       }
     }
   }
 
   private var fill: Color {
-    guard let band else { return .clear }
-    return Color(nsColor: band.isMultiple(of: 2) ? .quinarySystemFill : .quaternarySystemFill)
+    SidebarMachineColors.rowFill(band: band, style: style).color
+  }
+
+  private var guideColor: Color {
+    style?.guideTint?.color.opacity(0.8) ?? Color(nsColor: .tertiaryLabelColor)
+  }
+
+  private var style: SidebarMachineStyle? {
+    machineStyle ?? listMachineStyle
   }
 }
 

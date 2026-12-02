@@ -3,6 +3,7 @@ import Dependencies
 import DependenciesTestSupport
 import Foundation
 import Sharing
+import SupacodeSettingsShared
 import Testing
 
 @testable import supacode
@@ -120,7 +121,9 @@ struct RemoteKageSettingsFeatureTests {
     #expect(store.state.canSave)
     await store.send(.saveEditorTapped)
     #expect(
-      store.state.file.hosts == [RemoteKageHost(id: UUID(5), name: "Mini 2", username: "tester", address: "::1")])
+      store.state.file.hosts == [
+        RemoteKageHost(id: UUID(5), name: "Mini 2", username: "tester", address: "::1", color: .tint(.purple))
+      ])
     #expect(!store.state.isEditorPresented)
   }
 
@@ -149,7 +152,9 @@ struct RemoteKageSettingsFeatureTests {
     await store.send(.binding(.set(\.draft.address, "10.0.0.2")))
     await store.send(.saveEditorTapped)
     #expect(
-      store.state.file.hosts == [RemoteKageHost(id: mini.id, name: "Mini 1", username: "ahmet", address: "10.0.0.2")])
+      store.state.file.hosts == [
+        RemoteKageHost(id: mini.id, name: "Mini 1", username: "ahmet", address: "10.0.0.2", color: .tint(.purple))
+      ])
     #expect(!store.state.isEditorPresented)
   }
 
