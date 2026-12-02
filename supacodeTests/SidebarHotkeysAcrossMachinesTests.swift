@@ -69,10 +69,11 @@ struct SidebarHotkeysAcrossMachinesTests {
       (
         hostA,
         snapshot([
-          repository("quiet", [worktree("a1")]), repository("busy", [worktree("a2", busy: true), worktree("a3")]),
+          repository("quiet", [worktree("a1")]),
+          repository("busy", [worktree("a2", busy: true), worktree("a3"), worktree("a4", busy: true)]),
         ])
       ),
-      (hostB, snapshot([repository("b", [worktree("b1")])])),
+      (hostB, snapshot([repository("b", [worktree("b1", busy: true)])])),
     ])
     let local = [WorktreeID("/l/1"), WorktreeID("/l/2")]
 
@@ -86,17 +87,19 @@ struct SidebarHotkeysAcrossMachinesTests {
       targets == [
         .local(local[0]), .local(local[1]),
         .remote(RemoteKageSelection(hostID: hostA.id, worktreeID: "a2")),
-        .remote(RemoteKageSelection(hostID: hostA.id, worktreeID: "a3")),
-        .remote(RemoteKageSelection(hostID: hostA.id, worktreeID: "a1")),
+        .remote(RemoteKageSelection(hostID: hostA.id, worktreeID: "a4")),
         .remote(RemoteKageSelection(hostID: hostB.id, worktreeID: "b1")),
       ])
   }
 
   @Test func aCollapsedThisMacGivesItsRowsNoNumber() {
-    let local = [WorktreeID("/l/1")]
-    #expect(SidebarHotkeyTargets.localSlotIDs(local, hasRemoteHosts: true, isThisMacExpanded: false).isEmpty)
-    #expect(SidebarHotkeyTargets.localSlotIDs(local, hasRemoteHosts: true, isThisMacExpanded: true) == local)
-    #expect(SidebarHotkeyTargets.localSlotIDs(local, hasRemoteHosts: false, isThisMacExpanded: false) == local)
+    var state = ActiveProjectsFixture.state([ActiveProjectsFixture.repository("alpha", branches: ["x"])])
+    let row = WorktreeID("/tmp/alpha/x")
+    state.sidebarItems[id: row]?.agentSnapshot.agents = [.init(agent: .claude, activity: .busy)]
+    let structure = state.computeSidebarStructure(groupPinned: true, groupActive: true, activeProjectsFirst: true)
+    #expect(SidebarHotkeyTargets.localSlotIDs(structure, hasRemoteHosts: true, isThisMacExpanded: false).isEmpty)
+    #expect(SidebarHotkeyTargets.localSlotIDs(structure, hasRemoteHosts: true, isThisMacExpanded: true) == [row])
+    #expect(SidebarHotkeyTargets.localSlotIDs(structure, hasRemoteHosts: false, isThisMacExpanded: false) == [row])
   }
 
   @Test func aCollapsedHostAndACollapsedBranchGroupAreSkipped() {
@@ -106,10 +109,13 @@ struct SidebarHotkeysAcrossMachinesTests {
         snapshot([
           repository(
             "r",
-            [worktree("x1", branch: "feat/one"), worktree("x2", branch: "feat/two"), worktree("x3", branch: "main")])
+            [
+              worktree("x1", branch: "feat/one", busy: true), worktree("x2", branch: "feat/two", busy: true),
+              worktree("x3", branch: "main", busy: true),
+            ])
         ])
       ),
-      (hostB, snapshot([repository("b", [worktree("b1")])])),
+      (hostB, snapshot([repository("b", [worktree("b1", busy: true)])])),
     ])
     var expansion = RemoteKageSidebarExpansion()
     expansion.setHost(hostB.id, expanded: false)
@@ -127,7 +133,7 @@ struct SidebarHotkeysAcrossMachinesTests {
   }
 
   @Test func onlyAsManyRowsAsThereAreShortcutsGetOne() {
-    let model = model([(hostA, snapshot([repository("r", (1...20).map { worktree("w\($0)") })]))])
+    let model = model([(hostA, snapshot([repository("r", (1...20).map { worktree("w\($0)", busy: true) })]))])
     let targets = SidebarHotkeyTargets.targets(
       local: [WorktreeID("/l/1")],
       remote: SidebarHotkeyTargets.remoteRows(
@@ -146,7 +152,7 @@ struct SidebarHotkeysAcrossMachinesTests {
     var state = AppFeature.State()
     state.remoteKage.$file.withLock { $0.hosts = [hostA] }
     var hostState = RemoteKageFeature.HostState()
-    hostState.lastSnapshot = snapshot([repository("r", [worktree("r1")])])
+    hostState.lastSnapshot = snapshot([repository("r", [worktree("r1", busy: true)])])
     state.remoteKage.hostStates[hostA.id] = hostState
     let store = TestStore(initialState: state) {
       SidebarHotkeySlotDispatch()
@@ -161,9 +167,9 @@ struct SidebarHotkeysAcrossMachinesTests {
   }
 
   @Test func numberingFollowsTheHostsChosenWorkspace() {
-    var inWorkspace = repository("in", [worktree("w1")])
+    var inWorkspace = repository("in", [worktree("w1", busy: true)])
     inWorkspace.workspaceID = "ws"
-    var host = snapshot([repository("out", [worktree("o1")]), inWorkspace])
+    var host = snapshot([repository("out", [worktree("o1", busy: true)]), inWorkspace])
     host.workspaces = [HostSnapshot.Workspace(id: "ws", name: "WS")]
     let model = model([(hostA, host)])
     var filter = RemoteKageWorkspaceFilter()
@@ -180,13 +186,14 @@ struct SidebarHotkeysAcrossMachinesTests {
   @Test func pressingALocalRowsShortcutSelectsIt() async {
     var state = AppFeature.State()
     var repositories = ActiveProjectsFixture.state([ActiveProjectsFixture.repository("alpha", branches: ["x"])])
+    let first = WorktreeID("/tmp/alpha/x")
+    repositories.sidebarItems[id: first]?.agentSnapshot.agents = [.init(agent: .claude, activity: .busy)]
     withDependencies {
       $0.defaultAppStorage = .inMemory
     } operation: {
       repositories.recomputeSidebarStructureIfChanged()
     }
     state.repositories = repositories
-    let first = repositories.sidebarStructure.hotkeySlots.first!.id
     let store = TestStore(initialState: state) { SidebarHotkeySlotDispatch() }
 
     await store.send(.sidebarHotkeySlotPressed(0))

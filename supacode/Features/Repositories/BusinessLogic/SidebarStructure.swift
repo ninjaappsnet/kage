@@ -289,6 +289,8 @@ struct SidebarStructure: Equatable, Sendable {
   var reorderableRepositoryIDs: [Repository.ID]
   /// Whether projects may be drag-reordered: only while they show in saved order.
   var allowsRepositoryReordering = true
+  /// Rows that are themselves active; only these get a worktree shortcut.
+  var activeRowIDs: Set<Worktree.ID> = []
 
   static let empty = SidebarStructure(
     sections: [],
@@ -812,7 +814,8 @@ extension RepositoriesFeature.State {
       repositoryHighlightByID: highlightProjections.tags,
       hoistSummaryByRepositoryID: highlightProjections.summaries,
       reorderableRepositoryIDs: repoSections.reorderableRepositoryIDs,
-      allowsRepositoryReordering: repoSections.allowsReordering
+      allowsRepositoryReordering: repoSections.allowsReordering,
+      activeRowIDs: activeRowIDs()
     )
   }
 

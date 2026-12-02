@@ -10,14 +10,19 @@ enum SidebarHotkeyTarget: Hashable, Sendable {
   case remote(RemoteKageSelection)
 }
 
-/// The worktree shortcuts number the rows the sidebar shows, top to bottom:
-/// This Mac first, then each host. Rows inside a collapsed machine, project or
-/// branch group get none.
+/// The worktree shortcuts number the active rows the sidebar shows, top to
+/// bottom: This Mac first, then each host. Quiet rows and rows inside a
+/// collapsed machine, project or branch group get none.
 enum SidebarHotkeyTargets {
   static var slotCount: Int { AppShortcuts.worktreeSelection.count }
 
-  static func localSlotIDs(_ ids: [Worktree.ID], hasRemoteHosts: Bool, isThisMacExpanded: Bool) -> [Worktree.ID] {
-    SidebarMachineGroups.visibleLocalSections(ids, hasRemoteHosts: hasRemoteHosts, isThisMacExpanded: isThisMacExpanded)
+  static func localSlotIDs(_ structure: SidebarStructure, hasRemoteHosts: Bool, isThisMacExpanded: Bool) -> [Worktree
+    .ID]
+  {
+    SidebarMachineGroups.visibleLocalSections(
+      structure.hotkeySlots.map(\.id).filter(structure.activeRowIDs.contains),
+      hasRemoteHosts: hasRemoteHosts,
+      isThisMacExpanded: isThisMacExpanded)
   }
 
   static func remoteRows(
@@ -33,8 +38,10 @@ enum SidebarHotkeyTargets {
         in: host.groups ?? [], workspaceID: workspaceFilter.workspaceID(for: host.id), activeFirst: activeFirst)
       for repository in repositories {
         switch repository.layout {
-        case .folderRow(let worktree):
+        case .folderRow(let worktree) where worktree.isActive:
           rows.append(worktree.selection)
+        case .folderRow:
+          continue
         case .section:
           let nested = RemoteKageBranchNesting.rows(
             for: repository,
@@ -42,7 +49,7 @@ enum SidebarHotkeyTargets {
             collapsed: expansion.collapsedBranchGroups(host: host.id, repository: repository.id)
           )
           for row in nested {
-            if case .worktree(let worktree, _, _) = row { rows.append(worktree.selection) }
+            if case .worktree(let worktree, _, _) = row, worktree.isActive { rows.append(worktree.selection) }
           }
         }
       }
@@ -93,7 +100,7 @@ extension AppFeature.State {
     @Shared(.sidebarActiveProjectsFirst) var activeProjectsFirst
     @Shared(.sidebarNestWorktreesByBranch) var nestByBranch
     let local = SidebarHotkeyTargets.localSlotIDs(
-      repositories.sidebarStructure.hotkeySlots.map(\.id),
+      repositories.sidebarStructure,
       hasRemoteHosts: SidebarMachineGroups.showsGroupHeaders(hostCount: remoteKage.hosts.count),
       isThisMacExpanded: isThisMacExpanded
     )

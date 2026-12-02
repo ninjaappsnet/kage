@@ -47,13 +47,18 @@ extension RepositoriesFeature.State {
   /// Projects holding an active row, with the filter the Active list uses:
   /// archived, terminating and missing rows never count.
   func activeProjectRepositoryIDs() -> Set<Repository.ID> {
+    Set(activeItems().map(\.repositoryID))
+  }
+
+  func activeRowIDs() -> Set<Worktree.ID> {
+    Set(activeItems().map(\.id))
+  }
+
+  private func activeItems() -> [SidebarItemFeature.State] {
     let archived = archivedWorktreeIDSet
-    var ids: Set<Repository.ID> = []
-    for item in sidebarItems
-    where !archived.contains(item.id) && !item.lifecycle.isTerminating && !item.isMissing && item.makesProjectActive {
-      ids.insert(item.repositoryID)
+    return sidebarItems.filter { item in
+      !archived.contains(item.id) && !item.lifecycle.isTerminating && !item.isMissing && item.makesProjectActive
     }
-    return ids
   }
 
   func liftingActiveProjects(_ ids: [Repository.ID], when enabled: Bool) -> [Repository.ID] {
@@ -67,10 +72,13 @@ extension RemoteKageSidebarModel.Repository {
   /// A worktree with an agent of any kind (including kinds this Mac doesn't
   /// know), one waiting for input, or an unread notification.
   var isActive: Bool {
-    worktrees.contains { worktree in
-      !worktree.agents.isEmpty || worktree.unknownAgentCount > 0 || worktree.isAwaitingInput
-        || worktree.unreadNotificationCount > 0
-    }
+    worktrees.contains(where: \.isActive)
+  }
+}
+
+extension RemoteKageSidebarModel.Worktree {
+  var isActive: Bool {
+    !agents.isEmpty || unknownAgentCount > 0 || isAwaitingInput || unreadNotificationCount > 0
   }
 }
 
