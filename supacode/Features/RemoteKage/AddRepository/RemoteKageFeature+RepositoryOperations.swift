@@ -94,7 +94,7 @@ extension RemoteKageFeature {
     case .waiting, .resolving:
       return refreshSnapshot(operation.hostID, &state)
     case .added:
-      return repositoryOperationAdded(id, state)
+      return repositoryOperationAdded(id, &state, refreshIfMissing: true)
     case .sending, .failed, .needsUpdate:
       return .none
     }
@@ -141,12 +141,13 @@ extension RemoteKageFeature {
   func repositoryOperationsSnapshotApplied(
     _ hostID: RemoteKageHost.ID, _ snapshot: HostSnapshot, generation: Int, _ state: inout State
   ) -> Effect<Action> {
-    guard state.repositoryOperations.operations.contains(where: { $0.hostID == hostID && $0.phase.isPending }) else {
-      return .none
+    let waiting = state.repositoryOperations.operations(on: hostID).filter {
+      $0.phase.isPending || ($0.phase == .added && !$0.revealed)
     }
-    var added: [UUID] = []
-    state.$repositoryOperations.withLock { added = $0.applySnapshot(snapshot, hostID: hostID, generation: generation) }
-    return .merge(added.map { repositoryOperationAdded($0, state) })
+    guard !waiting.isEmpty else { return .none }
+    state.$repositoryOperations.withLock { _ = $0.applySnapshot(snapshot, hostID: hostID, generation: generation) }
+    let toReveal = state.repositoryOperations.operations(on: hostID).filter { $0.phase == .added && !$0.revealed }
+    return .merge(toReveal.map { repositoryOperationAdded($0.id, &state, refreshIfMissing: false) })
   }
 
   private func sendRepositoryOperation(_ operation: RemoteKageRepositoryOperation, _ state: State) -> Effect<Action> {
@@ -169,13 +170,16 @@ extension RemoteKageFeature {
     .cancellable(id: RepositoryOperationCancelID.send(id), cancelInFlight: true)
   }
 
-  /// Reveals the new project; Home is also selected, with a tab opened when it has none.
-  private func repositoryOperationAdded(_ id: UUID, _ state: State) -> Effect<Action> {
-    guard let operation = state.repositoryOperations[id], let snapshot = state.snapshot(for: operation.hostID),
+  /// Reveals the new project once a snapshot shows it; Home is also selected,
+  /// with a tab opened when it has none. Until then the next snapshot tries again.
+  private func repositoryOperationAdded(_ id: UUID, _ state: inout State, refreshIfMissing: Bool) -> Effect<Action> {
+    guard let operation = state.repositoryOperations[id], !operation.revealed else { return .none }
+    guard let snapshot = state.snapshot(for: operation.hostID),
       let target = operation.targetPath ?? (operation.request.kind == .home ? snapshot.homePath : nil),
       let repository = snapshot.repositories.first(where: { $0.rootPath == target }),
       let worktree = repository.worktrees.first(where: \.isMain) ?? repository.worktrees.first
-    else { return .none }
+    else { return refreshIfMissing ? refreshSnapshot(operation.hostID, &state) : .none }
+    state.$repositoryOperations.withLock { $0.update(id) { $0.revealed = true } }
     let selection = RemoteKageSelection(hostID: operation.hostID, worktreeID: worktree.id)
     let model = RemoteKageSidebarModel.make(hosts: state.hosts, hostStates: state.hostStates)
     if let revealTarget = model.revealTarget(for: selection) {

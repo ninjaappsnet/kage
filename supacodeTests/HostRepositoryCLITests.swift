@@ -48,6 +48,16 @@ struct HostRepositoryCLITests {
   }
 
   @Test(.timeLimit(.minutes(3)))
+  func theViewersCommandLineCarriesTheWholeRequest() async throws {
+    let request = HostRepositoryRequest(
+      operationID: UUID(uuidString: operationID)!, createdAt: Date(timeIntervalSince1970: 1_800_000_000),
+      kind: .clone, url: "git@github.com:o/app.git", parent: "~/My Projects", name: "App", branch: "dev")
+    let (output, query) = try await run(RemoteKageRepositoryCommand.arguments(for: request), answer: "{}")
+    #expect(output.exitCode == 0, "CLI failed: \(output.standardError)")
+    #expect(try HostRepositoryRequest.parse(#require(query.value?.params)).get() == request)
+  }
+
+  @Test(.timeLimit(.minutes(3)))
   func aRefusalExitsNonZeroWithTheHostsReason() async throws {
     let directory = "/tmp/supacode-cli-\(UUID().uuidString)"
     let socketPath = "\(directory)/pid-1"
@@ -84,8 +94,9 @@ struct HostRepositoryCLITests {
       query.setValue(Query(resource: name, params: params))
       AgentHookSocketServer.sendQueryResponse(clientFD: clientFD, data: [["json": answer]])
     }
-    let output = try await Self.runCLI(
-      arguments: arguments + ["--timeout", "30"], environment: ["SUPACODE_SOCKET_PATH": socketPath])
+    var withTimeout = arguments
+    withTimeout.insert(contentsOf: ["--timeout", "30"], at: arguments.firstIndex(of: "--") ?? arguments.endIndex)
+    let output = try await Self.runCLI(arguments: withTimeout, environment: ["SUPACODE_SOCKET_PATH": socketPath])
     return (output, query)
   }
 

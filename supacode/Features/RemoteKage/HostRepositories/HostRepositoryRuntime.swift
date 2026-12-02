@@ -11,7 +11,7 @@ enum HostRepositoryRuntime {
     let request: HostRepositoryRequest
     switch HostRepositoryRequest.parse(params) {
     case .failure(let problem):
-      return AgentHookSocketServer.sendCommandResponse(clientFD: clientFD, ok: false, error: problem.message)
+      return reply(refusal(params: params, problem: problem), clientFD: clientFD)
     case .success(let parsed):
       request = parsed
     }
@@ -26,8 +26,19 @@ enum HostRepositoryRuntime {
     let answer = HostRepositoryAnswer(
       operationID: request.operationID.uuidString, phase: entry?.phase.rawValue, message: entry?.message,
       targetPath: entry?.targetPath ?? target.path)
+    reply(answer, clientFD: clientFD)
+  }
+
+  private static func reply(_ answer: HostRepositoryAnswer, clientFD: Int32) {
     let json = (try? JSONEncoder().encode(answer)).flatMap { String(bytes: $0, encoding: .utf8) } ?? "{}"
     AgentHookSocketServer.sendQueryResponse(clientFD: clientFD, data: [["json": json]])
+  }
+
+  /// The answer to a request the host refuses before journaling it.
+  nonisolated static func refusal(params: [String: String], problem: RemoteRepositoryInput.Problem)
+    -> HostRepositoryAnswer
+  {
+    HostRepositoryAnswer(operationID: params["op"] ?? "", phase: "refused", message: problem.message)
   }
 
   nonisolated static func target(

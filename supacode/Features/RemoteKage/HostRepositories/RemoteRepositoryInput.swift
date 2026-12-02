@@ -82,12 +82,18 @@ nonisolated enum RemoteRepositoryInput {
   private static func isSupportedRemote(_ url: String) -> Bool {
     let lowered = url.lowercased()
     if ["https://", "http://", "ssh://", "git://"].contains(where: lowered.hasPrefix) {
-      return URLComponents(string: url)?.host?.isEmpty == false
+      guard let components = URLComponents(string: url), let host = components.host, !host.isEmpty else {
+        return false
+      }
+      return !host.hasPrefix("-") && !(components.user ?? "").hasPrefix("-")
     }
     guard !lowered.contains("://"), !lowered.contains("::") else { return false }
     // scp-like `user@host:path` or `host:path`; a colon after the first slash is a local path.
     guard let colon = url.firstIndex(of: ":") else { return false }
     let hostPart = url[..<colon]
-    return !hostPart.isEmpty && !hostPart.contains("/") && colon < url.index(before: url.endIndex)
+    let path = url[url.index(after: colon)...]
+    let host = hostPart.split(separator: "@", maxSplits: 1, omittingEmptySubsequences: false).last ?? ""
+    return !hostPart.isEmpty && !hostPart.contains("/") && !path.isEmpty && !host.isEmpty && !host.hasPrefix("-")
+      && !hostPart.hasPrefix("-") && !path.hasPrefix("-")
   }
 }

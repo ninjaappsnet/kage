@@ -3,9 +3,9 @@ import Sharing
 import SupacodeSettingsShared
 
 /// The host's record of every add, clone and home request a viewer sent, keyed
-/// by the viewer's operation id and saved before any reply goes out, so a
-/// retried or delayed copy never runs twice and a restart can finish or fail
-/// what was running. Pure; `HostRepositoryOperationsFeature` runs the jobs.
+/// by the viewer's operation id and journaled before any reply goes out (on
+/// disk before its job starts), so a retried or delayed copy never runs twice
+/// and a restart can finish or fail what was running. Pure; `HostRepositoryOperationsFeature` runs the jobs.
 /// Modelled in `formal/remote-add-repository/AddRepository.tla` (`hOps`).
 nonisolated struct HostRepositoryJournal: Codable, Equatable, Sendable {
   enum Phase: String, Codable, Equatable, Sendable {

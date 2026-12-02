@@ -9,6 +9,13 @@ import Testing
 
 private typealias Fixtures = RemoteKagePollingFixtures
 
+extension Result {
+  fileprivate var isFailure: Bool {
+    if case .failure = self { return true }
+    return false
+  }
+}
+
 /// This Mac asking a remote host to add a folder, clone a repository or open a
 /// Home terminal (`RemoteKageFeature` repository operations).
 @MainActor
@@ -183,7 +190,9 @@ struct RemoteKageAddRepositoryTests {
   }
 
   @Test func aRefusalFromTheHostIsShownAsIs() async {
-    let store = store(reply: { _ in throw RemoteKageError.commandFailed("Unsupported URL.") })
+    let store = store(reply: { _ in
+      HostRepositoryAnswer(operationID: Self.operationID.uuidString, phase: "refused", message: "Unsupported URL.")
+    })
     await store.send(.repositoryOperations(.submit(Fixtures.hostID, addRequest())))
     await store.receive(\.repositoryOperations.answered)
     #expect(phase(store) == .failed("Unsupported URL."))
@@ -223,7 +232,93 @@ struct RemoteKageAddRepositoryTests {
     #expect(unknownCommand == .needsUpdate)
   }
 
+  @Test func anOlderHostsRealCLIOutputReadsAsNeedsUpdate() {
+    for name in ["supacode", "kage"] {
+      let error = RemoteKageCommandResult.error(
+        exitCode: 64, stdout: "",
+        stderr: "Error: Unknown option '--op'\nUsage: \(name) host <subcommand>\n"
+          + "  See '\(name) host --help' for more information.\n")
+      #expect(error == .needsUpdate)
+    }
+  }
+
+  // MARK: - R1 / R4: only proof settles an operation as failed.
+
+  @Test func aCommandThatFailedOnTheWayIsRetriedAndALaterSnapshotSettlesIt() {
+    var operations = RemoteKageRepositoryOperations()
+    operations.insert(RemoteKageRepositoryOperation(hostID: Fixtures.hostID, request: addRequest(), phase: .sending))
+    operations.answered(
+      operationID, .failure(.commandFailed("Timed out waiting for response from Kage.")), generation: 1)
+    #expect(operations[operationID]?.phase == .unknown)
+    #expect(
+      operations[operationID]?.statusLine(hostName: "Mini")
+        == "Waiting for Mini: Timed out waiting for response from Kage.")
+    _ = operations.applySnapshot(
+      snapshot(operations: [operation("done")], withProject: true), hostID: Fixtures.hostID, generation: 2)
+    #expect(operations[operationID]?.phase == .added)
+  }
+
+  @Test func anAnswerWithoutTheOperationIsNotProofOfAnything() {
+    var operations = RemoteKageRepositoryOperations()
+    operations.insert(RemoteKageRepositoryOperation(hostID: Fixtures.hostID, request: addRequest(), phase: .sending))
+    operations.answered(
+      operationID, .success(HostRepositoryAnswer(operationID: "other", phase: "failed", message: "x")), generation: 1)
+    #expect(operations[operationID]?.phase == .unknown)
+    #expect(RemoteKageRepositoryCommand.decodeAnswer("Last login: …").isFailure)
+    if case .failure(let error) = RemoteKageRepositoryCommand.decodeAnswer("Last login: …") {
+      #expect(error != .needsUpdate)
+    }
+  }
+
+  @Test func onlyARefusalOrAMissingKageInstallIsFinal() {
+    var operations = RemoteKageRepositoryOperations()
+    operations.insert(RemoteKageRepositoryOperation(hostID: Fixtures.hostID, request: addRequest(), phase: .sending))
+    operations.answered(
+      operationID,
+      .success(HostRepositoryAnswer(operationID: operationID.uuidString, phase: "refused", message: "Nope.")),
+      generation: 1)
+    #expect(operations[operationID]?.phase == .failed("Nope."))
+    var missing = RemoteKageRepositoryOperations()
+    missing.insert(RemoteKageRepositoryOperation(hostID: Fixtures.hostID, request: addRequest(), phase: .sending))
+    missing.answered(
+      operationID, .failure(.commandFailed(RemoteKageCommandResult.notInstalledMessage)), generation: 1)
+    #expect(missing[operationID]?.phase == .failed(RemoteKageCommandResult.notInstalledMessage))
+  }
+
+  @Test func aHostWithoutKageRunningSaysSoWhileItRetries() {
+    var operations = RemoteKageRepositoryOperations()
+    operations.insert(RemoteKageRepositoryOperation(hostID: Fixtures.hostID, request: addRequest(), phase: .sending))
+    operations.answered(operationID, .failure(.kageNotRunning), generation: 1)
+    #expect(operations[operationID]?.phase == .unknown)
+    #expect(
+      operations[operationID]?.statusLine(hostName: "Mini") == "Waiting for Mini: Kage isn't running there.")
+  }
+
   // MARK: - R7: the new project is revealed.
+
+  @Test func aDoneAnswerBeforeTheSnapshotHasTheProjectStillRevealsIt() async {
+    @Shared(.remoteKageSidebarExpansion) var expansion
+    $expansion.withLock { $0.setHost(Fixtures.hostID, expanded: false) }
+    let store = store(
+      reply: { _ in Self.answer("done") },
+      snapshots: [snapshot(operations: [operation("done")], withProject: true)])
+    await store.send(.repositoryOperations(.submit(Fixtures.hostID, addRequest())))
+    await store.receive(\.repositoryOperations.answered)
+    #expect(phase(store) == .added)
+    await store.receive(\.snapshotResponse)
+    #expect(expansion.isHostExpanded(Fixtures.hostID))
+    #expect(store.state.repositoryOperations[operationID]?.revealed == true)
+  }
+
+  @Test func homeDoneBeforeTheSnapshotHasItStillSelectsIt() async {
+    let store = store(
+      reply: { _ in Self.answer("done", target: "/Users/ahmet") },
+      snapshots: [snapshot(operations: [operation("done", kind: "home", target: "/Users/ahmet")], homeTabs: [])])
+    await store.send(.repositoryOperations(.submit(Fixtures.hostID, homeRequest())))
+    await store.receive(\.repositoryOperations.answered)
+    await store.receive(\.snapshotResponse)
+    await store.receive(\.delegate.selectRemote)
+  }
 
   @Test func theAddedProjectIsRevealedEvenWhenItsHostOrWorkspaceHidIt() async {
     @Shared(.remoteKageSidebarExpansion) var expansion

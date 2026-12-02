@@ -70,9 +70,8 @@ nonisolated struct HostRepositoryRequest: Codable, Equatable, Sendable {
         checked.parent = try RemoteRepositoryInput.path(parent ?? "").get()
         checked.name = try RemoteRepositoryInput.folderName(name).get()
         checked.branch = try RemoteRepositoryInput.branch(branch).get()
-        guard !(checked.name ?? GitClient.humanishName(forCloneURL: checked.url ?? "")).isEmpty else {
-          return .failure(.invalidFolderName)
-        }
+        let derived = checked.name ?? GitClient.humanishName(forCloneURL: checked.url ?? "")
+        guard try RemoteRepositoryInput.folderName(derived).get() != nil else { return .failure(.invalidFolderName) }
       case .home:
         break
       }

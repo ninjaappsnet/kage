@@ -41,6 +41,10 @@ nonisolated struct RemoteKageRepositoryOperation: Codable, Equatable, Sendable, 
   /// after it may read a missing journal entry as pruned.
   var answeredGeneration: Int?
   var retryCount = 0
+  /// Why the last copy got no answer, shown while it is sent again.
+  var lastProblem: String?
+  /// The added project was shown here (revealed; Home also selected).
+  var revealed = false
 
   var id: UUID { request.operationID }
 
@@ -57,7 +61,7 @@ nonisolated struct RemoteKageRepositoryOperation: Codable, Equatable, Sendable, 
   func statusLine(hostName: String) -> String {
     switch phase {
     case .sending: return "Sending to \(hostName)…"
-    case .unknown: return "Waiting for \(hostName)…"
+    case .unknown: return lastProblem.map { "Waiting for \(hostName): \($0)" } ?? "Waiting for \(hostName)…"
     case .waiting, .resolving:
       switch request.kind {
       case .add: return "Adding \(displayName)…"
@@ -68,6 +72,13 @@ nonisolated struct RemoteKageRepositoryOperation: Codable, Equatable, Sendable, 
     case .failed(let message): return message
     case .needsUpdate: return "Update \(hostName) to add projects from here."
     }
+  }
+
+  /// This copy got no answer: it is sent again.
+  fileprivate mutating func noAnswer(_ problem: String) {
+    guard phase == .sending else { return }
+    phase = .unknown
+    lastProblem = problem
   }
 
   /// Seconds before an unanswered request is sent again.
@@ -106,21 +117,24 @@ nonisolated struct RemoteKageRepositoryOperations: Codable, Equatable, Sendable 
     change(&operations[index])
   }
 
-  /// The host's answer to one copy of the request. Ignored once settled.
+  /// The host's answer to one copy of the request. Ignored once settled. Only
+  /// a refusal, the host's journal or a missing Kage install settles it as
+  /// failed; anything else that isn't an answer is sent again.
   mutating func answered(_ id: UUID, _ result: Result<HostRepositoryAnswer, RemoteKageError>, generation: Int) {
     update(id) { operation in
       guard operation.phase.isPending else { return }
       switch result {
       case .success(let answer):
         guard answer.operationID == id.uuidString else {
-          operation.phase = .needsUpdate
+          operation.noAnswer("The host answered a different request.")
           return
         }
+        operation.lastProblem = nil
         if let target = answer.targetPath { operation.targetPath = target }
         switch answer.phase {
         case "done"?:
           operation.phase = .added
-        case "failed"?:
+        case "failed"?, "refused"?:
           operation.phase = .failed(answer.message ?? "The host couldn't add it.")
         case nil:
           operation.phase = .resolving
@@ -133,10 +147,12 @@ nonisolated struct RemoteKageRepositoryOperations: Codable, Equatable, Sendable 
         }
       case .failure(.needsUpdate):
         operation.phase = .needsUpdate
-      case .failure(.commandFailed(let message)):
+      case .failure(.commandFailed(let message)) where RemoteKageRepositoryCommand.finalFailures.contains(message):
         operation.phase = .failed(message)
-      case .failure(.unreachable), .failure(.kageNotRunning):
-        if operation.phase == .sending { operation.phase = .unknown }
+      case .failure(.commandFailed(let message)), .failure(.unreachable(let message)):
+        operation.noAnswer(message)
+      case .failure(.kageNotRunning):
+        operation.noAnswer("Kage isn't running there.")
       }
     }
   }

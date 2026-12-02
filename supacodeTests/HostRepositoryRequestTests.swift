@@ -1,4 +1,5 @@
 import ComposableArchitecture
+import DependenciesTestSupport
 import Foundation
 import Testing
 
@@ -316,7 +317,89 @@ struct HostRepositoryRequestTests {
       ])
   }
 
+  // MARK: - Findings from the 2026-12-02 verification.
+
+  @Test func cloneURLsWhoseHostOrPathReadsAsAnOptionAreRefused() {
+    for url in [
+      "ssh://-oProxyCommand=touch%20x/o/app", "git@-oProxyCommand=x:o/app", "https://-x/o/app", "host:-x",
+      "ssh://-user@host/o/app",
+    ] {
+      #expect(RemoteRepositoryInput.cloneURL(url) == .failure(.unsupportedURL), "\(url)")
+    }
+    #expect(RemoteRepositoryInput.cloneURL("git@github.com:o/app.git") == .success("git@github.com:o/app.git"))
+  }
+
+  @Test func aCloneWhoseNameWouldBeDotOrDotDotIsRefused() {
+    let request = HostRepositoryRequest(
+      operationID: operationID, createdAt: now, kind: .clone, url: "https://h/o/..git", parent: "/Users/host")
+    #expect(request.validated() == .failure(.invalidFolderName))
+  }
+
+  @Test func aRefusalIsAnAnswerThatEchoesTheOperation() {
+    let answer = HostRepositoryRuntime.refusal(
+      params: ["op": operationID.uuidString], problem: .notAbsolutePath)
+    #expect(
+      answer
+        == HostRepositoryAnswer(
+          operationID: operationID.uuidString, phase: "refused",
+          message: RemoteRepositoryInput.Problem.notAbsolutePath.message, targetPath: nil))
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func eachEntryIsOnDiskBeforeItsCloneStarts() async throws {
+    let directory = URL(filePath: NSTemporaryDirectory()).appending(path: "kage-journal-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let url = directory.appending(path: "host-operations.json")
+    var state = HostRepositoryOperationsFeature.State()
+    state.$journal = withDependencies {
+      $0.defaultFileStorage = .fileSystem
+    } operation: {
+      Shared(wrappedValue: HostRepositoryJournal(), .fileStorage(url))
+    }
+    let onDiskAtStart = LockIsolated<[UUID: Bool]>([:])
+    let store = TestStore(initialState: state) {
+      HostRepositoryOperationsFeature()
+    } withDependencies: {
+      $0.date.now = now
+      $0[GitClientDependency.self].cloneStream = { _, staging, _, _ in
+        let id = UUID(
+          uuidString: String(staging.lastPathComponent.dropFirst(HostRepositoryJournal.stagingPrefix.count)))
+        let text = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+        if let id { onDiskAtStart.withValue { $0[id] = text.contains(id.uuidString) } }
+        return AsyncThrowingStream { $0.finish(throwing: URLError(.badURL)) }
+      }
+    }
+    store.exhaustivity = .off
+    await store.send(
+      .receive(cloneRequest("https://x/a.git", parent: "/tmp"), target: target("/tmp/a-kage-test", exists: false)))
+    let second = cloneRequest("https://x/b.git", parent: "/tmp", id: otherID)
+    await store.send(.receive(second, target: target("/tmp/b-kage-test", exists: false)))
+    await store.finish(timeout: .seconds(10))
+    #expect(onDiskAtStart.value == [operationID: true, otherID: true])
+  }
+
   // MARK: - R4 / R10: registering never touches the host's screen.
+
+  @Test(.dependencies) func aRegistrationReachesTheHostsSidebarWithoutAnAlert() async {
+    let folder = "/tmp/kage-wiring-\(UUID().uuidString)"
+    let saved = LockIsolated<[[String]]>([])
+    let store = TestStore(initialState: AppFeature.State()) {
+      AppFeature()
+    } withDependencies: {
+      $0[RepositoryPersistenceClient.self].loadRoots = { [] }
+      $0[RepositoryPersistenceClient.self].saveRoots = { roots in saved.withValue { $0.append(roots) } }
+      $0[GitClientDependency.self].rootDirectoryExists = { _ in true }
+      $0[GitClientDependency.self].isGitRepository = { _ in false }
+      $0[GitClientDependency.self].checkGitEnvironment = { nil }
+    }
+    store.exhaustivity = .off
+    await store.send(.hostRepositoryOperations(.delegate(.register(operationID, path: folder))))
+    await store.receive(\.repositories.openRepositoriesFinished)
+    await store.receive(\.hostRepositoryOperations.registered)
+    #expect(saved.value.last == [folder])
+    #expect(store.state.repositories.alert == nil)
+    #expect(store.state.repositories.repositories.contains { $0.rootURL.path(percentEncoded: false) == folder })
+  }
 
   @Test func registeringAProjectKeepsTheHostsSelectionAndRaisesNoAlert() async {
     let existing = ActiveProjectsFixture.repository("alpha", branches: ["x"])

@@ -29,6 +29,11 @@ nonisolated enum RemoteKageRepositoryCommand {
         return .success(answer)
       }
     }
-    return .failure(.needsUpdate)
+    return .failure(.unreachable("The host's Kage gave no answer."))
   }
+
+  /// Failures that never reached the host's Kage and won't change on a retry.
+  static let finalFailures: Set<String> = [
+    RemoteKageCommandResult.notInstalledMessage, RemoteKageTransport.unsafeHostMessage,
+  ]
 }

@@ -44,7 +44,7 @@ struct HostRepositoryOperationsFeature {
           journal.prune(now: now)
           job = journal.receive(request, target: target, now: now)
         }
-        return run(job)
+        return run(job, state)
 
       case .cloneProgress(let id, let line):
         state.progress[id] = line
@@ -54,7 +54,7 @@ struct HostRepositoryOperationsFeature {
         state.progress[id] = nil
         var job: HostRepositoryJournal.Job?
         state.$journal.withLock { job = $0.cloneFinished(id, error: error) }
-        return run(job)
+        return run(job, state)
 
       case .registered(let id, let error):
         state.$journal.withLock { $0.registered(id, error: error) }
@@ -73,7 +73,7 @@ struct HostRepositoryOperationsFeature {
             try? FileManager.default.removeItem(atPath: path)
           }
         }
-        return .merge([removeStaging] + recovery.jobs.map(run))
+        return .merge([removeStaging] + recovery.jobs.map { run($0, state) })
 
       case .delegate:
         return .none
@@ -81,15 +81,22 @@ struct HostRepositoryOperationsFeature {
     }
   }
 
-  private func run(_ job: HostRepositoryJournal.Job?) -> Effect<Action> {
+  /// Starts a job once its journal entry is on disk (the file storage
+  /// otherwise delays a write that follows another within a second).
+  private func run(_ job: HostRepositoryJournal.Job?, _ state: State) -> Effect<Action> {
+    let journal = state.$journal
     switch job {
     case nil:
       return .none
     case .register(let id, let path):
-      return .send(.delegate(.register(id, path: path)))
+      return .run { send in
+        try? await journal.save()
+        await send(.delegate(.register(id, path: path)))
+      }
     case .clone(let id, let url, let branch, let staging, let destination):
       let cloneStream = gitClient.cloneStream
       return .run { send in
+        try? await journal.save()
         let stagingURL = URL(filePath: staging)
         var throttle = WorktreeCreationProgressUpdateThrottle(stride: 4)
         do {
