@@ -6,8 +6,9 @@
      vState      RemoteKageFeature.State.repositoryOperations (persisted here)
      hOps        HostRepositoryJournal (persisted on the host, pruned after 24 h)
      Deliver     HostRepositoryRuntime.respond + HostRepositoryJournal.receive
-                 (one main-actor step; the journal entry is written before the
-                 reply and before the job starts; the reply carries the entry)
+                 (one main-actor step; the entry is journaled before the reply,
+                 which carries it, and is on disk before its job starts; a
+                 refusal is an answer with phase "refused")
      Finish      HostRepositoryOperationsFeature clone effect + cloneFinished
                  (clone into a temp folder, rename; an add or home skips it)
      Register    HostRepositoryRegistration.register + registered (a failure

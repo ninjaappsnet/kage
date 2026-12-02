@@ -7,3 +7,6 @@ supacode/Features/RemoteKage/AddRepository/RemoteKageRepositoryOperation.swift	^
 supacode/Features/RemoteKage/AddRepository/RemoteKageFeature+RepositoryOperations.swift	^import 	^#never-matches#$
 supacode/Features/RemoteKage/Reducer/RemoteKageFeature.swift	let operations = repositoryOperationsSnapshotApplied\(	notifyNewlyAwaiting
 supacode/Features/RemoteKage/Reducer/RemoteKageFeature.swift	private func fetchSnapshot\(	^  }$
+supacode/Features/RemoteKage/AddRepository/RemoteKageRepositoryCommand.swift	^import 	^#never-matches#$
+supacode/Features/RemoteKage/Reducer/RemoteKageFeature.swift	case \.task:	repositoryOperations\(\.resume\)
+supacode/App/supacodeApp.swift	HostRepositoryLaunchRecovery\.run\(	.
