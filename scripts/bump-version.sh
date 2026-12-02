@@ -3,8 +3,23 @@
 # minor/major bumps require a `## title\n\nbody` headline that rides the tag and
 # CI prepends to the auto-generated notes.
 #
+# --retag re-signs the existing vVERSION tag onto TARGET (default HEAD) through the
+# same headline rules, keeping the tag's headline unless TITLE/BODY replace it. It
+# never commits or pushes.
+#
 # Usage: VERSION=x.y.z [BUILD=n] [TITLE=… [BODY=…]] scripts/bump-version.sh
+#        VERSION=x.y.z [TARGET=rev] [TITLE=… BODY=…] scripts/bump-version.sh --retag
 set -euo pipefail
+
+mode=bump
+case "${1:-}" in
+  "") ;;
+  --retag) mode=retag ;;
+  *)
+    echo "error: unknown argument $1 (only --retag is accepted)" >&2
+    exit 1
+    ;;
+esac
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo_root="$(cd "${script_dir}/.." && pwd)"
@@ -14,6 +29,7 @@ VERSION="${VERSION:-}"
 BUILD="${BUILD:-}"
 TITLE="${TITLE:-}"
 BODY="${BODY:-}"
+TARGET="${TARGET:-HEAD}"
 
 current="$(/usr/bin/awk -F' = ' '/^MARKETING_VERSION = [0-9.]+$/{print $2; exit}' "$config_path")"
 [ -n "$current" ] || { echo "error: MARKETING_VERSION not found in $config_path" >&2; exit 1; }
@@ -21,6 +37,11 @@ cur_major="${current%%.*}"
 cur_rest="${current#*.}"
 cur_minor="${cur_rest%%.*}"
 cur_patch="${cur_rest#*.}"
+
+if [ -z "$VERSION" ] && [ "$mode" = retag ]; then
+  echo "error: --retag needs VERSION=x.y.z, the release whose tag moves (current: $current)." >&2
+  exit 1
+fi
 
 # Require a version; suggest the next ones and bail before mutating.
 if [ -z "$VERSION" ]; then
@@ -43,13 +64,13 @@ if ! echo "$VERSION" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$'; then
 fi
 
 # Reject a downgrade or no-op: CI cuts the release from the tag at HEAD.
-if [ "$(printf '%s\n%s\n' "$current" "$VERSION" | sort -V | tail -1)" = "$current" ]; then
+if [ "$mode" = bump ] && [ "$(printf '%s\n%s\n' "$current" "$VERSION" | sort -V | tail -1)" = "$current" ]; then
   echo "error: VERSION ($VERSION) must be greater than the current version ($current)" >&2
   exit 1
 fi
 
 # Require the config clean: the commit takes the whole file, so unrelated edits would ride into the release.
-if ! git -C "$repo_root" diff --quiet -- "$config_path" || ! git -C "$repo_root" diff --cached --quiet -- "$config_path"; then
+if [ "$mode" = bump ] && { ! git -C "$repo_root" diff --quiet -- "$config_path" || ! git -C "$repo_root" diff --cached --quiet -- "$config_path"; }; then
   echo "error: $config_path has uncommitted changes; commit or stash them first." >&2
   exit 1
 fi
@@ -63,12 +84,41 @@ is_bugfix=0
 [ "$new_major" = "$cur_major" ] && [ "$new_minor" = "$cur_minor" ] && is_bugfix=1
 if [ "$new_major" != "$cur_major" ]; then kind=major; else kind=minor; fi
 
+tag="v$VERSION"
+if [ "$mode" = retag ]; then
+  if ! git -C "$repo_root" rev-parse -q --verify "refs/tags/$tag" > /dev/null; then
+    echo "error: there is no tag $tag to move." >&2
+    exit 1
+  fi
+  if ! target_sha="$(git -C "$repo_root" rev-parse -q --verify "$TARGET^{commit}")"; then
+    echo "error: TARGET ($TARGET) is not a commit." >&2
+    exit 1
+  fi
+  target_version="$(git -C "$repo_root" show "$target_sha:${config_path#"$repo_root"/}" 2> /dev/null |
+    /usr/bin/awk -F' = ' '/^MARKETING_VERSION = [0-9.]+$/{print $2; exit}')"
+  # CI publishes only when the tag's commit carries the tag's version.
+  if [ "$target_version" != "$VERSION" ]; then
+    echo "error: $TARGET is version ${target_version:-unknown}, not $VERSION; CI would never publish $tag from it." >&2
+    exit 1
+  fi
+  new_patch="${new_rest#*.}"
+  is_bugfix=0
+  [ "$new_patch" != 0 ] && is_bugfix=1
+  if [ "$new_minor" = 0 ] && [ "$new_patch" = 0 ]; then kind=major; else kind=minor; fi
+fi
+
 tag_msg_file="$(mktemp)"
 trap 'rm -f "$tag_msg_file"' EXIT
 
 # Capture the headline before mutating, so an invalid one aborts with the tree clean.
 has_headline=0
-if [ -n "$TITLE" ] && [ -n "$BODY" ]; then
+if [ "$mode" = retag ] && [ -z "$TITLE" ] && [ -z "$BODY" ]; then
+  if [ "$(git -C "$repo_root" cat-file -t "refs/tags/$tag")" = tag ]; then
+    git -C "$repo_root" cat-file tag "refs/tags/$tag" | sed '1,/^$/d' |
+      sed '/^-----BEGIN [A-Z ]*SIGNATURE-----$/,$d' > "$tag_msg_file"
+    has_headline=1
+  fi
+elif [ -n "$TITLE" ] && [ -n "$BODY" ]; then
   printf '## %s\n\n%s\n' "$TITLE" "$BODY" > "$tag_msg_file"
   has_headline=1
 elif [ "$is_bugfix" -eq 0 ] || [ -n "$TITLE" ]; then
@@ -104,6 +154,22 @@ if [ "$has_headline" -eq 1 ]; then
     fi
     has_headline=0
   fi
+fi
+
+if [ "$mode" = retag ]; then
+  if [ "$has_headline" -eq 1 ]; then
+    [ -n "$(tail -c1 "$tag_msg_file")" ] && printf '\n' >> "$tag_msg_file"
+    git -C "$repo_root" tag -s -f --cleanup=verbatim -F "$tag_msg_file" "$tag" "$target_sha"
+  else
+    git -C "$repo_root" tag -s -f -m "$tag" "$tag" "$target_sha"
+  fi
+  echo "moved $tag onto $(git -C "$repo_root" rev-parse --short "$target_sha")"
+  if [ "$has_headline" -eq 1 ]; then
+    echo "release headline: $(git -C "$repo_root" tag -l --format='%(contents:subject)' "$tag")"
+  fi
+  echo "push it with:"
+  echo "git push --force origin refs/tags/$tag"
+  exit 0
 fi
 
 # Resolve the build number (auto-increment when unset).
