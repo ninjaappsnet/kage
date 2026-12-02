@@ -79,6 +79,7 @@ test_R1_retag_moves_the_tag_and_keeps_the_headline() {
   git tag -v v2.2.0 > /dev/null 2>&1 || fail "v2.2.0 is not a valid signed tag"
   [ "$(git tag -l --format='%(contents:subject)' v2.2.0)" = "## Active projects first" ] || fail "subject is $(git tag -l --format='%(contents:subject)' v2.2.0)"
   [ "$(tag_message v2.2.0)" = "$before" ] || fail "message changed: $(tag_message v2.2.0)"
+  [ "$(git cat-file tag v2.2.0 | grep -c '^-----BEGIN [A-Z ]*SIGNATURE-----$')" = 1 ] || fail "tag carries more than one signature"
 }
 
 test_R1_retag_defaults_to_head() {
@@ -113,6 +114,16 @@ test_R2_a_feature_release_without_a_headline_is_refused() {
   [ "$(tag_target v2.2.0)" = "$old" ] || fail "tag moved"
 }
 
+test_R2_a_lightweight_feature_tag_is_refused() {
+  feature_release
+  local old; old="$(tag_target v2.2.0)"
+  git tag -d v2.2.0 > /dev/null
+  git tag v2.2.0 "$old"
+  add_commit later
+  if retag VERSION=2.2.0; then fail "retag of a lightweight 2.2.0 succeeded"; fi
+  [ "$(tag_target v2.2.0)" = "$old" ] || fail "tag moved"
+}
+
 test_R2_a_malformed_replacement_is_refused() {
   feature_release
   local old; old="$(tag_target v2.2.0)"
@@ -137,6 +148,14 @@ test_R3_retag_needs_an_existing_tag() {
   if retag VERSION=2.3.0; then fail "retag of a missing tag succeeded"; fi
   grep -q "v2.3.0" "$work/out" || fail "error does not name v2.3.0: $(cat "$work/out")"
   git rev-parse -q --verify refs/tags/v2.3.0 > /dev/null && fail "v2.3.0 was created"
+}
+
+test_R3_retag_never_creates_a_tag() {
+  sed -i '' 's/^MARKETING_VERSION = .*/MARKETING_VERSION = 2.2.1/' Configurations/Project.xcconfig
+  git commit -q -am "2.2.1 without a tag"
+  if retag VERSION=2.2.1; then fail "retag of a missing v2.2.1 succeeded"; fi
+  grep -q "no tag v2.2.1" "$work/out" || fail "error does not say the tag is missing: $(cat "$work/out")"
+  git rev-parse -q --verify refs/tags/v2.2.1 > /dev/null && fail "v2.2.1 was created"
 }
 
 test_R3_retag_refuses_a_target_with_another_version() {
@@ -175,6 +194,26 @@ test_R5_a_minor_bump_without_a_headline_leaves_the_tree_alone() {
   [ "$(git rev-parse HEAD)" = "$head" ] || fail "HEAD moved"
   [ -z "$(git status --porcelain)" ] || fail "tree dirty"
   git rev-parse -q --verify refs/tags/v2.2.0 > /dev/null && fail "v2.2.0 was created"
+}
+
+test_R5_a_downgrade_is_refused() {
+  local head; head="$(git rev-parse HEAD)"
+  if bump VERSION=2.0.0 TITLE=t BODY=b; then fail "downgrade to 2.0.0 succeeded"; fi
+  grep -q "must be greater" "$work/out" || fail "error is $(cat "$work/out")"
+  [ "$(git rev-parse HEAD)" = "$head" ] || fail "HEAD moved"
+}
+
+test_R5_a_dirty_config_is_refused() {
+  local head; head="$(git rev-parse HEAD)"
+  echo "STRAY = 1" >> Configurations/Project.xcconfig
+  if bump VERSION=2.2.0 TITLE=t BODY=b; then fail "bump with a dirty config succeeded"; fi
+  grep -q "uncommitted changes" "$work/out" || fail "error is $(cat "$work/out")"
+  [ "$(git rev-parse HEAD)" = "$head" ] || fail "HEAD moved"
+}
+
+test_R5_a_minor_bump_to_a_patch_number_still_needs_a_headline() {
+  if bump VERSION=2.2.1; then fail "2.1.0 -> 2.2.1 without a headline succeeded"; fi
+  git rev-parse -q --verify refs/tags/v2.2.1 > /dev/null && fail "v2.2.1 was created"
 }
 
 test_R5_a_patch_bump_gets_a_plain_tag() {

@@ -116,8 +116,8 @@ if [ "$mode" = retag ] && [ -z "$TITLE" ] && [ -z "$BODY" ]; then
   if [ "$(git -C "$repo_root" cat-file -t "refs/tags/$tag")" = tag ]; then
     git -C "$repo_root" cat-file tag "refs/tags/$tag" | sed '1,/^$/d' |
       sed '/^-----BEGIN [A-Z ]*SIGNATURE-----$/,$d' > "$tag_msg_file"
-    has_headline=1
   fi
+  has_headline=1
 elif [ -n "$TITLE" ] && [ -n "$BODY" ]; then
   printf '## %s\n\n%s\n' "$TITLE" "$BODY" > "$tag_msg_file"
   has_headline=1
