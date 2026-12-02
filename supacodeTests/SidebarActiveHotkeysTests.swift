@@ -26,14 +26,15 @@ struct SidebarActiveHotkeysTests {
   }
 
   private func remoteWorktree(
-    _ id: String, agent: String? = nil, unread: Int? = nil
+    _ id: String, agent: String? = nil, kind: String? = nil, unread: Int? = nil
   ) -> HostSnapshot.Worktree {
+    let activity = agent ?? kind.map { _ in "busy" }
     let tabs =
-      agent.map { activity in
+      activity.map { activity in
         [
           HostSnapshot.Tab(
             id: "t-\(id)", title: "zsh", isFocused: false, surfaceID: id, zmxSession: nil,
-            agents: [.init(kind: "claude", activity: activity)])
+            agents: [.init(kind: kind ?? "claude", activity: activity)])
         ]
       } ?? []
     var worktree = HostSnapshot.Worktree(
@@ -63,8 +64,6 @@ struct SidebarActiveHotkeysTests {
     ).map(\.worktreeID)
   }
 
-  // MARK: R1
-
   @Test func aQuietWorktreeInAnActiveProjectGetsNoShortcut() {
     let alpha = Fixture.repository("alpha", branches: ["x", "y"])
     var state = Fixture.state([alpha])
@@ -75,7 +74,53 @@ struct SidebarActiveHotkeysTests {
       state.computeSidebarStructure(groupPinned: true, groupActive: true, activeProjectsFirst: true))
 
     #expect(slots == [activeRow])
-    #expect(SidebarShortcutHints.local(slotIDs: slots, overrides: [:]) == [activeRow: display(0)])
+  }
+
+  @Test func onlyActiveRowsShowAHintAndTheyNumberFromOne() {
+    let alpha = Fixture.repository("alpha", branches: ["x", "y"])
+    var state = Fixture.state([alpha])
+    let activeRow = WorktreeID("/tmp/alpha/y")
+    busy(activeRow, in: &state)
+    let structure = state.computeSidebarStructure(groupPinned: true, groupActive: true, activeProjectsFirst: true)
+
+    let local = SidebarShortcutHints.local(
+      structure: structure, hasRemoteHosts: false, isThisMacExpanded: true, overrides: [:])
+
+    #expect(local.hints == [activeRow: display(0)])
+    #expect(local.slotCount == 1)
+  }
+
+  @Test func aMissingRowGetsNoShortcut() {
+    let root = URL(fileURLWithPath: "/tmp/alpha")
+    let main = Worktree(
+      id: WorktreeID(root.path(percentEncoded: false)), name: "main", detail: "", workingDirectory: root,
+      repositoryRootURL: root)
+    let gone = Worktree(
+      id: WorktreeID("/tmp/alpha/gone"), name: "gone", detail: "",
+      workingDirectory: URL(fileURLWithPath: "/tmp/alpha/gone"), repositoryRootURL: root, isMissing: true)
+    let repository = Repository(
+      id: RepositoryID(root.path(percentEncoded: false)), rootURL: root, name: "alpha",
+      worktrees: IdentifiedArray(uniqueElements: [main, gone]))
+    var state = Fixture.state([repository])
+    busy(gone.id, in: &state)
+    busy(main.id, in: &state)
+
+    let slots = localSlots(
+      state.computeSidebarStructure(groupPinned: true, groupActive: true, activeProjectsFirst: true))
+
+    #expect(slots == [main.id])
+  }
+
+  @Test func severalActiveLocalRowsKeepTheShownOrderAcrossProjects() {
+    let alpha = Fixture.repository("alpha", branches: ["a", "b", "c", "d"])
+    let bravo = Fixture.repository("bravo", branches: ["e", "f"])
+    var state = Fixture.state([alpha, bravo])
+    let active = ["/tmp/alpha/a", "/tmp/alpha/c", "/tmp/alpha/d", "/tmp/bravo/e", "/tmp/bravo/f"].map(WorktreeID.init)
+    for id in active { busy(id, in: &state) }
+    let structure = state.computeSidebarStructure(groupPinned: true, groupActive: true, activeProjectsFirst: true)
+
+    #expect(localSlots(structure) == structure.hotkeySlots.map(\.id).filter(active.contains))
+    #expect(localSlots(structure) == active)
   }
 
   @Test func everyKindOfLocalActivityEarnsAShortcutAndAQuietProjectNone() {
@@ -110,8 +155,6 @@ struct SidebarActiveHotkeysTests {
     #expect(slots == [WorktreeID("/tmp/alpha/live")])
   }
 
-  // MARK: R2
-
   @Test func onlyActiveRemoteRowsGetAShortcut() {
     let model = remoteModel([
       remoteRepository("quiet", [remoteWorktree("q1")]),
@@ -127,7 +170,23 @@ struct SidebarActiveHotkeysTests {
     #expect(remoteRows(model) == ["busy", "idle", "waiting", "unread"])
   }
 
-  // MARK: R3
+  @Test func aRemoteAgentOfAnUnknownKindEarnsAShortcut() {
+    let model = remoteModel([
+      remoteRepository("r", [remoteWorktree("calm"), remoteWorktree("newer", kind: "future-agent")])
+    ])
+
+    #expect(remoteRows(model) == ["newer"])
+  }
+
+  @Test func aQuietRemoteFolderGetsNoShortcutAndAnActiveOneDoes() {
+    var quiet = remoteRepository("quiet-folder", [remoteWorktree("qf")])
+    quiet.isGitRepository = false
+    var busyFolder = remoteRepository("busy-folder", [remoteWorktree("bf", agent: "busy")])
+    busyFolder.isGitRepository = false
+    let model = remoteModel([quiet, busyFolder])
+
+    #expect(remoteRows(model) == ["bf"])
+  }
 
   @Test func activeRowsAreNumberedThisMacFirstThenTheHostUpToNine() {
     let alpha = Fixture.repository("alpha", branches: ["x", "y"])
@@ -162,8 +221,6 @@ struct SidebarActiveHotkeysTests {
     #expect(!targets.contains(.remote(RemoteKageSelection(hostID: host.id, worktreeID: "calm"))))
   }
 
-  // MARK: R4
-
   @Test func withNothingActiveNoRowIsNumberedAndAShortcutSelectsNothing() async {
     var repositories = Fixture.state([Fixture.repository("alpha", branches: ["x"])])
     withDependencies {
@@ -181,8 +238,6 @@ struct SidebarActiveHotkeysTests {
     await store.send(.sidebarHotkeySlotPressed(0))
   }
 
-  // MARK: R5
-
   @Test func withActiveProjectsFirstOffAQuietPinnedRowGetsNoShortcutAndAnActiveOneGetsOne() {
     let alpha = Fixture.repository("alpha", branches: ["pinned", "busy"])
     var state = Fixture.state([alpha])
@@ -196,8 +251,6 @@ struct SidebarActiveHotkeysTests {
     #expect(structure.hoistedRowIDs.contains(pinned))
     #expect(localSlots(structure) == [busyRow])
   }
-
-  // MARK: R6
 
   @Test func switchingWorkspaceSelectsTheTopRowEvenWhenALowerRowIsActive() async {
     let alpha = Fixture.repository("alpha")
