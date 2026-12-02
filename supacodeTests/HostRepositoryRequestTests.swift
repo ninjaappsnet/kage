@@ -322,7 +322,7 @@ struct HostRepositoryRequestTests {
   @Test func cloneURLsWhoseHostOrPathReadsAsAnOptionAreRefused() {
     for url in [
       "ssh://-oProxyCommand=touch%20x/o/app", "git@-oProxyCommand=x:o/app", "https://-x/o/app", "host:-x",
-      "ssh://-user@host/o/app",
+      "ssh://-user@host/o/app", "ssh://[-oProxyCommand=x]/o/app",
     ] {
       #expect(RemoteRepositoryInput.cloneURL(url) == .failure(.unsupportedURL), "\(url)")
     }
@@ -376,6 +376,62 @@ struct HostRepositoryRequestTests {
     await store.send(.receive(second, target: target("/tmp/b-kage-test", exists: false)))
     await store.finish(timeout: .seconds(10))
     #expect(onDiskAtStart.value == [operationID: true, otherID: true])
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func anAddedFoldersEntryIsOnDiskBeforeItIsRegistered() async throws {
+    let directory = URL(filePath: NSTemporaryDirectory()).appending(path: "kage-journal-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let url = directory.appending(path: "host-operations.json")
+    var state = HostRepositoryOperationsFeature.State()
+    state.$journal = withDependencies {
+      $0.defaultFileStorage = .fileSystem
+    } operation: {
+      Shared(wrappedValue: HostRepositoryJournal(), .fileStorage(url))
+    }
+    let onDiskAtRegister = LockIsolated<[UUID: Bool]>([:])
+    let recordAtRegister = Reduce<HostRepositoryOperationsFeature.State, HostRepositoryOperationsFeature.Action> {
+      _, action in
+      if case .delegate(.register(let id, _)) = action {
+        let text = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+        onDiskAtRegister.withValue { $0[id] = text.contains(id.uuidString) }
+      }
+      return .none
+    }
+    let store = TestStore(initialState: state) {
+      CombineReducers {
+        HostRepositoryOperationsFeature()
+        recordAtRegister
+      }
+    } withDependencies: {
+      $0.date.now = now
+    }
+    store.exhaustivity = .off
+    await store.send(.receive(addRequest("/Users/host/a"), target: target("/Users/host/a")))
+    await store.send(.receive(addRequest("/Users/host/b", id: otherID), target: target("/Users/host/b")))
+    await store.finish(timeout: .seconds(10))
+    #expect(onDiskAtRegister.value == [operationID: true, otherID: true])
+  }
+
+  @Test(.dependencies) @MainActor
+  func aRequestTheHostRefusesIsAnsweredAsARefusal() throws {
+    var fds: [Int32] = [0, 0]
+    let created = fds.withUnsafeMutableBufferPointer { socketpair(AF_UNIX, SOCK_STREAM, 0, $0.baseAddress!) }
+    try #require(created == 0)
+    defer { close(fds[1]) }
+    let store = Store(initialState: AppFeature.State()) { AppFeature() }
+    HostRepositoryRuntime.respond(
+      params: ["op": operationID.uuidString, "createdAt": "1800000000", "kind": "add", "path": "Developer/app"],
+      clientFD: fds[0], store: store)
+    let data = FileHandle(fileDescriptor: fds[1]).readDataToEndOfFile()
+    let envelope = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+    #expect(envelope["ok"] as? Bool == true)
+    let row = try #require((envelope["data"] as? [[String: String]])?.first?["json"])
+    #expect(
+      try JSONDecoder().decode(HostRepositoryAnswer.self, from: Data(row.utf8))
+        == HostRepositoryAnswer(
+          operationID: operationID.uuidString, phase: "refused",
+          message: RemoteRepositoryInput.Problem.notAbsolutePath.message))
   }
 
   // MARK: - R4 / R10: registering never touches the host's screen.

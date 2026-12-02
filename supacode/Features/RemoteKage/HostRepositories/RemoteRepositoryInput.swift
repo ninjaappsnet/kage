@@ -85,7 +85,7 @@ nonisolated enum RemoteRepositoryInput {
       guard let components = URLComponents(string: url), let host = components.host, !host.isEmpty else {
         return false
       }
-      return !host.hasPrefix("-") && !(components.user ?? "").hasPrefix("-")
+      return !host.trimmingCharacters(in: ["["]).hasPrefix("-") && !(components.user ?? "").hasPrefix("-")
     }
     guard !lowered.contains("://"), !lowered.contains("::") else { return false }
     // scp-like `user@host:path` or `host:path`; a colon after the first slash is a local path.
