@@ -12,42 +12,12 @@ struct SidebarMachineGroupsTests {
 
   // MARK: - Local sections.
 
-  @Test func withoutRemoteHostsLocalSectionsAlwaysShowEvenWhenThisMacIsCollapsed() {
-    let sections = SidebarMachineGroups.visibleLocalSections(
-      [1, 2, 3],
-      hasRemoteHosts: false,
-      isThisMacExpanded: false
-    )
-
-    #expect(sections == [1, 2, 3])
+  @Test func anExpandedThisMacShowsEverySection() {
+    #expect(SidebarMachineGroups.visibleLocalSections([1, 2, 3], isThisMacExpanded: true) == [1, 2, 3])
   }
 
-  @Test func withRemoteHostsAnExpandedThisMacShowsEverySection() {
-    let sections = SidebarMachineGroups.visibleLocalSections(
-      [1, 2, 3],
-      hasRemoteHosts: true,
-      isThisMacExpanded: true
-    )
-
-    #expect(sections == [1, 2, 3])
-  }
-
-  @Test func withRemoteHostsACollapsedThisMacHidesEverySection() {
-    let sections = SidebarMachineGroups.visibleLocalSections(
-      [1, 2, 3],
-      hasRemoteHosts: true,
-      isThisMacExpanded: false
-    )
-
-    #expect(sections.isEmpty)
-  }
-
-  // MARK: - Group headers and remote content.
-
-  @Test func groupHeadersShowOnlyWhenAHostIsConfigured() {
-    #expect(!SidebarMachineGroups.showsGroupHeaders(hostCount: 0))
-    #expect(SidebarMachineGroups.showsGroupHeaders(hostCount: 1))
-    #expect(SidebarMachineGroups.showsGroupHeaders(hostCount: 3))
+  @Test func aCollapsedThisMacHidesEverySection() {
+    #expect(SidebarMachineGroups.visibleLocalSections([1, 2, 3], isThisMacExpanded: false).isEmpty)
   }
 
   // MARK: - Which group a selection lives in.

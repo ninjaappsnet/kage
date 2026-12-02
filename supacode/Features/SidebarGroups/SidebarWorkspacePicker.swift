@@ -1,21 +1,8 @@
 import Foundation
 
-/// Where the workspace picker lives. The pinned control above the sidebar
-/// list is the only placement without remote hosts; once a host is configured
-/// the "This Mac" band carries the picker so the pinned strip is not shown.
-enum SidebarWorkspacePickerPlacement: Equatable, Sendable {
-  case pinnedAboveList
-  case thisMacBand
-}
-
-/// Pure decisions behind the workspace picker, shared by both placements so
-/// they cannot drift apart.
+/// Pure decisions behind the workspace picker on each machine heading.
 enum SidebarWorkspacePicker {
   static let allProjectsTitle = "All Projects"
-
-  static func placement(hostCount: Int) -> SidebarWorkspacePickerPlacement {
-    SidebarMachineGroups.showsGroupHeaders(hostCount: hostCount) ? .thisMacBand : .pinnedAboveList
-  }
 
   /// Most characters the band shows of a workspace name. The band's menu is
   /// laid out at its natural width (SwiftUI cannot give an AppKit-backed menu

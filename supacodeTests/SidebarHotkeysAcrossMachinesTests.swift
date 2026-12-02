@@ -97,9 +97,8 @@ struct SidebarHotkeysAcrossMachinesTests {
     let row = WorktreeID("/tmp/alpha/x")
     state.sidebarItems[id: row]?.agentSnapshot.agents = [.init(agent: .claude, activity: .busy)]
     let structure = state.computeSidebarStructure(groupPinned: true, groupActive: true, activeProjectsFirst: true)
-    #expect(SidebarHotkeyTargets.localSlotIDs(structure, hasRemoteHosts: true, isThisMacExpanded: false).isEmpty)
-    #expect(SidebarHotkeyTargets.localSlotIDs(structure, hasRemoteHosts: true, isThisMacExpanded: true) == [row])
-    #expect(SidebarHotkeyTargets.localSlotIDs(structure, hasRemoteHosts: false, isThisMacExpanded: false) == [row])
+    #expect(SidebarHotkeyTargets.localSlotIDs(structure, isThisMacExpanded: false).isEmpty)
+    #expect(SidebarHotkeyTargets.localSlotIDs(structure, isThisMacExpanded: true) == [row])
   }
 
   @Test func aCollapsedHostAndACollapsedBranchGroupAreSkipped() {

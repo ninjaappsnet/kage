@@ -18,7 +18,7 @@ struct SidebarActiveHotkeysTests {
   }
 
   private func localSlots(_ structure: SidebarStructure) -> [Worktree.ID] {
-    SidebarHotkeyTargets.localSlotIDs(structure, hasRemoteHosts: false, isThisMacExpanded: true)
+    SidebarHotkeyTargets.localSlotIDs(structure, isThisMacExpanded: true)
   }
 
   private func display(_ slot: Int) -> String {
@@ -84,7 +84,7 @@ struct SidebarActiveHotkeysTests {
     let structure = state.computeSidebarStructure(groupPinned: true, groupActive: true, activeProjectsFirst: true)
 
     let local = SidebarShortcutHints.local(
-      structure: structure, hasRemoteHosts: false, isThisMacExpanded: true, overrides: [:])
+      structure: structure, isThisMacExpanded: true, overrides: [:])
 
     #expect(local.hints == [activeRow: display(0)])
     #expect(local.slotCount == 1)
