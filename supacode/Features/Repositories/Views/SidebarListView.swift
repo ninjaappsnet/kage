@@ -30,12 +30,8 @@ struct SidebarListView: View {
       remoteKageStore.map { SidebarMachineGroups.showsGroupHeaders(hostCount: $0.hosts.count) } ?? false
 
     let overrides = settingsFile.global.shortcutOverrides
-    let shortcutHintByID = SidebarShortcutHints.local(
-      slotByID: structure.slotByID, hasRemoteHosts: hasRemoteHosts, isThisMacExpanded: isThisMacExpanded,
-      overrides: overrides)
-    let firstRemoteSlot = SidebarHotkeyTargets.localSlotIDs(
-      structure.hotkeySlots.map(\.id), hasRemoteHosts: hasRemoteHosts, isThisMacExpanded: isThisMacExpanded
-    ).count
+    let (shortcutHintByID, firstRemoteSlot) = SidebarShortcutHints.local(
+      structure: structure, hasRemoteHosts: hasRemoteHosts, isThisMacExpanded: isThisMacExpanded, overrides: overrides)
     let projectBands = SidebarProjectBands.bands(structure.sections.filter(\.isProject).map(\.id))
 
     return ScrollViewReader { scrollProxy in

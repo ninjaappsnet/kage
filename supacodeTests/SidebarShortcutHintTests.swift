@@ -17,18 +17,13 @@ struct SidebarShortcutHintTests {
   @Test func numberedLocalRowsShowTheirShortcutWithoutAnyKeyHeld() {
     let first = WorktreeID("/l/1")
     let second = WorktreeID("/l/2")
-    let beyond = WorktreeID("/l/99")
+    let beyond = (3...20).map { WorktreeID("/l/\($0)") }
 
-    let hints = SidebarShortcutHints.local(
-      slotByID: [first: 0, second: 1, beyond: 40], hasRemoteHosts: false, isThisMacExpanded: true, overrides: [:])
+    let hints = SidebarShortcutHints.local(slotIDs: [first, second] + beyond, overrides: [:])
 
-    #expect(hints == [first: display(0), second: display(1)])
-  }
-
-  @Test func aCollapsedThisMacShowsNoLocalHints() {
-    let hints = SidebarShortcutHints.local(
-      slotByID: [WorktreeID("/l/1"): 0], hasRemoteHosts: true, isThisMacExpanded: false, overrides: [:])
-    #expect(hints.isEmpty)
+    #expect(hints[first] == display(0))
+    #expect(hints[second] == display(1))
+    #expect(hints.count == AppShortcuts.worktreeSelection.count)
   }
 
   @Test func numberedRemoteRowsShowTheirShortcut() {

@@ -347,7 +347,7 @@ struct MenuBarNotificationListTests {
     #expect(state.menuBarSectionsCache.unread.isEmpty)
 
     setRowNotifications(&state, id: worktree.id, notifications: [makeNotification(isRead: false)])
-    state.applyPostReduceCacheRecomputes(.toolbarNotificationGroups)
+    state.applyPostReduceCacheRecomputes([.sidebarStructure, .selectedWorktreeSlice, .toolbarNotificationGroups])
 
     #expect(state.menuBarSectionsCache.unread == [worktree.id])
 

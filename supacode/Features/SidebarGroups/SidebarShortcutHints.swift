@@ -5,13 +5,25 @@ import SwiftUI
 /// brighter while exactly that shortcut's modifier keys are held.
 enum SidebarShortcutHints {
   static func local(
-    slotByID: [Worktree.ID: Int],
+    structure: SidebarStructure,
     hasRemoteHosts: Bool,
     isThisMacExpanded: Bool,
     overrides: [AppShortcutID: AppShortcutOverride]
+  ) -> (hints: [Worktree.ID: String], slotCount: Int) {
+    let slotIDs = SidebarHotkeyTargets.localSlotIDs(
+      structure, hasRemoteHosts: hasRemoteHosts, isThisMacExpanded: isThisMacExpanded)
+    return (local(slotIDs: slotIDs, overrides: overrides), slotIDs.count)
+  }
+
+  static func local(
+    slotIDs: [Worktree.ID],
+    overrides: [AppShortcutID: AppShortcutOverride]
   ) -> [Worktree.ID: String] {
-    guard !hasRemoteHosts || isThisMacExpanded else { return [:] }
-    return slotByID.compactMapValues { AppShortcuts.worktreeSelectionShortcutDisplay(atSlot: $0, overrides: overrides) }
+    var hints: [Worktree.ID: String] = [:]
+    for (slot, id) in slotIDs.enumerated() {
+      hints[id] = AppShortcuts.worktreeSelectionShortcutDisplay(atSlot: slot, overrides: overrides)
+    }
+    return hints
   }
 
   static func remote(
