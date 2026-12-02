@@ -64,6 +64,11 @@ nonisolated struct RemoteKageClient: Sendable {
     @Sendable (
       _ host: RemoteKageHost, _ cliPath: String, _ worktreeID: String, _ action: HostPullRequestRequest.Action
     ) async throws -> Void
+  /// Asks the host to add a folder, clone or add its home folder
+  /// (`supacode host repo`). An older host answers with `RemoteKageError.needsUpdate`.
+  var repositoryCommand:
+    @Sendable (_ host: RemoteKageHost, _ cliPath: String, _ request: HostRepositoryRequest) async throws
+      -> HostRepositoryAnswer
 }
 
 nonisolated extension RemoteKageClient: DependencyKey {
@@ -154,6 +159,15 @@ nonisolated extension RemoteKageClient: DependencyKey {
           arguments: RemoteKagePullRequestCommand.arguments(worktreeID: worktreeID, action: action),
           timeout: RemoteKageCommand.newTabTimeout
         )
+      },
+      repositoryCommand: { host, cliPath, request in
+        let stdout = try await RemoteKageTransport.run(
+          host: host,
+          executable: cliPath,
+          arguments: RemoteKageRepositoryCommand.arguments(for: request),
+          timeout: RemoteKageCommand.newTabTimeout
+        )
+        return try RemoteKageRepositoryCommand.decodeAnswer(stdout).get()
       }
     )
   }()
@@ -166,7 +180,9 @@ nonisolated extension RemoteKageClient: DependencyKey {
     newClaudeAccountTab: unimplemented("RemoteKageClient.newClaudeAccountTab"),
     restartTab: unimplemented("RemoteKageClient.restartTab"),
     notificationCommand: unimplemented("RemoteKageClient.notificationCommand"),
-    pullRequestCommand: unimplemented("RemoteKageClient.pullRequestCommand")
+    pullRequestCommand: unimplemented("RemoteKageClient.pullRequestCommand"),
+    repositoryCommand: unimplemented(
+      "RemoteKageClient.repositoryCommand", placeholder: HostRepositoryAnswer(operationID: ""))
   )
 }
 

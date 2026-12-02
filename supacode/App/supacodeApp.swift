@@ -87,6 +87,7 @@ final class SupacodeAppDelegate: NSObject, NSApplicationDelegate {
     NSApplication.shared.applyActivationPolicy(for: appStore.state.settings.appVisibility)
     appStore.send(.appLaunched)
     RemoteKageHostColorBackfill.run(appStore)
+    HostRepositoryLaunchRecovery.run(appStore)
   }
 
   func applicationDidBecomeActive(_ notification: Notification) {
@@ -518,7 +519,7 @@ struct SupacodeApp: App {
     case "scripts":
       handleScriptsQuery(params: params, repos: repos, clientFD: clientFD, store: store)
     case "host-snapshot", HostClaudeTabRequest.resource, HostNotificationsRequest.resource,
-      HostPullRequestRequest.resource:
+      HostPullRequestRequest.resource, HostRepositoryRequest.resource:
       HostQueryRuntime.respond(
         resource: resource, params: params, clientFD: clientFD, terminalManager: terminalManager, store: store)
     default:

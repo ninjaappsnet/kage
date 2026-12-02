@@ -53,7 +53,11 @@ enum HostSnapshotRuntime {
       claudeAccounts: HostSnapshotBuilder.claudeAccounts(
         file: store.claudeAccounts.file, usages: store.claudeAccounts.usages),
       notificationsByWorktree: notifications,
-      pullRequestsByWorktree: pullRequests
+      pullRequestsByWorktree: pullRequests,
+      repositoryOperations: HostSnapshotBuilder.repositoryOperations(
+        journal: store.hostRepositoryOperations.journal, progress: store.hostRepositoryOperations.progress),
+      homePath: HostRepositoryRegistration.standardized(
+        FileManager.default.homeDirectoryForCurrentUser.path(percentEncoded: false))
     )
   }
 

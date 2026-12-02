@@ -24,6 +24,8 @@ struct SidebarMachineHeading<Accessory: View>: View {
   var hasUnreadNotifications = false
   /// A rule above the heading, separating this machine from the one before.
   var showsDivider = false
+  /// Runs the heading's Home button and add menu; nil shows neither.
+  var commands: SidebarMachineHeadingCommands?
   @ViewBuilder var accessory: Accessory
   @Environment(\.sidebarMachineStyle) private var machineStyle
 
@@ -40,6 +42,11 @@ struct SidebarMachineHeading<Accessory: View>: View {
     .padding(.top, showsDivider ? 4 : 8)
     .padding(.bottom, 2)
     .contentShape(.rect)
+    .contextMenu {
+      if let commands {
+        SidebarMachineHeadingMenuItems(machineName: title, perform: commands.perform)
+      }
+    }
     .selectionDisabled()
     .moveDisabled(true)
   }
@@ -84,12 +91,19 @@ struct SidebarMachineHeading<Accessory: View>: View {
                 .lineLimit(1)
             }
           }
-          SidebarDisclosureChevron(isExpanded: isExpanded)
         }
         .contentShape(.rect)
       }
       // The leading button already announces the machine; this one only
       // widens the click target.
+      .accessibilityHidden(true)
+      if let commands {
+        SidebarMachineHeadingButtons(machineName: title, perform: commands.perform)
+      }
+      toggleButton {
+        SidebarDisclosureChevron(isExpanded: isExpanded)
+          .contentShape(.rect)
+      }
       .accessibilityHidden(true)
     }
   }
@@ -139,6 +153,7 @@ struct SidebarMachineGroupHeader<Accessory: View>: View {
   @Binding var isExpanded: Bool
   var summary: String?
   var isAwaitingInput = false
+  var commands: SidebarMachineHeadingCommands?
   @ViewBuilder var accessory: Accessory
 
   var body: some View {
@@ -148,6 +163,7 @@ struct SidebarMachineGroupHeader<Accessory: View>: View {
       isExpanded: $isExpanded,
       summary: summary,
       isAwaitingInput: isAwaitingInput,
+      commands: commands,
       accessory: { accessory }
     )
   }

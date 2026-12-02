@@ -38,7 +38,8 @@ struct SidebarListView: View {
         SidebarMachineGroupHeader(
           group: .thisMac,
           isExpanded: Binding($isThisMacExpanded),
-          summary: SidebarMachineGroup.thisMac.compactSummary(count: structure.reorderableRepositoryIDs.count)
+          summary: SidebarMachineGroup.thisMac.compactSummary(count: structure.reorderableRepositoryIDs.count),
+          commands: .thisMac(store)
         ) {
           SidebarWorkspaceBandMenu(store: store)
         }
@@ -75,6 +76,7 @@ struct SidebarListView: View {
       .focused($isSidebarFocused)
       .frame(minWidth: 220)
       .modifier(SidebarMachineGroupsReveal(selection: state.selection, pendingRevealID: pendingSidebarReveal?.id))
+      .modifier(RemoteKageAddRepositorySheetHost())
       .onChange(of: groupPinnedRows, initial: false) { _, _ in
         store.send(.sidebarGroupingTogglesChanged)
       }

@@ -93,6 +93,7 @@ struct AppFeature {
     var updates = UpdatesFeature.State()
     var license = LicenseFeature.State()
     var claudeAccounts = ClaudeAccountsFeature.State()
+    var hostRepositoryOperations = HostRepositoryOperationsFeature.State()
     var remoteKage = RemoteKageFeature.State()
     var dotfilesSync = DotfilesSyncFeature.State()
     var devCleanup = DevCleanupFeature.State()
@@ -300,6 +301,7 @@ struct AppFeature {
     case settings(SettingsFeature.Action)
     case license(LicenseFeature.Action)
     case claudeAccounts(ClaudeAccountsFeature.Action)
+    case hostRepositoryOperations(HostRepositoryOperationsFeature.Action)
     case remoteKage(RemoteKageFeature.Action)
     case sidebarHotkeySlotPressed(Int)
     case dotfilesSync(DotfilesSyncFeature.Action)
@@ -1588,7 +1590,7 @@ struct AppFeature {
         return .send(.settings(.setSelection(.claudeAccounts)))
       case .claudeAccounts:
         return .none
-      case .remoteKage, .sidebarHotkeySlotPressed:
+      case .remoteKage, .sidebarHotkeySlotPressed, .hostRepositoryOperations:
         return .none
       case .dotfilesSync:
         return .none
@@ -2203,6 +2205,10 @@ struct AppFeature {
       RemoteKageFeature()
     }
     RemoteKageSelectionSync()
+    Scope(state: \.hostRepositoryOperations, action: \.hostRepositoryOperations) {
+      HostRepositoryOperationsFeature()
+    }
+    RemoteRepositoryOperationsWiring()
     SidebarHotkeySlotDispatch()
     Scope(state: \.dotfilesSync, action: \.dotfilesSync) {
       DotfilesSyncFeature()

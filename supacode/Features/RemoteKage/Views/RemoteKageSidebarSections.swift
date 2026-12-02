@@ -91,7 +91,8 @@ private struct RemoteKageHostSection: View {
       },
       isAwaitingInput: host.isAwaitingInput,
       hasUnreadNotifications: host.hasUnreadNotifications,
-      showsDivider: true
+      showsDivider: true,
+      commands: .remoteHost(host.id, store)
     ) {
       if !workspaces.isEmpty {
         RemoteKageWorkspaceMenu(
@@ -105,6 +106,7 @@ private struct RemoteKageHostSection: View {
     // Debug sandbox driver for the update row; one install is enough.
     .modifier(RemoteKageUpdateDebugTriggerIfFirst(store: store, isFirst: isFirst))
     RemoteKageUpdateRow(store: store, hostID: host.id)
+    RemoteKageRepositoryOperationRows(store: store, hostID: host.id, hostName: host.name)
     if isHostExpanded {
       if host.groups == nil {
         RemoteKageHostStatusRow(indicator: host.indicator)
