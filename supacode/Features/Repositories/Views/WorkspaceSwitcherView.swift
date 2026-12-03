@@ -2,65 +2,8 @@ import ComposableArchitecture
 import OrderedCollections
 import SwiftUI
 
-/// Top-of-sidebar workspace switcher, pinned above the list. Lives in its own
-/// file (mounted via a single `.safeAreaInset` in `SidebarView`) so the
-/// workspaces feature stays additive to upstream — see "Minimizing Upstream
-/// Merge Conflicts" in AGENTS.md. With a remote host configured the picker
-/// moves into the "This Mac" band (`SidebarWorkspacePicker.placement`) and
-/// this view renders nothing, so the inset reserves no height.
-struct WorkspaceSwitcherView: View {
-  @Bindable var store: StoreOf<RepositoriesFeature>
-  @Environment(\.remoteKageStore) private var remoteKageStore
-
-  var body: some View {
-    let hostCount = remoteKageStore?.hosts.count ?? 0
-    if SidebarWorkspacePicker.placement(hostCount: hostCount) == .pinnedAboveList {
-      pinnedSwitcher
-    }
-  }
-
-  private var pinnedSwitcher: some View {
-    WorkspacePickerMenu(store: store) { title in
-      HStack(spacing: 6) {
-        Image(systemName: "rectangle.3.group")
-          .foregroundStyle(.secondary)
-          .accessibilityHidden(true)
-        Text(title)
-          .fontWeight(.medium)
-          .lineLimit(1)
-        Spacer(minLength: 0)
-        Image(systemName: "chevron.up.chevron.down")
-          .font(.caption2)
-          .foregroundStyle(.secondary)
-          .accessibilityHidden(true)
-      }
-      .contentShape(.rect)
-    }
-    .menuStyle(.borderlessButton)
-    .menuIndicator(.hidden)
-    // The width has to go on the menu, not its label: AppKit renders the label
-    // and drops its SwiftUI layout, so `Spacer`, `maxWidth: .infinity` and
-    // `containerRelativeFrame` applied in there were all measured as no-ops and
-    // the click target stayed a content-sized island centered in the sidebar.
-    // A definite width on the menu itself does size the underlying button.
-    .containerRelativeFrame(.horizontal) { width, _ in width - 16 }
-    // Matches the 8pt inset `.listStyle(.sidebar)` gives its rows, so the
-    // switcher's edges line up with the rows beneath it.
-    .padding(.horizontal, 8)
-    .padding(.vertical, 6)
-    // The switcher is a `.safeAreaInset` over the List (see `SidebarView`), so
-    // rows scroll beneath it: paint the sidebar's own `.sidebar` material so it
-    // blends with the rows instead of reading as a lighter `.bar` strip, and
-    // stays opaque to the rows passing under it.
-    .background(SidebarMaterialBackground())
-    .overlay(alignment: .bottom) { Divider() }
-    .help("Switch, create, rename, or delete a workspace to filter the projects shown in the sidebar")
-  }
-}
-
-/// The workspace picker's menu and its create / rename prompt, shared by both
-/// placements: the pinned strip above the sidebar list (`WorkspaceSwitcherView`)
-/// and the "This Mac" group band (`SidebarWorkspaceBandMenu`). A workspace is a
+/// The workspace picker's menu and its create / rename prompt, shown on the
+/// "This Mac" heading (`SidebarWorkspaceBandMenu`). A workspace is a
 /// named filter over repositories (single membership via
 /// `SidebarState.Section.workspaceID`): switching filters the sidebar to that
 /// workspace's projects, "All Projects" clears the filter. The dropdown also
@@ -176,7 +119,7 @@ struct WorkspacePickerMenu<PickerLabel: View>: View {
 /// Reusable context-menu submenu that assigns a repository to a workspace
 /// (single membership). Used by both the git repo section-header ellipsis menu
 /// and the folder row context menu. Workspaces are created in
-/// `WorkspaceSwitcherView`; this menu only assigns to existing ones, or clears
+/// `WorkspacePickerMenu`; this menu only assigns to existing ones, or clears
 /// membership with "None".
 struct WorkspaceAssignmentMenu: View {
   let repositoryID: Repository.ID

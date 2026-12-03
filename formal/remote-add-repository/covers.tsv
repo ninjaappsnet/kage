@@ -1,0 +1,12 @@
+supacode/Features/RemoteKage/HostRepositories/HostRepositoryJournal.swift	^import 	^#never-matches#$
+supacode/Features/RemoteKage/HostRepositories/HostRepositoryOperationsFeature.swift	^import 	^#never-matches#$
+supacode/Features/RemoteKage/HostRepositories/HostRepositoryRuntime.swift	^import 	^#never-matches#$
+supacode/Features/RemoteKage/HostRepositories/HostRepositoryRegistration.swift	static func register\(	^  }$
+supacode/Features/RemoteKage/HostRepositories/HostRepositoryRegistration.swift	static func saveRoot\(	^  }$
+supacode/Features/RemoteKage/AddRepository/RemoteKageRepositoryOperation.swift	^import 	^#never-matches#$
+supacode/Features/RemoteKage/AddRepository/RemoteKageFeature+RepositoryOperations.swift	^import 	^#never-matches#$
+supacode/Features/RemoteKage/Reducer/RemoteKageFeature.swift	let operations = repositoryOperationsSnapshotApplied\(	notifyNewlyAwaiting
+supacode/Features/RemoteKage/Reducer/RemoteKageFeature.swift	private func fetchSnapshot\(	^  }$
+supacode/Features/RemoteKage/AddRepository/RemoteKageRepositoryCommand.swift	^import 	^#never-matches#$
+supacode/Features/RemoteKage/Reducer/RemoteKageFeature.swift	case \.task:	repositoryOperations\(\.resume\)
+supacode/App/supacodeApp.swift	HostRepositoryLaunchRecovery\.run\(	.

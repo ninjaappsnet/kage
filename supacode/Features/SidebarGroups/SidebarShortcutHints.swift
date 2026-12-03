@@ -6,12 +6,10 @@ import SwiftUI
 enum SidebarShortcutHints {
   static func local(
     structure: SidebarStructure,
-    hasRemoteHosts: Bool,
     isThisMacExpanded: Bool,
     overrides: [AppShortcutID: AppShortcutOverride]
   ) -> (hints: [Worktree.ID: String], slotCount: Int) {
-    let slotIDs = SidebarHotkeyTargets.localSlotIDs(
-      structure, hasRemoteHosts: hasRemoteHosts, isThisMacExpanded: isThisMacExpanded)
+    let slotIDs = SidebarHotkeyTargets.localSlotIDs(structure, isThisMacExpanded: isThisMacExpanded)
     return (local(slotIDs: slotIDs, overrides: overrides), slotIDs.count)
   }
 

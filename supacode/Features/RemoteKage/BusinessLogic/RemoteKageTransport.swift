@@ -6,6 +6,8 @@ import SupacodeSettingsShared
 /// (`ShellClient.ssh` with the shared ControlMaster and the non-interactive
 /// probe options), with a time limit, and classifies the outcome.
 nonisolated enum RemoteKageTransport {
+  static let unsafeHostMessage = "This host's address or username isn't valid."
+
   /// Runs `executable arguments` on the host and returns its stdout.
   static func run(
     host: RemoteKageHost,
@@ -58,7 +60,7 @@ nonisolated enum RemoteKageTransport {
 
   private static func sshShell(for host: RemoteKageHost) throws -> ShellClient {
     guard RemoteKageCommand.isSafe(host) else {
-      throw RemoteKageError.commandFailed("This host's address or username isn't valid.")
+      throw RemoteKageError.commandFailed(unsafeHostMessage)
     }
     @Dependency(\.shellClient) var base
     return ShellClient.ssh(host: host.remoteHost, base: base, extraOptions: SSHCommand.backgroundProbeOptions)

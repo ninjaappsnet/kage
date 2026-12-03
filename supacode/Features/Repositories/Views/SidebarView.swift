@@ -20,17 +20,7 @@ struct SidebarView: View {
     return SidebarListView(
       store: store,
       terminalManager: terminalManager
-    )
-    // Mounted as a top inset (not a VStack sibling) so the List reserves the
-    // switcher's height: the sticky highlight section headers ("Active" /
-    // "Pinned") then anchor *below* the switcher. As a plain sibling the list's
-    // scroll content extends up under the switcher and the floating header pins
-    // over it. The switcher paints the sidebar material itself (see
-    // `SidebarMaterialBackground`) so rows scrolling beneath stay hidden.
-    .safeAreaInset(edge: .top, spacing: 0) {
-      WorkspaceSwitcherView(store: store)
-    }
-    .toolbar {
+    ).toolbar {
       ToolbarItem(placement: .primaryAction) {
         Menu {
           Button {

@@ -31,6 +31,10 @@ struct RemoteKageFeature {
   @ObservableState
   struct State: Equatable {
     @Shared(.remoteKageHostsFile) var file = RemoteKageHostsFile()
+    /// Add, clone and home requests sent to hosts (`RemoteKageFeature+RepositoryOperations`).
+    @Shared(.remoteKageRepositoryOperations) var repositoryOperations = RemoteKageRepositoryOperations()
+    /// The add sheet, open for one host.
+    var addRepositoryDraft: RemoteKageAddRepositoryDraft?
     var hostStates: [RemoteKageHost.ID: HostState] = [:]
     var selection: RemoteKageSelection?
     /// The tab the detail shows, per remote worktree.
@@ -212,6 +216,14 @@ struct RemoteKageFeature {
     /// close, mark ready, re-run failed jobs); the rest run on this Mac.
     case pullRequestAction(RemoteKageSelection, RepositoriesFeature.PullRequestAction)
     case pullRequestActionFinished(RemoteKageHost.ID, RemoteKageError?)
+    case repositoryOperations(RepositoryOperationAction)
+    case delegate(Delegate)
+
+    @CasePathable
+    enum Delegate: Equatable {
+      /// Show a host's worktree in the sidebar and detail.
+      case selectRemote(RemoteKageSelection)
+    }
   }
 
   nonisolated enum CancelID: Hashable, Sendable {
@@ -239,7 +251,7 @@ struct RemoteKageFeature {
     Reduce { state, action in
       switch action {
       case .task:
-        return .merge(syncHosts(&state), startPolling(state))
+        return .merge(syncHosts(&state), startPolling(state), .send(.repositoryOperations(.resume)))
 
       case .hostsFileChanged:
         return syncHosts(&state)
@@ -385,6 +397,12 @@ struct RemoteKageFeature {
       case .notificationSyncFailed(let hostID, let requestID, let error):
         notificationSyncFailed(hostID, requestID: requestID, error, &state)
         return .none
+
+      case .repositoryOperations(let action):
+        return repositoryOperation(action, &state)
+
+      case .delegate:
+        return .none
       }
     }
   }
@@ -492,6 +510,11 @@ struct RemoteKageFeature {
     return .merge(effects)
   }
 
+  /// Fetches a host's snapshot now, superseding a fetch in flight.
+  func refreshSnapshot(_ hostID: RemoteKageHost.ID, _ state: inout State) -> Effect<Action> {
+    fetchSnapshot(hostID, &state)
+  }
+
   private func fetchSnapshot(_ hostID: RemoteKageHost.ID, _ state: inout State) -> Effect<Action> {
     guard let host = state.host(hostID) else { return .none }
     state.snapshotsInFlight.insert(hostID)
@@ -549,7 +572,10 @@ struct RemoteKageFeature {
       pruneVanishedTabs(of: hostID, in: snapshot, &state)
       resolvePendingNewTabs(of: host, in: snapshot, &state)
       let reattach = resolvePendingRestarts(of: host, in: snapshot, &state)
-      return .merge(reattach, notifyNewlyAwaiting(host: host, previous: previous, current: snapshot, state: state))
+      let operations = repositoryOperationsSnapshotApplied(
+        hostID, snapshot, generation: generation ?? state.fetchGenerations[hostID] ?? 0, &state)
+      return .merge(
+        reattach, operations, notifyNewlyAwaiting(host: host, previous: previous, current: snapshot, state: state))
     }
   }
 

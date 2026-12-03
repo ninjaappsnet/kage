@@ -16,12 +16,9 @@ enum SidebarHotkeyTarget: Hashable, Sendable {
 enum SidebarHotkeyTargets {
   static var slotCount: Int { AppShortcuts.worktreeSelection.count }
 
-  static func localSlotIDs(_ structure: SidebarStructure, hasRemoteHosts: Bool, isThisMacExpanded: Bool) -> [Worktree
-    .ID]
-  {
+  static func localSlotIDs(_ structure: SidebarStructure, isThisMacExpanded: Bool) -> [Worktree.ID] {
     SidebarMachineGroups.visibleLocalSections(
       structure.hotkeySlots.map(\.id).filter(structure.activeRowIDs.contains),
-      hasRemoteHosts: hasRemoteHosts,
       isThisMacExpanded: isThisMacExpanded)
   }
 
@@ -99,11 +96,7 @@ extension AppFeature.State {
     @Shared(.remoteKageWorkspaceFilter) var workspaceFilter
     @Shared(.sidebarActiveProjectsFirst) var activeProjectsFirst
     @Shared(.sidebarNestWorktreesByBranch) var nestByBranch
-    let local = SidebarHotkeyTargets.localSlotIDs(
-      repositories.sidebarStructure,
-      hasRemoteHosts: SidebarMachineGroups.showsGroupHeaders(hostCount: remoteKage.hosts.count),
-      isThisMacExpanded: isThisMacExpanded
-    )
+    let local = SidebarHotkeyTargets.localSlotIDs(repositories.sidebarStructure, isThisMacExpanded: isThisMacExpanded)
     let model = RemoteKageSidebarModel.make(
       hosts: remoteKage.hosts, hostStates: remoteKage.hostStates, notificationReads: remoteKage.notificationReads)
     let remote = SidebarHotkeyTargets.remoteRows(

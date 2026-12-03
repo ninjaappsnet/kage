@@ -4,24 +4,6 @@ import Testing
 
 @MainActor
 struct SidebarWorkspacePickerTests {
-  // MARK: - Placement.
-
-  @Test func withoutRemoteHostsThePickerStaysPinnedAboveTheList() {
-    #expect(SidebarWorkspacePicker.placement(hostCount: 0) == .pinnedAboveList)
-  }
-
-  @Test func withARemoteHostThePickerMovesIntoTheThisMacBand() {
-    #expect(SidebarWorkspacePicker.placement(hostCount: 1) == .thisMacBand)
-    #expect(SidebarWorkspacePicker.placement(hostCount: 4) == .thisMacBand)
-  }
-
-  @Test func placementFollowsWhetherTheGroupHeadersExist() {
-    for count in 0...3 {
-      let inBand = SidebarWorkspacePicker.placement(hostCount: count) == .thisMacBand
-      #expect(inBand == SidebarMachineGroups.showsGroupHeaders(hostCount: count))
-    }
-  }
-
   // MARK: - Title.
 
   @Test func noActiveWorkspaceReadsAllProjects() {

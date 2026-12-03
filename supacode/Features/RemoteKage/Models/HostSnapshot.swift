@@ -28,6 +28,10 @@ nonisolated struct HostSnapshot: Codable, Equatable, Sendable {
   /// The host's Claude Code accounts, main first. Nil from a host that predates
   /// them, which also can't open or restart tabs under an account.
   var claudeAccounts: [ClaudeAccountInfo]?
+  /// Add, clone and home requests viewers sent, nil from a host that predates them.
+  var repositoryOperations: [RepositoryOperation]?
+  /// The host's home folder, nil from a host that predates it.
+  var homePath: String?
 
   /// One of the host's Claude accounts (`ClaudeAccount` on the host).
   nonisolated struct ClaudeAccountInfo: Codable, Equatable, Sendable, Identifiable {
@@ -37,6 +41,19 @@ nonisolated struct HostSnapshot: Codable, Equatable, Sendable {
     var menuTitle: String
     /// New tabs on the host use it when nothing more specific applies.
     var isDefault: Bool
+  }
+
+  /// An add, clone or home request a viewer sent this host (`HostRepositoryJournal`).
+  nonisolated struct RepositoryOperation: Codable, Equatable, Sendable, Identifiable {
+    var id: String
+    var kind: String
+    var targetPath: String
+    /// "running", "registering", "done" or "failed".
+    var phase: String
+    /// Why it failed, for "failed".
+    var message: String?
+    /// The clone's last progress line, while it runs.
+    var progress: String?
   }
 
   nonisolated struct Workspace: Codable, Equatable, Sendable, Identifiable {

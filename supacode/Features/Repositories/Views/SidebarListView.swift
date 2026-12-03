@@ -26,29 +26,25 @@ struct SidebarListView: View {
     let structure = state.sidebarStructure
     let currentSelections = state.sidebarSelections
     let pendingSidebarReveal = state.pendingSidebarReveal
-    let hasRemoteHosts =
-      remoteKageStore.map { SidebarMachineGroups.showsGroupHeaders(hostCount: $0.hosts.count) } ?? false
+    let hasRemoteHosts = !(remoteKageStore?.hosts.isEmpty ?? true)
 
     let overrides = settingsFile.global.shortcutOverrides
     let (shortcutHintByID, firstRemoteSlot) = SidebarShortcutHints.local(
-      structure: structure, hasRemoteHosts: hasRemoteHosts, isThisMacExpanded: isThisMacExpanded, overrides: overrides)
+      structure: structure, isThisMacExpanded: isThisMacExpanded, overrides: overrides)
     let projectBands = SidebarProjectBands.bands(structure.sections.filter(\.isProject).map(\.id))
 
     return ScrollViewReader { scrollProxy in
       List(selection: $store.sidebarListSelection) {
-        if hasRemoteHosts {
-          SidebarMachineGroupHeader(
-            group: .thisMac,
-            isExpanded: Binding($isThisMacExpanded),
-            summary: SidebarMachineGroup.thisMac.compactSummary(count: structure.reorderableRepositoryIDs.count)
-          ) {
-            SidebarWorkspaceBandMenu(store: store)
-          }
+        SidebarMachineGroupHeader(
+          group: .thisMac,
+          isExpanded: Binding($isThisMacExpanded),
+          summary: SidebarMachineGroup.thisMac.compactSummary(count: structure.reorderableRepositoryIDs.count),
+          commands: .thisMac(store)
+        ) {
+          SidebarWorkspaceBandMenu(store: store)
         }
-        ForEach(
-          SidebarMachineGroups.visibleLocalSections(
-            structure.sections, hasRemoteHosts: hasRemoteHosts, isThisMacExpanded: isThisMacExpanded)
-        ) { section in
+        ForEach(SidebarMachineGroups.visibleLocalSections(structure.sections, isThisMacExpanded: isThisMacExpanded)) {
+          section in
           SidebarSectionDispatcher(
             section: section,
             structure: structure,
@@ -80,6 +76,7 @@ struct SidebarListView: View {
       .focused($isSidebarFocused)
       .frame(minWidth: 220)
       .modifier(SidebarMachineGroupsReveal(selection: state.selection, pendingRevealID: pendingSidebarReveal?.id))
+      .modifier(RemoteKageAddRepositorySheetHost())
       .onChange(of: groupPinnedRows, initial: false) { _, _ in
         store.send(.sidebarGroupingTogglesChanged)
       }

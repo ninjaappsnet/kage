@@ -40,9 +40,10 @@ nonisolated enum RemoteKageCommandResult {
       || lowered.contains("unknown resource: host-claude-tab")
       || lowered.contains("unknown resource: host-notifications")
       || lowered.contains("unknown resource: host-pull-request")
+      || lowered.contains("unknown resource: host-repository")
       || (exitCode == usageExitCode
         && (lowered.contains("'host'") || lowered.contains("'claude-tab'") || lowered.contains("'notifications'")
-          || lowered.contains("'pr'")))
+          || lowered.contains("'pr'") || lowered.contains("'repo'") || lowered.contains("unknown option '--op'")))
     {
       return .needsUpdate
     }

@@ -55,6 +55,8 @@ nonisolated enum HostSnapshotBuilder {
     var claudeAccounts: [HostSnapshot.ClaudeAccountInfo]?
     var notificationsByWorktree: [Worktree.ID: NotificationsInput] = [:]
     var pullRequestsByWorktree: [Worktree.ID: ForgePullRequest] = [:]
+    var repositoryOperations: [HostSnapshot.RepositoryOperation]?
+    var homePath: String?
   }
 
   static func build(_ inputs: Inputs) -> HostSnapshot {
@@ -109,7 +111,9 @@ nonisolated enum HostSnapshotBuilder {
       cliPath: inputs.cliPath,
       workspaces: inputs.sidebar.workspaces.values.map { .init(id: $0.id, name: $0.name) },
       repositories: repositories,
-      claudeAccounts: inputs.claudeAccounts
+      claudeAccounts: inputs.claudeAccounts,
+      repositoryOperations: inputs.repositoryOperations,
+      homePath: inputs.homePath
     )
   }
 

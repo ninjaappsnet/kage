@@ -1,11 +1,10 @@
 import Foundation
 import Sharing
 
-/// This Mac's machine heading, which the sidebar shows once a remote Kage
-/// host is configured. Every machine (this Mac and each host) gets the same
-/// heading (`SidebarMachineHeading`) as a peer at the top level; there is no
-/// separate "Remote Hosts" group. With no host configured there is no heading
-/// and the sidebar renders as it always did.
+/// This Mac's machine heading, always at the top of the sidebar. Every machine
+/// (this Mac and each remote Kage host) gets the same heading
+/// (`SidebarMachineHeading`) as a peer at the top level; there is no separate
+/// "Remote Hosts" group.
 enum SidebarMachineGroup: String, Equatable, Sendable, CaseIterable {
   case thisMac
 
@@ -54,21 +53,11 @@ enum SidebarMachineGroup: String, Equatable, Sendable, CaseIterable {
 /// Pure decisions behind the machine groups, kept out of the views so they
 /// are testable and so `SidebarListView` only carries one-line calls.
 enum SidebarMachineGroups {
-  static func showsGroupHeaders(hostCount: Int) -> Bool {
-    hostCount > 0
-  }
-
   /// The local sections to render. Collapsing "This Mac" feeds an empty
   /// array into the sidebar's `ForEach`; the `onMove` offsets stay correct
-  /// because nothing is draggable while the group is closed. Without remote
-  /// hosts there is no header to reopen the group, so nothing is ever hidden.
-  static func visibleLocalSections<Section>(
-    _ sections: [Section],
-    hasRemoteHosts: Bool,
-    isThisMacExpanded: Bool
-  ) -> [Section] {
-    guard hasRemoteHosts, !isThisMacExpanded else { return sections }
-    return []
+  /// because nothing is draggable while the group is closed.
+  static func visibleLocalSections<Section>(_ sections: [Section], isThisMacExpanded: Bool) -> [Section] {
+    isThisMacExpanded ? sections : []
   }
 }
 
