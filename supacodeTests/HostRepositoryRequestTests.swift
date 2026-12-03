@@ -323,6 +323,7 @@ struct HostRepositoryRequestTests {
     for url in [
       "ssh://-oProxyCommand=touch%20x/o/app", "git@-oProxyCommand=x:o/app", "https://-x/o/app", "host:-x",
       "ssh://-user@host/o/app", "ssh://[-oProxyCommand=x]/o/app", "git@[-oProxyCommand=x]:o/app", "[-x]:o/app",
+      "ssh://[%2Dx]/o/app", "[-x@host]:o/app", "[-oProxyCommand=x@h]:o/app", "ssh://%2Dx/o/app",
     ] {
       #expect(RemoteRepositoryInput.cloneURL(url) == .failure(.unsupportedURL), "\(url)")
     }
@@ -408,8 +409,10 @@ struct HostRepositoryRequestTests {
     }
     store.exhaustivity = .off
     await store.send(.receive(addRequest("/Users/host/a"), target: target("/Users/host/a")))
+    await store.receive(\.delegate.register, timeout: .seconds(10))
+    await store.send(.registered(operationID, error: nil))
     await store.send(.receive(addRequest("/Users/host/b", id: otherID), target: target("/Users/host/b")))
-    await store.finish(timeout: .seconds(10))
+    await store.receive(\.delegate.register, timeout: .seconds(10))
     #expect(onDiskAtRegister.value == [operationID: true, otherID: true])
   }
 

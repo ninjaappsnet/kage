@@ -85,7 +85,7 @@ nonisolated enum RemoteRepositoryInput {
       guard let components = URLComponents(string: url), let host = components.host, !host.isEmpty else {
         return false
       }
-      return !host.trimmingCharacters(in: ["["]).hasPrefix("-") && !(components.user ?? "").hasPrefix("-")
+      return !readsAsOption(host) && !readsAsOption(components.user ?? "")
     }
     guard !lowered.contains("://"), !lowered.contains("::") else { return false }
     // scp-like `user@host:path` or `host:path`; a colon after the first slash is a local path.
@@ -94,7 +94,13 @@ nonisolated enum RemoteRepositoryInput {
     let path = url[url.index(after: colon)...]
     let host = hostPart.split(separator: "@", maxSplits: 1, omittingEmptySubsequences: false).last ?? ""
     return !hostPart.isEmpty && !hostPart.contains("/") && !path.isEmpty && !host.isEmpty
-      && !host.trimmingCharacters(in: ["["]).hasPrefix("-")
-      && !hostPart.hasPrefix("-") && !path.hasPrefix("-")
+      && !readsAsOption(hostPart) && !path.hasPrefix("-")
+  }
+
+  /// A host or user git would hand to ssh as an option: any "@"-separated part
+  /// starting with "-" once brackets and percent escapes are taken away.
+  private static func readsAsOption(_ text: some StringProtocol) -> Bool {
+    let decoded = (String(text).removingPercentEncoding ?? String(text)).replacing("[", with: "")
+    return decoded.split(separator: "@", omittingEmptySubsequences: false).contains { $0.hasPrefix("-") }
   }
 }
