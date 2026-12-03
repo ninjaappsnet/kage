@@ -80,11 +80,12 @@ struct HostSnapshotBuilderTests {
     surface: UUID = UUID(),
     terminal: Bool = true,
     usesZmx: Bool = true,
-    workingDirectory: String? = nil
+    workingDirectory: String? = nil,
+    sessionRunning: Bool = false
   ) -> HostSnapshotBuilder.TabInput {
     .init(
       id: id, title: title, isFocused: focused, surfaceID: surface, isTerminal: terminal, usesZmx: usesZmx,
-      workingDirectory: workingDirectory)
+      workingDirectory: workingDirectory, isSessionRunning: sessionRunning)
   }
 
   // MARK: - Working directory
@@ -291,6 +292,27 @@ struct HostSnapshotBuilderTests {
     let result = try #require(firstTabs(build(repositories: [repo], tabs: tabs)).first)
     #expect(result.surfaceID == surface.uuidString)
     #expect(result.zmxSession == ZmxSessionID.make(surfaceID: surface))
+  }
+
+  @Test func eachZmxTabReportsWhetherItsSessionExists() throws {
+    let repo = makeRepository("/tmp/r")
+    let tabs = [WorktreeID("/tmp/r"): [tab(sessionRunning: true), tab(sessionRunning: false)]]
+    let result = try firstTabs(build(repositories: [repo], tabs: tabs))
+    #expect(result.map(\.isSessionRunning) == [true, false])
+  }
+
+  @Test func sessionStateIsNilWithoutZmx() throws {
+    let repo = makeRepository("/tmp/r")
+    let tabs = [WorktreeID("/tmp/r"): [tab(usesZmx: false, sessionRunning: true)]]
+    #expect(try firstTabs(build(repositories: [repo], tabs: tabs)).first?.isSessionRunning == nil)
+    let noZmx = build(repositories: [repo], tabs: [WorktreeID("/tmp/r"): [tab(sessionRunning: true)]], zmxPath: nil)
+    #expect(try firstTabs(noZmx).first?.isSessionRunning == nil)
+  }
+
+  @Test func aTabFromAnOlderHostDecodesWithUnknownSessionState() throws {
+    let json = Data(
+      #"{"id":"t","title":"zsh","isFocused":false,"surfaceID":"s","zmxSession":"supa-s","agents":[]}"#.utf8)
+    #expect(try JSONDecoder().decode(HostSnapshot.Tab.self, from: json).isSessionRunning == nil)
   }
 
   @Test func zmxSessionIsNilWhenTabBypassesZmx() throws {

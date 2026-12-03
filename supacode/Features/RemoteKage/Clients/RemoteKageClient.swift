@@ -69,6 +69,13 @@ nonisolated struct RemoteKageClient: Sendable {
   var repositoryCommand:
     @Sendable (_ host: RemoteKageHost, _ cliPath: String, _ request: HostRepositoryRequest) async throws
       -> HostRepositoryAnswer
+  /// Starts or closes a host tab (`supacode host tab start|close`). An older
+  /// host answers with `RemoteKageError.needsUpdate`.
+  var hostTab:
+    @Sendable (
+      _ host: RemoteKageHost, _ cliPath: String, _ action: RemoteKageTabCommand.Action, _ worktreeID: String,
+      _ tabID: String
+    ) async throws -> Void
 }
 
 nonisolated extension RemoteKageClient: DependencyKey {
@@ -168,6 +175,14 @@ nonisolated extension RemoteKageClient: DependencyKey {
           timeout: RemoteKageCommand.newTabTimeout
         )
         return try RemoteKageRepositoryCommand.decodeAnswer(stdout).get()
+      },
+      hostTab: { host, cliPath, action, worktreeID, tabID in
+        _ = try await RemoteKageTransport.run(
+          host: host,
+          executable: cliPath,
+          arguments: RemoteKageTabCommand.arguments(action: action, worktreeID: worktreeID, tabID: tabID),
+          timeout: RemoteKageCommand.newTabTimeout
+        )
       }
     )
   }()
@@ -182,7 +197,8 @@ nonisolated extension RemoteKageClient: DependencyKey {
     notificationCommand: unimplemented("RemoteKageClient.notificationCommand"),
     pullRequestCommand: unimplemented("RemoteKageClient.pullRequestCommand"),
     repositoryCommand: unimplemented(
-      "RemoteKageClient.repositoryCommand", placeholder: HostRepositoryAnswer(operationID: ""))
+      "RemoteKageClient.repositoryCommand", placeholder: HostRepositoryAnswer(operationID: "")),
+    hostTab: unimplemented("RemoteKageClient.hostTab")
   )
 }
 

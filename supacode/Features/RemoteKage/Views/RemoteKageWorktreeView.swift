@@ -57,6 +57,9 @@ private struct RemoteKageWorktreeContent: View {
   @State private var pendingRestart: RemoteKageRestartRequest?
   /// Whether this window is key and visible; a shown tab is read only then.
   @State private var windowActivity: WindowActivityState = .inactive
+  /// A tab whose close awaits confirmation.
+  @State private var pendingClose: HostSnapshot.Tab?
+  @Shared(.settingsFile) private var settingsFile
 
   /// The host's accounts the menus offer; empty with one account or an older host.
   private var claudeAccounts: [HostSnapshot.ClaudeAccountInfo] {
@@ -113,7 +116,16 @@ private struct RemoteKageWorktreeContent: View {
           attachedTabs: store.attachedTabs,
           claudeAccounts: claudeAccounts,
           restartingTabs: Set(store.pendingRestarts.keys),
+          closingTabs: store.closingTabs,
           select: { tabID in store.send(.selectTab(selection, tabID: tabID)) },
+          close: { tab in
+            let key = RemoteKageTabKey(hostID: host.id, tabID: tab.id)
+            if RemoteKageTabClose.needsConfirmation(settingsFile.global.confirmCloseTab) {
+              pendingClose = tab
+            } else {
+              store.send(.tabSessions(.close(key)))
+            }
+          },
           restart: { tab, account in
             pendingRestart = RemoteKageRestartRequest(tabID: tab.id, tabTitle: tab.title, account: account)
           },
@@ -141,7 +153,21 @@ private struct RemoteKageWorktreeContent: View {
               if let selectedTab {
                 let key = RemoteKageTabKey(hostID: host.id, tabID: selectedTab.id)
                 if !mounted.contains(where: { $0.key == key }) {
-                  RemoteKageScreenPreview(screen: store.screens[key])
+                  RemoteKageScreenPreview(
+                    hostName: host.name,
+                    preview: RemoteKageTabPreview.resolve(
+                      tab: selectedTab,
+                      screen: store.screens[key],
+                      screenError: store.screenErrors[key],
+                      start: store.tabStarts[key]
+                    ),
+                    retry: { retry in
+                      switch retry {
+                      case .start: store.send(.tabSessions(.start(key)))
+                      case .refresh: store.send(.refreshScreen(key))
+                      }
+                    }
+                  )
                 }
               } else {
                 ContentUnavailableView(
@@ -159,7 +185,9 @@ private struct RemoteKageWorktreeContent: View {
                 hostName: host.name,
                 tab: selectedTab,
                 isAttached: mounted.contains { $0.key == key },
+                isStartingToAttach: store.tabStarts[key]?.attachWhenRunning == true,
                 availability: RemoteKageAttachAvailability.resolve(zmxPath: snapshot?.zmxPath, tab: selectedTab),
+                attachShortcut: AppShortcuts.attachRemoteTab.effective(from: settingsFile.global.shortcutOverrides),
                 send: { store.send($0(key)) }
               )
             }
@@ -246,12 +274,55 @@ private struct RemoteKageWorktreeContent: View {
         """
       )
     }
+    .confirmationDialog(
+      "Close \(pendingClose.map { $0.title.isEmpty ? "Tab" : $0.title } ?? "Tab")?",
+      isPresented: Binding(
+        get: { pendingClose != nil },
+        set: { if !$0 { pendingClose = nil } }
+      )
+    ) {
+      Button("Close Tab", role: .destructive) {
+        if let tab = pendingClose {
+          store.send(.tabSessions(.close(RemoteKageTabKey(hostID: host.id, tabID: tab.id))))
+        }
+        pendingClose = nil
+      }
+      Button("Cancel", role: .cancel) { pendingClose = nil }
+    } message: {
+      Text("Closing ends this tab's session on \(host.name) and stops everything running in it.")
+    }
+    .focusedSceneAction(
+      \.remoteAttachToggleAction,
+      enabled: attachToggle(selectedTab: selectedTab, mounted: mounted) != nil,
+      token: selectedTab.map {
+        RemoteKageAttachToggleToken(tabID: $0.id, kind: attachToggle(selectedTab: $0, mounted: mounted))
+      }
+    ) {
+      guard let selectedTab, let kind = attachToggle(selectedTab: selectedTab, mounted: mounted) else { return }
+      let key = RemoteKageTabKey(hostID: host.id, tabID: selectedTab.id)
+      switch kind {
+      case .attach: store.send(.attachTab(key))
+      case .detach: store.send(.detachTab(key))
+      }
+    }
     #if DEBUG
       .onChange(of: RemoteKageFilesDebugCommands.shared.latest?.sequence) { _, _ in
         guard let command = RemoteKageFilesDebugCommands.shared.latest?.command else { return }
         runDebugCommand(command)
       }
     #endif
+  }
+
+  private func attachToggle(
+    selectedTab: HostSnapshot.Tab?,
+    mounted: [RemoteKageWorktreeDetail.MountedTerminal]
+  ) -> RemoteKageAttachToggle.Kind? {
+    guard let selectedTab else { return nil }
+    let key = RemoteKageTabKey(hostID: host.id, tabID: selectedTab.id)
+    return RemoteKageAttachToggle.action(
+      isAttached: mounted.contains { $0.key == key },
+      availability: RemoteKageAttachAvailability.resolve(zmxPath: snapshot?.zmxPath, tab: selectedTab)
+    )
   }
 
   private func shownTabUnreadIDs(_ tabID: String?) -> [String] {
@@ -335,6 +406,12 @@ private struct RemoteKageFilesLease: Hashable {
   let isNeeded: Bool
 }
 
+/// Identity of the published ⇧⌘A action: the shown tab and what the chord does to it.
+private struct RemoteKageAttachToggleToken: Hashable {
+  let tabID: String
+  let kind: RemoteKageAttachToggle.Kind?
+}
+
 /// A restart asked for from a tab's context menu, awaiting confirmation.
 private struct RemoteKageRestartRequest: Equatable {
   let tabID: String
@@ -350,7 +427,9 @@ private struct RemoteKageTabStrip: View {
   let attachedTabs: Set<RemoteKageTabKey>
   let claudeAccounts: [HostSnapshot.ClaudeAccountInfo]
   let restartingTabs: Set<RemoteKageTabKey>
+  let closingTabs: Set<RemoteKageTabKey>
   let select: (String) -> Void
+  let close: (HostSnapshot.Tab) -> Void
   let restart: (HostSnapshot.Tab, HostSnapshot.ClaudeAccountInfo) -> Void
   let newTab: (_ command: String?) -> Void
   let newClaudeTab: (_ accountID: String) -> Void
@@ -380,9 +459,16 @@ private struct RemoteKageTabStrip: View {
             isAttached: attachedTabs.contains(key),
             accountTag: RemoteKageClaudeAccounts.tagName(of: tab, accounts: claudeAccounts),
             isRestarting: restartingTabs.contains(key),
-            select: { select(tab.id) }
+            isClosing: closingTabs.contains(key),
+            select: { select(tab.id) },
+            close: { close(tab) }
           )
           .contextMenu {
+            Button("Close Tab", systemImage: "xmark") {
+              close(tab)
+            }
+            .disabled(closingTabs.contains(key))
+            .help("Close this tab on \(hostName), ending its session")
             if !claudeAccounts.isEmpty {
               let current = RemoteKageClaudeAccounts.currentAccountID(of: tab, accounts: claudeAccounts)
               Menu("Restart Tab with Claude Account") {
@@ -416,7 +502,10 @@ private struct RemoteKageTabButton: View {
   let isAttached: Bool
   let accountTag: String?
   let isRestarting: Bool
+  let isClosing: Bool
   let select: () -> Void
+  let close: () -> Void
+  @State private var isHovering = false
 
   var body: some View {
     let title = tab.title.isEmpty ? "Tab" : tab.title
@@ -452,6 +541,22 @@ private struct RemoteKageTabButton: View {
         if tab.isAwaitingInput {
           RemoteKageAwaitingInputMark()
         }
+        if isClosing {
+          ProgressView()
+            .controlSize(.mini)
+            .accessibilityLabel("Closing")
+        } else {
+          Button(action: close) {
+            Image(systemName: "xmark")
+              .imageScale(.small)
+              .contentShape(.rect)
+          }
+          .buttonStyle(.borderless)
+          .foregroundStyle(.secondary)
+          .opacity(isHovering || isSelected ? 1 : 0)
+          .accessibilityLabel("Close \(title)")
+          .help("Close \(title), ending its session on the host")
+        }
       }
       .padding(.horizontal, 8)
       .padding(.vertical, 4)
@@ -468,28 +573,52 @@ private struct RemoteKageTabButton: View {
       .contentShape(.rect)
     }
     .buttonStyle(.plain)
+    .onHover { isHovering = $0 }
     .help(isAttached ? "Show \(title) (attached)" : "Show \(title)")
   }
 }
 
 private struct RemoteKageScreenPreview: View {
-  let screen: String?
+  let hostName: String
+  let preview: RemoteKageTabPreview
+  let retry: (RemoteKageTabPreview.Retry) -> Void
 
   var body: some View {
-    if let screen {
-      ScrollView([.vertical, .horizontal]) {
-        Text(screen)
-          .appFont(.body, monospaced: true)
-          .textSelection(.enabled)
-          .fixedSize()
-          .frame(maxWidth: .infinity, alignment: .leading)
-          .padding(12)
-      }
-      .defaultScrollAnchor(.bottomLeading)
-    } else {
+    switch preview {
+    case .screen(let screen):
+      screenText(screen)
+    case .loading:
       ProgressView("Loading screen…")
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    case .starting:
+      ProgressView("Starting on \(hostName)…")
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    case .failed(let reason, let kind):
+      ContentUnavailableView {
+        Label(
+          kind == .start ? "Couldn't Start This Tab" : "Couldn't Load This Tab", systemImage: "exclamationmark.triangle"
+        )
+      } description: {
+        Text(reason)
+      } actions: {
+        Button("Retry") { retry(kind) }
+          .help(
+            kind == .start
+              ? "Ask \(hostName) to start this tab's session again" : "Load this tab's screen from \(hostName) again")
+      }
     }
+  }
+
+  private func screenText(_ screen: String) -> some View {
+    ScrollView([.vertical, .horizontal]) {
+      Text(screen)
+        .appFont(.body, monospaced: true)
+        .textSelection(.enabled)
+        .fixedSize()
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+    }
+    .defaultScrollAnchor(.bottomLeading)
   }
 }
 
@@ -497,7 +626,9 @@ private struct RemoteKageTabActionBar: View {
   let hostName: String
   let tab: HostSnapshot.Tab
   let isAttached: Bool
+  let isStartingToAttach: Bool
   let availability: RemoteKageAttachAvailability
+  let attachShortcut: AppShortcut?
   /// Sends the action built from the shown tab's key.
   let send: ((RemoteKageTabKey) -> RemoteKageFeature.Action) -> Void
 
@@ -508,7 +639,7 @@ private struct RemoteKageTabActionBar: View {
         Button("Detach", systemImage: "eject") {
           send { .detachTab($0) }
         }
-        .help("Close the live terminal. The session keeps running on \(hostName).")
+        .help(RemoteKageAttachToggle.help(isAttached: true, hostName: hostName, shortcut: attachShortcut))
       } else {
         if tab.isAwaitingInput {
           Label("Waiting for input", systemImage: "exclamationmark.bubble.fill")
@@ -537,10 +668,16 @@ private struct RemoteKageTabActionBar: View {
   private var attachButton: some View {
     switch availability {
     case .available:
+      if isStartingToAttach {
+        ProgressView()
+          .controlSize(.small)
+          .accessibilityLabel("Starting the session to attach")
+      }
       Button("Attach", systemImage: "terminal") {
         send { .attachTab($0) }
       }
-      .help("Open a live terminal on this session over SSH")
+      .disabled(isStartingToAttach)
+      .help(RemoteKageAttachToggle.help(isAttached: false, hostName: hostName, shortcut: attachShortcut))
     case .unavailable(let reason):
       Button("Attach", systemImage: "terminal") {}
         .disabled(true)

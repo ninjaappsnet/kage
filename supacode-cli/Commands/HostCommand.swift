@@ -5,7 +5,9 @@ struct HostCommand: ParsableCommand {
   static let configuration = CommandConfiguration(
     commandName: "host",
     abstract: "Describe this Kage to another Kage.",
-    subcommands: [Snapshot.self, Serve.self, ClaudeTab.self, Notifications.self, PullRequest.self, Repository.self]
+    subcommands: [
+      Snapshot.self, Serve.self, ClaudeTab.self, Notifications.self, PullRequest.self, Repository.self, Tab.self,
+    ]
   )
 }
 
@@ -218,6 +220,67 @@ extension HostCommand {
       _ = try QueryDispatcher.query(
         resource: Self.resource,
         params: ["action": action, "worktreeID": worktree],
+        timeoutSeconds: timeoutOption.timeout
+      )
+    }
+  }
+}
+
+extension HostCommand {
+  /// A viewing Kage starts or closes this Kage's tabs (ids from `host snapshot`).
+  /// The app answers the `host-tab` query (`HostTabRequest`); keep the
+  /// parameter names in step.
+  struct Tab: ParsableCommand {
+    static let configuration = CommandConfiguration(
+      commandName: "tab",
+      abstract: "Start or close a tab in the background, leaving this Mac's selection and focus alone.",
+      subcommands: [Start.self, Close.self]
+    )
+
+    static let resource = "host-tab"
+  }
+}
+
+extension HostCommand.Tab {
+  struct Start: ParsableCommand {
+    static let configuration = CommandConfiguration(
+      abstract: "Start a tab's session if it isn't running, as opening the tab would."
+    )
+
+    @Option(name: [.short, .long], help: "Worktree ID, as `worktree list` prints it.")
+    var worktree: String
+
+    @Option(name: [.short, .long], help: "Tab UUID.")
+    var tab: String
+
+    @OptionGroup var timeoutOption: TimeoutOption
+
+    func run() throws {
+      _ = try QueryDispatcher.query(
+        resource: HostCommand.Tab.resource,
+        params: ["action": "start", "worktreeID": worktree, "tabID": tab],
+        timeoutSeconds: timeoutOption.timeout
+      )
+    }
+  }
+
+  struct Close: ParsableCommand {
+    static let configuration = CommandConfiguration(
+      abstract: "Close a tab, ending its session, without asking on this Mac."
+    )
+
+    @Option(name: [.short, .long], help: "Worktree ID, as `worktree list` prints it.")
+    var worktree: String
+
+    @Option(name: [.short, .long], help: "Tab UUID.")
+    var tab: String
+
+    @OptionGroup var timeoutOption: TimeoutOption
+
+    func run() throws {
+      _ = try QueryDispatcher.query(
+        resource: HostCommand.Tab.resource,
+        params: ["action": "close", "worktreeID": worktree, "tabID": tab],
         timeoutSeconds: timeoutOption.timeout
       )
     }
