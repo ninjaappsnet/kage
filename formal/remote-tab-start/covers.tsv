@@ -1,0 +1,9 @@
+supacode/Features/RemoteKage/Reducer/RemoteKageFeature+TabSessions.swift	^import 	^#never-matches#$
+supacode/Features/RemoteKage/BusinessLogic/RemoteKageTabSessions.swift	^nonisolated struct RemoteKageTabStart	^}$
+supacode/Features/RemoteKage/BusinessLogic/HostTabRuntime.swift	^import 	^#never-matches#$
+supacode/Features/RemoteKage/BusinessLogic/HostTabRequest.swift	func effect\(isSessionRunning	^  }$
+supacode/Features/RemoteKage/Reducer/RemoteKageFeature.swift	case \.selectTab\(let selection, let tabID\):	case \.refreshScreen\(let key\):
+supacode/Features/RemoteKage/Reducer/RemoteKageFeature.swift	^  func refreshScreen\(	^  }$
+supacode/Features/RemoteKage/Reducer/RemoteKageFeature.swift	private func fetchSnapshot\(	^  }$
+supacode/Features/RemoteKage/Reducer/RemoteKageFeature.swift	private func snapshotResponse\(	^  }$
+supacode/Features/RemoteKage/Reducer/RemoteKageFeature.swift	private func forget\(	^  }$
