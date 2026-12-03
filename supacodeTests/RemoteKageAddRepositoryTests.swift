@@ -294,6 +294,19 @@ struct RemoteKageAddRepositoryTests {
       operations[operationID]?.statusLine(hostName: "Mini") == "Waiting for Mini: Kage isn't running there.")
   }
 
+  @Test func anOperationSavedBeforeLaterFieldsExistedStillLoads() throws {
+    var operation = RemoteKageRepositoryOperation(hostID: Fixtures.hostID, request: addRequest(), phase: .waiting)
+    operation.retryCount = 2
+    operation.revealed = true
+    operation.lastProblem = "ssh timed out"
+    var object = try #require(
+      try JSONSerialization.jsonObject(with: JSONEncoder().encode(operation)) as? [String: Any])
+    for key in ["retryCount", "revealed", "lastProblem"] { object[key] = nil }
+    let older = try JSONSerialization.data(withJSONObject: object)
+    let loaded = try JSONDecoder().decode(RemoteKageRepositoryOperation.self, from: older)
+    #expect(loaded == RemoteKageRepositoryOperation(hostID: Fixtures.hostID, request: addRequest(), phase: .waiting))
+  }
+
   // MARK: - R7: the new project is revealed.
 
   @Test func aDoneAnswerBeforeTheSnapshotHasTheProjectStillRevealsIt() async {

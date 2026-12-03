@@ -93,7 +93,8 @@ nonisolated enum RemoteRepositoryInput {
     let hostPart = url[..<colon]
     let path = url[url.index(after: colon)...]
     let host = hostPart.split(separator: "@", maxSplits: 1, omittingEmptySubsequences: false).last ?? ""
-    return !hostPart.isEmpty && !hostPart.contains("/") && !path.isEmpty && !host.isEmpty && !host.hasPrefix("-")
+    return !hostPart.isEmpty && !hostPart.contains("/") && !path.isEmpty && !host.isEmpty
+      && !host.trimmingCharacters(in: ["["]).hasPrefix("-")
       && !hostPart.hasPrefix("-") && !path.hasPrefix("-")
   }
 }

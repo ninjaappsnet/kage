@@ -87,6 +87,22 @@ nonisolated struct RemoteKageRepositoryOperation: Codable, Equatable, Sendable, 
   }
 }
 
+nonisolated extension RemoteKageRepositoryOperation {
+  /// Fields added after the first build default when an older file lacks them.
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    hostID = try container.decode(RemoteKageHost.ID.self, forKey: .hostID)
+    request = try container.decode(HostRepositoryRequest.self, forKey: .request)
+    phase = try container.decode(Phase.self, forKey: .phase)
+    targetPath = try container.decodeIfPresent(String.self, forKey: .targetPath)
+    progress = try container.decodeIfPresent(String.self, forKey: .progress)
+    answeredGeneration = try container.decodeIfPresent(Int.self, forKey: .answeredGeneration)
+    retryCount = try container.decodeIfPresent(Int.self, forKey: .retryCount) ?? 0
+    lastProblem = try container.decodeIfPresent(String.self, forKey: .lastProblem)
+    revealed = try container.decodeIfPresent(Bool.self, forKey: .revealed) ?? false
+  }
+}
+
 /// Every operation this Mac sent, persisted in `remote-operations.json`.
 nonisolated struct RemoteKageRepositoryOperations: Codable, Equatable, Sendable {
   var operations: [RemoteKageRepositoryOperation] = []

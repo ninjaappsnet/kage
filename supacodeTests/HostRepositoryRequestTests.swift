@@ -322,7 +322,7 @@ struct HostRepositoryRequestTests {
   @Test func cloneURLsWhoseHostOrPathReadsAsAnOptionAreRefused() {
     for url in [
       "ssh://-oProxyCommand=touch%20x/o/app", "git@-oProxyCommand=x:o/app", "https://-x/o/app", "host:-x",
-      "ssh://-user@host/o/app", "ssh://[-oProxyCommand=x]/o/app",
+      "ssh://-user@host/o/app", "ssh://[-oProxyCommand=x]/o/app", "git@[-oProxyCommand=x]:o/app", "[-x]:o/app",
     ] {
       #expect(RemoteRepositoryInput.cloneURL(url) == .failure(.unsupportedURL), "\(url)")
     }
