@@ -176,6 +176,9 @@ nonisolated struct HostSnapshot: Codable, Equatable, Sendable {
     /// The Claude account the tab's session started under (a `claudeAccounts`
     /// id), nil when unknown or from an older host.
     var claudeAccountID: String?
+    /// Whether the tab's zmx session exists on the host; false for a tab the
+    /// host restored but never opened. Nil without zmx or from an older host.
+    var isSessionRunning: Bool?
   }
 
   nonisolated struct Agent: Codable, Equatable, Sendable {

@@ -519,7 +519,7 @@ struct SupacodeApp: App {
     case "scripts":
       handleScriptsQuery(params: params, repos: repos, clientFD: clientFD, store: store)
     case "host-snapshot", HostClaudeTabRequest.resource, HostNotificationsRequest.resource,
-      HostPullRequestRequest.resource, HostRepositoryRequest.resource:
+      HostPullRequestRequest.resource, HostRepositoryRequest.resource, HostTabRequest.resource:
       HostQueryRuntime.respond(
         resource: resource, params: params, clientFD: clientFD, terminalManager: terminalManager, store: store)
     default:
@@ -694,6 +694,7 @@ struct SupacodeApp: App {
         TerminalCommands()
         TerminalTabSelectionCommands(store: store)
         ClaudeAccountCommands(store: store)
+        RemoteKageCommands()
       }
       WindowCommands()
       CommandGroup(after: .textEditing) {

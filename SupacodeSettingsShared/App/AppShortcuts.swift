@@ -26,6 +26,7 @@ public nonisolated enum AppShortcutID: Codable, Hashable, Sendable, CodingKeyRep
   case jumpToLatestUnread
   case togglePullRequestInspector, toggleFilesInspector, toggleNotificationsInspector
   case startSearch, findNext, findPrevious, useSelectionForFind
+  case attachRemoteTab
 
   // False for sidebar-only actions; their chords stay with the terminal (⌘⌫ deletes the line).
   public var isReachableFromTerminal: Bool {
@@ -44,7 +45,7 @@ public nonisolated enum AppShortcutID: Codable, Hashable, Sendable, CodingKeyRep
       .resizePaneLeft, .resizePaneRight, .resizePaneUp, .resizePaneDown,
       .toggleSplitZoom, .equalizeSplits, .jumpToLatestUnread,
       .togglePullRequestInspector, .toggleFilesInspector, .toggleNotificationsInspector,
-      .startSearch, .findNext, .findPrevious, .useSelectionForFind:
+      .startSearch, .findNext, .findPrevious, .useSelectionForFind, .attachRemoteTab:
       true
     }
   }
@@ -128,6 +129,7 @@ public nonisolated enum AppShortcutID: Codable, Hashable, Sendable, CodingKeyRep
     case .findNext: "findNext"
     case .findPrevious: "findPrevious"
     case .useSelectionForFind: "useSelectionForFind"
+    case .attachRemoteTab: "attachRemoteTab"
     }
   }
 
@@ -191,6 +193,7 @@ public nonisolated enum AppShortcutID: Codable, Hashable, Sendable, CodingKeyRep
     "findNext": .findNext,
     "findPrevious": .findPrevious,
     "useSelectionForFind": .useSelectionForFind,
+    "attachRemoteTab": .attachRemoteTab,
   ]
 
   private init?(stableKey: String) {
@@ -273,6 +276,7 @@ public nonisolated enum AppShortcutID: Codable, Hashable, Sendable, CodingKeyRep
     case .findNext: "Find Next"
     case .findPrevious: "Find Previous"
     case .useSelectionForFind: "Use Selection for Find"
+    case .attachRemoteTab: "Attach or Detach Remote Tab"
     }
   }
 }
@@ -670,6 +674,7 @@ public enum AppShortcuts {
   public static let findNext = AppShortcut(id: .findNext, key: "g", modifiers: .command)
   public static let findPrevious = AppShortcut(id: .findPrevious, key: "g", modifiers: [.command, .shift])
   public static let useSelectionForFind = AppShortcut(id: .useSelectionForFind, key: "e", modifiers: .command)
+  public static let attachRemoteTab = AppShortcut(id: .attachRemoteTab, key: "a", modifiers: [.command, .shift])
 
   public static let worktreeSelection: [AppShortcut] = [
     selectWorktree1, selectWorktree2, selectWorktree3, selectWorktree4, selectWorktree5,
@@ -751,6 +756,7 @@ public enum AppShortcuts {
         openWorktree, revealInFinder, openRepository, addRemoteRepository, cloneRepository,
         openPullRequest, copyPath, runScript, stopRunScript, jumpToLatestUnread,
         togglePullRequestInspector, toggleFilesInspector, toggleNotificationsInspector,
+        attachRemoteTab,
       ]
     ),
   ]

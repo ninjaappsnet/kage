@@ -43,6 +43,12 @@ struct RemoteKageFeature {
     var attachedTabs: Set<RemoteKageTabKey> = []
     /// Last screen preview fetched per tab.
     var screens: [RemoteKageTabKey: String] = [:]
+    /// Why a tab's last screen fetch failed; cleared by the next one that works.
+    var screenErrors: [RemoteKageTabKey: String] = [:]
+    /// Not-started tabs asked to start here (`RemoteKageFeature+TabSessions`).
+    var tabStarts: [RemoteKageTabKey: RemoteKageTabStart] = [:]
+    /// Tabs asked to close here whose close the host hasn't answered.
+    var closingTabs: Set<RemoteKageTabKey> = []
     var settings = RemoteKageSettingsFeature.State()
     /// The last quick answer / new tab failure, for the detail view to show
     /// until `dismissError`.
@@ -217,6 +223,7 @@ struct RemoteKageFeature {
     case pullRequestAction(RemoteKageSelection, RepositoriesFeature.PullRequestAction)
     case pullRequestActionFinished(RemoteKageHost.ID, RemoteKageError?)
     case repositoryOperations(RepositoryOperationAction)
+    case tabSessions(TabSessionAction)
     case delegate(Delegate)
 
     @CasePathable
@@ -270,14 +277,26 @@ struct RemoteKageFeature {
           state.selectedTabByWorktree[selection] = tabID
         }
         let key = RemoteKageTabKey(hostID: selection.hostID, tabID: tabID)
+        for (other, start) in state.tabStarts where other != key && start.attachWhenRunning {
+          state.tabStarts[other]?.attachWhenRunning = false
+        }
         return state.attachedTabs.contains(key) ? .none : refreshScreen(key, &state)
 
       case .attachTab(let key):
+        if state.tab(for: key)?.isSessionRunning == false {
+          guard state.tabStarts[key] == nil || state.tabStarts[key]?.phase.isFailed == true else {
+            state.tabStarts[key]?.attachWhenRunning = true
+            return .none
+          }
+          return startTab(key, attachWhenRunning: true, &state)
+        }
+        state.tabStarts[key]?.attachWhenRunning = false
         state.attachedTabs.insert(key)
         state.screensInFlight.remove(key)
         return .cancel(id: CancelID.screen(key))
 
       case .detachTab(let key):
+        state.tabStarts[key]?.attachWhenRunning = false
         guard state.attachedTabs.remove(key) != nil else { return .none }
         // The preview takes over again; show what the session looks like now.
         return refreshScreen(key, &state)
@@ -293,8 +312,10 @@ struct RemoteKageFeature {
           if state.screens[key] != screen {
             state.screens[key] = screen
           }
+          state.screenErrors[key] = nil
         case .failure(let error):
           Self.logger.warning("Screen of tab \(key.tabID) failed: \(error.localizedDescription)")
+          state.screenErrors[key] = error.localizedDescription
         }
         return .none
 
@@ -401,6 +422,9 @@ struct RemoteKageFeature {
       case .repositoryOperations(let action):
         return repositoryOperation(action, &state)
 
+      case .tabSessions(let action):
+        return tabSession(action, &state)
+
       case .delegate:
         return .none
       }
@@ -483,6 +507,13 @@ struct RemoteKageFeature {
     for key in state.pendingRestarts.keys where key.hostID == hostID {
       state.pendingRestarts[key] = nil
     }
+    for key in state.tabStarts.keys where key.hostID == hostID {
+      state.tabStarts[key] = nil
+    }
+    for key in state.screenErrors.keys where key.hostID == hostID {
+      state.screenErrors[key] = nil
+    }
+    state.closingTabs = state.closingTabs.filter { $0.hostID != hostID }
     let screenFetches = state.screensInFlight.filter { $0.hostID == hostID }
     state.screensInFlight.subtract(screenFetches)
     return .merge(
@@ -574,8 +605,11 @@ struct RemoteKageFeature {
       let reattach = resolvePendingRestarts(of: host, in: snapshot, &state)
       let operations = repositoryOperationsSnapshotApplied(
         hostID, snapshot, generation: generation ?? state.fetchGenerations[hostID] ?? 0, &state)
+      let starts = resolveTabStarts(
+        of: hostID, in: snapshot, generation: generation ?? state.fetchGenerations[hostID] ?? 0, &state)
       return .merge(
-        reattach, operations, notifyNewlyAwaiting(host: host, previous: previous, current: snapshot, state: state))
+        reattach, operations, starts,
+        notifyNewlyAwaiting(host: host, previous: previous, current: snapshot, state: state))
     }
   }
 
@@ -588,6 +622,9 @@ struct RemoteKageFeature {
     }
     for key in state.screens.keys where isGone(key) {
       state.screens[key] = nil
+    }
+    for key in state.screenErrors.keys where isGone(key) {
+      state.screenErrors[key] = nil
     }
     for (selection, tabID) in state.selectedTabByWorktree
     where selection.hostID == hostID && !tabIDs.contains(tabID) {
@@ -659,7 +696,10 @@ struct RemoteKageFeature {
     return refreshScreen(key, &state)
   }
 
-  private func refreshScreen(_ key: RemoteKageTabKey, _ state: inout State) -> Effect<Action> {
+  func refreshScreen(_ key: RemoteKageTabKey, _ state: inout State) -> Effect<Action> {
+    if state.tab(for: key)?.isSessionRunning == false {
+      return state.tabStarts[key] == nil ? startTab(key, attachWhenRunning: false, &state) : .none
+    }
     guard let host = state.host(key.hostID),
       let zmxPath = state.snapshot(for: key.hostID)?.zmxPath,
       let session = state.tab(for: key)?.zmxSession

@@ -62,7 +62,11 @@ enum HostSnapshotRuntime {
   }
 
   @MainActor
-  private static func tabInputs(layout: PaneLayout, runtime: ContentRuntime) -> [HostSnapshotBuilder.TabInput] {
+  static func tabInputs(
+    layout: PaneLayout,
+    runtime: ContentRuntime,
+    isSessionRunning: (UUID) -> Bool = { HostTabSessions.isRunning(surfaceID: $0) }
+  ) -> [HostSnapshotBuilder.TabInput] {
     let focusedTabID = layout.focusedPaneID.flatMap { layout.panes[id: $0]?.selectedTabID }
     return layout.panes.flatMap { pane in
       pane.tabs.map { tab in
@@ -74,7 +78,8 @@ enum HostSnapshotRuntime {
           isTerminal: tab.content.kind == .terminal,
           usesZmx: !tab.content.state.isEphemeral,
           workingDirectory: (runtime.content(for: tab.content.id) as? TerminalContent)?.reportedWorkingDirectory,
-          claudeAccountID: ClaudeSurfaceAccounts.byContentID[tab.content.id.rawValue]
+          claudeAccountID: ClaudeSurfaceAccounts.byContentID[tab.content.id.rawValue],
+          isSessionRunning: !tab.content.state.isEphemeral && isSessionRunning(tab.content.id.rawValue)
         )
       }
     }

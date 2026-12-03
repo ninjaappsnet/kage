@@ -24,6 +24,8 @@ nonisolated enum HostSnapshotBuilder {
     var workingDirectory: String?
     /// The Claude account the surface started under, nil when unknown.
     var claudeAccountID: String?
+    /// Whether the tab's zmx session exists (`HostTabSessions.isRunning`).
+    var isSessionRunning: Bool = false
   }
 
   /// One tracked agent on a surface (`AgentPresenceFeature` record).
@@ -92,7 +94,8 @@ nonisolated enum HostSnapshotBuilder {
                   .sorted { ($0.kind, $0.activity) < ($1.kind, $1.activity) }
                   .map { HostSnapshot.Agent(kind: $0.kind, activity: $0.activity) },
                 workingDirectory: tab.workingDirectory,
-                claudeAccountID: tab.claudeAccountID
+                claudeAccountID: tab.claudeAccountID,
+                isSessionRunning: zmxAvailable && tab.usesZmx ? tab.isSessionRunning : nil
               )
             },
             branch: entry.worktree.name,
