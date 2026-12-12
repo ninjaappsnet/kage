@@ -1,6 +1,6 @@
 # Kage for iPhone and iPad
 
-Status: planned 2026-12-11. Nothing built yet. Slice 1's contract is proposed, not accepted.
+Status: planned 2026-12-11. Slice 1 (the device gate on the Mac: `kage host device` and `kage host gate`) is done: commits 0c1d9430 and c74a0649 on `feat/ios-app` (2026-12-12), every rule of its contract proven by independent verification. Slices 2 to 7 have draft contracts and, where ordering matters, TLA+ models in `formal/ios-pairing/`, `formal/ios-connection/` and `formal/ios-typing-lock/`; no iOS code yet. Slice 8 is not started.
 
 ## Goal
 
@@ -33,6 +33,13 @@ Use Kage from an iPhone or iPad: connect to Macs running Kage, see their project
 - The hosts run OpenSSH, not Tailscale SSH, so forced commands apply.
 - swift-nio-ssh (0.15.4) accepts Secure Enclave P-256 keys. The iOS 27.2 simulator can create and use one; Face ID binding still needs a real device.
 - The pinned Ghostty builds only `libghostty-vt` for iOS, so the screen needs another renderer. SwiftTerm (MIT) is the first candidate; try it on recorded Claude Code output before committing to it.
+
+## Evidence (2026-12-12)
+
+- **Pairing over SSH instead of a new listener.** OpenSSH 10.5 honours `expiry-time` on an `authorized_keys` line: a past time is refused, a future one accepted. So Add Device can write a one-time pairing key with a 5-minute expiry and a forced `host gate --pairing` command, and the phone needs no other way in.
+- From the iOS 27.2 Simulator, swift-nio-ssh authenticated to a private sshd with a raw P-256 key (the QR code's pairing key) and with a Secure Enclave key, ran the forced command, and refused a host key other than the pinned one. A refused host key left the connection open until sshd's login grace time ended, so the app must close the connection itself when the host key doesn't match.
+- The Simulator refuses biometry-bound Secure Enclave keys ("This call is not supported on iOS Simulator"), so Face ID binding is tested by the access flags the key store asks for, and checked by hand on a device.
+- SwiftTerm renders headless on iOS (colours, cursor moves, box drawing, wide characters). Its build-info plugin needs `-skipPackagePluginValidation` with xcodebuild.
 
 ## Slices (one contract each)
 
