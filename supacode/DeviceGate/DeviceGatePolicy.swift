@@ -1,0 +1,136 @@
+import Foundation
+
+nonisolated struct DeviceGateSnapshot: Decodable, Equatable, Sendable {
+  var repositories: [Repository]
+  var claudeAccounts: [Account]?
+
+  nonisolated struct Account: Decodable, Equatable, Sendable {
+    var id: String
+  }
+
+  nonisolated struct Repository: Decodable, Equatable, Sendable {
+    var rootPath: String
+    var worktrees: [Worktree]
+  }
+
+  nonisolated struct Worktree: Decodable, Equatable, Sendable {
+    var id: String
+    var path: String
+    var tabs: [Tab]
+    var notifications: [Identified]?
+    var pullRequest: PullRequest?
+  }
+
+  nonisolated struct Tab: Decodable, Equatable, Sendable {
+    var id: String
+    var zmxSession: String?
+  }
+
+  nonisolated struct Identified: Decodable, Equatable, Sendable {
+    var id: String
+  }
+
+  nonisolated struct PullRequest: Decodable, Equatable, Sendable {
+    var number: Int
+  }
+
+  static func decode(_ json: String) throws -> DeviceGateSnapshot {
+    try JSONDecoder().decode(DeviceGateSnapshot.self, from: Data(json.utf8))
+  }
+
+  var projectRoots: [String] {
+    repositories.flatMap { [$0.rootPath] + $0.worktrees.map(\.path) }
+  }
+
+  func worktree(_ id: String) -> Worktree? {
+    repositories.lazy.flatMap(\.worktrees).first { $0.id == id }
+  }
+
+  func hasSession(_ name: String) -> Bool {
+    repositories.contains { $0.worktrees.contains { $0.tabs.contains { $0.zmxSession == name } } }
+  }
+}
+
+nonisolated enum DeviceGatePlan: Equatable, Sendable {
+  case printSnapshot
+  case watch(session: String)
+  case serveFiles
+  case attach(session: String)
+  case saveImage(DeviceImageFormat)
+  case runKage([String])
+
+  var session: String? {
+    switch self {
+    case .watch(let session), .attach(let session): session
+    case .printSnapshot, .serveFiles, .saveImage, .runKage: nil
+    }
+  }
+}
+
+nonisolated enum DeviceGatePolicy {
+  static func plan(
+    for request: DeviceGateRequest, access: DeviceAccess, snapshot: DeviceGateSnapshot
+  ) -> Result<DeviceGatePlan, DeviceGateRefusal> {
+    guard access.covers(request.action.neededAccess) else { return .failure(.needsTypingKey) }
+    let plan: DeviceGatePlan? =
+      switch request {
+      case .snapshot: .printSnapshot
+      case .files: .serveFiles
+      case .image(let format): .saveImage(format)
+      case .watch(let session): snapshot.hasSession(session) ? .watch(session: session) : nil
+      case .attach(let session): snapshot.hasSession(session) ? .attach(session: session) : nil
+      case .startTab(let worktreeID, let tabID): tab("start", worktreeID, tabID, snapshot)
+      case .closeTab(let worktreeID, let tabID): tab("close", worktreeID, tabID, snapshot)
+      case .newTab(let worktreeID, let tabID, let kind): newTab(worktreeID, tabID, kind, snapshot)
+      case .readNotifications(let worktreeID, let id): readNotifications(worktreeID, id, snapshot)
+      case .pullRequest(let worktreeID, let action): pullRequest(worktreeID, action, snapshot)
+      }
+    return plan.map { .success($0) } ?? .failure(.unknownTarget)
+  }
+
+  static func encoded(_ worktreeID: String) -> String {
+    worktreeID.addingPercentEncoding(withAllowedCharacters: unreserved) ?? ""
+  }
+
+  private static let unreserved = CharacterSet(
+    charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")
+
+  private static func tab(
+    _ verb: String, _ worktreeID: String, _ tabID: UUID, _ snapshot: DeviceGateSnapshot
+  ) -> DeviceGatePlan? {
+    guard let tab = snapshot.worktree(worktreeID)?.tabs.first(where: { UUID(uuidString: $0.id) == tabID })
+    else { return nil }
+    return .runKage(["host", "tab", verb, "-w", encoded(worktreeID), "--tab", tab.id])
+  }
+
+  private static func newTab(
+    _ worktreeID: String, _ tabID: UUID, _ kind: DeviceNewTab, _ snapshot: DeviceGateSnapshot
+  ) -> DeviceGatePlan? {
+    guard snapshot.worktree(worktreeID) != nil else { return nil }
+    let place = ["-w", encoded(worktreeID), "--id", tabID.uuidString]
+    switch kind {
+    case .shell: return .runKage(["tab", "new"] + place + ["--background"])
+    case .claude: return .runKage(["tab", "new"] + place + ["--background", "--input=claude"])
+    case .claudeAccount(let id):
+      guard snapshot.claudeAccounts?.contains(where: { $0.id == id }) == true else { return nil }
+      return .runKage(["host", "claude-tab", "new"] + place + ["--account=\(id)", "--input=claude"])
+    }
+  }
+
+  private static func readNotifications(
+    _ worktreeID: String, _ id: UUID?, _ snapshot: DeviceGateSnapshot
+  ) -> DeviceGatePlan? {
+    guard let worktree = snapshot.worktree(worktreeID) else { return nil }
+    let arguments = ["host", "notifications", "read", "-w", encoded(worktreeID)]
+    guard let id else { return .runKage(arguments) }
+    guard let known = worktree.notifications?.first(where: { UUID(uuidString: $0.id) == id }) else { return nil }
+    return .runKage(arguments + ["--id", known.id])
+  }
+
+  private static func pullRequest(
+    _ worktreeID: String, _ action: DevicePullRequestAction, _ snapshot: DeviceGateSnapshot
+  ) -> DeviceGatePlan? {
+    guard snapshot.worktree(worktreeID)?.pullRequest != nil else { return nil }
+    return .runKage(["host", "pr", action.rawValue, "-w", encoded(worktreeID)])
+  }
+}

@@ -1,0 +1,253 @@
+import ArgumentParser
+import Darwin
+import Foundation
+
+extension HostCommand {
+  struct Gate: ParsableCommand {
+    static let configuration = CommandConfiguration(
+      abstract: "Run one request from a paired device. This Mac's SSH server starts it.",
+      shouldDisplay: false
+    )
+
+    @Option(name: .long, help: "The device's id.")
+    var device: String
+
+    @Option(name: .long, help: "view or typing.")
+    var access: String
+
+    func run() throws {
+      signal(SIGPIPE, SIG_IGN)
+      guard let id = UUID(uuidString: device), let access = DeviceAccess(rawValue: access) else {
+        throw ValidationError("Not a device.")
+      }
+      let gate = DeviceGate(
+        id: id, access: access, paths: HostCommand.Device.paths, environment: ProcessInfo.processInfo.environment)
+      Darwin.exit(gate.run())
+    }
+  }
+}
+
+nonisolated enum DeviceGateFailure: LocalizedError {
+  case zmxDidNotStart
+
+  var errorDescription: String? { "Can't start zmx." }
+}
+
+nonisolated struct RunningKage {
+  var socket: String
+  var snapshot: String
+}
+
+nonisolated struct DeviceGate {
+  nonisolated enum Exit {
+    static let failed: Int32 = 1
+    static let unavailable: Int32 = 69
+    static let refused: Int32 = 77
+  }
+
+  var id: UUID
+  var access: DeviceAccess
+  var paths: DevicePaths
+  var environment: [String: String]
+
+  func run() -> Int32 {
+    let registry = DeviceRegistry(paths: paths)
+    let name: String
+    do {
+      name = try registry.connect(id).name
+    } catch DeviceRegistryProblem.unknownDevice {
+      try? log(named: "unknown").refused(DeviceGateRefusal.unknownDevice.rawValue)
+      let status = refuse(.unknownDevice)
+      ProcessIdentity.sshServer(of: getpid()).map { ProcessIdentity.end([$0]) }
+      return status
+    } catch {
+      let name = (try? registry.devices().first { $0.id == id }?.name) ?? "unknown"
+      try? log(named: name).refused(DeviceGateRefusal.connectionNotRecorded.rawValue)
+      let status = refuse(.connectionNotRecorded)
+      ProcessIdentity.sshServer(of: getpid()).map { ProcessIdentity.end([$0]) }
+      return status
+    }
+    defer { registry.disconnect(id) }
+    let log = log(named: name)
+    do {
+      try log.connected()
+      return try answer(log)
+    } catch is DeviceGateLog.Problem {
+      return fail("This Mac can't write the device log.", Exit.refused)
+    } catch {
+      return fail(error.localizedDescription, Exit.failed)
+    }
+  }
+
+  private func log(named name: String) -> DeviceGateLog {
+    let from = environment["SSH_CONNECTION"]?.split(separator: " ").first.map(String.init)
+    return DeviceGateLog(url: paths.log, device: name, deviceID: id, access: access, from: from)
+  }
+
+  private func answer(_ log: DeviceGateLog) throws -> Int32 {
+    let request: DeviceGateRequest
+    switch DeviceGateRequest.parse(environment["SSH_ORIGINAL_COMMAND"]) {
+    case .success(let parsed): request = parsed
+    case .failure(let refusal): return try refuse(refusal, log)
+    }
+    let action = request.action.rawValue
+    guard access.covers(request.action.neededAccess) else { return try refuse(.needsTypingKey, log, action) }
+    if case .attach = request, isatty(STDIN_FILENO) == 0 { return try refuse(.needsTerminal, log, action) }
+    let kage: RunningKage
+    let snapshot: DeviceGateSnapshot
+    do {
+      guard let running = try runningKage() else { return try unavailable(.kageNotRunning, log, action) }
+      kage = running
+      snapshot = try DeviceGateSnapshot.decode(running.snapshot)
+    } catch {
+      return try unavailable(.kageUnreadable, log, action)
+    }
+    let plan: DeviceGatePlan
+    switch DeviceGatePolicy.plan(for: request, access: access, snapshot: snapshot) {
+    case .success(let allowed): plan = allowed
+    case .failure(let refusal): return try refuse(refusal, log, action)
+    }
+    if let session = plan.session, !FileManager.default.fileExists(atPath: sessionPath(session)) {
+      return try refuse(.unknownTarget, log, action)
+    }
+    try log.action(action, target: request.target)
+    do {
+      let status = try carryOut(plan, kage: kage, log: log)
+      if case .runKage = plan, status != 0 { try log.refused(DeviceGateRefusal.failed.rawValue, action: action) }
+      return status
+    } catch let refusal as DeviceGateRefusal {
+      return try refuse(refusal, log, action)
+    } catch let problem as DeviceGateLog.Problem {
+      throw problem
+    } catch {
+      try log.refused(DeviceGateRefusal.failed.rawValue, action: action)
+      return fail(error.localizedDescription, Exit.failed)
+    }
+  }
+
+  private func unavailable(_ refusal: DeviceGateRefusal, _ log: DeviceGateLog, _ action: String) throws -> Int32 {
+    try log.refused(refusal.rawValue, action: action)
+    return fail(refusal.message, Exit.unavailable)
+  }
+
+  private func carryOut(_ plan: DeviceGatePlan, kage: RunningKage, log: DeviceGateLog) throws -> Int32 {
+    switch plan {
+    case .printSnapshot:
+      print(kage.snapshot)
+      return 0
+    case .watch(let session):
+      var watch = try DeviceSessionWatch(
+        socketPath: sessionPath(session), input: STDIN_FILENO, output: STDOUT_FILENO)
+      watch.run()
+      return 0
+    case .serveFiles: return try serveFiles(json: kage.snapshot, log: log)
+    case .attach(let session): return try attach(session)
+    case .saveImage(let format):
+      print(try DeviceImageInbox().save(format, from: .standardInput))
+      return 0
+    case .runKage(let arguments): return try runKage(arguments, socket: kage.socket)
+    }
+  }
+
+  private func runningKage() throws -> RunningKage? {
+    guard let socket = try kageSocket() else { return nil }
+    let request = try JSONSerialization.data(withJSONObject: ["query": "host-snapshot"])
+    let response: Data
+    do {
+      response = try SocketClient.sendAndReceiveData(
+        to: socket, data: request, readTimeoutSeconds: CommandTimeout.readTimeoutSeconds(20))
+    } catch SocketClient.Error.connectionFailed {
+      return nil
+    }
+    guard let reply = try? JSONSerialization.jsonObject(with: response) as? [String: Any],
+      reply["ok"] as? Bool == true, let items = reply["data"] as? [[String: String]],
+      let snapshot = items.first?["json"]
+    else { throw SocketClient.Error.responseError("Kage sent no snapshot.") }
+    return RunningKage(socket: socket, snapshot: snapshot)
+  }
+
+  private func kageSocket() throws -> String? {
+    if let socket = environment["SUPACODE_SOCKET_PATH"], !socket.isEmpty {
+      return SocketDiscovery.isAlive(socket) ? socket : nil
+    }
+    let sockets = try SocketDiscovery.listAll()
+    guard sockets.count <= 1 else { throw SocketClient.Error.responseError("More than one Kage is running.") }
+    return sockets.first
+  }
+
+  private func serveFiles(json: String, log: DeviceGateLog) throws -> Int32 {
+    let files = DeviceGateFiles(
+      projectRoots: try DeviceGateSnapshot.decode(json).projectRoots,
+      homes: [paths.home.path(percentEncoded: false)] + [NSHomeDirectoryForUser(NSUserName())].compactMap { $0 },
+      handler: RemoteFileRequestHandler(kageVersion: nil)
+    )
+    while let line = readLine(strippingNewline: true) {
+      guard let request = try? RemoteFileWire.decode(RemoteFileRequest.self, from: Data(line.utf8)) else {
+        try log.refused(DeviceGateRefusal.malformed.rawValue, action: DeviceGateAction.files.rawValue)
+        return Exit.refused
+      }
+      let answer = files.answer(request)
+      let action = "files " + request.operation.rawValue
+      if answer.isAllowed {
+        try log.action(action, target: request.path)
+      } else {
+        try log.refused(DeviceGateRefusal.unknownTarget.rawValue, action: action)
+      }
+      try FileHandle.standardOutput.write(contentsOf: answer.line + Data("\n".utf8))
+    }
+    return 0
+  }
+
+  private func attach(_ session: String) throws -> Int32 {
+    let zmx = try kageResource("zmx/zmx")
+    var arguments: [UnsafeMutablePointer<CChar>?] = [zmx, "attach", session].map { strdup($0) } + [nil]
+    signal(SIGPIPE, SIG_DFL)
+    execv(zmx, &arguments)
+    throw DeviceGateFailure.zmxDidNotStart
+  }
+
+  private func runKage(_ arguments: [String], socket: String) throws -> Int32 {
+    let process = Process()
+    process.executableURL = URL(filePath: try kageResource("bin/supacode"))
+    process.arguments = arguments
+    process.environment = environment.merging(["SUPACODE_SOCKET_PATH": socket]) { _, kage in kage }
+    process.standardInput = FileHandle.nullDevice
+    try process.run()
+    process.waitUntilExit()
+    return process.terminationStatus
+  }
+
+  private func kageResource(_ path: String) throws -> String {
+    guard let cli = Bundle.main.executableURL?.resolvingSymlinksInPath() else {
+      throw DeviceRegistryProblem.unsafeCLIPath
+    }
+    return cli.deletingLastPathComponent().deletingLastPathComponent().appending(path: path).path(percentEncoded: false)
+  }
+
+  private func sessionPath(_ session: String) -> String { sessionFolder + "/" + session }
+
+  private var sessionFolder: String {
+    if let folder = environment["ZMX_DIR"], !folder.isEmpty { return folder }
+    if let folder = environment["XDG_RUNTIME_DIR"], !folder.isEmpty { return trimmed(folder) + "/zmx" }
+    if let folder = environment["TMPDIR"], !folder.isEmpty { return trimmed(folder) + "/zmx-\(getuid())" }
+    return "/tmp/zmx-\(getuid())"
+  }
+
+  private func trimmed(_ folder: String) -> String {
+    var folder = folder
+    while folder.hasSuffix("/") { folder.removeLast() }
+    return folder
+  }
+
+  private func refuse(_ refusal: DeviceGateRefusal, _ log: DeviceGateLog, _ action: String? = nil) throws -> Int32 {
+    try log.refused(refusal.rawValue, action: action)
+    return refuse(refusal)
+  }
+
+  private func refuse(_ refusal: DeviceGateRefusal) -> Int32 { fail(refusal.message, Exit.refused) }
+
+  private func fail(_ message: String, _ status: Int32) -> Int32 {
+    FileHandle.standardError.write(Data((message + "\n").utf8))
+    return status
+  }
+}

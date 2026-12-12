@@ -1,0 +1,142 @@
+import ConcurrencyExtras
+import Foundation
+import Testing
+
+@testable import supacode
+
+@MainActor
+@Suite(.serialized)
+struct DeviceGateTypingTests {
+  private static let worktree = DeviceGateHost.encodedWorktreeID
+
+  @Test(.timeLimit(.minutes(2)))
+  func startsAndClosesATab() async throws {
+    let host = try DeviceGateHost()
+    defer { host.shutdown() }
+    let device = try host.addDevice()
+    for (command, action) in [("tab-start", "start"), ("tab-close", "close")] {
+      let run = try await host.gate(
+        "kage1 \(command) \(Self.worktree) \(DeviceGateHost.secondTabID)", as: device, .typing)
+      #expect(run.status == 0, "\(run.error)")
+      let query = host.queries.value.last
+      #expect(query?["resource"] == "host-tab")
+      #expect(query?["action"] == action)
+      #expect(query?["tabID"] == DeviceGateHost.secondTabID)
+      #expect(query?["worktreeID"]?.removingPercentEncoding == DeviceGateHost.worktreeID)
+    }
+  }
+
+  @Test(.timeLimit(.minutes(2)))
+  func opensATab() async throws {
+    let host = try DeviceGateHost()
+    defer { host.shutdown() }
+    let device = try host.addDevice()
+    let shell = try await host.gate(
+      "kage1 tab-new \(Self.worktree) \(DeviceGateHost.newTabID)", as: device, .typing)
+    #expect(shell.status == 0, "\(shell.error)")
+    let claude = try await host.gate(
+      "kage1 tab-new \(Self.worktree) \(DeviceGateHost.newTabID) claude", as: device, .typing)
+    #expect(claude.status == 0, "\(claude.error)")
+    let account = try await host.gate(
+      "kage1 tab-new \(Self.worktree) \(DeviceGateHost.newTabID) claude work", as: device, .typing)
+    #expect(account.status == 0, "\(account.error)")
+    let urls = host.commands.value.map(\.absoluteString)
+    #expect(urls.count == 3)
+    #expect(urls.allSatisfy { $0.contains(DeviceGateHost.newTabID) })
+    #expect(urls.first?.contains("input=") == false)
+    #expect(urls.dropFirst().allSatisfy { $0.contains("input=claude") })
+    #expect(host.queries.value.last?["accountID"] == "work")
+  }
+
+  @Test(.timeLimit(.minutes(2)))
+  func marksNotificationsReadAndActsOnAPullRequest() async throws {
+    let host = try DeviceGateHost()
+    defer { host.shutdown() }
+    let device = try host.addDevice()
+    let read = try await host.gate(
+      "kage1 notifications-read \(Self.worktree) \(DeviceGateHost.notificationID)", as: device, .typing)
+    #expect(read.status == 0, "\(read.error)")
+    #expect(host.queries.value.last?["resource"] == "host-notifications")
+    #expect(host.queries.value.last?["action"] == "read")
+    #expect(host.queries.value.last?["notificationID"] == DeviceGateHost.notificationID)
+    let all = try await host.gate("kage1 notifications-read \(Self.worktree)", as: device, .typing)
+    #expect(all.status == 0, "\(all.error)")
+    #expect(host.queries.value.last?["action"] == "read")
+    #expect(host.queries.value.last?["notificationID"] == nil)
+    for action in DevicePullRequestAction.allCases {
+      let run = try await host.gate("kage1 pull-request \(Self.worktree) \(action.rawValue)", as: device, .typing)
+      #expect(run.status == 0, "\(run.error)")
+      #expect(host.queries.value.last?["resource"] == "host-pull-request")
+      #expect(host.queries.value.last?["action"] == action.rawValue)
+    }
+  }
+
+  @Test(
+    .timeLimit(.minutes(2)),
+    arguments: [
+      "tab-start %2Felsewhere \(DeviceGateHost.tabID)",
+      "tab-start \(DeviceGateHost.encodedWorktreeID) \(DeviceGateHost.newTabID)",
+      "tab-close \(DeviceGateHost.encodedWorktreeID) \(DeviceGateHost.newTabID)",
+      "tab-new %2Felsewhere \(DeviceGateHost.newTabID)",
+      "tab-new \(DeviceGateHost.encodedWorktreeID) \(DeviceGateHost.newTabID) claude stranger",
+      "notifications-read %2Felsewhere",
+      "notifications-read \(DeviceGateHost.encodedWorktreeID) \(DeviceGateHost.tabID)",
+      "pull-request %2Felsewhere merge", "pull-request \(DeviceGateHost.encodedOtherWorktreeID) merge",
+    ])
+  func refusesWhatKageDoesNotList(_ command: String) async throws {
+    let host = try DeviceGateHost()
+    defer { host.shutdown() }
+    let device = try host.addDevice()
+    let run = try await host.gate("kage1 " + command, as: device, .typing)
+    #expect(run.status == 77)
+    #expect(host.queries.value.isEmpty)
+    #expect(host.commands.value.isEmpty)
+  }
+
+  @Test(.timeLimit(.minutes(2)))
+  func attachingNeedsAListedSessionAndATerminal() async throws {
+    let host = try DeviceGateHost()
+    defer { host.shutdown() }
+    let device = try host.addDevice()
+    let run = try await host.gate("kage1 attach \(DeviceGateHost.session)", as: device, .typing)
+    #expect(run.status == 77)
+    let request = DeviceGateRequest.attach(session: DeviceGateHost.unlistedSession)
+    let snapshot = try DeviceGateSnapshot.decode(
+      String(bytes: JSONEncoder().encode(DeviceGateHost.snapshot(project: "/p")), encoding: .utf8) ?? "")
+    #expect(
+      DeviceGatePolicy.plan(for: request, access: .typing, snapshot: snapshot) == .failure(.unknownTarget))
+  }
+
+  @Test(.timeLimit(.minutes(2)))
+  func savesAnImagePrivatelyAndNothingElse() async throws {
+    let host = try DeviceGateHost()
+    defer { host.shutdown() }
+    let device = try host.addDevice()
+    let png = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3])
+    let run = try await host.gate("kage1 image png", as: device, .typing, input: png)
+    #expect(run.status == 0, "\(run.error)")
+    let path = run.output.trimmingCharacters(in: .whitespacesAndNewlines)
+    defer { try? FileManager.default.removeItem(atPath: path) }
+    #expect(path.hasPrefix("/tmp/kage-\(NSUserName())/"))
+    #expect(FileManager.default.contents(atPath: path) == png)
+    let mode = try? FileManager.default.attributesOfItem(atPath: path)[.posixPermissions] as? Int
+    #expect(mode == 0o600)
+
+    let script = try await host.gate("kage1 image png", as: device, .typing, input: Data("#!/bin/sh\nid\n".utf8))
+    #expect(script.status == 77)
+    #expect(script.output.isEmpty)
+  }
+
+  @Test func anImageFolderThatIsALinkIsRefused() throws {
+    let base = "/tmp/kg-\(UUID().uuidString.prefix(8))"
+    try FileManager.default.createDirectory(atPath: base + "/elsewhere", withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(atPath: base) }
+    let inbox = DeviceImageInbox(base: base)
+    try FileManager.default.createSymbolicLink(atPath: inbox.folder, withDestinationPath: base + "/elsewhere")
+    let image = URL(filePath: base + "/image")
+    try Data([0xFF, 0xD8, 0xFF, 0xE0]).write(to: image)
+    #expect(throws: DeviceImageInbox.Problem.folder) {
+      try inbox.save(.jpg, from: FileHandle(forReadingFrom: image))
+    }
+  }
+}
