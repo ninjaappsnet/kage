@@ -1,117 +1,170 @@
 --------------------------- MODULE Connection ---------------------------
-(* The iOS app's view connection to one paired Mac while a session is watched
-   (docs/plans/kage-ios.md, slice 3). Each connection gets a generation; the
-   gate answers kage1 watch with the screen captured at some output position,
-   then each later output in order. The connection can drop at any time and
-   frames from a dropped connection can still be delivered late. Each step is
-   one main-actor step in MacConnectionFeature. *)
+(* The iOS app's view connection to one paired Mac (docs/plans/kage-ios.md,
+   slice 3). One SSH connection carries a channel per watch. Each connection
+   has a generation and each watch a number; the gate answers kage1 watch with
+   the screen at some output position, then each later output in order, and may
+   send a whole new screen at any moment instead of an output (SessionWatch.tla).
+   Closing a connection or a channel is a request that takes effect
+   later, so frames of an abandoned watch or connection can still arrive. The
+   app may connect only while it is on screen and allowed to (the app lock of
+   slice 4). Each step is one main-actor step in MacConnectionFeature.
+   Connection.cfg has two watches with three frames each. Three watches with two
+   frames each were also checked once, on 2026-12-13: 17,673,254 states, no error. *)
 EXTENDS Naturals, FiniteSets
 
-CONSTANTS MaxGen, MaxOutput
+CONSTANTS MaxGen, MaxWatch, MaxOutput, MaxFrames, Tabs
 
 VARIABLES
   scene,       \* "active" | "background"
-  state,       \* "idle" | "connecting" | "watching" | "waiting" | "stopped"
+  allowed,     \* the app lock lets the app connect
+  phase,       \* "idle" | "connecting" | "connected" | "waiting" | "stopped"
   gen,         \* generation of the current connection
   live,        \* generations whose SSH connection is still open
-  macOut,      \* outputs the session has produced so far
-  sent,        \* frames on the wire: <<gen, "capture"|"output", position>>
-  screenGen,   \* generation the shown screen came from
-  shownUpTo,   \* output position the shown screen includes
-  broken       \* an output was shown twice or skipped
+  viewed,      \* tab on screen, 0 for none
+  watch,       \* current watch, 0 for none
+  watches,     \* every watch started: <<gen, watch, tab>>
+  macOut,      \* outputs each tab's session has produced so far
+  sent,        \* frames on the wire: <<gen, watch, tab, "screen"|"output", position, number in the channel>>
+  frames,      \* per watch: frames the gate has sent, 0 before its first screen
+  shown,       \* [watch, tab, upTo] of the screen shown; watch 0 for none
+  broken       \* output was shown twice, skipped, or on another tab's screen
 
-vars == <<scene, state, gen, live, macOut, sent, screenGen, shownUpTo, broken>>
+vars == <<scene, allowed, phase, gen, live, viewed, watch, watches, macOut, sent, frames, shown, broken>>
+
+NoScreen == [watch |-> 0, tab |-> 0, upTo |-> 0]
+MayConnect == scene = "active" /\ allowed
+Started == Cardinality(watches)
 
 Init ==
-  /\ scene = "active" /\ state = "idle" /\ gen = 0 /\ live = {}
-  /\ macOut = 0 /\ sent = {} /\ screenGen = 0 /\ shownUpTo = 0 /\ broken = FALSE
+  /\ scene = "active" /\ allowed = TRUE /\ phase = "idle" /\ gen = 0 /\ live = {}
+  /\ viewed = 0 /\ watch = 0 /\ watches = {} /\ macOut = [t \in Tabs |-> 0]
+  /\ sent = {} /\ frames = [w \in 1..MaxWatch |-> 0] /\ shown = NoScreen /\ broken = FALSE
 
 Connect ==
-  /\ scene = "active" /\ state \in {"idle", "waiting"} /\ gen < MaxGen
+  /\ MayConnect /\ phase \in {"idle", "waiting"} /\ gen < MaxGen
   /\ live = {}
-  /\ state' = "connecting"
+  /\ phase' = "connecting"
   /\ gen' = gen + 1
   /\ live' = live \cup {gen + 1}
-  /\ UNCHANGED <<scene, macOut, sent, screenGen, shownUpTo, broken>>
+  /\ UNCHANGED <<scene, allowed, viewed, watch, watches, macOut, sent, frames, shown, broken>>
 
-\* The gate answers the watch: capture at the current position.
-GateCaptures ==
-  /\ state = "connecting" /\ gen \in live
-  /\ \A f \in sent : ~(f[1] = gen /\ f[2] = "capture")
-  /\ sent' = sent \cup {<<gen, "capture", macOut>>}
-  /\ UNCHANGED <<scene, state, gen, live, macOut, screenGen, shownUpTo, broken>>
+StartWatch(t) ==
+  IF t = 0
+  THEN watch' = 0 /\ UNCHANGED watches
+  ELSE /\ watch' = Started + 1
+       /\ watches' = watches \cup {<<gen, Started + 1, t>>}
 
-SessionWrites ==
-  /\ macOut < MaxOutput
-  /\ macOut' = macOut + 1
-  /\ sent' = sent \cup {<<g, "output", macOut + 1>> : g \in {g2 \in live : \E f \in sent : f[1] = g2 /\ f[2] = "capture"}}
-  /\ UNCHANGED <<scene, state, gen, live, screenGen, shownUpTo, broken>>
+Opened ==
+  /\ phase = "connecting" /\ gen \in live
+  /\ viewed = 0 \/ Started < MaxWatch
+  /\ phase' = "connected"
+  /\ StartWatch(viewed)
+  /\ UNCHANGED <<scene, allowed, gen, live, viewed, macOut, sent, frames, shown, broken>>
+
+\* The user opens a tab, switches to another, or goes back to the list.
+View(t) ==
+  /\ t # viewed
+  /\ viewed' = t
+  /\ shown' = NoScreen
+  /\ IF phase = "connected"
+     THEN (t = 0 \/ Started < MaxWatch) /\ StartWatch(t)
+     ELSE watch' = 0 /\ UNCHANGED watches
+  /\ UNCHANGED <<scene, allowed, phase, gen, live, macOut, sent, frames, broken>>
+
+Answered == {w \in watches : frames[w[2]] > 0 /\ w[1] \in live}
+
+GateSendsScreen(w) ==
+  /\ w \in watches /\ w[1] \in live /\ frames[w[2]] < MaxFrames
+  /\ frames' = [frames EXCEPT ![w[2]] = @ + 1]
+  /\ sent' = sent \cup {<<w[1], w[2], w[3], "screen", macOut[w[3]], frames[w[2]] + 1>>}
+  /\ UNCHANGED <<scene, allowed, phase, gen, live, viewed, watch, watches, macOut, shown, broken>>
+
+\* Every answered watch of the tab gets the output, or a new screen that has it.
+SessionWrites(t, redrawn) ==
+  LET following == {w \in Answered : w[3] = t} IN
+  /\ macOut[t] < MaxOutput /\ redrawn \subseteq following
+  /\ \A w \in following : frames[w[2]] < MaxFrames
+  /\ macOut' = [macOut EXCEPT ![t] = @ + 1]
+  /\ frames' = [n \in 1..MaxWatch |-> frames[n] + (IF \E w \in following : w[2] = n THEN 1 ELSE 0)]
+  /\ sent' = sent \cup
+       {<<w[1], w[2], t, (IF w \in redrawn THEN "screen" ELSE "output"), macOut[t] + 1, frames[w[2]] + 1>>
+          : w \in following}
+  /\ UNCHANGED <<scene, allowed, phase, gen, live, viewed, watch, watches, shown, broken>>
 
 \* One SSH channel delivers its frames in the order they were sent.
-Before(a, b) == a[1] = b[1] /\ ((a[2] = "capture" /\ b[2] = "output") \/ (a[2] = b[2] /\ a[3] < b[3]))
+Before(a, b) == a[2] = b[2] /\ a[6] < b[6]
 
 Deliver(f) ==
   /\ f \in sent
   /\ \A e \in sent : ~Before(e, f)
   /\ sent' = sent \ {f}
-  /\ IF f[1] # gen \/ state \notin {"connecting", "watching"}
-     THEN UNCHANGED <<state, screenGen, shownUpTo, broken>>
-     ELSE IF f[2] = "capture"
-          THEN /\ state' = "watching" /\ screenGen' = f[1] /\ shownUpTo' = f[3]
-               /\ UNCHANGED broken
-          ELSE /\ broken' = (broken \/ screenGen # f[1] \/ f[3] # shownUpTo + 1)
-               /\ shownUpTo' = f[3]
-               /\ UNCHANGED <<state, screenGen>>
-  /\ UNCHANGED <<scene, gen, live, macOut>>
+  /\ IF phase # "connected" \/ f[2] # watch
+     THEN UNCHANGED <<shown, broken>>
+     ELSE IF f[4] = "screen"
+          THEN /\ broken' = (broken \/ (shown.watch = f[2] /\ f[5] < shown.upTo))
+               /\ shown' = [watch |-> f[2], tab |-> f[3], upTo |-> f[5]]
+          ELSE /\ broken' = (broken \/ shown.watch # f[2] \/ f[5] # shown.upTo + 1)
+               /\ shown' = [shown EXCEPT !.upTo = f[5]]
+  /\ UNCHANGED <<scene, allowed, phase, gen, live, viewed, watch, watches, macOut, frames>>
 
-\* The watch fails; the app asks its SSH connection to close, which ends later.
+\* The connection fails or stops answering; the app asks it to close.
 Drop ==
-  /\ gen \in live /\ state \in {"connecting", "watching"}
-  /\ state' = "waiting"
-  /\ UNCHANGED <<scene, gen, live, macOut, sent, screenGen, shownUpTo, broken>>
+  /\ phase \in {"connecting", "connected"}
+  /\ phase' = "waiting" /\ watch' = 0
+  /\ UNCHANGED <<scene, allowed, gen, live, viewed, watches, macOut, sent, frames, shown, broken>>
+
+\* A changed host key, a key the Mac refuses, or a key this device can't use.
+Refused ==
+  /\ phase = "connecting"
+  /\ phase' = "stopped" /\ watch' = 0
+  /\ UNCHANGED <<scene, allowed, gen, live, viewed, watches, macOut, sent, frames, shown, broken>>
 
 Closed(g) ==
-  /\ g \in live /\ (g # gen \/ state = "waiting")
+  /\ g \in live /\ phase \notin {"connecting", "connected"}
   /\ live' = live \ {g}
-  /\ UNCHANGED <<scene, state, gen, macOut, sent, screenGen, shownUpTo, broken>>
+  /\ UNCHANGED <<scene, allowed, phase, gen, viewed, watch, watches, macOut, sent, frames, shown, broken>>
 
-HostKeyChanged ==
-  /\ state = "connecting"
-  /\ live' = {}
-  /\ state' = "stopped"
-  /\ UNCHANGED <<scene, gen, macOut, sent, screenGen, shownUpTo, broken>>
+Quiet == phase' = (IF phase = "stopped" THEN "stopped" ELSE "idle") /\ watch' = 0
 
 LeaveScreen ==
-  /\ scene = "active"
-  /\ scene' = "background"
-  /\ live' = {}
-  /\ state' = IF state = "stopped" THEN "stopped" ELSE "idle"
-  /\ UNCHANGED <<gen, macOut, sent, screenGen, shownUpTo, broken>>
+  /\ scene = "active" /\ scene' = "background" /\ Quiet
+  /\ UNCHANGED <<allowed, gen, live, viewed, watches, macOut, sent, frames, shown, broken>>
 
 ComeBack ==
-  /\ scene = "background"
-  /\ scene' = "active"
-  /\ UNCHANGED <<state, gen, live, macOut, sent, screenGen, shownUpTo, broken>>
+  /\ scene = "background" /\ scene' = "active"
+  /\ UNCHANGED <<allowed, phase, gen, live, viewed, watch, watches, macOut, sent, frames, shown, broken>>
+
+Forbid ==
+  /\ allowed /\ allowed' = FALSE /\ Quiet
+  /\ UNCHANGED <<scene, gen, live, viewed, watches, macOut, sent, frames, shown, broken>>
+
+Allow ==
+  /\ ~allowed /\ allowed' = TRUE
+  /\ UNCHANGED <<scene, phase, gen, live, viewed, watch, watches, macOut, sent, frames, shown, broken>>
 
 Next ==
-  \/ Connect \/ GateCaptures \/ SessionWrites \/ \E f \in sent : Deliver(f)
-  \/ Drop \/ \E g \in live : Closed(g) \/ HostKeyChanged \/ LeaveScreen \/ ComeBack
+  \/ Connect \/ Opened \/ \E t \in Tabs \cup {0} : View(t)
+  \/ \E w \in watches : GateSendsScreen(w) \/ \E t \in Tabs, redrawn \in SUBSET watches : SessionWrites(t, redrawn)
+  \/ \E f \in sent : Deliver(f)
+  \/ Drop \/ Refused \/ \E g \in live : Closed(g)
+  \/ LeaveScreen \/ ComeBack \/ Forbid \/ Allow
 
-Spec == Init /\ [][Next]_vars
+Spec == Init /\ [][Next]_vars /\ WF_vars(\E g \in live : Closed(g))
 
-\* Harm: two connections watch at once and the Mac sees twice the load.
+\* Harm: two connections watch at once and the Mac does the work twice.
 AtMostOneConnection == Cardinality(live) <= 1
 
-\* Harm: the phone keeps the Mac busy while in a pocket.
-NothingInBackground == scene = "background" => live = {}
+\* Harm: the phone keeps using the Mac from a pocket or behind the lock.
+OnlyWhileAllowed == ~MayConnect => phase \in {"idle", "stopped"}
 
-\* Harm: a Mac whose key changed (a different machine) gets connected to.
-StoppedStaysOut == state = "stopped" => live = {}
+\* Harm: output shown twice, skipped, or one tab's output on another's screen.
+ScreenInOrder == ~broken /\ (shown.watch # 0 => shown.tab = viewed)
 
-\* Harm: the screen shows output twice or misses some after a reconnect.
-ScreenInOrder == ~broken
+Safety == AtMostOneConnection /\ OnlyWhileAllowed /\ ScreenInOrder
 
-Safety == AtMostOneConnection /\ NothingInBackground /\ StoppedStaysOut /\ ScreenInOrder
+\* Harm: a Mac whose key changed, or that removed this device, is asked again.
+NeverAfterStop == [][phase = "stopped" => (phase' = "stopped" /\ gen' = gen)]_vars
 
-NeverAfterStop == [][state = "stopped" => state' = "stopped"]_vars
+\* Harm: a connection left open after the app leaves the screen.
+ClosesAfterLeaving == (~MayConnect) ~> (live = {} \/ MayConnect)
 =============================================================================
