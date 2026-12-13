@@ -88,6 +88,7 @@ final class SupacodeAppDelegate: NSObject, NSApplicationDelegate {
     appStore.send(.appLaunched)
     RemoteKageHostColorBackfill.run(appStore)
     HostRepositoryLaunchRecovery.run(appStore)
+    DeviceAccessLaunchSweep.run { appStore.send(.deviceSettings(.sweepOnLaunch)) }
   }
 
   func applicationDidBecomeActive(_ notification: Notification) {

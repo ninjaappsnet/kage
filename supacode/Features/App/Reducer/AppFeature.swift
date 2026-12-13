@@ -97,6 +97,7 @@ struct AppFeature {
     var remoteKage = RemoteKageFeature.State()
     var dotfilesSync = DotfilesSyncFeature.State()
     var devCleanup = DevCleanupFeature.State()
+    var deviceSettings = DeviceSettingsFeature.State()
     var commandPalette = CommandPaletteFeature.State()
     /// Terminal-orchestration state. Owns the per-tab feature collection so
     /// tab-bar views scope through `\.terminals` (narrow) instead of the full
@@ -306,6 +307,7 @@ struct AppFeature {
     case sidebarHotkeySlotPressed(Int)
     case dotfilesSync(DotfilesSyncFeature.Action)
     case devCleanup(DevCleanupFeature.Action)
+    case deviceSettings(DeviceSettingsFeature.Action)
     case updates(UpdatesFeature.Action)
     case commandPalette(CommandPaletteFeature.Action)
     case openActionSelectionChanged(OpenWorktreeAction)
@@ -1599,6 +1601,8 @@ struct AppFeature {
         return .send(.devCleanup(.scan(reason, inputs)))
       case .devCleanup:
         return .none
+      case .deviceSettings:
+        return .none
       case .repositories(.repositoryPullRequestsLoaded(_, let pullRequests)):
         return .send(.devCleanup(.pullRequestsObserved(DevCleanupInputs.pullRequestStates(pullRequests))))
       case .repositories(.worktreeInfoEvent(.branchChanged(let worktreeID))),
@@ -2215,6 +2219,9 @@ struct AppFeature {
     }
     Scope(state: \.devCleanup, action: \.devCleanup) {
       DevCleanupFeature()
+    }
+    Scope(state: \.deviceSettings, action: \.deviceSettings) {
+      DeviceSettingsFeature()
     }
     Scope(state: \.updates, action: \.updates) {
       UpdatesFeature()

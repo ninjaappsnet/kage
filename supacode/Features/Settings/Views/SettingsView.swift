@@ -176,6 +176,9 @@ private struct SettingsSidebarView: View {
       Label("Disk Cleanup", systemImage: "externaldrive.badge.minus")
         .appFont(.body)
         .tag(SettingsSection.diskCleanup)
+      Label("iPhone & iPad", systemImage: "iphone")
+        .appFont(.body)
+        .tag(SettingsSection.devices)
       if UpstreamLicensingAvailability.isEnabled {
         Label("License", systemImage: "key")
           .appFont(.body)
@@ -228,6 +231,7 @@ private struct SettingsDetailView: View {
   let dotfilesSyncStore: StoreOf<DotfilesSyncFeature>
   let remoteKageSettingsStore: StoreOf<RemoteKageSettingsFeature>
   let devCleanupStore: StoreOf<DevCleanupFeature>
+  let deviceSettingsStore: StoreOf<DeviceSettingsFeature>
   @Environment(GhosttyShortcutManager.self) private var ghosttyShortcuts: GhosttyShortcutManager?
 
   var body: some View {
@@ -256,6 +260,8 @@ private struct SettingsDetailView: View {
       RemoteKageSettingsView(store: remoteKageSettingsStore)
     case .diskCleanup:
       DevCleanupSettingsView(store: devCleanupStore)
+    case .devices:
+      DeviceSettingsView(store: deviceSettingsStore)
     case .claudeAccounts:
       ClaudeAccountsSettingsView(
         store: claudeAccountsStore,
@@ -355,7 +361,8 @@ struct SettingsView: View {
         claudeAccountsStore: store.scope(state: \.claudeAccounts, action: \.claudeAccounts),
         dotfilesSyncStore: store.scope(state: \.dotfilesSync, action: \.dotfilesSync),
         remoteKageSettingsStore: store.scope(state: \.remoteKage.settings, action: \.remoteKage.settings),
-        devCleanupStore: store.scope(state: \.devCleanup, action: \.devCleanup)
+        devCleanupStore: store.scope(state: \.devCleanup, action: \.devCleanup),
+        deviceSettingsStore: store.scope(state: \.deviceSettings, action: \.deviceSettings)
       )
     }
     .toolbar {

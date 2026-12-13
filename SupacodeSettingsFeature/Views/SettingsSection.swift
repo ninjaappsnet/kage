@@ -15,6 +15,7 @@ public enum SettingsSection: Hashable {
   case dotfilesSync
   case remoteHosts
   case diskCleanup
+  case devices
   case repository(String)
   case repositoryScripts(String)
 

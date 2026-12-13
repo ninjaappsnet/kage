@@ -117,6 +117,7 @@ struct ContentView: View {
       DevCleanupReviewView(store: reviewStore)
     }
     .modifier(DevCleanupDebugTrigger(store: store.scope(state: \.devCleanup, action: \.devCleanup)))
+    .modifier(DeviceSettingsDebugTrigger(store: store))
     .modifier(TerminalColorSchemeModifier(terminalManager: terminalManager))
     .focusedSceneAction(\.toggleLeftSidebarAction, enabled: true) {
       withAnimation(.easeOut(duration: 0.2)) {
