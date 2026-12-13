@@ -1,0 +1,187 @@
+import ComposableArchitecture
+import CryptoKit
+import Foundation
+import NIOSSH
+
+@Reducer
+public struct PairingFeature {
+  @ObservableState
+  public struct State: Equatable {
+    public enum Step: Equatable {
+      case scanning
+      case sendingRequest
+      case showingCode(String)
+      case paired(MacSnapshot)
+      case failed(String)
+    }
+
+    public var deviceName: String
+    public var step: Step = .scanning
+    var invite: DevicePairingInvite?
+    @Shared(.pairedMacs) public var pairedMacs
+
+    public init(deviceName: String) {
+      self.deviceName = deviceName
+    }
+  }
+
+  @CasePathable
+  public enum Action {
+    case inviteScanned(String)
+    case requestAnswered(Result<String, any Error>)
+    case macConfirmed(MacSnapshot)
+    case pairingFailed(String)
+    case startOverTapped
+  }
+
+  public enum Failure: LocalizedError, Equatable, Sendable {
+    case notAnInvite
+    case inviteExpired
+    case requestRefused
+    case windowClosed
+    case unreadableSnapshot
+
+    public var errorDescription: String? {
+      switch self {
+      case .notAnInvite: "That isn't a Kage pairing code. On your Mac, open Settings → iPhone & iPad → Add Device."
+      case .inviteExpired: "That pairing code has expired. Choose Add Device on your Mac again."
+      case .requestRefused: "Your Mac didn't accept this request. Choose Add Device on your Mac again."
+      case .windowClosed: "Pairing closed before the code was typed on your Mac. Choose Add Device on your Mac again."
+      case .unreadableSnapshot: "Your Mac paired, but its answer couldn't be read. Update Kage on your Mac."
+      }
+    }
+  }
+
+  private enum CancelID { case pairing }
+
+  public static let confirmationPollInterval: Duration = .seconds(2)
+  static let longestDeviceName = 64
+
+  @Dependency(\.continuousClock) var clock
+  @Dependency(\.date) var date
+  @Dependency(\.deviceKeys) var deviceKeys
+  @Dependency(\.macConnection) var macConnection
+
+  public init() {}
+
+  public var body: some ReducerOf<Self> {
+    Reduce { state, action in
+      switch action {
+      case .inviteScanned(let text):
+        guard case .scanning = state.step else { return .none }
+        guard let invite = DevicePairingInvite(text: text) else {
+          state.step = .failed(Self.message(Failure.notAnInvite))
+          return .none
+        }
+        guard invite.expiresAt > date.now else {
+          state.step = .failed(Self.message(Failure.inviteExpired))
+          return .none
+        }
+        state.invite = invite
+        state.step = .sendingRequest
+        let name = String(state.deviceName.prefix(Self.longestDeviceName))
+        return .run { [deviceKeys, macConnection] send in
+          await send(
+            .requestAnswered(
+              Result {
+                try await Self.sendRequest(invite, deviceName: name, keys: deviceKeys, connection: macConnection)
+              }))
+        }
+        .cancellable(id: CancelID.pairing, cancelInFlight: true)
+
+      case .requestAnswered(.success(let code)):
+        guard let invite = state.invite else { return .none }
+        state.step = .showingCode(code)
+        return .run { [deviceKeys, macConnection, clock, date] send in
+          await send(
+            try await Self.awaitConfirmation(
+              invite, keys: deviceKeys, connection: macConnection, clock: clock, now: { date.now }))
+        } catch: { error, send in
+          await send(.pairingFailed(Self.message(error)))
+        }
+        .cancellable(id: CancelID.pairing, cancelInFlight: true)
+
+      case .requestAnswered(.failure(let error)):
+        state.step = .failed(Self.message(error))
+        return .none
+
+      case .macConfirmed(let snapshot):
+        guard let invite = state.invite else { return .none }
+        let paired = PairedMac(
+          id: invite.id, macName: snapshot.machineName, endpoint: invite.endpoint, pairedAt: date.now)
+        state.$pairedMacs.withLock { macs in
+          macs.removeAll { $0.endpoint.hostKeys == paired.endpoint.hostKeys }
+          macs.append(paired)
+        }
+        state.step = .paired(snapshot)
+        return .none
+
+      case .pairingFailed(let message):
+        state.step = .failed(message)
+        return .none
+
+      case .startOverTapped:
+        state.invite = nil
+        state.step = .scanning
+        return .cancel(id: CancelID.pairing)
+      }
+    }
+  }
+
+  private static func sendRequest(
+    _ invite: DevicePairingInvite, deviceName: String, keys keyStore: DeviceKeysClient,
+    connection: MacConnectionClient
+  ) async throws -> String {
+    let keys = try await keyStore.keys()
+    let request = DevicePairingRequest(name: deviceName, view: keys.view.deviceKey, typing: keys.typing.deviceKey)
+    let pairingKey = NIOSSHPrivateKey(p256Key: try P256.Signing.PrivateKey(rawRepresentation: invite.key))
+    let answer = try await connection.run(request.command, invite.endpoint, pairingKey)
+    guard answer.exitStatus == 0 else { throw Failure.requestRefused }
+    return DevicePairingCode.code(pairingID: invite.id, view: request.view, typing: request.typing)
+  }
+
+  private static func awaitConfirmation(
+    _ invite: DevicePairingInvite, keys: DeviceKeysClient, connection: MacConnectionClient,
+    clock: any Clock<Duration>, now: @Sendable () -> Date
+  ) async throws -> Action {
+    let pairingKey = NIOSSHPrivateKey(p256Key: try P256.Signing.PrivateKey(rawRepresentation: invite.key))
+    try await waitForWindowToClose(invite, pairingKey: pairingKey, connection: connection, clock: clock, now: now)
+    let viewKey = try await keys.keys().view.signingKey
+    let answer: KageSSHOutput
+    do {
+      answer = try await connection.run(DeviceGateRequest.snapshot.command, invite.endpoint, viewKey)
+    } catch KageSSHError.notAccepted {
+      throw Failure.windowClosed
+    }
+    guard answer.exitStatus == 0, let snapshot = try? MacSnapshot.decode(answer.output) else {
+      throw Failure.unreadableSnapshot
+    }
+    return .macConfirmed(snapshot)
+  }
+
+  private static func waitForWindowToClose(
+    _ invite: DevicePairingInvite, pairingKey: NIOSSHPrivateKey, connection: MacConnectionClient,
+    clock: any Clock<Duration>, now: @Sendable () -> Date
+  ) async throws {
+    while true {
+      try await clock.sleep(for: confirmationPollInterval)
+      do {
+        try await connection.authenticate(invite.endpoint, pairingKey)
+      } catch KageSSHError.notAccepted {
+        return
+      } catch let error as KageSSHError where error != .hostIdentityChanged {
+        guard now() <= invite.expiresAt else { throw Failure.windowClosed }
+      }
+    }
+  }
+
+  static func message(_ error: any Error) -> String {
+    (error as? any LocalizedError)?.errorDescription ?? "Kage couldn't pair with your Mac."
+  }
+}
+
+extension DevicePairingInvite {
+  var endpoint: MacEndpoint {
+    MacEndpoint(addresses: addresses, port: port, user: user, hostKeys: hostKeys)
+  }
+}
