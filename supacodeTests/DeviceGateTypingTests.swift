@@ -107,6 +107,48 @@ struct DeviceGateTypingTests {
       DeviceGatePolicy.plan(for: request, access: .typing, snapshot: snapshot) == .failure(.unknownTarget))
   }
 
+  @Test(arguments: [
+    String(DeviceGateHost.session.dropLast()), "supa-", "s", "", DeviceGateHost.session + "0",
+    DeviceGateHost.session + "/", DeviceGateHost.session.uppercased(), "x" + DeviceGateHost.session,
+    String(DeviceGateHost.session.dropFirst()),
+  ])
+  func aNameLikeAListedSessionsCannotBeAttached(_ name: String) {
+    let snapshot = DeviceGateSnapshot(repositories: [
+      DeviceGateSnapshot.Repository(
+        rootPath: "/p",
+        worktrees: [
+          DeviceGateSnapshot.Worktree(
+            id: "/p", path: "/p", tabs: [DeviceGateSnapshot.Tab(id: "1", zmxSession: DeviceGateHost.session)])
+        ])
+    ])
+    func plan(_ session: String) -> Result<DeviceGatePlan, DeviceGateRefusal> {
+      DeviceGatePolicy.plan(for: .attach(session: session), access: .typing, snapshot: snapshot)
+    }
+    #expect(plan(DeviceGateHost.session) == .success(.attach(session: DeviceGateHost.session)))
+    #expect(plan(name) == .failure(.unknownTarget))
+  }
+
+  @Test(.timeLimit(.minutes(2)))
+  func aRunningSessionKageDoesNotListCannotBeAttached() async throws {
+    let host = try DeviceGateHost()
+    defer { host.shutdown() }
+    let device = try host.addDevice()
+    try await host.startSession(DeviceGateHost.unlistedSession)
+    let cli = try #require(Bundle.main.resourceURL?.appending(path: "bin/supacode"))
+    let attach = try DeviceGateStream(
+      URL(filePath: "/usr/bin/script"),
+      [
+        "-q", "/dev/null", cli.path(percentEncoded: false), "host", "gate", "--device", device.id.uuidString,
+        "--access", "typing",
+      ],
+      environment: host.processEnvironment(["SSH_ORIGINAL_COMMAND": "kage1 attach \(DeviceGateHost.unlistedSession)"]),
+      lifetime: 20)
+    defer { attach.stop() }
+    #expect(await attach.waits(for: DeviceGateRefusal.unknownTarget.message))
+    #expect(await attach.exitStatus() == 77)
+    #expect(try await host.sessionExists(DeviceGateHost.unlistedSession))
+  }
+
   @Test(.timeLimit(.minutes(2)))
   func savesAnImagePrivatelyAndNothingElse() async throws {
     let host = try DeviceGateHost()

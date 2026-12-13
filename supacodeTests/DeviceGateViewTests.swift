@@ -45,8 +45,32 @@ struct DeviceGateViewTests {
     let host = try DeviceGateHost()
     defer { host.shutdown() }
     let device = try host.addDevice()
+    try await host.startSession(DeviceGateHost.unlistedSession)
     let run = try await host.gate("kage1 watch \(DeviceGateHost.unlistedSession)", as: device, .view)
-    #expect(run.status == 77)
+    #expect(run.status == 77 && run.output.isEmpty)
+    #expect(run.error.contains(DeviceGateRefusal.unknownTarget.message))
+    #expect(try await host.sessionExists(DeviceGateHost.unlistedSession))
+  }
+
+  @Test(arguments: [
+    String(DeviceGateHost.session.dropLast()), "supa-", "s", "", DeviceGateHost.session + "0",
+    DeviceGateHost.session + "/", DeviceGateHost.session.uppercased(), "x" + DeviceGateHost.session,
+    String(DeviceGateHost.session.dropFirst()),
+  ])
+  func aNameLikeAListedSessionsCannotBeWatched(_ name: String) {
+    let snapshot = DeviceGateSnapshot(repositories: [
+      DeviceGateSnapshot.Repository(
+        rootPath: "/p",
+        worktrees: [
+          DeviceGateSnapshot.Worktree(
+            id: "/p", path: "/p", tabs: [DeviceGateSnapshot.Tab(id: "1", zmxSession: DeviceGateHost.session)])
+        ])
+    ])
+    func plan(_ session: String) -> Result<DeviceGatePlan, DeviceGateRefusal> {
+      DeviceGatePolicy.plan(for: .watch(session: session), access: .view, snapshot: snapshot)
+    }
+    #expect(plan(DeviceGateHost.session) == .success(.watch(session: DeviceGateHost.session)))
+    #expect(plan(name) == .failure(.unknownTarget))
   }
 
   nonisolated static let hostileInputs: [Data] = {
@@ -74,15 +98,15 @@ struct DeviceGateViewTests {
     defer { watch.stop() }
     let isShown = await watch.waits(for: "ZMX_TASK_COMPLETED")
     #expect(isShown)
-    let size = sizeBefore.split(separator: " ").compactMap { UInt16($0) }.reduce(Data()) { data, value in
-      data + withUnsafeBytes(of: value.bigEndian) { Data($0) }
-    }
-    #expect(watch.bytes.range(of: Data([1, 0, 0, 0, 4]) + size) != nil)
 
     try watch.send(hostile)
     _ = try await host.zmx("send", DeviceGateHost.session, "from-the-mac\r")
     let isLive = await watch.waits(for: "from-the-mac")
     #expect(isLive)
+    var bytes = watch.bytes
+    let (kind, payload) = try #require(try DeviceWatchFrame.next(&bytes))
+    let shown = try #require(DeviceWatchScreen(payload: payload))
+    #expect(kind == .screen && "\(shown.rows) \(shown.columns)" == sizeBefore)
     let screen = try await host.screen()
     #expect(screen.contains("from-the-mac"))
     #expect(!screen.contains("INTRUDER"))

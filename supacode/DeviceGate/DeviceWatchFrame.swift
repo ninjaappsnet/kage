@@ -1,7 +1,7 @@
 import Foundation
 
 nonisolated enum DeviceWatchFrame: UInt8, Sendable {
-  case size = 1
+  case screen = 1
   case output = 2
   case ended = 3
 
@@ -9,6 +9,29 @@ nonisolated enum DeviceWatchFrame: UInt8, Sendable {
     let length = UInt32(payload.count)
     return Data([rawValue]) + withUnsafeBytes(of: length.bigEndian) { Data($0) } + payload
   }
+}
+
+nonisolated struct DeviceWatchScreen: Equatable, Sendable {
+  static let sizeLength = 4
+
+  var rows: Int
+  var columns: Int
+  var content: Data
+
+  init(rows: Int, columns: Int, content: Data) {
+    self.rows = rows
+    self.columns = columns
+    self.content = content
+  }
+
+  init?(payload: Data) {
+    guard payload.count >= Self.sizeLength else { return nil }
+    let size = [UInt8](payload.prefix(Self.sizeLength)).map(Int.init)
+    self.init(
+      rows: size[0] << 8 | size[1], columns: size[2] << 8 | size[3], content: Data(payload.dropFirst(Self.sizeLength)))
+  }
+
+  var payload: Data { Data([rows >> 8, rows, columns >> 8, columns].map { UInt8(truncatingIfNeeded: $0) }) + content }
 }
 
 nonisolated struct ZmxMessage: Equatable, Sendable {

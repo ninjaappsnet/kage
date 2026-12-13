@@ -154,8 +154,9 @@ nonisolated struct KageWireRoundTripTests {
 
   @Test
   func watchFramesParseBackInOrderWhateverTheChunking() throws {
+    let screen = DeviceWatchScreen(rows: 24, columns: 80, content: Data("hello\u{1B}[0m".utf8))
     let frames: [(DeviceWatchFrame, Data)] = [
-      (.size, Data([0, 24, 0, 80])), (.output, Data("hello\u{1B}[0m".utf8)), (.output, Data()), (.ended, Data()),
+      (.screen, screen.payload), (.output, Data("hello\u{1B}[0m".utf8)), (.output, Data()), (.ended, Data()),
     ]
     let stream = frames.reduce(Data()) { $0 + $1.0.encoded($1.1) }
     for chunk in [1, 3, 7, stream.count] {
@@ -175,6 +176,20 @@ nonisolated struct KageWireRoundTripTests {
       #expect(payloads == frames.map(\.1), "chunk \(chunk)")
       #expect(buffer.isEmpty)
     }
+  }
+
+  @Test(arguments: [
+    DeviceWatchScreen(rows: 24, columns: 80, content: Data("a\u{1B}[0m".utf8)),
+    DeviceWatchScreen(rows: 600, columns: 1, content: Data()),
+    DeviceWatchScreen(rows: 0, columns: 0, content: Data([7])),
+  ])
+  func aScreenParsesBackWithItsSize(_ screen: DeviceWatchScreen) {
+    #expect(DeviceWatchScreen(payload: screen.payload) == screen)
+  }
+
+  @Test
+  func aScreenTooShortForItsSizeIsRefused() {
+    #expect(DeviceWatchScreen(payload: Data([0, 24, 0])) == nil)
   }
 
   @Test

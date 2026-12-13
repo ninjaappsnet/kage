@@ -1,0 +1,8 @@
+supacode/DeviceGate/DeviceEscapeTracker.swift	^nonisolated struct DeviceEscapeTracker	^}$
+supacode/DeviceGate/DeviceScreenFollower.swift	^nonisolated struct DeviceScreenParts	^}$
+supacode/DeviceGate/DeviceScreenFollower.swift	^nonisolated struct DeviceScreenFollower	^}$
+supacode/DeviceGate/DeviceSessionWatch.swift	^  mutating func run\(	^  }$
+supacode/DeviceGate/DeviceSessionWatch.swift	^  private mutating func step\(	^  }$
+supacode/DeviceGate/DeviceSessionWatch.swift	^  static func pollTimeout\(	^  }$
+supacode/DeviceGate/DeviceSessionWatch.swift	^  private func perform\(	^  }$
+supacode/DeviceGate/DeviceSessionWatch.swift	^  static func reader\(	^  }$
