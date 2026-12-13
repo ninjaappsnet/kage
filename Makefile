@@ -194,3 +194,5 @@ retag-release: # Move an existing release tag, keeping its headline (usage: make
 check-app-deinits: # Check the Debug app and CLI already built (by make test or make build-app) for isolated deinits
 	@test -d "$(DEBUG_APP_BUNDLE)" || { echo "error: $(DEBUG_APP_BUNDLE) not found; run make test or make build-app first" >&2; exit 1; }
 	./scripts/check-isolated-deinits.sh "$(DEBUG_APP_BUNDLE)"/Contents/MacOS/* "$(DEBUG_APP_BUNDLE)"/Contents/Resources/bin/supacode
+
+test: export TEST_RUNNER_SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH ?= $(shell sysctl -n hw.ncpu)
