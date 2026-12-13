@@ -1,6 +1,6 @@
 # Kage for iPhone and iPad
 
-Status: planned 2026-12-11. Slice 1 (the device gate on the Mac: `kage host device` and `kage host gate`) is done: commits 0c1d9430 and c74a0649 on `feat/ios-app` (2026-12-12), every rule of its contract proven by independent verification. Slices 2 to 7 have draft contracts and, where ordering matters, TLA+ models in `formal/ios-pairing/`, `formal/ios-connection/` and `formal/ios-typing-lock/`; no iOS code yet. Slice 8 is not started.
+Status, 2026-12-13, branch `feat/ios-app`: slice 1 (the device gate on the Mac: `kage host device` and `kage host gate`, commits 0c1d9430 and c74a0649) and slice 2 (pairing and connection: the iOS app in `ios/`, Settings → iPhone & iPad, `kage host device pair`; commits 826e660a, f532ff4e and b372a45f) are done, every rule of both contracts proven by independent verification. Slice 3 (projects and live screen) is next: its contract is drafted and its models are in `formal/ios-connection/` and `formal/ios-session-watch/`. Slices 4 to 7 have draft contracts, slice 4 also a model in `formal/ios-typing-lock/`. Slice 8 is not started.
 
 ## Goal
 
@@ -32,7 +32,7 @@ Use Kage from an iPhone or iPad: connect to Macs running Kage, see their project
 - A private `sshd` runs unprivileged on this Mac. With `restrict,pty,command=…` it passed the requested command as data, refused port forwarding and sftp, and the forced command reached both zmx and Kage's socket. This is the test seam for slice 1.
 - The hosts run OpenSSH, not Tailscale SSH, so forced commands apply.
 - swift-nio-ssh (0.15.4) accepts Secure Enclave P-256 keys. The iOS 27.2 simulator can create and use one; Face ID binding still needs a real device.
-- The pinned Ghostty builds only `libghostty-vt` for iOS, so the screen needs another renderer. SwiftTerm (MIT) is the first candidate; try it on recorded Claude Code output before committing to it.
+- The pinned Ghostty builds only `libghostty-vt` for iOS, so the screen needs another renderer. SwiftTerm (MIT) was the first candidate; see 2026-12-13.
 
 ## Evidence (2026-12-12)
 
@@ -40,6 +40,16 @@ Use Kage from an iPhone or iPad: connect to Macs running Kage, see their project
 - From the iOS 27.2 Simulator, swift-nio-ssh authenticated to a private sshd with a raw P-256 key (the QR code's pairing key) and with a Secure Enclave key, ran the forced command, and refused a host key other than the pinned one. A refused host key left the connection open until sshd's login grace time ended, so the app must close the connection itself when the host key doesn't match.
 - The Simulator refuses biometry-bound Secure Enclave keys ("This call is not supported on iOS Simulator"), so Face ID binding is tested by the access flags the key store asks for, and checked by hand on a device.
 - SwiftTerm renders headless on iOS (colours, cursor moves, box drawing, wide characters). Its build-info plugin needs `-skipPackagePluginValidation` with xcodebuild.
+
+## Evidence (2026-12-13)
+
+- **Renderer: libghostty-vt, not SwiftTerm.** Both were fed the same random terminal output and compared with the screen zmx reports. SwiftTerm 1.99.6 differed in 70 of 300 sequences, libghostty-vt in none of 900. It also matched on 34 of 36 hand-written fixtures (the two others need tab stops and origin mode, which zmx's captures leave out) and on every step of real programs. Its render state gives the app rows, colours and the cursor to draw. The device build links; it hasn't run on a device.
+- **A viewer that joins at an awkward moment got a wrong screen** from slice 1's watch: in the middle of an escape sequence, on the alternate screen, during a synchronized frame, or while the size changes. Slice 3 changes the watch for this.
+
+## Known small things, not planned in a slice
+
+- Settings → iPhone & iPad: a device list that finishes loading late replaces the message saying why a removal failed. The device stays listed.
+- `kage host device pair` with missing arguments doesn't remove an expired pairing key line. sshd refuses that key all the same.
 
 ## Slices (one contract each)
 
