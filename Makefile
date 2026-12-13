@@ -196,3 +196,9 @@ check-app-deinits: # Check the Debug app and CLI already built (by make test or 
 	./scripts/check-isolated-deinits.sh "$(DEBUG_APP_BUNDLE)"/Contents/MacOS/* "$(DEBUG_APP_BUNDLE)"/Contents/Resources/bin/supacode
 
 test: export TEST_RUNNER_SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH ?= $(shell sysctl -n hw.ncpu)
+
+.PHONY: check-ios
+check: check-ios
+check-ios: # Format and lint the iOS app
+	mise exec -- swift-format --parallel --in-place --recursive --configuration ./.swift-format.json ios/KageMobile ios/KageMobileKit ios/KageMobileTests
+	cd ios && mise exec -- swiftlint lint --quiet --config .swiftlint.yml
