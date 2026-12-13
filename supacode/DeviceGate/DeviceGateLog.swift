@@ -25,10 +25,12 @@ nonisolated struct DeviceGateLog: Sendable {
 
   nonisolated enum Problem: Error, Sendable { case unwritable }
 
+  static let pairingAccess = "pairing"
+
   var url: URL
   var device: String
   var deviceID: UUID
-  var access: DeviceAccess
+  var access: String
   var from: String?
   var now: @Sendable () -> Date = { Date() }
 
@@ -40,7 +42,7 @@ nonisolated struct DeviceGateLog: Sendable {
 
   private func write(_ event: Event, action: String? = nil, target: String? = nil, reason: String? = nil) throws {
     let entry = Entry(
-      time: now().ISO8601Format(), device: device, deviceID: deviceID.uuidString.lowercased(), access: access.rawValue,
+      time: now().ISO8601Format(), device: device, deviceID: deviceID.uuidString.lowercased(), access: access,
       event: event, from: from, action: action, target: target.map { String($0.prefix(Self.longestTarget)) },
       reason: reason)
     let line = try JSONEncoder().encode(entry) + Data("\n".utf8)

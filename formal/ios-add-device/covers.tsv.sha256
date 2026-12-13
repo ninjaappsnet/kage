@@ -1,0 +1,14 @@
+supacode/Features/DeviceAccess/DeviceSettingsFeature.swift	^    var canAddDevice:	9bd0ea617d9a45807d62395045fe2645588b01b66c75e7e7b86a7a7b1dfaa5ea
+supacode/Features/DeviceAccess/DeviceSettingsFeature.swift	^  struct Pairing:	8e1bdb538cb9400140221601aea3391f65664b0ea7ff601a1672b9b353a9ce8f
+supacode/Features/DeviceAccess/DeviceSettingsFeature.swift	^      case \.addDeviceTapped:	8e88691580b366df790a9e32d3c26350d206aee630d30f6f902a7fbde3c1f284
+supacode/Features/DeviceAccess/DeviceSettingsFeature.swift	^      case \.pairingStarted\(\.success	363cb2bab1b67e89341d056e2364297224b4cf710230fe702e5f20fdb8c20d14
+supacode/Features/DeviceAccess/DeviceSettingsFeature.swift	^      case \.pairingStarted\(\.failure	faafd0f75b40dc3ff0eaad86bd45919bc0d4f5251afe8725b019f80183d857ea
+supacode/Features/DeviceAccess/DeviceSettingsFeature.swift	^      case \.confirmTapped:	7c8adeeb2dceb33c3da195fe0a0514ff8b7f73e50193099d56fb0e9a7a85eb70
+supacode/Features/DeviceAccess/DeviceSettingsFeature.swift	^      case \.confirmFinished\(let window, \.success	4dab3535e2aaa3f258ba8bf4f4e1479ba45fcc6f482f1f20503a2c5d93e557f8
+supacode/Features/DeviceAccess/DeviceSettingsFeature.swift	^      case \.confirmFinished\(let window, \.failure	e9e92d87cfdf154c0007930f9263fcd82bb8732eb116578dc0a196e8ec0e89c9
+supacode/Features/DeviceAccess/DeviceSettingsFeature.swift	^      case \.cancelTapped:	6d935a53ecd503be64c54a240cb141916d9371a3100c733118fc788492811754
+supacode/Features/DeviceAccess/DeviceSettingsFeature.swift	^      case \.windowExpired\(	14306d7273cba5ee37775134c2cb71b2da7a921a31cc3080a9a5b3b44d82826b
+supacode/Features/DeviceAccess/DeviceSettingsFeature.swift	^      case \.cancelFinished\(let window, \.success	876146141662d2e8eb1fab12ff3914aeb9a361d98248b27d6be8972c0c6465b4
+supacode/Features/DeviceAccess/DeviceSettingsFeature.swift	^      case \.cancelFinished\(let window, \.failure\(let	c8dc11ac5dc2d9db9875cc9a1e99774ff4679b318498d85f8e5f3059fc3fe690
+supacode/Features/DeviceAccess/DeviceSettingsFeature.swift	^      case \.removeFinished\(\.success	f57e501d589bde4bed1b9687774f7c69169c90c895de2ab2ccb4a3450f348c30
+supacode/Features/DeviceAccess/DeviceSettingsFeature.swift	^  private func loadDevices	badbd05c9ccebe625ad962f4a53f358cc986857395f0cbfc1f78a95d7d7d0255

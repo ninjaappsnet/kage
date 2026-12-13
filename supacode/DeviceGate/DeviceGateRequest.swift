@@ -81,36 +81,17 @@ nonisolated enum DeviceGateRequest: Equatable, Sendable {
     guard let command, !command.isEmpty else { return .failure(.noCommand) }
     let words = command.split(separator: " ", omittingEmptySubsequences: false).map(String.init)
     guard words.first == protocolWord else { return .failure(.unknownAction) }
-    guard command.utf8.count <= longestCommand, words.count > 1, words.allSatisfy(isPlain) else {
+    guard command.utf8.count <= longestCommand, words.count > 1, words.allSatisfy(DeviceGateWord.isPlain) else {
       return .failure(.malformed)
     }
     var arguments: [String] = []
     for word in words.dropFirst(2) {
-      guard let decoded = word.removingPercentEncoding, !decoded.unicodeScalars.contains(where: isControl) else {
-        return .failure(.malformed)
-      }
+      guard let decoded = DeviceGateWord.decode(word) else { return .failure(.malformed) }
       arguments.append(decoded)
     }
     guard let action = DeviceGateAction(rawValue: words[1]) else { return .failure(.unknownAction) }
     guard let request = action.request(arguments) else { return .failure(.malformed) }
     return .success(request)
-  }
-
-  private static func isPlain(_ word: String) -> Bool {
-    !word.isEmpty
-      && word.utf8.allSatisfy { byte in
-        switch byte {
-        case UInt8(ascii: "a")...UInt8(ascii: "z"), UInt8(ascii: "A")...UInt8(ascii: "Z"),
-          UInt8(ascii: "0")...UInt8(ascii: "9"), UInt8(ascii: "."), UInt8(ascii: "_"), UInt8(ascii: "~"),
-          UInt8(ascii: "%"), UInt8(ascii: "-"):
-          true
-        default: false
-        }
-      }
-  }
-
-  private static func isControl(_ scalar: Unicode.Scalar) -> Bool {
-    scalar.properties.generalCategory == .control || scalar.properties.generalCategory == .lineSeparator
   }
 }
 

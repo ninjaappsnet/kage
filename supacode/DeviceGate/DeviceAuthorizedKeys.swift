@@ -19,6 +19,10 @@ nonisolated enum DeviceAuthorizedKeys {
 
   static func removing(_ id: UUID, from contents: Data) -> Data {
     let endings = DeviceAccess.allCases.map { Data((" " + marker(id, $0)).utf8) }
+    return keeping(in: contents) { text in !endings.contains(where: { text.suffix($0.count) == $0 }) }
+  }
+
+  static func keeping(in contents: Data, where keeps: (Data.SubSequence) -> Bool) -> Data {
     var kept = Data()
     var rest = contents[...]
     while !rest.isEmpty {
@@ -26,7 +30,7 @@ nonisolated enum DeviceAuthorizedKeys {
       let line = rest[rest.startIndex..<(end ?? rest.endIndex)]
       let text = line.last == UInt8(ascii: "\r") ? line.dropLast() : line
       let next = end.map { rest.index(after: $0) } ?? rest.endIndex
-      if !endings.contains(where: { text.suffix($0.count) == $0 }) {
+      if keeps(text) {
         kept.append(rest[rest.startIndex..<next])
       }
       rest = rest[next...]

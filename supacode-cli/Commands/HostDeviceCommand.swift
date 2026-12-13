@@ -6,7 +6,7 @@ extension HostCommand {
     static let configuration = CommandConfiguration(
       commandName: "device",
       abstract: "Add, list or remove the iPhones and iPads that may use this Mac's Kage.",
-      subcommands: [Add.self, List.self, Remove.self]
+      subcommands: [Add.self, List.self, Remove.self, Pair.self]
     )
 
     static var registry: DeviceRegistry { DeviceRegistry(paths: paths) }

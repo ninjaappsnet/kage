@@ -55,38 +55,69 @@ nonisolated struct DeviceRegistry: Sendable {
   let paths: DevicePaths
   var end: @Sendable (Set<ProcessIdentity>) -> Void = ProcessIdentity.end
   var observe: @Sendable (DeviceConnectionStep, UUID) -> Void = { _, _ in }
+  var wroteAuthorizedKeys: @Sendable (Data) -> Void = { _ in }
 
   func devices() throws -> [PairedDevice] { try load().devices }
 
   func add(
     name: String, viewKey: DeviceKey, typingKey: DeviceKey, cliPath: String, id: UUID = UUID(), now: Date = Date()
   ) throws -> PairedDevice {
+    try Self.validate(name: name, viewKey: viewKey, typingKey: typingKey, cliPath: cliPath)
+    let device = PairedDevice(id: id, name: name, viewKey: viewKey, typingKey: typingKey, addedAt: now)
+    try locked { try insert(device, cliPath: cliPath) }
+    return device
+  }
+
+  static func validate(name: String, viewKey: DeviceKey, typingKey: DeviceKey, cliPath: String) throws {
     guard (1...64).contains(name.count), name.unicodeScalars.allSatisfy({ $0.properties.generalCategory != .control })
     else { throw DeviceRegistryProblem.invalidName }
     guard viewKey != typingKey else { throw DeviceRegistryProblem.sameKeys }
     guard DeviceAuthorizedKeys.isSafe(cliPath: cliPath) else { throw DeviceRegistryProblem.unsafeCLIPath }
-    let device = PairedDevice(id: id, name: name, viewKey: viewKey, typingKey: typingKey, addedAt: now)
-    try locked {
-      let before = try load()
-      let existing = try readIfPresent(paths.authorizedKeys)
-      let current = existing ?? Data()
-      guard ![viewKey, typingKey].contains(where: { DeviceAuthorizedKeys.mentions($0, in: current) }) else {
-        throw DeviceRegistryProblem.keyInUse
-      }
-      var after = before
-      after.devices.append(device)
-      if existing == nil { after.createdAuthorizedKeys = true }
-      try save(after)
-      do {
-        try makeFolder(paths.sshFolder)
-        try PrivateFile.replace(
-          paths.authorizedKeys, with: DeviceAuthorizedKeys.adding(device, cliPath: cliPath, to: current))
-      } catch {
-        try save(before)
-        throw error
-      }
+  }
+
+  func insert(_ device: PairedDevice, cliPath: String, editing edit: (Data) -> Data = { $0 }) throws {
+    let before = try load()
+    let existing = try readIfPresent(paths.authorizedKeys)
+    let current = DeviceAuthorizedKeys.removing(device.id, from: existing ?? Data())
+    let others = before.devices.filter { $0.id != device.id }
+    let taken = others.flatMap { [$0.viewKey, $0.typingKey] }
+    guard
+      ![device.viewKey, device.typingKey].contains(where: {
+        taken.contains($0) || DeviceAuthorizedKeys.mentions($0, in: current)
+      })
+    else { throw DeviceRegistryProblem.keyInUse }
+    var after = before
+    if others.count == before.devices.count { after.devices.append(device) }
+    if existing == nil { after.createdAuthorizedKeys = true }
+    try save(after)
+    do {
+      try makeFolder(paths.sshFolder)
+      try writeAuthorizedKeys(DeviceAuthorizedKeys.adding(device, cliPath: cliPath, to: edit(current)))
+    } catch {
+      try save(before)
+      throw error
     }
-    return device
+  }
+
+  func prependToAuthorizedKeys(_ lines: Data) throws {
+    let existing = try readIfPresent(paths.authorizedKeys)
+    if existing == nil {
+      var contents = try load()
+      contents.createdAuthorizedKeys = true
+      try save(contents)
+    }
+    try makeFolder(paths.sshFolder)
+    try writeAuthorizedKeys(lines + (existing ?? Data()))
+  }
+
+  func editAuthorizedKeys(_ edit: (Data) -> Data) throws {
+    guard let existing = try readIfPresent(paths.authorizedKeys) else { return }
+    let rest = edit(existing)
+    guard rest != existing else { return }
+    var contents = try load()
+    let wasCreated = contents.createdAuthorizedKeys
+    try store(rest, &contents)
+    if contents.createdAuthorizedKeys != wasCreated { try save(contents) }
   }
 
   func remove(_ id: UUID) throws {
@@ -99,16 +130,25 @@ nonisolated struct DeviceRegistry: Sendable {
     var contents = try load()
     guard contents.devices.contains(where: { $0.id == id }) else { throw DeviceRegistryProblem.unknownDevice }
     if let existing = try readIfPresent(paths.authorizedKeys) {
-      let rest = DeviceAuthorizedKeys.removing(id, from: existing)
-      if rest.isEmpty, contents.createdAuthorizedKeys {
-        try FileManager.default.removeItem(at: PrivateFile.target(of: paths.authorizedKeys))
-        contents.createdAuthorizedKeys = false
-      } else {
-        try PrivateFile.replace(paths.authorizedKeys, with: rest)
-      }
+      try store(DeviceAuthorizedKeys.removing(id, from: existing), &contents)
     }
     contents.devices.removeAll { $0.id == id }
     try save(contents)
+  }
+
+  private func store(_ rest: Data, _ contents: inout Contents) throws {
+    if rest.isEmpty, contents.createdAuthorizedKeys {
+      try FileManager.default.removeItem(at: PrivateFile.target(of: paths.authorizedKeys))
+      contents.createdAuthorizedKeys = false
+      wroteAuthorizedKeys(rest)
+    } else {
+      try writeAuthorizedKeys(rest)
+    }
+  }
+
+  private func writeAuthorizedKeys(_ contents: Data) throws {
+    try PrivateFile.replace(paths.authorizedKeys, with: contents)
+    wroteAuthorizedKeys(contents)
   }
 
   func connect(_ id: UUID, process: pid_t = getpid()) throws -> PairedDevice {
@@ -182,19 +222,20 @@ nonisolated struct DeviceRegistry: Sendable {
     }
   }
 
-  private func load() throws -> Contents {
+  func load() throws -> Contents {
     guard let data = try readIfPresent(paths.registry) else { return Contents() }
     return try JSONDecoder().decode(Contents.self, from: data)
   }
 
-  private func save(_ contents: Contents) throws {
+  func save(_ contents: Contents) throws {
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
     try makeFolder(paths.folder)
     try PrivateFile.replace(paths.registry, with: try encoder.encode(contents))
   }
 
-  private func readIfPresent(_ url: URL) throws -> Data? {
+  func readIfPresent(_ url: URL) throws -> Data? {
+    guard FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) else { return nil }
     do {
       return try Data(contentsOf: url)
     } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
@@ -202,12 +243,12 @@ nonisolated struct DeviceRegistry: Sendable {
     }
   }
 
-  private func makeFolder(_ url: URL) throws {
+  func makeFolder(_ url: URL) throws {
     try FileManager.default.createDirectory(
       at: url, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
   }
 
-  private func locked<Value>(_ body: () throws -> Value) throws -> Value {
+  func locked<Value>(_ body: () throws -> Value) throws -> Value {
     try makeFolder(paths.folder)
     let path = paths.lock.path(percentEncoded: false)
     let descriptor = open(path, O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0o600)
@@ -221,11 +262,17 @@ nonisolated enum PrivateFile {
   static func target(of url: URL) -> URL {
     var current = url
     for _ in 0..<16 {
-      guard let link = try? FileManager.default.destinationOfSymbolicLink(atPath: current.path(percentEncoded: false))
-      else { return current }
+      guard let link = linkDestination(current) else { return current }
       current = URL(filePath: link, relativeTo: current.deletingLastPathComponent()).absoluteURL
     }
     return current
+  }
+
+  private static func linkDestination(_ url: URL) -> String? {
+    var buffer = [CChar](repeating: 0, count: Int(PATH_MAX))
+    let length = readlink(url.path(percentEncoded: false), &buffer, buffer.count)
+    guard length > 0 else { return nil }
+    return FileManager.default.string(withFileSystemRepresentation: buffer, length: length)
   }
 
   static func replace(_ url: URL, with data: Data) throws {

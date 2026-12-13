@@ -18,6 +18,9 @@ CONSTANTS Windows, MaxRequests, MaxSends, Attackers, Colliding
 \* some attacker key pair (Colliding) can land on the real phone's code.
 Phones == {"phone"} \cup Attackers
 
+\* A device that was paired before any of these windows opened.
+Before == 0
+
 Code(p) == IF p = "phone" \/ p \in Colliding THEN "phone" ELSE p
 
 VARIABLES
@@ -28,7 +31,7 @@ VARIABLES
   inFlight,   \* set of <<w, p>>: authenticated connections whose request the gate has not handled
   sends,      \* number of connections opened so far (bound)
   shown,      \* per window: the real phone shows its code for that window
-  devices     \* set of <<w, p>>: devices added by window w
+  devices     \* set of <<w, p>>: paired phones, with the window that added each
 
 vars == <<window, keyLine, expired, requests, inFlight, sends, shown, devices>>
 
@@ -40,7 +43,7 @@ Init ==
   /\ inFlight = {}
   /\ sends = 0
   /\ shown = [w \in Windows |-> FALSE]
-  /\ devices = {}
+  /\ devices = {<<Before, "tablet">>}
 
 Close(w) ==
   /\ window' = [window EXCEPT ![w] = "closed"]
@@ -79,14 +82,14 @@ Submit(w, p) ==
 Matching(w) == {p \in requests[w] : Code(p) = Code("phone")}
 
 \* DevicePairing.confirm with the code the real phone shows, under the registry lock:
-\* it adds the one request with that code; two requests with that code add nothing.
+\* it adds the one request with that code; two requests with that code add nothing. A
+\* phone that is already paired (the same two keys) keeps the entry it has.
 Confirm(w) ==
   /\ shown[w]
   /\ window[w] = "open"
   /\ ~expired[w]
   /\ Cardinality(Matching(w)) = 1
-  /\ \A d \in devices : d[2] \notin Matching(w)
-  /\ devices' = devices \cup {<<w, p>> : p \in Matching(w)}
+  /\ devices' = devices \cup {<<w, p>> : p \in {q \in Matching(w) : \A d \in devices : d[2] # q}}
   /\ Close(w)
   /\ UNCHANGED <<expired, requests, inFlight, sends, shown>>
 
@@ -118,13 +121,21 @@ Spec == Init /\ [][Next]_vars
 
 TypeOK ==
   /\ window \in [Windows -> {"none", "open", "closed"}]
-  /\ devices \subseteq Windows \X Phones
+  /\ devices \subseteq (Windows \X Phones) \cup {<<Before, "tablet">>}
 
 \* Harm: someone who photographed the QR code gets a key into the Mac.
-OnlyTheConfirmedPhone == \A d \in devices : d[2] = "phone"
+OnlyTheConfirmedPhone == \A d \in devices : d[1] # Before => d[2] = "phone"
 
 \* Harm: one Add Device lets two keys in.
 AtMostOnePerWindow == \A w \in Windows : Cardinality({d \in devices : d[1] = w}) <= 1
+
+\* Harm: one phone is listed twice, so removing it once leaves it a way in.
+ListedOnce == \A d, e \in devices : d[2] = e[2] => d = e
+
+\* Harm: a phone that lost its list of Macs can never pair with this Mac again.
+TheRightCodeAlwaysWorks ==
+  \A w \in Windows :
+    (shown[w] /\ window[w] = "open" /\ ~expired[w] /\ Cardinality(Matching(w)) = 1) => ENABLED Confirm(w)
 
 \* Harm: a request beyond the cap fills the Mac's list; the cap bounds guessing.
 RequestCap == \A w \in Windows : Cardinality(requests[w]) <= MaxRequests
@@ -132,7 +143,11 @@ RequestCap == \A w \in Windows : Cardinality(requests[w]) <= MaxRequests
 \* Harm: the pairing key keeps a way into the Mac after the window is gone.
 NoKeyLineAfterClose == \A w \in Windows : window[w] # "open" => ~keyLine[w]
 
-Safety == TypeOK /\ OnlyTheConfirmedPhone /\ AtMostOnePerWindow /\ RequestCap /\ NoKeyLineAfterClose
+\* Harm: the Mac says it paired the phone and the phone still can't connect.
+ConfirmPairs == [][\A w \in Windows : Confirm(w) => \E d \in devices' : d[2] = "phone"]_vars
+
+\* Harm: pairing a phone again takes another device off the list.
+NoDeviceLost == [][devices \subseteq devices']_vars
 
 \* Harm: a late, repeated or post-close request changes a window's devices or requests.
 NothingAfterClose ==

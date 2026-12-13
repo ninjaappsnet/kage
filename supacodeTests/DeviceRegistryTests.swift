@@ -282,6 +282,18 @@ nonisolated struct DeviceRegistryTests {
     #expect(try String(contentsOf: paths.authorizedKeys, encoding: .utf8) == "ssh-rsa OLD a\r\n")
   }
 
+  @Test func aRelativeLinkIsFollowedFromItsOwnFolder() throws {
+    defer { cleanUp() }
+    let real = paths.home.appending(path: "dotfiles/kéys")
+    try FileManager.default.createDirectory(at: real.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try Data("ssh-rsa OLD a\n".utf8).write(to: real)
+    let link = paths.authorizedKeys.path(percentEncoded: false)
+    try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: "../dotfiles/kéys")
+    let device = try add()
+    #expect(try String(contentsOf: real, encoding: .utf8).contains(device.viewKey.text))
+    #expect(try FileManager.default.destinationOfSymbolicLink(atPath: link) == "../dotfiles/kéys")
+  }
+
   @Test func aDanglingLinkStaysALink() throws {
     defer { cleanUp() }
     let target = paths.home.appending(path: "keys")

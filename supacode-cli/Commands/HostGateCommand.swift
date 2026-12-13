@@ -10,14 +10,26 @@ extension HostCommand {
     )
 
     @Option(name: .long, help: "The device's id.")
-    var device: String
+    var device: String?
 
     @Option(name: .long, help: "view or typing.")
-    var access: String
+    var access: String?
+
+    @Option(name: .long, help: "The pairing window's id.")
+    var pairing: String?
 
     func run() throws {
       signal(SIGPIPE, SIG_IGN)
-      guard let id = UUID(uuidString: device), let access = DeviceAccess(rawValue: access) else {
+      if let pairing {
+        guard device == nil, access == nil, let window = UUID(uuidString: pairing) else {
+          throw ValidationError("Not a pairing window.")
+        }
+        let gate = DevicePairingGate(
+          window: window, paths: HostCommand.Device.paths, environment: ProcessInfo.processInfo.environment)
+        Darwin.exit(gate.run())
+      }
+      guard let id = device.flatMap(UUID.init(uuidString:)), let access = access.flatMap(DeviceAccess.init(rawValue:))
+      else {
         throw ValidationError("Not a device.")
       }
       let gate = DeviceGate(
@@ -81,7 +93,7 @@ nonisolated struct DeviceGate {
 
   private func log(named name: String) -> DeviceGateLog {
     let from = environment["SSH_CONNECTION"]?.split(separator: " ").first.map(String.init)
-    return DeviceGateLog(url: paths.log, device: name, deviceID: id, access: access, from: from)
+    return DeviceGateLog(url: paths.log, device: name, deviceID: id, access: access.rawValue, from: from)
   }
 
   private func answer(_ log: DeviceGateLog) throws -> Int32 {
