@@ -1,6 +1,6 @@
 # Kage for iPhone and iPad
 
-Status, 2026-12-13, branch `feat/ios-app`: slice 1 (the device gate on the Mac: `kage host device` and `kage host gate`, commits 0c1d9430 and c74a0649) and slice 2 (pairing and connection: the iOS app in `ios/`, Settings → iPhone & iPad, `kage host device pair`; commits 826e660a, f532ff4e and b372a45f) are done, every rule of both contracts proven by independent verification. Slice 3 (projects and live screen, view-only; 1e0c445e and 37bc382f) is done and proven the same way; its models are in `formal/ios-connection/` and `formal/ios-session-watch/`. Slice 7 (files) is being built, slices 4 to 6 have contracts, slice 4 also a model in `formal/ios-typing-lock/`. Slice 8 is not started.
+Status, 2026-12-13, branch `feat/ios-app`: slice 1 (the device gate on the Mac: `kage host device` and `kage host gate`, commits 0c1d9430 and c74a0649) and slice 2 (pairing and connection: the iOS app in `ios/`, Settings → iPhone & iPad, `kage host device pair`; commits 826e660a, f532ff4e and b372a45f) are done, every rule of both contracts proven by independent verification. Slice 3 (projects and live screen, view-only; 1e0c445e and 37bc382f) is done and proven the same way; its models are in `formal/ios-connection/` and `formal/ios-session-watch/`. Slice 7 (project files, read-only) is done and proven the same way; it also changed when a connection is given up (see below). Slice 4 (typing, model in `formal/ios-typing-lock/`) is built and being proven, slices 5 and 6 are being built, slice 8 (an archive ready for TestFlight) is built and waits for the others.
 
 ## Goal
 
@@ -53,6 +53,9 @@ Use Kage from an iPhone or iPad: connect to Macs running Kage, see their project
 - A Mac whose list of host keys changed between two pairings is listed twice on the device, and both entries connect until one is forgotten.
 - The live screen can miss the end of a very large burst (seen from about 500 KB) printed right before a session exits: zmx drops what a reader hasn't taken by then. The gate keeps about the newest 15 MB it reads while it waits for a screen.
 - A visible screen too large for one 16 MB frame (seen at 500 rows by 1,000 columns with another colour in every cell) ends the live screen with an error.
+- On a slow connection the live screen lags behind by what is queued on the way, about 20 seconds at 100 KB/s, and a folder opened while a tab keeps printing takes about a minute.
+- If only the file browser's connection to the Mac hangs, "Loading…" lasts 3 minutes. Leaving the page ends it at once.
+- What is still on the way for something the user left counts as a working connection only in reads over 1,024 bytes, so a connection with very small packets can be dropped and opened again.
 
 ## Slices (one contract each)
 
