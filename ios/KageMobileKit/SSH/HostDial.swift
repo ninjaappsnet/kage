@@ -14,6 +14,7 @@ struct HostDial: Hashable, Sendable {
     case sends(Int)
     case accepted(Int)
     case refusedLogin(Int)
+    case fails(Int)
     case findDeadline
     case loginDeadline
     case cancelled
@@ -52,6 +53,7 @@ struct HostDial: Hashable, Sendable {
     case .sends(let address): sends(address)
     case .accepted(let address): isLoggingIn(address) ? finish(.connected(address)) : []
     case .refusedLogin(let address): isLoggingIn(address) ? finish(.failed(.notAccepted)) : [.close(address)]
+    case .fails(let address): isSigning(address) ? finish(.failed(.keyUnusable)) : []
     case .findDeadline: isLooking ? finish(.failed(sawOtherKey ? .hostIdentityChanged : .timedOut)) : []
     case .loginDeadline: isRunning && claimed != nil ? finish(.failed(.timedOut)) : []
     case .cancelled: isRunning ? finish(.cancelled) : []
@@ -61,6 +63,8 @@ struct HostDial: Hashable, Sendable {
   private var isRunning: Bool { outcome == nil }
   private var isLooking: Bool { isRunning && claimed == nil }
   private var isSettled: Bool { connections.allSatisfy { $0 == .closed } }
+
+  private func isSigning(_ address: Int) -> Bool { isRunning && connections[address] == .signing }
 
   private func isLoggingIn(_ address: Int) -> Bool { isRunning && claimed == address && connections[address] == .login }
 

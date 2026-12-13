@@ -5,14 +5,18 @@ import NIOSSH
 @DependencyClient
 public struct DeviceKeysClient: Sendable {
   public var keys: @Sendable () async throws -> DeviceKeys
+  public var freshKeys: @Sendable () async throws -> DeviceKeys
 }
 
 extension DeviceKeysClient: DependencyKey {
-  public static let liveValue = DeviceKeysClient(keys: {
+  public static let liveValue = DeviceKeysClient(
+    keys: { try liveStore.keys() }, freshKeys: { try liveStore.freshKeys() })
+
+  private static var liveStore: DeviceKeyStore {
     @Dependency(\.enclaveKeyFactory) var factory
     @Dependency(\.deviceKeychain) var keychain
-    return try DeviceKeyStore(factory: factory, keychain: keychain).keys()
-  })
+    return DeviceKeyStore(factory: factory, keychain: keychain)
+  }
 }
 
 extension EnclaveKeyFactory: DependencyKey {
@@ -24,7 +28,8 @@ extension EnclaveKeyFactory: DependencyKey {
 extension DeviceKeychain: DependencyKey {
   public static let liveValue = live
   public static let testValue = DeviceKeychain(
-    read: unimplemented("DeviceKeychain.read"), add: unimplemented("DeviceKeychain.add"))
+    read: unimplemented("DeviceKeychain.read"), add: unimplemented("DeviceKeychain.add"),
+    delete: unimplemented("DeviceKeychain.delete"))
 }
 
 @DependencyClient

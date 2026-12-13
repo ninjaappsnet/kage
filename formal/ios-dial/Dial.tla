@@ -8,7 +8,9 @@
    gets the user name and the key; the others are closed. Closing is not
    immediate: a connection told to close can still become ready. Finding the Mac
    has 5 seconds; the claimed connection then has its own limit, because Face ID
-   can hold up the signature. The caller may give up at any moment. *)
+   can hold up the signature. The signature can fail: Face ID was cancelled or
+   didn't recognise the person, or the enrolled faces changed. The caller may give
+   up at any moment. *)
 EXTENDS Naturals, FiniteSets
 
 CONSTANTS Addresses
@@ -23,7 +25,7 @@ VARIABLES
   offered,   \* addresses that were sent the user name and key
   changed,   \* a connection showed a host key that isn't pinned
   late,      \* the 5 seconds for finding the Mac have passed
-  result     \* "running" | "connected" | "notAccepted" | "identityChanged" | "timedOut" | "unreachable" | "closed" | "cancelled"
+  result     \* "running" | "connected" | "notAccepted" | "identityChanged" | "timedOut" | "unreachable" | "closed" | "keyUnusable" | "cancelled"
 
 vars == <<kind, conn, told, claimed, offered, changed, late, result>>
 
@@ -82,6 +84,14 @@ Signed(a) ==
           /\ UNCHANGED offered
   /\ UNCHANGED <<kind, told, claimed, changed, late, result>>
 
+\* The key couldn't sign, so nothing was sent. The signature blocks the connection's
+\* thread, so nothing else can fail there meanwhile; every other failure is Closes.
+CannotSign(a) ==
+  /\ conn[a] = "signing"
+  /\ conn' = [conn EXCEPT ![a] = "closed"]
+  /\ IF Running THEN Finish("keyUnusable", {}) ELSE UNCHANGED <<told, result>>
+  /\ UNCHANGED <<kind, claimed, offered, changed, late>>
+
 Settled(after) == \A b \in Addresses : after[b] = "closed"
 
 \* Another host key, only key types the app doesn't know, or a pinned key without
@@ -139,7 +149,8 @@ Cancel ==
 Next ==
   \/ Deadline \/ NoAnswer \/ Cancel
   \/ \E a \in Addresses :
-       Connected(a) \/ PinnedKey(a) \/ Ask(a) \/ Signed(a) \/ OtherKey(a) \/ Closes(a) \/ Accepted(a) \/ Refused(a)
+       Connected(a) \/ PinnedKey(a) \/ Ask(a) \/ Signed(a) \/ CannotSign(a) \/ OtherKey(a) \/ Closes(a)
+       \/ Accepted(a) \/ Refused(a)
 
 Fairness ==
   /\ WF_vars(Deadline) /\ WF_vars(NoAnswer)
@@ -164,6 +175,13 @@ NotMasked == result = "identityChanged" => claimed = None /\ (late \/ Settled(co
 
 \* Harm: the app says the Mac is away when something posed as it.
 SaysSo == (result \in {"timedOut", "unreachable"} /\ claimed = None) => ~changed
+
+\* Harm: the app blames this device's key, and stops trying, when the network failed, the Mac
+\* refused the key, or a stranger answered.
+KeyBlamed == result = "keyUnusable" => claimed # None /\ offered = {}
+
+\* Harm: after Face ID was cancelled, the same attempt asks for it again for another address.
+OneClaim == [][claimed # None => claimed' = claimed]_vars
 
 \* Harm: a late event changes what the caller was told, or the app decides to send the key after
 \* it gave up. A key it decided to send just before can still leave the device just after.

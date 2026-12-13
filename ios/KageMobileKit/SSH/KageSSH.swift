@@ -34,6 +34,7 @@ public enum KageSSHError: LocalizedError, Equatable, Sendable {
   case timedOut
   case noAnswer
   case closed
+  case keyUnusable
 
   public var errorDescription: String? {
     switch self {
@@ -44,6 +45,9 @@ public enum KageSSHError: LocalizedError, Equatable, Sendable {
     case .timedOut: "The Mac didn't answer in time."
     case .noAnswer: "The Mac didn't finish answering in time."
     case .closed: "The Mac closed the connection."
+    case .keyUnusable:
+      "This device couldn't use its key, so Kage stopped connecting. Tap Try Again to be asked again. If Face ID or "
+        + "Touch ID was set up again since pairing, forget every Mac on this device and pair again."
     }
   }
 

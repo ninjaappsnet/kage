@@ -71,10 +71,15 @@ struct KageWireRoundTripTests {
 
   @Test
   func framesTheMacWritesAreReadInOrder() throws {
-    var buffer = Data([1, 0, 0, 0, 4, 0, 24, 0, 80, 2, 0, 0, 0, 2, 104, 105, 3, 0, 0, 0, 0])
+    var buffer = Data([1, 0, 0, 0, 6, 0, 24, 0, 80, 104, 105, 2, 0, 0, 0, 2, 104, 105, 3, 0, 0, 0, 0])
     var seen: [DeviceWatchFrame] = []
-    while let (frame, _) = try DeviceWatchFrame.next(&buffer) { seen.append(frame) }
-    #expect(seen == [.size, .output, .ended])
+    var screens: [DeviceWatchScreen?] = []
+    while let (frame, payload) = try DeviceWatchFrame.next(&buffer) {
+      seen.append(frame)
+      if frame == .screen { screens.append(DeviceWatchScreen(payload: payload)) }
+    }
+    #expect(seen == [.screen, .output, .ended])
+    #expect(screens == [DeviceWatchScreen(rows: 24, columns: 80, content: Data("hi".utf8))])
     #expect(buffer.isEmpty)
   }
 }

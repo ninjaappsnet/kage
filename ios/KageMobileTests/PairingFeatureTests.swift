@@ -2,6 +2,7 @@ import ComposableArchitecture
 import CryptoKit
 import Foundation
 import NIOSSH
+import Security
 import Testing
 
 @testable import KageMobileKit
@@ -9,6 +10,8 @@ import Testing
 @MainActor
 @Suite(.serialized)
 struct PairingFeatureTests {
+  private typealias Failure = PairingFeature.Failure
+
   @Test
   func theFlowPairsWithAMacThatAnswersLikeKageOverRealSSH() async throws {
     let mac = try KageE2E()
@@ -19,18 +22,16 @@ struct PairingFeatureTests {
       id: UUID(), key: pairing.rawRepresentation, macName: "Fake", user: mac.user, port: mac.port,
       addresses: ["127.0.0.1"], hostKeys: [try mac.hostKey], expiresAt: Date().addingTimeInterval(300))
     let keys = SoftwareDeviceKeys.make()
+    let list = PairedMacList(keychain: MemoryMacsKeychain().client, service: "test")
     let logBefore = mac.sshdLog.count
     let store = TestStore(
-      initialState: withDependencies {
-        $0.defaultFileStorage = .inMemory
-      } operation: {
-        PairingFeature.State(deviceName: "Contract iPhone")
-      }
+      initialState: PairingFeature.State(deviceName: "Contract iPhone")
     ) {
       PairingFeature()
     } withDependencies: {
       $0.deviceKeys = DeviceKeysClient(keys: { keys })
       $0.macConnection = .liveValue
+      $0.pairedMacList = list
       $0.continuousClock = ImmediateClock()
       $0.date = DateGenerator { Date() }
     }
@@ -56,6 +57,7 @@ struct PairingFeatureTests {
     try mac.authorize(keys.view.publicKey, command: "cat \(mac.folder.appending(path: "snapshot.json").path)")
     try mac.revoke(pairing.publicKey)
     await store.receive(\.macConfirmed, timeout: .seconds(30))
+    await store.receive(\.delegate)
     let since = mac.sshdLog.dropFirst(logBefore)
     #expect(since.components(separatedBy: "Connection closed by authenticating user").count - 1 <= 1)
     #expect(!since.contains("penalty"))
@@ -65,7 +67,7 @@ struct PairingFeatureTests {
     }
     #expect(snapshot.machineName == "Contract Mac")
     #expect(snapshot.repositories.map(\.name) == ["app", "notes"])
-    #expect(store.state.pairedMacs.map(\.macName) == ["Contract Mac"])
+    #expect(try list.macs().map(\.macName) == ["Contract Mac"])
     let screen = PairingScreen(store.state.step)
     #expect(screen.title == "Contract Mac")
     #expect(Self.rows(on: screen).map(\.name) == ["app", "notes"])
@@ -76,15 +78,12 @@ struct PairingFeatureTests {
     let invite = Self.invite(expiresAt: Date(timeIntervalSince1970: 1_800_000_000))
     let pairingKey = NIOSSHPrivateKey(p256Key: try P256.Signing.PrivateKey(rawRepresentation: invite.key))
     let keys = SoftwareDeviceKeys.make()
+    let list = PairedMacList(keychain: MemoryMacsKeychain().client, service: "test")
     let probes = LockIsolated(0)
     let snapshotAsks = LockIsolated(0)
     let clock = TestClock()
     let store = TestStore(
-      initialState: withDependencies {
-        $0.defaultFileStorage = .inMemory
-      } operation: {
-        PairingFeature.State(deviceName: "Contract iPhone")
-      }
+      initialState: PairingFeature.State(deviceName: "Contract iPhone")
     ) {
       PairingFeature()
     } withDependencies: {
@@ -105,6 +104,7 @@ struct PairingFeatureTests {
           if probe > 1 { throw KageSSHError.notAccepted }
         }
       )
+      $0.pairedMacList = list
       $0.continuousClock = clock
       $0.date = DateGenerator { Date(timeIntervalSince1970: 1_799_999_900) }
     }
@@ -118,9 +118,57 @@ struct PairingFeatureTests {
     #expect(store.state.step.isShowingCode)
     await clock.advance(by: PairingFeature.confirmationPollInterval)
     await store.receive(\.macConfirmed)
+    await store.receive(\.delegate)
     #expect(probes.value == 2)
     #expect(snapshotAsks.value == 1)
     #expect(store.state.step == .paired(MacSnapshot(machineName: "Studio", repositories: [])))
+  }
+
+  @Test
+  func withoutAMacEachPairingMakesNewKeysOnceAndUsesThemToTheEnd() async throws {
+    let phone = try PhoneWithKeys()
+    let old = try phone.keys.keys()
+    let first = try await phone.pair()
+    #expect(!first.isSent(of: old))
+    #expect(first.isSent(of: try phone.keys.keys()))
+    #expect(first.snapshotKey == (try phone.keys.keys().view.signingKey.publicKey))
+
+    try phone.forgetEveryMac()
+    let second = try await phone.pair()
+    #expect(second.view != first.view)
+    #expect(second.typing != first.typing)
+    #expect(second.snapshotKey == (try phone.keys.keys().view.signingKey.publicKey))
+  }
+
+  @Test
+  func startingOverWithoutAMacMakesNewKeysAgain() async throws {
+    let phone = try PhoneWithKeys()
+    let first = try await phone.ask()
+    let second = try await phone.ask()
+    #expect(second.view != first.view)
+    #expect(second.isSent(of: try phone.keys.keys()))
+  }
+
+  @Test
+  func theKeysStayWhileAMacIsPairedOrTheListOfMacsCannotBeRead() async throws {
+    let phone = try PhoneWithKeys()
+    let old = try phone.keys.keys()
+    _ = try phone.list.add(.studio("mini"))
+    #expect(try await phone.ask().isSent(of: old))
+    phone.listKeychain.fail(with: .keychain(errSecInteractionNotAllowed))
+    #expect(try await phone.ask().isSent(of: old))
+    phone.listKeychain.fail(with: nil)
+    try phone.forgetEveryMac()
+    phone.listKeychain.fail(with: .keychain(errSecInteractionNotAllowed))
+    #expect(try await phone.ask().isSent(of: old))
+  }
+
+  @Test
+  func whatIsSaidAboutAKeyThatCannotBeUsedTellsWhatHelps() {
+    for message in [KageSSHError.keyUnusable.localizedDescription, Failure.keyUnusable.localizedDescription] {
+      #expect(message.contains("Face ID or Touch ID"))
+      #expect(message.contains("forget every Mac on this device"))
+    }
   }
 
   @Test
@@ -128,15 +176,12 @@ struct PairingFeatureTests {
     let invite = Self.invite(expiresAt: Date(timeIntervalSince1970: 1_800_000_000))
     let clock = TestClock()
     let store = TestStore(
-      initialState: withDependencies {
-        $0.defaultFileStorage = .inMemory
-      } operation: {
-        PairingFeature.State(deviceName: "Contract iPhone")
-      }
+      initialState: PairingFeature.State(deviceName: "Contract iPhone")
     ) {
       PairingFeature()
     } withDependencies: {
       $0.deviceKeys = DeviceKeysClient(keys: { SoftwareDeviceKeys.make() })
+      $0.pairedMacList = PairedMacList(keychain: MemoryMacsKeychain().client, service: "test")
       $0.macConnection = MacConnectionClient(
         run: { command, _, _ in
           guard command == "kage1 snapshot" else { return KageSSHOutput(exitStatus: 0, output: Data()) }
@@ -157,20 +202,47 @@ struct PairingFeatureTests {
   }
 
   @Test
+  func aKeyThisDeviceCannotUseAfterTheMacPairedIsSaidWithTheWayToPairAgain() async throws {
+    let invite = Self.invite(expiresAt: Date(timeIntervalSince1970: 1_800_000_000))
+    let clock = TestClock()
+    let store = TestStore(
+      initialState: PairingFeature.State(deviceName: "Contract iPhone")
+    ) {
+      PairingFeature()
+    } withDependencies: {
+      $0.deviceKeys = DeviceKeysClient(keys: { SoftwareDeviceKeys.make() })
+      $0.pairedMacList = PairedMacList(keychain: MemoryMacsKeychain().client, service: "test")
+      $0.macConnection = MacConnectionClient(
+        run: { command, _, _ in
+          guard command == "kage1 snapshot" else { return KageSSHOutput(exitStatus: 0, output: Data()) }
+          throw KageSSHError.keyUnusable
+        },
+        authenticate: { _, _ in throw KageSSHError.notAccepted }
+      )
+      $0.continuousClock = clock
+      $0.date = DateGenerator { Date(timeIntervalSince1970: 1_799_999_900) }
+    }
+    store.exhaustivity = .off
+
+    await store.send(.inviteScanned(invite.text))
+    await store.receive(\.requestAnswered.success)
+    await clock.advance(by: PairingFeature.confirmationPollInterval)
+    await store.receive(\.pairingFailed)
+    #expect(store.state.step == .failed(PairingFeature.Failure.keyUnusable.localizedDescription))
+  }
+
+  @Test
   func thePhoneStopsWaitingForAnUnreachableMacOnceThePairingWindowHasExpired() async throws {
     let now = LockIsolated(Date(timeIntervalSince1970: 1_799_999_999))
     let invite = Self.invite(expiresAt: Date(timeIntervalSince1970: 1_800_000_000))
     let clock = TestClock()
     let store = TestStore(
-      initialState: withDependencies {
-        $0.defaultFileStorage = .inMemory
-      } operation: {
-        PairingFeature.State(deviceName: "Contract iPhone")
-      }
+      initialState: PairingFeature.State(deviceName: "Contract iPhone")
     ) {
       PairingFeature()
     } withDependencies: {
       $0.deviceKeys = DeviceKeysClient(keys: { SoftwareDeviceKeys.make() })
+      $0.pairedMacList = PairedMacList(keychain: MemoryMacsKeychain().client, service: "test")
       $0.macConnection = MacConnectionClient(
         run: { _, _, _ in KageSSHOutput(exitStatus: 0, output: Data()) },
         authenticate: { _, _ in throw KageSSHError.unreachable }
@@ -211,15 +283,12 @@ struct PairingFeatureTests {
   func aMacWithAnotherIdentityEndsPairingAndSaysSo() async throws {
     let invite = Self.invite(expiresAt: Date(timeIntervalSince1970: 1_800_000_000))
     let store = TestStore(
-      initialState: withDependencies {
-        $0.defaultFileStorage = .inMemory
-      } operation: {
-        PairingFeature.State(deviceName: "Contract iPhone")
-      }
+      initialState: PairingFeature.State(deviceName: "Contract iPhone")
     ) {
       PairingFeature()
     } withDependencies: {
       $0.deviceKeys = DeviceKeysClient(keys: { SoftwareDeviceKeys.make() })
+      $0.pairedMacList = PairedMacList(keychain: MemoryMacsKeychain().client, service: "test")
       $0.macConnection = MacConnectionClient(
         run: { _, _, _ in throw KageSSHError.hostIdentityChanged },
         authenticate: { _, _ in throw KageSSHError.hostIdentityChanged }
@@ -237,11 +306,7 @@ struct PairingFeatureTests {
   @Test
   func textThatIsNotAnInviteIsRefusedWithoutConnecting() async {
     let store = TestStore(
-      initialState: withDependencies {
-        $0.defaultFileStorage = .inMemory
-      } operation: {
-        PairingFeature.State(deviceName: "Contract iPhone")
-      }
+      initialState: PairingFeature.State(deviceName: "Contract iPhone")
     ) {
       PairingFeature()
     } withDependencies: {
@@ -308,10 +373,78 @@ struct PairingFeatureTests {
     return rows
   }
 
-  private static func invite(expiresAt: Date) -> DevicePairingInvite {
+  fileprivate static func invite(expiresAt: Date) -> DevicePairingInvite {
     DevicePairingInvite(
       id: UUID(), key: P256.Signing.PrivateKey().rawRepresentation, macName: "Studio", user: "someone", port: 22,
       addresses: ["127.0.0.1"], hostKeys: [String(openSSHPublicKey: NIOSSHPrivateKey(ed25519Key: .init()).publicKey)],
       expiresAt: expiresAt)
   }
+}
+
+@MainActor
+private final class PhoneWithKeys {
+  struct Sent {
+    var view: DeviceKey
+    var typing: DeviceKey
+    var snapshotKey: NIOSSHPublicKey?
+
+    func isSent(of keys: DeviceKeys) -> Bool { view == keys.view.deviceKey && typing == keys.typing.deviceKey }
+  }
+
+  let listKeychain = MemoryMacsKeychain()
+  let list: PairedMacList
+  let keys: DeviceKeyStore
+  private let clock = TestClock()
+  private let request = LockIsolated<DevicePairingRequest?>(nil)
+  private let snapshotKey = LockIsolated<NIOSSHPublicKey?>(nil)
+  private let store: TestStoreOf<PairingFeature>
+
+  init() throws {
+    let (list, keys) = (
+      PairedMacList(keychain: listKeychain.client, service: "test"),
+      DeviceKeyStore(factory: RecordingEnclave().factory, keychain: MemoryKeychain().client, service: "test")
+    )
+    (self.list, self.keys) = (list, keys)
+    store = TestStore(initialState: PairingFeature.State(deviceName: "Contract iPhone")) {
+      PairingFeature()
+    } withDependencies: { [request, snapshotKey, clock] in
+      $0.deviceKeys = DeviceKeysClient(keys: { try keys.keys() }, freshKeys: { try keys.freshKeys() })
+      $0.pairedMacList = list
+      $0.macConnection = MacConnectionClient(
+        run: { command, _, key in
+          guard command == DeviceGateRequest.snapshot.command else {
+            let sent = try DevicePairingRequest.parse(command).get()
+            request.setValue(sent)
+            return KageSSHOutput(exitStatus: 0, output: Data())
+          }
+          snapshotKey.setValue(key.publicKey)
+          return KageSSHOutput(exitStatus: 0, output: Data(#"{"machineName":"Studio","repositories":[]}"#.utf8))
+        },
+        authenticate: { _, _ in throw KageSSHError.notAccepted })
+      $0.continuousClock = clock
+      $0.date = DateGenerator { Date(timeIntervalSince1970: 1_799_999_900) }
+    }
+    store.exhaustivity = .off
+  }
+
+  nonisolated deinit {}
+
+  func ask() async throws -> Sent {
+    await store.send(.startOverTapped)
+    await store.send(
+      .inviteScanned(PairingFeatureTests.invite(expiresAt: Date(timeIntervalSince1970: 1_800_000_000)).text))
+    await store.receive(\.requestAnswered.success)
+    let request = try #require(request.value)
+    return Sent(view: request.view, typing: request.typing)
+  }
+
+  func pair() async throws -> Sent {
+    var sent = try await ask()
+    await clock.advance(by: PairingFeature.confirmationPollInterval)
+    await store.receive(\.delegate)
+    sent.snapshotKey = snapshotKey.value
+    return sent
+  }
+
+  func forgetEveryMac() throws { for mac in try list.macs() { try list.remove(mac.id) } }
 }

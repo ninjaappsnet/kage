@@ -13,14 +13,12 @@ let iOS = DeploymentTargets.iOS("26.0")
 
 let project = Project(
   name: "KageMobile",
-  packages: [
-    .remote(url: "https://github.com/migueldeicaza/SwiftTerm.git", requirement: .exact("1.13.0")),
-  ],
   settings: .settings(
     base: [
       "SWIFT_VERSION": "6.0",
       "SWIFT_STRICT_CONCURRENCY": "complete",
       "ENABLE_USER_SCRIPT_SANDBOXING": "YES",
+      "EXCLUDED_ARCHS[sdk=iphonesimulator*]": "x86_64",
     ],
     defaultSettings: .recommended
   ),
@@ -36,7 +34,7 @@ let project = Project(
         .external(name: "NIOSSH"),
         .external(name: "NIOCore"),
         .external(name: "NIOPosix"),
-        .package(product: "SwiftTerm"),
+        .xcframework(path: "../.build/ghostty-vt/ghostty-vt.xcframework"),
         .external(name: "ComposableArchitecture"),
       ]
     ),

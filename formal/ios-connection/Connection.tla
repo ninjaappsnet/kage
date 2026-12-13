@@ -9,7 +9,7 @@
    app may connect only while it is on screen and allowed to (the app lock of
    slice 4). Each step is one main-actor step in MacConnectionFeature.
    Connection.cfg has two watches with three frames each. Three watches with two
-   frames each were also checked once, on 2026-12-13: 17,673,254 states, no error. *)
+   frames each were also checked once, on 2026-12-13: 20,048,052 states, no error. *)
 EXTENDS Naturals, FiniteSets
 
 CONSTANTS MaxGen, MaxWatch, MaxOutput, MaxFrames, Tabs
@@ -49,16 +49,17 @@ Connect ==
   /\ UNCHANGED <<scene, allowed, viewed, watch, watches, macOut, sent, frames, shown, broken>>
 
 StartWatch(t) ==
-  IF t = 0
-  THEN watch' = 0 /\ UNCHANGED watches
-  ELSE /\ watch' = Started + 1
-       /\ watches' = watches \cup {<<gen, Started + 1, t>>}
+  /\ t # 0 /\ Started < MaxWatch
+  /\ watch' = Started + 1
+  /\ watches' = watches \cup {<<gen, Started + 1, t>>}
+
+\* A tab whose session isn't running, or the list, is shown without a watch.
+Follow(t) == StartWatch(t) \/ (watch' = 0 /\ UNCHANGED watches)
 
 Opened ==
   /\ phase = "connecting" /\ gen \in live
-  /\ viewed = 0 \/ Started < MaxWatch
   /\ phase' = "connected"
-  /\ StartWatch(viewed)
+  /\ Follow(viewed)
   /\ UNCHANGED <<scene, allowed, gen, live, viewed, macOut, sent, frames, shown, broken>>
 
 \* The user opens a tab, switches to another, or goes back to the list.
@@ -67,9 +68,21 @@ View(t) ==
   /\ viewed' = t
   /\ shown' = NoScreen
   /\ IF phase = "connected"
-     THEN (t = 0 \/ Started < MaxWatch) /\ StartWatch(t)
+     THEN Follow(t)
      ELSE watch' = 0 /\ UNCHANGED watches
   /\ UNCHANGED <<scene, allowed, phase, gen, live, macOut, sent, frames, broken>>
+
+\* The session ends or its channel fails while the connection lives on; the screen stays.
+WatchOver ==
+  /\ phase = "connected" /\ watch # 0
+  /\ watch' = 0
+  /\ UNCHANGED <<scene, allowed, phase, gen, live, viewed, watches, macOut, sent, frames, shown, broken>>
+
+\* A snapshot says the tab's session runs (again).
+WatchAgain ==
+  /\ phase = "connected" /\ watch = 0
+  /\ StartWatch(viewed)
+  /\ UNCHANGED <<scene, allowed, phase, gen, live, viewed, macOut, sent, frames, shown, broken>>
 
 Answered == {w \in watches : frames[w[2]] > 0 /\ w[1] \in live}
 
@@ -119,6 +132,11 @@ Refused ==
   /\ phase' = "stopped" /\ watch' = 0
   /\ UNCHANGED <<scene, allowed, gen, live, viewed, watches, macOut, sent, frames, shown, broken>>
 
+\* The user asks to try again, or pairs the same Mac again.
+AskAgain ==
+  /\ phase = "stopped" /\ phase' = "idle"
+  /\ UNCHANGED <<scene, allowed, gen, live, viewed, watch, watches, macOut, sent, frames, shown, broken>>
+
 Closed(g) ==
   /\ g \in live /\ phase \notin {"connecting", "connected"}
   /\ live' = live \ {g}
@@ -146,7 +164,8 @@ Next ==
   \/ Connect \/ Opened \/ \E t \in Tabs \cup {0} : View(t)
   \/ \E w \in watches : GateSendsScreen(w) \/ \E t \in Tabs, redrawn \in SUBSET watches : SessionWrites(t, redrawn)
   \/ \E f \in sent : Deliver(f)
-  \/ Drop \/ Refused \/ \E g \in live : Closed(g)
+  \/ WatchOver \/ WatchAgain
+  \/ Drop \/ Refused \/ AskAgain \/ \E g \in live : Closed(g)
   \/ LeaveScreen \/ ComeBack \/ Forbid \/ Allow
 
 Spec == Init /\ [][Next]_vars /\ WF_vars(\E g \in live : Closed(g))
@@ -162,8 +181,8 @@ ScreenInOrder == ~broken /\ (shown.watch # 0 => shown.tab = viewed)
 
 Safety == AtMostOneConnection /\ OnlyWhileAllowed /\ ScreenInOrder
 
-\* Harm: a Mac whose key changed, or that removed this device, is asked again.
-NeverAfterStop == [][phase = "stopped" => (phase' = "stopped" /\ gen' = gen)]_vars
+\* Harm: a Mac whose key changed, or that removed this device, is asked again though the user didn't ask.
+NeverAfterStop == [][phase = "stopped" => (gen' = gen /\ (phase' = "stopped" \/ AskAgain))]_vars
 
 \* Harm: a connection left open after the app leaves the screen.
 ClosesAfterLeaving == (~MayConnect) ~> (live = {} \/ MayConnect)

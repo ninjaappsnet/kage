@@ -18,7 +18,6 @@ public struct PairingFeature {
     public var deviceName: String
     public var step: Step = .scanning
     var invite: DevicePairingInvite?
-    @Shared(.pairedMacs) public var pairedMacs
 
     public init(deviceName: String) {
       self.deviceName = deviceName
@@ -32,6 +31,11 @@ public struct PairingFeature {
     case macConfirmed(MacSnapshot)
     case pairingFailed(String)
     case startOverTapped
+    case delegate(Delegate)
+
+    public enum Delegate: Equatable, Sendable {
+      case paired(PairedMac, MacSnapshot)
+    }
   }
 
   public enum Failure: LocalizedError, Equatable, Sendable {
@@ -40,6 +44,8 @@ public struct PairingFeature {
     case requestRefused
     case windowClosed
     case unreadableSnapshot
+    case notRemembered
+    case keyUnusable
 
     public var errorDescription: String? {
       switch self {
@@ -48,6 +54,10 @@ public struct PairingFeature {
       case .requestRefused: "Your Mac didn't accept this request. Choose Add Device on your Mac again."
       case .windowClosed: "Pairing closed before the code was typed on your Mac. Choose Add Device on your Mac again."
       case .unreadableSnapshot: "Your Mac paired, but its answer couldn't be read. Update Kage on your Mac."
+      case .notRemembered: "Your Mac paired, but its details couldn't be saved. Choose Add Device on your Mac again."
+      case .keyUnusable:
+        "Your Mac paired, but this device couldn't use its key. Choose Add Device on your Mac again. If Face ID or "
+          + "Touch ID was set up again, first forget every Mac on this device."
       }
     }
   }
@@ -61,6 +71,7 @@ public struct PairingFeature {
   @Dependency(\.date) var date
   @Dependency(\.deviceKeys) var deviceKeys
   @Dependency(\.macConnection) var macConnection
+  @Dependency(\.pairedMacList) var pairedMacList
 
   public init() {}
 
@@ -80,11 +91,12 @@ public struct PairingFeature {
         state.invite = invite
         state.step = .sendingRequest
         let name = String(state.deviceName.prefix(Self.longestDeviceName))
-        return .run { [deviceKeys, macConnection] send in
+        return .run { [deviceKeys, macConnection, pairedMacList] send in
           await send(
             .requestAnswered(
               Result {
-                try await Self.sendRequest(invite, deviceName: name, keys: deviceKeys, connection: macConnection)
+                let keys = try await Self.keysToPairWith(deviceKeys, list: pairedMacList)
+                return try await Self.sendRequest(invite, deviceName: name, keys: keys, connection: macConnection)
               }))
         }
         .cancellable(id: CancelID.pairing, cancelInFlight: true)
@@ -109,12 +121,14 @@ public struct PairingFeature {
         guard let invite = state.invite else { return .none }
         let paired = PairedMac(
           id: invite.id, macName: snapshot.machineName, endpoint: invite.endpoint, pairedAt: date.now)
-        state.$pairedMacs.withLock { macs in
-          macs.removeAll { $0.endpoint.hostKeys == paired.endpoint.hostKeys }
-          macs.append(paired)
-        }
         state.step = .paired(snapshot)
-        return .none
+        return .run { [pairedMacList] send in
+          let stored = try pairedMacList.add(paired)
+          await send(.delegate(.paired(stored, snapshot)))
+        } catch: { _, send in
+          await send(.pairingFailed(Self.message(Failure.notRemembered)))
+        }
+        .cancellable(id: CancelID.pairing, cancelInFlight: true)
 
       case .pairingFailed(let message):
         state.step = .failed(message)
@@ -124,15 +138,21 @@ public struct PairingFeature {
         state.invite = nil
         state.step = .scanning
         return .cancel(id: CancelID.pairing)
+
+      case .delegate:
+        return .none
       }
     }
   }
 
+  private static func keysToPairWith(_ keys: DeviceKeysClient, list: PairedMacList) async throws -> DeviceKeys {
+    guard let macs = try? list.macs(), macs.isEmpty else { return try await keys.keys() }
+    return try await keys.freshKeys()
+  }
+
   private static func sendRequest(
-    _ invite: DevicePairingInvite, deviceName: String, keys keyStore: DeviceKeysClient,
-    connection: MacConnectionClient
+    _ invite: DevicePairingInvite, deviceName: String, keys: DeviceKeys, connection: MacConnectionClient
   ) async throws -> String {
-    let keys = try await keyStore.keys()
     let request = DevicePairingRequest(name: deviceName, view: keys.view.deviceKey, typing: keys.typing.deviceKey)
     let pairingKey = NIOSSHPrivateKey(p256Key: try P256.Signing.PrivateKey(rawRepresentation: invite.key))
     let answer = try await connection.run(request.command, invite.endpoint, pairingKey)
@@ -152,6 +172,8 @@ public struct PairingFeature {
       answer = try await connection.run(DeviceGateRequest.snapshot.command, invite.endpoint, viewKey)
     } catch KageSSHError.notAccepted {
       throw Failure.windowClosed
+    } catch KageSSHError.keyUnusable {
+      throw Failure.keyUnusable
     }
     guard answer.exitStatus == 0, let snapshot = try? MacSnapshot.decode(answer.output) else {
       throw Failure.unreadableSnapshot

@@ -454,6 +454,7 @@ struct HostKeyPinningTests {
       PairingFeature()
     } withDependencies: {
       $0.deviceKeys = DeviceKeysClient(keys: { SoftwareDeviceKeys.make() })
+      $0.pairedMacList = PairedMacList(keychain: MemoryMacsKeychain().client, service: "test")
       $0.macConnection = connection
       $0.continuousClock = clock
       $0.date = DateGenerator { Date() }

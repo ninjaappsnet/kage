@@ -101,6 +101,23 @@ struct KageE2E {
     }.map(\.id)
   }
 
+  func dropConnections() async throws {
+    let asked = folder.appending(path: "drop-connections")
+    try Data().write(to: asked)
+    let dropped = await FileWatch.until(folder, within: 60) { !FileManager.default.fileExists(atPath: asked.path) }
+    try #require(dropped, "the Mac didn't drop its connections within 60 s")
+  }
+
+  func remove(_ device: UUID) async throws {
+    let removed = folder.appending(path: "removed")
+    try? FileManager.default.removeItem(at: removed)
+    try Data(device.uuidString.utf8).write(to: folder.appending(path: "remove-device"))
+    let answered = await FileWatch.until(folder, within: 60) { FileManager.default.fileExists(atPath: removed.path) }
+    try #require(answered, "the Mac didn't remove the device within 60 s")
+    let outcome = try String(contentsOf: removed, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)
+    guard outcome == "removed" else { throw MacProblem(reason: outcome) }
+  }
+
   private struct DeviceList: Decodable {
     struct Device: Decodable {
       var id: UUID
@@ -117,8 +134,24 @@ struct KageE2E {
   }
 
   static func connectionsEnded(in log: Substring) -> Int {
-    let endings = ["Connection closed by", "Connection reset by", "ssh_dispatch_run_fatal: Connection from"]
-    return log.split(whereSeparator: \.isNewline).count { line in endings.contains { line.hasPrefix($0) } }
+    log.split(whereSeparator: \.isNewline).count(where: isEnding)
+  }
+
+  static func connectionEnded(of key: P256.Signing.PublicKey, in log: String) -> Bool {
+    let fingerprint = fingerprint(key)
+    let lines = log.split(whereSeparator: \.isNewline)
+    guard let accepted = lines.last(where: { $0.contains("Accepted publickey") && $0.contains(fingerprint) }),
+      let port = accepted.firstMatch(of: /port \d+/)
+    else { return false }
+    return lines.contains { isEnding($0) && $0.contains(port.output) }
+  }
+
+  private static func isEnding(_ line: Substring) -> Bool {
+    let endings = [
+      "Connection closed by", "Connection reset by", "ssh_dispatch_run_fatal: Connection from",
+      "Read error from remote host",
+    ]
+    return endings.contains { line.hasPrefix($0) }
   }
 
   static func fingerprint(_ key: P256.Signing.PublicKey) -> String {

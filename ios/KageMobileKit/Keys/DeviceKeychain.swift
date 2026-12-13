@@ -18,13 +18,16 @@ public struct DeviceKeychainItem: Equatable, Sendable {
 public struct DeviceKeychain: Sendable {
   public var read: @Sendable (_ service: String, _ account: String) throws -> Data?
   public var add: @Sendable (DeviceKeychainItem) throws -> Void
+  public var delete: @Sendable (_ service: String, _ account: String) throws -> Void
 
   public init(
     read: @escaping @Sendable (_ service: String, _ account: String) throws -> Data?,
-    add: @escaping @Sendable (DeviceKeychainItem) throws -> Void
+    add: @escaping @Sendable (DeviceKeychainItem) throws -> Void,
+    delete: @escaping @Sendable (_ service: String, _ account: String) throws -> Void
   ) {
     self.read = read
     self.add = add
+    self.delete = delete
   }
 
   public static let live = DeviceKeychain(
@@ -55,6 +58,16 @@ public struct DeviceKeychain: Sendable {
       ]
       let status = SecItemAdd(attributes as CFDictionary, nil)
       guard status == errSecSuccess else { throw DeviceKeyStoreError.keychain(status) }
+    },
+    delete: { service, account in
+      let query: [String: Any] = [
+        kSecClass as String: kSecClassGenericPassword,
+        kSecAttrService as String: service,
+        kSecAttrAccount as String: account,
+        kSecUseDataProtectionKeychain as String: true,
+      ]
+      let status = SecItemDelete(query as CFDictionary)
+      guard status == errSecSuccess || status == errSecItemNotFound else { throw DeviceKeyStoreError.keychain(status) }
     }
   )
 }

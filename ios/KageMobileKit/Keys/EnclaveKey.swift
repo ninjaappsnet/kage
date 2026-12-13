@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import LocalAuthentication
 import NIOSSH
 
 public struct EnclaveKey: Sendable {
@@ -24,11 +25,11 @@ public struct EnclaveKey: Sendable {
 
 public struct EnclaveKeyFactory: Sendable {
   public var make: @Sendable (DeviceKeyProtection) throws -> EnclaveKey
-  public var restore: @Sendable (Data) throws -> EnclaveKey
+  public var restore: @Sendable (_ blob: Data, _ context: LAContext?) throws -> EnclaveKey
 
   public init(
     make: @escaping @Sendable (DeviceKeyProtection) throws -> EnclaveKey,
-    restore: @escaping @Sendable (Data) throws -> EnclaveKey
+    restore: @escaping @Sendable (_ blob: Data, _ context: LAContext?) throws -> EnclaveKey
   ) {
     self.make = make
     self.restore = restore
@@ -38,6 +39,8 @@ public struct EnclaveKeyFactory: Sendable {
     make: { protection in
       EnclaveKey(try SecureEnclave.P256.Signing.PrivateKey(accessControl: try protection.accessControl))
     },
-    restore: { blob in EnclaveKey(try SecureEnclave.P256.Signing.PrivateKey(dataRepresentation: blob)) }
+    restore: { blob, context in
+      EnclaveKey(try SecureEnclave.P256.Signing.PrivateKey(dataRepresentation: blob, authenticationContext: context))
+    }
   )
 }

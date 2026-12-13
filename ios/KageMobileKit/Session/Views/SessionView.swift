@@ -1,0 +1,44 @@
+import ComposableArchitecture
+import SwiftUI
+
+struct SessionView<Screen: View>: View {
+  let store: StoreOf<MacConnectionFeature>
+  @ViewBuilder let screen: () -> Screen
+
+  var body: some View {
+    let content = SessionContent(store.state)
+    ZStack {
+      if content.hasScreen {
+        screen()
+          .opacity(content.isLive ? 1 : 0.5)
+      } else if let notice = content.notice {
+        SessionNotice(notice: notice)
+      }
+    }
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .safeAreaInset(edge: .top) {
+      if content.hasScreen, let notice = content.notice {
+        SessionNotice(notice: notice)
+          .frame(maxWidth: .infinity)
+          .padding(8)
+          .background(.bar)
+      }
+    }
+    .navigationTitle(content.title)
+    .navigationBarTitleDisplayMode(.inline)
+  }
+}
+
+private struct SessionNotice: View {
+  let notice: SessionContent.Notice
+
+  var body: some View {
+    HStack(spacing: 8) {
+      if notice.isWorking { ProgressView() }
+      Text(notice.text)
+        .font(.callout)
+        .foregroundStyle(.secondary)
+        .multilineTextAlignment(.center)
+    }
+  }
+}

@@ -1,0 +1,52 @@
+import SwiftUI
+import Testing
+import UIKit
+
+@testable import KageMobileKit
+
+@MainActor
+final class ShownWindow {
+  let window: UIWindow
+
+  init(
+    _ content: some View, size: CGSize = CGSize(width: 402, height: 874), style: UIUserInterfaceStyle = .light
+  ) throws {
+    let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+    window = UIWindow(windowScene: scene)
+    window.frame = CGRect(origin: .zero, size: size)
+    window.overrideUserInterfaceStyle = style
+    window.rootViewController = UIHostingController(rootView: content)
+    window.isHidden = false
+    window.layoutIfNeeded()
+  }
+
+  nonisolated deinit {}
+
+  func first<Found: UIView>(_ kind: Found.Type) -> Found? { window.first(kind) }
+
+  func pixel(at point: CGPoint) -> [UInt8] {
+    let scale = window.traitCollection.displayScale
+    let image = PixelImage(size: window.bounds.size, scale: scale) { context in
+      UIGraphicsPushContext(context)
+      window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+      UIGraphicsPopContext()
+    }
+    let area = CGRect(x: (point.x * scale).rounded(), y: (point.y * scale).rounded(), width: 1, height: 1)
+    return image?.pixels(in: area).first ?? []
+  }
+
+  func becomes(within seconds: Double = 10, _ condition: () -> Bool) async -> Bool {
+    let deadline = ContinuousClock.now + .seconds(seconds)
+    let display = DisplayFrames()
+    defer { display.stop() }
+    for await _ in display.frames {
+      if condition() { return true }
+      if ContinuousClock.now > deadline { return false }
+    }
+    return false
+  }
+}
+
+extension UIView {
+  var frameInWindow: CGRect { convert(bounds, to: nil) }
+}

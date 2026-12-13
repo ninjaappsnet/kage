@@ -85,6 +85,87 @@ struct DeviceKeyStoreTests {
   }
 
   @Test
+  func freshKeysReplaceBothOldOnesAndAreTheKeysFromThenOn() async throws {
+    let enclave = RecordingEnclave()
+    let keychain = MemoryKeychain()
+    let (old, fresh, after) = try await withDependencies {
+      $0.enclaveKeyFactory = enclave.factory
+      $0.deviceKeychain = keychain.client
+    } operation: {
+      let keys = DeviceKeysClient.liveValue
+      return (try await keys.keys(), try await keys.freshKeys(), try await keys.keys())
+    }
+
+    #expect(Set(Self.publicKeys(old)).isDisjoint(with: Self.publicKeys(fresh)))
+    #expect(Self.publicKeys(after) == Self.publicKeys(fresh))
+    #expect(enclave.madeWith == Array(repeating: .biometryBound, count: 4))
+    #expect(Set(keychain.items.map(\.data)) == [fresh.view.wrappedBlob, fresh.typing.wrappedBlob])
+    #expect(keychain.items.count == 2)
+  }
+
+  @Test(arguments: 0..<4)
+  func freshKeysThatWereStoppedHalfwayAreFinishedByTheNextAttempt(changes: Int) throws {
+    let enclave = RecordingEnclave()
+    let keychain = MemoryKeychain()
+    let store = DeviceKeyStore(factory: enclave.factory, keychain: keychain.client, service: "test")
+    let old = try store.keys()
+    keychain.fail(afterChanges: changes)
+    #expect(throws: DeviceKeyStoreError.keychain(errSecInteractionNotAllowed)) { try store.freshKeys() }
+
+    keychain.fail(afterChanges: nil)
+    let fresh = try store.freshKeys()
+    #expect(Set(Self.publicKeys(old)).isDisjoint(with: Self.publicKeys(fresh)))
+    #expect(Self.publicKeys(try store.keys()) == Self.publicKeys(fresh))
+    #expect(keychain.items.count == 2)
+  }
+
+  @Test
+  func pairingThatWasGivenUpNoLongerReplacesTheKeys() async throws {
+    let enclave = RecordingEnclave()
+    let keychain = MemoryKeychain()
+    let store = DeviceKeyStore(factory: enclave.factory, keychain: keychain.client, service: "test")
+    let old = try store.keys()
+    let givenUp = Task {
+      withUnsafeCurrentTask { $0?.cancel() }
+      return try store.freshKeys()
+    }
+    await #expect(throws: CancellationError.self) { try await givenUp.value }
+    #expect(Self.publicKeys(try store.keys()) == Self.publicKeys(old))
+  }
+
+  @Test
+  func keysAskedForWhileTheyAreBeingReplacedAreNeverHalfNew() async throws {
+    let keychain = MemoryKeychain()
+    let store = DeviceKeyStore(factory: RecordingEnclave().factory, keychain: keychain.client, service: "test")
+    let seen = try await withThrowingTaskGroup(of: [Data].self) { group in
+      for turn in 0..<200 {
+        group.addTask { Self.publicKeys(turn.isMultiple(of: 2) ? try store.freshKeys() : try store.keys()) }
+      }
+      return try await group.reduce(into: Set<[Data]>()) { $0.insert($1) }
+    }
+    #expect(Set(seen.map(\.first)).count == seen.count)
+    #expect(Set(seen.map(\.last)).count == seen.count)
+    #expect(keychain.items.count == 2)
+  }
+
+  @Test
+  func theLiveStoreReplacesTheItemsOfBothKeys() throws {
+    let service = "net.ninjaapps.kage.mobile.tests.\(UUID().uuidString)"
+    defer { LiveKeychainItems.delete(service: service) }
+    let store = DeviceKeyStore(factory: .liveValue, keychain: .liveValue, service: service)
+    let first = try store.freshKeys()
+    let second = try store.freshKeys()
+    let items = try LiveKeychainItems.all(service: service)
+    #expect(Set(Self.publicKeys(first)).isDisjoint(with: Self.publicKeys(second)))
+    #expect(Set(items.map(\.data)) == [second.view.wrappedBlob, second.typing.wrappedBlob])
+    #expect(items.count == 2)
+  }
+
+  private static func publicKeys(_ keys: DeviceKeys) -> [Data] {
+    [keys.view.publicKey.rawRepresentation, keys.typing.publicKey.rawRepresentation]
+  }
+
+  @Test
   func theAccessControlHandedToTheEnclaveHasTheDeclaredFlagsAndAccessibility() throws {
     let made = try DeviceKeyStore.protection.accessControl
     let wanted = try Self.accessControl(
@@ -168,6 +249,7 @@ final class RecordingEnclave: Sendable {
   private struct Log {
     var madeWith: [DeviceKeyProtection] = []
     var restored: [Data] = []
+    var contexts: [ObjectIdentifier?] = []
     var keys: [Data: P256.Signing.PrivateKey] = [:]
   }
 
@@ -178,6 +260,7 @@ final class RecordingEnclave: Sendable {
 
   var madeWith: [DeviceKeyProtection] { log.withLock { $0.madeWith } }
   var restored: [Data] { log.withLock { $0.restored } }
+  var contexts: [ObjectIdentifier?] { log.withLock { $0.contexts } }
 
   var factory: EnclaveKeyFactory {
     EnclaveKeyFactory(
@@ -193,9 +276,11 @@ final class RecordingEnclave: Sendable {
           return Self.enclaveKey(key, blob)
         }
       },
-      restore: { blob in
-        try self.log.withLock { log in
+      restore: { blob, context in
+        let context = context.map { ObjectIdentifier($0) }
+        return try self.log.withLock { log in
           log.restored.append(blob)
+          log.contexts.append(context)
           guard let key = log.keys[blob] else { throw CocoaError(.coderInvalidValue) }
           return Self.enclaveKey(key, blob)
         }
@@ -209,17 +294,44 @@ final class RecordingEnclave: Sendable {
 }
 
 final class MemoryKeychain: Sendable {
-  private let stored = Mutex<[DeviceKeychainItem]>([])
+  private struct Contents {
+    var items: [DeviceKeychainItem] = []
+    var changesUntilFailure: Int?
+  }
 
-  var items: [DeviceKeychainItem] { stored.withLock { $0 } }
+  private let contents = Mutex(Contents())
+
+  var items: [DeviceKeychainItem] { contents.withLock { $0.items } }
+
+  func fail(afterChanges count: Int?) { contents.withLock { $0.changesUntilFailure = count } }
 
   var client: DeviceKeychain {
     DeviceKeychain(
       read: { service, account in
-        self.stored.withLock { $0.first { $0.service == service && $0.account == account }?.data }
+        self.contents.withLock { $0.items.first { $0.service == service && $0.account == account }?.data }
       },
-      add: { item in self.stored.withLock { $0.append(item) } }
+      add: { item in
+        try self.change { items in
+          guard !items.contains(where: { $0.service == item.service && $0.account == item.account }) else {
+            throw DeviceKeyStoreError.keychain(errSecDuplicateItem)
+          }
+          items.append(item)
+        }
+      },
+      delete: { service, account in
+        try self.change { items in items.removeAll { $0.service == service && $0.account == account } }
+      }
     )
+  }
+
+  private func change(_ edit: (inout [DeviceKeychainItem]) throws -> Void) throws {
+    try contents.withLock { contents in
+      if let left = contents.changesUntilFailure {
+        guard left > 0 else { throw DeviceKeyStoreError.keychain(errSecInteractionNotAllowed) }
+        contents.changesUntilFailure = left - 1
+      }
+      try edit(&contents.items)
+    }
   }
 }
 

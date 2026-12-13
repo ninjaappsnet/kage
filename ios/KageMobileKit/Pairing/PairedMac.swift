@@ -1,4 +1,3 @@
-import ComposableArchitecture
 import Foundation
 
 public struct PairedMac: Codable, Equatable, Identifiable, Sendable {
@@ -13,10 +12,6 @@ public struct PairedMac: Codable, Equatable, Identifiable, Sendable {
     self.endpoint = endpoint
     self.pairedAt = pairedAt
   }
-}
 
-extension SharedKey where Self == FileStorageKey<[PairedMac]>.Default {
-  public static var pairedMacs: Self {
-    Self[.fileStorage(.applicationSupportDirectory.appending(path: "paired-macs.json")), default: []]
-  }
+  func isSameMac(as other: PairedMac) -> Bool { endpoint.hostKeys == other.endpoint.hostKeys }
 }

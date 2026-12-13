@@ -43,6 +43,10 @@ final class HostDialer: Sendable {
     }
   }
 
+  func ended() async {
+    for channel in state.withLock({ $0.channels.values.flatMap(\.self) }) { try? await channel.closeFuture.get() }
+  }
+
   func handle(_ event: HostDial.Event) {
     for effect in state.withLock({ $0.dial.handle(event) }) { perform(effect) }
   }
@@ -205,7 +209,7 @@ private final class DialEvents: ChannelInboundHandler {
   }
 
   func errorCaught(context: ChannelHandlerContext, error: any Error) {
-    if KageSSHError.meansAnotherHostKey(error) { dialer.handle(.otherKey(address)) }
+    dialer.handle(KageSSHError.meansAnotherHostKey(error) ? .otherKey(address) : .fails(address))
     context.close(promise: nil)
   }
 }

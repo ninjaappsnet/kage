@@ -27,7 +27,7 @@ struct HostDialExplorerTests {
     #expect(
       outcomes == [
         .connected(0), .connected(1), .connected(2), .cancelled, .failed(.notAccepted), .failed(.hostIdentityChanged),
-        .failed(.timedOut), .failed(.unreachable), .failed(.closed),
+        .failed(.timedOut), .failed(.unreachable), .failed(.closed), .failed(.keyUnusable),
       ])
   }
 }
@@ -108,7 +108,7 @@ struct DialWorld: Hashable {
     case .closed: return []
     case .dialing: return own + [.closed(address)]
     case .open, .pinned, .signing, .signed, .loggingIn, .loggedIn, .failing:
-      return own + [.sends(address), .closed(address)]
+      return own + [.sends(address), .fails(address), .closed(address)]
     }
   }
 
@@ -122,6 +122,7 @@ struct DialWorld: Hashable {
     case .accepted(let address): next.links[address] = .loggedIn
     case .refusedLogin(let address): next.links[address] = .failing
     case .closed(let address): next.links[address] = .closed
+    case .fails(let address): if links[address] == .signing { next.links[address] = .failing }
     case .otherKey(let address):
       next.links[address] = .failing
       next.sawOtherKey = sawOtherKey || outcomes.isEmpty
@@ -156,11 +157,18 @@ struct DialWorld: Hashable {
     if offered.contains(where: { kinds[$0] != .mac }) { return "NothingToStrangers" }
     if outcomes.count > 1 { return "ResultStands: a second result" }
     if !before.outcomes.isEmpty, offered != before.offered { return "ResultStands: the key is sent after the result" }
+    if effects.contains(.finish(.failed(.keyUnusable))) != before.cannotSign(event) {
+      return "KeyBlamed: the key is blamed for something else, or its failure isn't said"
+    }
     return before.brokenAnswer(to: event, effects) ?? brokenOutcome ?? brokenClosing
   }
 
   func signsTooLate(_ event: HostDial.Event) -> Bool {
     kinds.indices.contains { event == .sends($0) && links[$0] == .signing && !outcomes.isEmpty }
+  }
+
+  private func cannotSign(_ event: HostDial.Event) -> Bool {
+    kinds.indices.contains { event == .fails($0) && links[$0] == .signing && outcomes.isEmpty }
   }
 
   func connectsTooLate(_ event: HostDial.Event) -> Bool {
