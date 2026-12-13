@@ -1,6 +1,6 @@
 # Kage for iPhone and iPad
 
-Status, 2026-12-13, branch `feat/ios-app`: slice 1 (the device gate on the Mac: `kage host device` and `kage host gate`, commits 0c1d9430 and c74a0649) and slice 2 (pairing and connection: the iOS app in `ios/`, Settings → iPhone & iPad, `kage host device pair`; commits 826e660a, f532ff4e and b372a45f) are done, every rule of both contracts proven by independent verification. Slice 3 (projects and live screen) is next: its contract is drafted and its models are in `formal/ios-connection/` and `formal/ios-session-watch/`. Slices 4 to 7 have draft contracts, slice 4 also a model in `formal/ios-typing-lock/`. Slice 8 is not started.
+Status, 2026-12-13, branch `feat/ios-app`: slice 1 (the device gate on the Mac: `kage host device` and `kage host gate`, commits 0c1d9430 and c74a0649) and slice 2 (pairing and connection: the iOS app in `ios/`, Settings → iPhone & iPad, `kage host device pair`; commits 826e660a, f532ff4e and b372a45f) are done, every rule of both contracts proven by independent verification. Slice 3 (projects and live screen, view-only; 1e0c445e and 37bc382f) is done and proven the same way; its models are in `formal/ios-connection/` and `formal/ios-session-watch/`. Slice 7 (files) is being built, slices 4 to 6 have contracts, slice 4 also a model in `formal/ios-typing-lock/`. Slice 8 is not started.
 
 ## Goal
 
@@ -22,7 +22,7 @@ Use Kage from an iPhone or iPad: connect to Macs running Kage, see their project
 - **Two keys per device,** both made in the Secure Enclave and bound to the currently enrolled Face ID or Touch ID: a view key and a typing key. Each uses its own SSH connection, so locking typing means closing that connection. The Mac enforces the difference, not the app.
 - **Forced command:** each key's `authorized_keys` line is `restrict,pty,command="<kage cli> host gate …"`. The gate parses `SSH_ORIGINAL_COMMAND` as data against a list of actions and never passes it to a shell.
 - **View-only watching:** the gate speaks zmx's own protocol. It sends `Capture`, then relays `Output` on the same connection, and never sends `Init`, `Input` or `Resize`: zmx makes the first client that sends `Init` or `Resize` to a leaderless session its leader, which would resize the session.
-- **Typing** is a real `zmx attach`. A bracketed paste from the compose bar counts as input there, so the session fits the phone; `zmx send` would not resize it.
+- **Typing** is a real `zmx attach` that only carries input and the screen size; what a tab shows always comes from the watch, and input is dropped while that screen isn't live, so nobody answers a question that is gone. A bracketed paste from the compose bar counts as input there, so the session fits the phone; `zmx send` would not resize it.
 - **Files:** `host serve` accepts any absolute path and can write, so the gate must refuse `write` and confine paths to Kage's projects after resolving links.
 - **Host keys:** pinned at pairing; a changed key is refused, with no "trust anyway".
 - **Network:** no new listening port. The device reaches hosts over SSH, through Tailscale when away.
@@ -44,7 +44,7 @@ Use Kage from an iPhone or iPad: connect to Macs running Kage, see their project
 ## Evidence (2026-12-13)
 
 - **Renderer: libghostty-vt, not SwiftTerm.** Both were fed the same random terminal output and compared with the screen zmx reports. SwiftTerm 1.99.6 differed in 70 of 300 sequences, libghostty-vt in none of 900. It also matched on 34 of 36 hand-written fixtures (the two others need tab stops and origin mode, which zmx's captures leave out) and on every step of real programs. Its render state gives the app rows, colours and the cursor to draw. The device build links; it hasn't run on a device.
-- **A viewer that joins at an awkward moment got a wrong screen** from slice 1's watch: in the middle of an escape sequence, on the alternate screen, during a synchronized frame, or while the size changes. Slice 3 changes the watch for this.
+- **A viewer that joins at an awkward moment got a wrong screen** from slice 1's watch: in the middle of an escape sequence, on the alternate screen, during a synchronized frame, or while the size changes. Slice 3 changed the watch for this: one frame with size and screen together, and a fresh one whenever the old can't be followed.
 
 ## Known small things, not planned in a slice
 
