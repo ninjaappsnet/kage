@@ -16,6 +16,7 @@ public struct ProjectsFeature {
     var isAllowed = true
     var openTab: OpenTab?
     @Presents var alert: AlertState<Action.Alert>?
+    @Presents var files: FilesFeature.State?
 
     public init() {}
 
@@ -39,6 +40,8 @@ public struct ProjectsFeature {
     case forgetFinished(PairedMac.ID, Result<Void, any Error>)
     case alert(PresentationAction<Alert>)
     case macs(IdentifiedActionOf<MacConnectionFeature>)
+    case filesTapped(FilesFeature.Worktree)
+    case files(PresentationAction<FilesFeature.Action>)
 
     public enum Alert: Equatable, Sendable {
       case forgetConfirmed(PairedMac.ID)
@@ -102,12 +105,13 @@ public struct ProjectsFeature {
         else { return .none }
         return next.isHeldBack ? .send(.macs(.element(id: next.id, action: .earlierEntryGone))) : .none
 
-      case .alert, .macs:
+      case .alert, .macs, .filesTapped, .files:
         return .none
       }
     }
     .forEach(\.macs, action: \.macs) { MacConnectionFeature() }
     .ifLet(\.$alert, action: \.alert)
+    FilesPresenter()
   }
 
   private func add(_ mac: PairedMac, snapshot: MacSnapshot?, to state: inout State) {

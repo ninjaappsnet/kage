@@ -32,6 +32,8 @@ struct ConnectionWorld: Hashable {
     case stoppedByKey
     case retryDueWhileClosing
     case forgottenWhileClosing
+    case keptWhileTheAnswerIsLate
+    case tabLeftWhileItsOutputIsOnTheWay
   }
 
   var isOnScreen: Bool
@@ -45,6 +47,10 @@ struct ConnectionWorld: Hashable {
   var isToldToClose: Bool
   var asks = 0
   var beatsSinceAsked = 0
+  var quietBeats = 0
+  var hasUnheardArrivals = false
+  var isOutputOnTheWay = false
+  var beatsOfSilence = 0
   var channels = 0
   var over: MacConnectionFeature.WatchOver.Reason?
   var isOverBeforeTheLastAsk = false
@@ -63,6 +69,8 @@ struct ConnectionWorld: Hashable {
       (.openedAfterLeaving, !isOnScreen && stage == .open),
       (.retryDueWhileClosing, isRetryDue && isToldToClose),
       (.forgottenWhileClosing, isForgotten && stage == .open),
+      (.keptWhileTheAnswerIsLate, asks > 0 && beatsSinceAsked == 2),
+      (.tabLeftWhileItsOutputIsOnTheWay, isOutputOnTheWay && !isTabOpen && asks > 0 && quietBeats > 0),
       (.stoppedByIdentity, phase == .stopped(.hostIdentityChanged)),
       (.stoppedByRefusal, phase == .stopped(.notAccepted)),
       (.stoppedByKey, phase == .stopped(.keyUnusable)),
@@ -94,6 +102,8 @@ final class ExploredPhone {
     case snapshot(sessionsRun: Bool)
     case snapshotUnreadable
     case snapshotFails
+    case pieceOfAnAnswer
+    case outputOfTheTabLeft
     case screen
     case output
     case sessionEnds
@@ -107,6 +117,7 @@ final class ExploredPhone {
   }
 
   private static let mostFramesShown = 2
+  private static let beatsOfSilenceAllowed = 2
   private static let untilTheNextBeat: Duration = .seconds(5)
   private static let longerThanAnyRetry: Duration = .seconds(30)
 
@@ -121,6 +132,7 @@ final class ExploredPhone {
   private var shown: [SessionFrame] = []
   private var screenFrom: Int?
   private var isWatched = false
+  private var beatsOfSilence = 0
   private var position = 0
 
   nonisolated deinit {}
@@ -141,13 +153,19 @@ final class ExploredPhone {
       isTabOpen: viewed != .projects,
       phase: state.phase, isRetryDue: state.isRetryDue, stage: mac.stage,
       isToldToClose: mac.stage != nil && mac.isToldToClose, asks: mac.asksInFlight,
-      beatsSinceAsked: isConnected ? state.pulse.beatsSinceAsked : 0, channels: mac.channels.count,
+      beatsSinceAsked: isConnected ? state.pulse.beatsSinceAsked : 0,
+      quietBeats: isWaitingForAnAnswer && !mac.hasUnheardArrivals ? state.pulse.quietBeats : 0,
+      hasUnheardArrivals: isWaitingForAnAnswer && mac.hasUnheardArrivals,
+      isOutputOnTheWay: isConnected && mac.isOutputOnTheWay,
+      beatsOfSilence: isWaitingForAnAnswer ? beatsOfSilence : 0, channels: mac.channels.count,
       over: over?.reason, isOverBeforeTheLastAsk: over.map { $0.asked < mac.asked } ?? false,
       shownFrames: min(shown.count, isLive ? Self.mostFramesShown : 1),
       screenIsCurrent: isLive)
   }
 
   private var isLive: Bool { screenFrom != nil && mac.channels.last?.number == screenFrom }
+
+  private var isWaitingForAnAnswer: Bool { isConnected && mac.asksInFlight > 0 }
 
   var events: [Event] {
     var events: [Event] = [.timePasses, isOnScreen ? .leave : .comeBack]
@@ -165,7 +183,9 @@ final class ExploredPhone {
     if mac.stage == .opening, mac.isToldToClose { events.append(.linkEnds) }
     if mac.asksInFlight > 0 {
       events += [.snapshot(sessionsRun: true), .snapshot(sessionsRun: false), .snapshotUnreadable, .snapshotFails]
+      events.append(.pieceOfAnAnswer)
     }
+    if isConnected, mac.isOutputOnTheWay { events.append(.outputOfTheTabLeft) }
     if let channel = mac.channels.last {
       events += [.screen, .sessionEnds, .channelFails]
       if channel.sent > 0, shown.count < Self.mostFramesShown { events.append(.output) }
@@ -176,7 +196,15 @@ final class ExploredPhone {
   func take(_ event: Event) async -> String? {
     let before = world
     let attempts = mac.attempts
+    let asked = mac.asked
+    let wasWaitingForAnAnswer = isWaitingForAnAnswer
+    let isTooSilent = beatsOfSilence == Self.beatsOfSilenceAllowed
     await perform(event)
+    if event == .timePasses, wasWaitingForAnAnswer, isConnected == isTooSilent {
+      return isTooSilent
+        ? "GivenUpInTime: waits longer for a silent Mac" : "GivesUpOnlyInSilence: drops a Mac that still sends"
+    }
+    listen(to: event, hasAsked: mac.asked != asked)
     if !isConnected, over?.reason == .channelFailed { over = nil }
     isWatched = isConnected && viewed != .projects && over == nil && (isRunning || isWatched)
     if !mayConnect, mac.attempts != attempts { return "OnlyWhileAllowed: connects while it may not" }
@@ -184,6 +212,15 @@ final class ExploredPhone {
       return "a retry never comes"
     }
     return brokenPromise
+  }
+
+  private func listen(to event: Event, hasAsked: Bool) {
+    switch event {
+    case _ where hasAsked: beatsOfSilence = 1
+    case .timePasses: beatsOfSilence += 1
+    case .pieceOfAnAnswer, .outputOfTheTabLeft, .screen, .output, .sessionEnds: beatsOfSilence = 0
+    default: break
+    }
   }
 
   private func perform(_ event: Event) async {
@@ -246,6 +283,8 @@ final class ExploredPhone {
     case .snapshotUnreadable:
       await phone.theMac { $0.answer(.success(KageSSHOutput(exitStatus: 69, output: Data()))) }
     case .snapshotFails: await phone.theMac { $0.answer(.failure(KageSSHError.noAnswer)) }
+    case .pieceOfAnAnswer: await phone.theMac { $0.sendPieceOfAnAnswer() }
+    case .outputOfTheTabLeft: await phone.theMac { $0.sendTheOutputOfTheTabLeft() }
     case .screen:
       screenFrom = mac.channels.last?.number
       shown = [.screen(nextPosition())]
@@ -304,7 +343,8 @@ final class ExploredPhone {
     let other = MacConnectionFeature.SnapshotAnswer.snapshot(.studio(name: "Late"))
     var actions: [MacConnectionFeature.Action] = over.flatMap { generation -> [MacConnectionFeature.Action] in
       [
-        .opened(.init(generation: generation, link: Self.lateLink)), .beat(generation),
+        .opened(.init(generation: generation, link: Self.lateLink)), .beat(generation, hasHeard: true),
+        .beat(generation, hasHeard: false),
         .snapshotAnswered(generation, .success(other)),
         .snapshotAnswered(generation, .failure(KageSSHError.closed)),
       ]
@@ -336,7 +376,7 @@ final class ExploredPhone {
 
   private static let lateLink = MacLink(
     run: { _ in throw KageSSHError.closed }, watch: { _ in AsyncThrowingStream { $0.finish() } }, close: {},
-    closed: {})
+    closed: {}, files: { ScriptedFiles.none }, arrivals: { 0 })
 }
 
 @MainActor

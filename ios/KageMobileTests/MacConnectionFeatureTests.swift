@@ -101,6 +101,48 @@ struct MacConnectionFeatureTests {
   }
 
   @Test
+  func anAnswerThatWaitsBehindOthersIsWaitedForUntilASecondBeatInARowHeardNothing() async {
+    let phone = PhoneWithMac()
+    await phone.send(.onScreenChanged(true))
+    await phone.theMac { $0.accept() }
+    for second in 1...60 {
+      await phone.wait(.seconds(1))
+      if second.isMultiple(of: 9) { await phone.theMac { $0.sendPieceOfAnAnswer() } }
+      #expect(phone.state.phase == .connected, "given up after \(second) s")
+    }
+    #expect(phone.mac.asked == 1)
+    await phone.theMac { $0.sendPieceOfAnAnswer() }
+    await phone.wait(.seconds(15) - Self.instant)
+    #expect(phone.state.phase == .connected)
+    await phone.wait(Self.instant)
+    #expect(phone.state.phase == .waiting)
+    #expect(phone.mac.isToldToClose)
+    #expect(phone.status?.text == "The Mac didn't finish answering in time. Trying again…")
+    #expect(phone.mac.problems.isEmpty, "\(phone.mac.problems)")
+  }
+
+  @Test
+  func aSessionThatKeepsPrintingKeepsItsConnectionAndALateAnswerIsFollowedByTheNextAsk() async {
+    let phone = PhoneWithMac()
+    await phone.connect()
+    await phone.send(.viewed(.tab(MacSnapshot.firstTab)))
+    await phone.theMac { $0.send(.screen("one")) }
+    await phone.wait(.seconds(10))
+    #expect(phone.mac.asked == 2)
+    for piece in 1...10 {
+      await phone.wait(.seconds(4))
+      await phone.theMac { $0.send(.output("piece \(piece)")) }
+      #expect(phone.session.isLive, "not live after \(piece * 4) s")
+    }
+    #expect(phone.mac.asked == 2)
+    await phone.theMac { $0.answer(.success(MacSnapshot.studio().answer)) }
+    await phone.wait(.seconds(5))
+    #expect(phone.mac.asked == 3)
+    #expect(phone.mac.attempts == 1)
+    #expect(phone.mac.problems.isEmpty, "\(phone.mac.problems)")
+  }
+
+  @Test
   func aRetryThatFallsDueWaitsUntilTheOldConnectionHasClosed() async {
     let phone = PhoneWithMac()
     await phone.send(.onScreenChanged(true))

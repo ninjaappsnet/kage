@@ -11,7 +11,8 @@ struct ProjectsView: View {
         MacSection(
           mac: mac,
           onTryAgain: { store.send(.macs(.element(id: mac.id, action: .tryAgainTapped))) },
-          onForget: { store.send(.forgetTapped(mac.id)) }
+          onForget: { store.send(.forgetTapped(mac.id)) },
+          onFiles: { store.send(.filesTapped($0)) }
         )
       }
     }
@@ -21,6 +22,7 @@ struct ProjectsView: View {
         .help("Pair with another Mac")
     }
     .alert($store.scope(state: \.alert, action: \.alert))
+    .sheet(item: $store.scope(state: \.files, action: \.files)) { FilesView(store: $0) }
   }
 }
 
@@ -28,6 +30,7 @@ private struct MacSection: View {
   let mac: MacContent
   let onTryAgain: () -> Void
   let onForget: () -> Void
+  let onFiles: (FilesFeature.Worktree) -> Void
 
   var body: some View {
     Section {
@@ -41,7 +44,7 @@ private struct MacSection: View {
         Text(message)
           .foregroundStyle(.secondary)
       case .projects(let projects):
-        ForEach(projects) { ProjectRows(project: $0) }
+        ForEach(projects) { ProjectRows(project: $0, onFiles: onFiles) }
       }
     } header: {
       HStack {
@@ -85,12 +88,14 @@ private struct ConnectionStatusRow: View {
 
 private struct ProjectRows: View {
   let project: ProjectContent
+  let onFiles: (FilesFeature.Worktree) -> Void
 
   var body: some View {
     Text(project.name)
       .font(.headline)
     ForEach(project.worktrees) { worktree in
       WorktreeRow(worktree: worktree)
+        .filesButton(worktree.files, onFiles: onFiles)
       ForEach(worktree.tabs) { tab in
         TabRow(tab: tab)
           .tag(tab.id)

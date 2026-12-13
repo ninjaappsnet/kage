@@ -1,4 +1,4 @@
-ios/KageMobileKit/Connection/MacConnectionFeature.swift	^public struct MacConnectionFeature \{	54bc0e754bad597eb7cf1de093b20cf620ebd94566e21a674ff15e1c254883be
+ios/KageMobileKit/Connection/MacConnectionFeature.swift	^public struct MacConnectionFeature \{	9537c229ad9b3c3738509e3dc2078fb4ee4d10918465c66b7881d6c9d38775a1
 ios/KageMobileKit/Projects/ProjectsFeature.swift	^      case \.macPaired\(	6960bd6d5b934388565b9d70ecc8c7fed6c306446809d127e5c8a79c196c247f
 ios/KageMobileKit/Projects/ProjectsFeature.swift	^      case \.macs\(\.element\(let id, \.delegate\(\.disconnected	4d0d36350f8e833eb82f82985bd66ddfce2a1b58750fdfca46d2acd7469a82ba
 ios/KageMobileKit/Projects/ProjectsFeature.swift	^      case \.forgetFinished\(let id, \.success\)	366518e5ed5c94baa78a86a037e6786d120303b9cbeb672278c744f881934627
@@ -9,3 +9,9 @@ ios/KageMobileKit/Projects/ProjectsFeature.swift	^      case \.allowedChanged\(	
 ios/KageMobileKit/Projects/ProjectsFeature.swift	^      case \.macsRead\(	03b96d0eaf37bb385c8ffd63d6d99debdb83c1f9a296c17d9327e901e6d540d5
 ios/KageMobileKit/Projects/ProjectsFeature.swift	^      case \.tabOpened\(	7469883a4076c8cbc1ac0814aaf53742c174d7cb1274665b7d6a71bb1f957b3f
 ios/KageMobileKit/Projects/ProjectsFeature.swift	^  private func tellEveryMac\(	d4303f49c2837ebcf569da216d594940b412ee021fe6407ec94f52de949c98fc
+ios/KageMobileKit/Connection/ConnectionPulse.swift	^struct ConnectionPulse: 	8efb64a5a268e76f6dc36d4e3a7414f2858c14dfd060d27e9c42d85502726c75
+ios/KageMobileKit/SSH/ConnectionArrivals.swift	^final class ConnectionArrivals: 	e5e1806c9eb494ecb5c06940e464f00852a8184df52020e545df6bda443b01ea
+ios/KageMobileKit/SSH/ConnectionArrivals.swift	^private final class ArrivalListener: 	ba9df45243b07ab1797f8facd53f2af590327225e87df61920f2dd724d81c2fa
+ios/KageMobileKit/SSH/ConnectionArrivals.swift	^private final class LargeReadListener: 	800b41275847c8b42dfe02c695bb1ed5cba38a0b53ebb49708fdcfcafcc7a80a
+ios/KageMobileKit/SSH/ConnectionArrivals.swift	^final class SilenceLimit: 	dcb9d297be1370b074a2cf645e7b9b2d5c44ee3cf2338347abc0b7975f88e7cb
+ios/KageMobileKit/SSH/KageSSHConnection.swift	^  func openChannel\(	dd1fb544fd6b025a82eba80d122cce92e612e8db34d49d91dfb93f5e946612b4

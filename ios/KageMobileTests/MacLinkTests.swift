@@ -4,6 +4,7 @@ import LocalAuthentication
 import NIOCore
 import NIOPosix
 import NIOSSH
+import Synchronization
 import Testing
 
 @testable import KageMobileKit
@@ -85,6 +86,85 @@ struct MacLinkTests {
     #expect(try await link.run(.snapshot).output.count == 20)
     #expect(await Self.happens(within: 5) { await link.closed() }, "a Mac that fell silent was kept")
     try await busy.stop()
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func anAnswerIsWaitedForAsLongAsAnotherOneKeepsArriving() async throws {
+    let output = try file([.output(Data("more".utf8))])
+    let link = try await open(
+      running: """
+        case "$SSH_ORIGINAL_COMMAND" in
+        "kage1 snapshot") sleep 8; echo projects ;;
+        *) trap '' PIPE; while cat \(output.path) 2>/dev/null; do sleep 0.2; done ;;
+        esac
+        """, limits: KageSSH.Limits(command: .seconds(3)))
+    let (begun, begin) = AsyncStream.makeStream(of: Void.self)
+    let watching = Task { for try await _ in link.watch(Self.session) { begin.yield() } }
+    await begun.first { true }
+    #expect(try await link.run(.snapshot).output == Data("projects\n".utf8))
+    watching.cancel()
+    await link.close()
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func anAnswerThatNeverComesIsGivenUpThoughTheMacStillAnswersTheHeartbeat() async throws {
+    let link = try await open(
+      running: "cat > /dev/null", limits: KageSSH.Limits(command: .seconds(3)), heartbeat: Self.shortened)
+    let clock = ContinuousClock()
+    let asked = clock.now
+    await #expect(throws: KageSSHError.noAnswer) { try await link.run(.snapshot) }
+    #expect(clock.now - asked > .milliseconds(2_900))
+    #expect(clock.now - asked < .seconds(10))
+    #expect(link.arrivals() == 0, "a reply to the heartbeat counts as something the app asked for")
+    await link.close()
+  }
+
+  @Test
+  func aReadTooLargeToBeAReplyToTheHeartbeatCounts() {
+    let arrivals = ConnectionArrivals()
+    arrivals.read(ConnectionArrivals.largestReply)
+    #expect(arrivals.count == 0)
+    arrivals.read(ConnectionArrivals.largestReply + 1)
+    #expect(arrivals.count == 1)
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func whatSSHDSaysWhileTheGateHangsIsNeverTakenForAnArrival() async throws {
+    try mac.authorize(key.publicKey, command: "cat > /dev/null")
+    let connection = try await KageSSH.connect(
+      to: try endpoint, key: NIOSSHPrivateKey(p256Key: key), limits: KageSSH.Limits(command: .seconds(3)))
+    let reads = ReadSizes()
+    try await connection.channel.pipeline.addHandler(reads, position: .first)
+    let link = try await MacLink.adopt(connection, heartbeat: .milliseconds(100))
+    await #expect(throws: KageSSHError.noAnswer) { try await link.run(.snapshot) }
+    #expect(reads.sizes.count > 10, "\(reads.sizes)")
+    #expect(reads.sizes.allSatisfy { $0 <= ConnectionArrivals.largestReply }, "\(reads.sizes)")
+    #expect(link.arrivals() == 0)
+    await link.close()
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func whateverArrivesOnAChannelTheAppOpenedCounts() async throws {
+    let link = try await open(
+      running: """
+        case "$SSH_ORIGINAL_COMMAND" in
+        "kage1 snapshot") echo projects ;;
+        "kage1 files") read -r hello; echo '{"id":0,"ok":true,"result":{"protocolVersion":1}}'
+          read -r line; echo '{"id":1,"ok":true,"result":{"kind":"file","size":5,"mtime":0}}'; cat > /dev/null ;;
+        *) cat \(try file([.output(Data("more".utf8))]).path); cat > /dev/null ;;
+        esac
+        """)
+    #expect(link.arrivals() == 0)
+    _ = try await link.run(.snapshot)
+    let afterTheSnapshot = link.arrivals()
+    #expect(afterTheSnapshot > 0)
+    var frames = link.watch(Self.session).makeAsyncIterator()
+    _ = try await frames.next()
+    let afterTheWatch = link.arrivals()
+    #expect(afterTheWatch > afterTheSnapshot)
+    #expect(try await link.files().stat("/a").size == 5)
+    #expect(link.arrivals() > afterTheWatch)
+    await link.close()
   }
 
   @Test(.timeLimit(.minutes(3)))
@@ -259,6 +339,7 @@ struct MacLinkTests {
 
     let watching = Task {
       for try await _ in link.watch(Self.session) where how == .dropped { return }
+      try Task.checkCancellation()
       throw KageSSHError.noAnswer
     }
     #expect(await exists(started, within: 5))
@@ -427,12 +508,13 @@ struct MacLinkTests {
   }
 
   private func open(
-    running script: String, heartbeat: TimeAmount = LinkHeartbeat.interval,
+    running script: String, limits: KageSSH.Limits = KageSSH.Limits(),
+    heartbeat: TimeAmount = LinkHeartbeat.interval,
     threads: any EventLoopGroup = MultiThreadedEventLoopGroup.singleton
   ) async throws -> MacLink {
     try mac.authorize(key.publicKey, command: "exec sh \(try file(Data(script.utf8)).path)")
     return try await MacLink.open(
-      try endpoint, key: NIOSSHPrivateKey(p256Key: key), heartbeat: heartbeat, threads: threads)
+      try endpoint, key: NIOSSHPrivateKey(p256Key: key), limits: limits, heartbeat: heartbeat, threads: threads)
   }
 
   private func marker() -> URL { mac.folder.appending(path: "link-\(UUID().uuidString)") }
@@ -484,6 +566,20 @@ struct MacLinkTests {
     defer { waiting.cancel() }
     DispatchQueue.global().asyncAfter(deadline: .now() + seconds) { outcome.yield(false) }
     return await outcomes.first { _ in true } ?? false
+  }
+}
+
+private final class ReadSizes: ChannelInboundHandler, Sendable {
+  typealias InboundIn = ByteBuffer
+
+  private let read = Mutex<[Int]>([])
+
+  var sizes: [Int] { read.withLock { $0 } }
+
+  func channelRead(context: ChannelHandlerContext, data: NIOAny) {
+    let size = unwrapInboundIn(data).readableBytes
+    read.withLock { $0.append(size) }
+    context.fireChannelRead(data)
   }
 }
 

@@ -7,6 +7,9 @@ struct MacLink: Sendable {
   var watch: @Sendable (_ session: String) -> AsyncThrowingStream<SessionFrame, any Error>
   var close: @Sendable () async -> Void
   var closed: @Sendable () async -> Void
+  var files: @Sendable () -> MacFiles
+  /// How many times anything arrived on a channel the app opened, never counting a reply to ``LinkHeartbeat``.
+  var arrivals: @Sendable () -> Int
 }
 
 @DependencyClient

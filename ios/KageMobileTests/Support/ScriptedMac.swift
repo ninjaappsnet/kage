@@ -32,12 +32,16 @@ final class ScriptedMac: Sendable {
     var asked = 0
     var channels: [Channel] = []
     var channelsOpened = 0
+    var arrivals = 0
+    var arrivalsHeard = 0
+    var isOutputOnTheWay = false
     var endpoints: [MacEndpoint] = []
     var problems: [String] = []
     var calls = 0
   }
 
   static let deviceKeys = SoftwareDeviceKeys.make()
+  let files = ScriptedFiles()
   private let holdsKeys: Bool
   private let script = Mutex(Script())
 
@@ -49,9 +53,11 @@ final class ScriptedMac: Sendable {
   var asked: Int { script.withLock { $0.asked } }
   var asksInFlight: Int { script.withLock { $0.asks.count } }
   var channels: [Channel] { script.withLock { $0.channels.filter { !$0.isOver } } }
+  var hasUnheardArrivals: Bool { script.withLock { $0.arrivals != $0.arrivalsHeard } }
+  var isOutputOnTheWay: Bool { script.withLock { $0.isOutputOnTheWay } }
   var endpoints: [MacEndpoint] { script.withLock { $0.endpoints } }
   var problems: [String] { script.withLock { $0.problems } }
-  var calls: Int { script.withLock { $0.calls } }
+  var calls: Int { script.withLock { $0.calls } + files.asks.count + files.answered }
 
   var keys: DeviceKeysClient { DeviceKeysClient(keys: { try await self.askForKey() }) }
   var client: MacLinkClient { MacLinkClient(open: { endpoint, key in try await self.open(endpoint, key) }) }
@@ -78,6 +84,7 @@ final class ScriptedMac: Sendable {
       defer { script.opening = nil }
       script.stage = .open
       script.link += 1
+      (script.arrivals, script.arrivalsHeard, script.isOutputOnTheWay) = (0, 0, false)
       return (script.opening, script.link)
     }
     opening?.resume(returning: link(id))
@@ -116,10 +123,20 @@ final class ScriptedMac: Sendable {
     ask?.resume(with: answer)
   }
 
+  func sendPieceOfAnAnswer() { script.withLock { $0.arrivals += 1 } }
+
+  func sendTheOutputOfTheTabLeft() {
+    script.withLock { script in
+      script.arrivals += 1
+      script.isOutputOnTheWay = false
+    }
+  }
+
   func send(_ frame: SessionFrame) {
     let frames = script.withLock { script -> AsyncThrowingStream<SessionFrame, any Error>.Continuation? in
       guard let index = script.channels.lastIndex(where: { !$0.isOver }) else { return nil }
       script.channels[index].sent += 1
+      script.arrivals += 1
       if frame == .ended { script.channels[index].isOver = true }
       return script.channels[index].frames
     }
@@ -185,7 +202,15 @@ final class ScriptedMac: Sendable {
         }
         await self.untilEnded(id)
       },
-      closed: { await self.untilEnded(id) })
+      closed: { await self.untilEnded(id) },
+      files: { self.files.client },
+      arrivals: {
+        self.script.withLock { script in
+          guard script.link == id else { return 0 }
+          script.arrivalsHeard = script.arrivals
+          return script.arrivals
+        }
+      })
   }
 
   private func untilEnded(_ id: Int) async {
@@ -227,6 +252,9 @@ final class ScriptedMac: Sendable {
     frames.onTermination = { _ in
       self.script.withLock { script in
         script.calls += 1
+        if script.channels.contains(where: { $0.number == number && $0.sent > 0 && !$0.isOver }) {
+          script.isOutputOnTheWay = true
+        }
         script.channels.removeAll { $0.number == number }
       }
     }

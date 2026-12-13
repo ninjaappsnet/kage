@@ -11,7 +11,7 @@ extension MacLink {
   /// Throws only after the connections it dialled have ended.
   static func open(
     _ endpoint: MacEndpoint, key: NIOSSHPrivateKey, limits: KageSSH.Limits = KageSSH.Limits(),
-    heartbeat: TimeAmount = LinkHeartbeat.interval,
+    heartbeat: TimeAmount = LinkHeartbeat.interval, fileLimits: MacFilesChannel.Limits = MacFilesChannel.Limits(),
     threads: any EventLoopGroup = MultiThreadedEventLoopGroup.singleton, willSign: @escaping @Sendable () -> Void = {}
   ) async throws -> MacLink {
     let dialer = HostDialer(endpoint, key: key, limits: limits, threads: threads, willSign: willSign)
@@ -22,16 +22,21 @@ extension MacLink {
       await dialer.ended()
       throw error
     }
-    return try await adopt(connection, heartbeat: heartbeat)
+    return try await adopt(connection, heartbeat: heartbeat, fileLimits: fileLimits)
   }
 
-  static func adopt(_ connection: KageSSHConnection, heartbeat: TimeAmount) async throws -> MacLink {
+  static func adopt(
+    _ connection: KageSSHConnection, heartbeat: TimeAmount,
+    fileLimits: MacFilesChannel.Limits = MacFilesChannel.Limits()
+  ) async throws -> MacLink {
     guard !Task.isCancelled else {
       await connection.end()
       throw CancellationError()
     }
     LinkHeartbeat.start(on: connection.channel, every: heartbeat)
+    connection.arrivals.countReads(of: connection.channel)
     let held = HeldConnection(connection)
+    let files = MacFilesSessions(held, limits: fileLimits)
     return MacLink(
       run: { try await held.value.run($0.command) },
       watch: { session in
@@ -39,7 +44,9 @@ extension MacLink {
         return AsyncThrowingStream { try await feed.next() }
       },
       close: { await held.value.end() },
-      closed: { await connection.ended() })
+      closed: { await connection.ended() },
+      files: { files.files() },
+      arrivals: { connection.arrivals.count })
   }
 }
 

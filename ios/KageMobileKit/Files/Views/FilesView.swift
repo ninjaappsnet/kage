@@ -1,0 +1,174 @@
+import ComposableArchitecture
+import SwiftUI
+
+struct FilesView: View {
+  @Bindable var store: StoreOf<FilesFeature>
+  @Environment(\.dismiss) private var dismiss
+
+  var body: some View {
+    NavigationStack(path: $store.path.sending(\.pathChanged)) {
+      page(store.root)
+        .navigationDestination(for: FilesFeature.Place.self) { page($0) }
+    }
+    .presentationSizing(.page)
+    .presentationBackground(.background)
+  }
+
+  private func page(_ place: FilesFeature.Place) -> some View {
+    FilePageView(store: store, place: place) { dismiss() }
+  }
+}
+
+private struct FilePageView: View {
+  @Bindable var store: StoreOf<FilesFeature>
+  let place: FilesFeature.Place
+  let onDone: () -> Void
+  @State private var leaving: FilePageContent?
+
+  var body: some View {
+    let current = store.state.page(place).map { FilePageContent($0, in: store.state) }
+    Group {
+      if let content = current ?? leaving {
+        FilePage(content: content, place: place, showsHidden: store.showsHidden, onTryAgain: refresh)
+      }
+    }
+    .refreshable { await store.send(.refreshed).finish() }
+    .navigationTitle(place.name.fileNameOnOneLine)
+    .navigationBarTitleDisplayMode(.inline)
+    .toolbar {
+      ToolbarItem(placement: .topBarTrailing) {
+        Menu("Options", systemImage: "ellipsis") {
+          Button("Refresh", systemImage: "arrow.clockwise", action: refresh)
+            .keyboardShortcut("r")
+          if place.kind == .folder {
+            Toggle("Show Hidden Files", systemImage: "eye", isOn: $store.showsHidden.sending(\.showsHiddenChanged))
+          }
+        }
+        .help("Refresh (⌘R) or show hidden files")
+      }
+      ToolbarSpacer(.fixed, placement: .topBarTrailing)
+      ToolbarItem(placement: .topBarTrailing) {
+        Button("Done", action: onDone)
+          .help("Go back to the projects")
+      }
+    }
+    .onChange(of: current, initial: true) { _, content in
+      if let content { leaving = content }
+    }
+  }
+
+  private func refresh() { store.send(.refreshed) }
+}
+
+struct FilePage: View {
+  let content: FilePageContent
+  let place: FilesFeature.Place
+  let showsHidden: Bool
+  let onTryAgain: () -> Void
+
+  var body: some View {
+    Group {
+      switch content.shown {
+      case .folder(let rows) where rows.isEmpty:
+        ContentUnavailableView(
+          "Empty Folder", systemImage: "folder", description: showsHidden ? nil : Text("Hidden files aren't shown."))
+      case .folder(let rows): FolderList(rows: rows)
+      case .file(.text(let text)) where text.rows.isEmpty:
+        ContentUnavailableView("Empty File", systemImage: "doc")
+      case .file(.text(let text)): FileTextView(text: text)
+      case .file(.image(let image)):
+        ZoomableImage(image: image, label: "\(content.title), \(image.width) by \(image.height) pixels")
+          .ignoresSafeArea(edges: .bottom)
+      case .file(.notShown(let size, let reason)):
+        ContentUnavailableView(
+          FileContent.Reason.title(size: size), systemImage: "doc.questionmark", description: Text(reason.message))
+      case nil:
+        if let notice = content.notice { FilesNotice(notice: notice, onTryAgain: onTryAgain) }
+      }
+    }
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .safeAreaInset(edge: .top, spacing: 0) {
+      if content.shown != nil, let notice = content.notice {
+        FilesNotice(notice: notice, onTryAgain: onTryAgain)
+          .padding(8)
+          .frame(maxWidth: .infinity)
+          .background(.bar)
+      }
+    }
+  }
+}
+
+private struct FilesNotice: View {
+  let notice: FilePageContent.Notice
+  let onTryAgain: () -> Void
+
+  var body: some View {
+    VStack(spacing: 8) {
+      HStack(spacing: 8) {
+        if notice.isWorking { ProgressView() }
+        Text(notice.text)
+          .font(.callout)
+          .foregroundStyle(.secondary)
+          .multilineTextAlignment(.center)
+      }
+      if notice.offersTryAgain {
+        Button("Try Again", action: onTryAgain)
+          .buttonStyle(.bordered)
+          .help("Ask the Mac again")
+      }
+    }
+  }
+}
+
+private struct FolderList: View {
+  let rows: [FileRow]
+
+  var body: some View {
+    List(rows) { row in
+      if let place = row.place {
+        NavigationLink(value: place) { FileRowLabel(row: row) }
+      } else {
+        FileRowLabel(row: row)
+          .foregroundStyle(.secondary)
+      }
+    }
+    .listStyle(.plain)
+  }
+}
+
+private struct FileRowLabel: View {
+  let row: FileRow
+
+  var body: some View {
+    Label {
+      HStack(alignment: .firstTextBaseline) {
+        VStack(alignment: .leading, spacing: 2) {
+          Text(row.name.fileNameOnOneLine)
+            .lineLimit(2)
+            .truncationMode(.middle)
+          if let note {
+            Text(note)
+              .font(.caption)
+              .foregroundStyle(.secondary)
+          }
+        }
+        Spacer()
+        if let size = row.size {
+          Text(size.formatted(.byteCount(style: .file)))
+            .font(.caption)
+            .monospacedDigit()
+            .foregroundStyle(.secondary)
+        }
+      }
+    } icon: {
+      Image(systemName: row.isFolder ? "folder.fill" : row.place == nil ? "questionmark.folder" : "doc")
+        .foregroundStyle(row.isFolder ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+        .accessibilityLabel(row.isFolder ? "Folder" : "File")
+    }
+  }
+
+  private var note: String? {
+    guard row.isLink else { return nil }
+    return row.place == nil ? "Link to something missing or outside this Mac's projects" : "Link"
+  }
+}

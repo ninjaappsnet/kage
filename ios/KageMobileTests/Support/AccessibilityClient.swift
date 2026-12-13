@@ -31,6 +31,11 @@ final class AccessibilityClient {
     return element(label)
   }
 
+  func finds(where isWanted: (String) -> Bool) async -> NSObject? {
+    _ = await window.becomes { self.labels.contains(where: isWanted) }
+    return elements.first { $0.accessibilityLabel.map(isWanted) ?? false }
+  }
+
   func menuItem(_ title: String, inMenuOf label: String) async -> UIAction? {
     guard await finds(label)?.accessibilityActivate() == true else { return nil }
     var item: UIAction?

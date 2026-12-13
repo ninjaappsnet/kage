@@ -91,12 +91,14 @@ struct WorktreeContent: Equatable, Identifiable {
   var name: String
   var branch: String?
   var tabs: [TabContent]
+  var files: FilesFeature.Worktree?
 
   init(_ worktree: MacSnapshot.Worktree, mac: PairedMac.ID) {
     id = worktree.id
     name = worktree.name
     branch = worktree.branch == worktree.name ? nil : worktree.branch
     tabs = worktree.tabs.map { TabContent($0, mac: mac) }
+    files = worktree.path.map { FilesFeature.Worktree(mac: mac, name: worktree.name, path: $0) }
   }
 }
 

@@ -43,6 +43,8 @@ final class AppWithMac {
 
   func enter(_ phase: ScenePhase) { scene.phase = phase }
 
+  func send(_ action: AppFeature.Action) { store.send(action) }
+
   func connects(answering snapshot: MacSnapshot = .studio()) async -> Bool {
     guard await window.becomes({ self.mac.stage == .opening }) else { return false }
     mac.accept()
@@ -53,6 +55,10 @@ final class AppWithMac {
 
   func open(_ tab: MacSnapshot.Tab.ID) {
     store.send(.projects(.tabOpened(ProjectsFeature.OpenTab(mac: paired.id, tab: tab))))
+  }
+
+  func browseFiles() {
+    send(.projects(.filesTapped(FilesFeature.Worktree(mac: paired.id, name: "main", path: "/app"))))
   }
 
   func shows(_ screen: DeviceWatchScreen, in tab: MacSnapshot.Tab.ID = MacSnapshot.firstTab) async -> Bool {

@@ -6,6 +6,7 @@ let shared: [SourceFileGlob] = [
   "../supacode/DeviceGate/DeviceKey.swift",
   "../supacode/DeviceGate/DevicePairingWire.swift",
   "../supacode/DeviceGate/DeviceWatchFrame.swift",
+  "../supacode/RemoteFileProtocol/RemoteFileWire.swift",
   "../SupacodeSettingsShared/Support/SupaLogger.swift",
 ]
 

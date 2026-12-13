@@ -12,6 +12,7 @@ public struct MacSnapshot: Decodable, Equatable, Sendable {
     public var name: String
     public var branch: String?
     public var tabs: [Tab] = []
+    public var path: String?
   }
 
   public struct Tab: Equatable, Identifiable, Sendable {
@@ -59,6 +60,7 @@ extension MacSnapshot.Worktree: Decodable {
     case name
     case branch
     case tabs
+    case path
   }
 
   public init(from decoder: any Decoder) throws {
@@ -66,7 +68,8 @@ extension MacSnapshot.Worktree: Decodable {
     self.init(
       id: try values.decode(String.self, forKey: .id), name: try values.decode(String.self, forKey: .name),
       branch: try values.decodeIfPresent(String.self, forKey: .branch),
-      tabs: try values.decodeIfPresent([MacSnapshot.Tab].self, forKey: .tabs) ?? [])
+      tabs: try values.decodeIfPresent([MacSnapshot.Tab].self, forKey: .tabs) ?? [],
+      path: try values.decodeIfPresent(String.self, forKey: .path))
   }
 }
 

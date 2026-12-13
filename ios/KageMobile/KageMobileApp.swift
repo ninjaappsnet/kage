@@ -23,6 +23,7 @@ struct KageMobileApp: App {
     #if DEBUG
       DebugPairingInvite.deliver(to: store)
       await DebugOpenTab.deliver(to: store)
+      await FilesDebugLaunch.deliver(to: store)
     #endif
   }
 }

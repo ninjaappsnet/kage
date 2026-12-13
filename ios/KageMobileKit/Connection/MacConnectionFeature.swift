@@ -115,7 +115,7 @@ public struct MacConnectionFeature {
     case notOpened(Int, any Error)
     case closed(Int)
     case retryDue(Int)
-    case beat(Int)
+    case beat(Int, hasHeard: Bool)
     case snapshotAnswered(Int, Result<SnapshotAnswer, any Error>)
     case frame(WatchedFrame)
     case watchFailed(Watch)
@@ -180,7 +180,7 @@ public struct MacConnectionFeature {
         state.link = link
         state.pulse = ConnectionPulse()
         state.problem = nil
-        return .merge(beats(link.generation), askForSnapshot(&state), startWatch(&state))
+        return .merge(beats(link), askForSnapshot(&state), startWatch(&state))
 
       case .notOpened(let generation, let error):
         guard generation == state.generation else { return .none }
@@ -200,9 +200,9 @@ public struct MacConnectionFeature {
         state.isRetryDue = true
         return connectIfPossible(&state)
 
-      case .beat(let generation):
+      case .beat(let generation, let hasHeard):
         guard state.phase == .connected, generation == state.generation else { return .none }
-        let step = state.pulse.beat(isListShown: state.viewed == .projects)
+        let step = state.pulse.beat(isListShown: state.viewed == .projects, hasHeard: hasHeard)
         if state.pulse.hasStayedUp { state.schedule.startAgain() }
         switch step {
         case .wait: return .none
@@ -337,9 +337,14 @@ public struct MacConnectionFeature {
     .cancellable(id: CancelID.snapshot, cancelInFlight: true)
   }
 
-  private func beats(_ generation: Int) -> Effect<Action> {
+  private func beats(_ link: OpenLink) -> Effect<Action> {
     .run { [clock] send in
-      for await _ in clock.timer(interval: ConnectionPulse.interval) { await send(.beat(generation)) }
+      var heard = 0
+      for await _ in clock.timer(interval: ConnectionPulse.interval) {
+        let arrivals = link.link.arrivals()
+        await send(.beat(link.generation, hasHeard: arrivals != heard))
+        heard = arrivals
+      }
     }
     .cancellable(id: CancelID.beats, cancelInFlight: true)
   }

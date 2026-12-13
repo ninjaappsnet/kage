@@ -7,8 +7,9 @@ import Synchronization
 public struct KageSSHConnection: Sendable {
   let channel: any Channel
   let commandLimit: TimeAmount
+  let arrivals = ConnectionArrivals()
 
-  /// Runs one command on a channel of its own.
+  /// Runs one command on a channel of its own. Fails once the connection has brought nothing for the command limit.
   public func run(_ command: String) async throws -> KageSSHOutput {
     let outcome = CommandOutcome(KageSSH.answeringLoop.makePromise())
     let opened = openChannel { child in
@@ -17,7 +18,7 @@ public struct KageSSHConnection: Sendable {
       }
     }
     opened.whenFailure { _ in outcome.fail(KageSSHError.closed) }
-    let limit = KageSSH.answeringLoop.scheduleTask(in: commandLimit) { outcome.fail(KageSSHError.noAnswer) }
+    let limit = SilenceLimit(commandLimit, on: arrivals) { outcome.fail(KageSSHError.noAnswer) }
     outcome.futureResult.whenComplete { _ in
       limit.cancel()
       opened.whenSuccess { $0.close(promise: nil) }
@@ -38,7 +39,7 @@ public struct KageSSHConnection: Sendable {
     channel.eventLoop.execute {
       do {
         let ssh = try channel.pipeline.syncOperations.handler(type: NIOSSHHandler.self)
-        ssh.createChannel(opened) { child, _ in initializer(child) }
+        ssh.createChannel(opened) { [arrivals] child, _ in arrivals.listen(on: child).flatMap { initializer(child) } }
       } catch {
         opened.fail(error)
       }
