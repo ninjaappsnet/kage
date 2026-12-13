@@ -50,6 +50,9 @@ Use Kage from an iPhone or iPad: connect to Macs running Kage, see their project
 
 - Settings → iPhone & iPad: a device list that finishes loading late replaces the message saying why a removal failed. The device stays listed.
 - `kage host device pair` with missing arguments doesn't remove an expired pairing key line. sshd refuses that key all the same.
+- A Mac whose list of host keys changed between two pairings is listed twice on the device, and both entries connect until one is forgotten.
+- The live screen can miss the end of a very large burst (seen from about 500 KB) printed right before a session exits: zmx drops what a reader hasn't taken by then. The gate keeps about the newest 15 MB it reads while it waits for a screen.
+- A visible screen too large for one 16 MB frame (seen at 500 rows by 1,000 columns with another colour in every cell) ends the live screen with an error.
 
 ## Slices (one contract each)
 

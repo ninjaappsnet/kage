@@ -1,4 +1,5 @@
 parent_config: ../.swiftlint.yml
+strict: true
 included:
   - KageMobile
   - KageMobileKit
