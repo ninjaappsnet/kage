@@ -30,9 +30,13 @@ extension TypingLockFeatureTests {
     try typing.press(.enter)
     try typing.press(.letterV, holding: .command)
     try typing.press(.down)
-    try typing.press(.escape)
-    if !cover.closesWithEscape { typing.cover?.dismiss(animated: true) }
-    #expect(await typing.isUncovered(), "Escape didn't reach what covers the session")
+    if cover.closesWithEscape {
+      #expect(try await typing.isUncoveredByEscape(), "Escape didn't reach what covers the session")
+    } else {
+      try typing.press(.escape)
+      typing.cover?.dismiss(animated: true)
+      #expect(await typing.isUncovered())
+    }
     #expect(await typing.window.becomes { typing.isTerminalFocused })
     try typing.press(.two)
     _ = await typing.window.becomes { typing.written.contains("2") }
@@ -50,8 +54,7 @@ extension TypingLockFeatureTests {
     try await typing.cover(with: cover)
     try typing.press(.two)
     try typing.press(.enter, holding: .command)
-    try typing.press(.escape)
-    #expect(await typing.isUncovered(), "Escape didn't reach what covers the session")
+    #expect(try await typing.isUncoveredByEscape(), "Escape didn't reach what covers the session")
     #expect(await typing.window.becomes { bar.isFirstResponder })
     #expect(typing.written == [])
     #expect(bar.text == "1")
@@ -79,8 +82,7 @@ extension TypingLockFeatureTests {
     let typing = try await HostedTyping()
     _ = try typing.terminal().resignFirstResponder()
     try await typing.cover(with: .alertTheAppKnowsNothingAbout)
-    try typing.press(.escape)
-    #expect(await typing.isUncovered())
+    #expect(try await typing.isUncoveredByEscape())
     #expect(!typing.isTerminalFocused)
     #expect(typing.written == [])
     try typing.tapTerminal()
@@ -184,8 +186,7 @@ extension TypingLockFeatureTests {
     try await typing.cover(with: .files)
     await typing.phone.show(.list)
     try #require(await typing.window.becomes { typing.window.first(TerminalTypingView.self) == nil })
-    try typing.press(.escape)
-    try #require(await typing.isUncovered())
+    try #require(try await typing.isUncoveredByEscape())
     await typing.phone.show(.first)
     await typing.phone.after { typing.phone.typing.openAttach() }
     try #require(await typing.window.becomes { typing.window.first(TerminalTypingView.self)?.isUnlocked == true })

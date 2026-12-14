@@ -92,4 +92,13 @@ final class HostedTyping {
   }
 
   func isUncovered() async -> Bool { await window.becomes { self.cover == nil } }
+
+  /// UIKit drops a key pressed before a presentation has settled, which a busy Mac draws out.
+  func isUncoveredByEscape() async throws -> Bool {
+    for _ in 0..<3 where cover != nil {
+      try press(.escape)
+      if await window.becomes(within: 4, { self.cover?.isBeingDismissed != false }) { break }
+    }
+    return await isUncovered()
+  }
 }
