@@ -84,10 +84,11 @@ final class SupacodeAppDelegate: NSObject, NSApplicationDelegate {
       return
     }
     // Apply the saved Dock/menu-bar visibility before the first window shows.
-    NSApplication.shared.applyActivationPolicy(for: appStore.state.settings.appVisibility)
+    NSApplication.shared.applyActivationPolicy(for: appStore.withState(\.settings.appVisibility))
     appStore.send(.appLaunched)
     RemoteKageHostColorBackfill.run(appStore)
     HostRepositoryLaunchRecovery.run(appStore)
+    MainWindowWatch.run(appStore)
   }
 
   func applicationDidBecomeActive(_ notification: Notification) {
@@ -379,7 +380,7 @@ struct SupacodeApp: App {
   /// The live content factory: terminal surfaces built from a freshly
   /// resolved plan, wired into the worktree's host and layout conduit.
   @MainActor
-  private static func makeContentFactory(
+  static func makeContentFactory(
     runtime: GhosttyRuntime,
     terminalManager: WorktreeTerminalManager
   ) -> LayoutContentFactory {
@@ -419,7 +420,8 @@ struct SupacodeApp: App {
           .merging(ClaudeAccountEnvironment.variables(request: request, worktree: host?.worktree)) {
             current, _ in current
           }
-      }
+      },
+      gate: .reporting(to: terminalManager)
     ).factory()
   }
 
