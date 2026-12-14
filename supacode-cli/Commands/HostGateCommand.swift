@@ -57,6 +57,8 @@ nonisolated struct DeviceGate {
     static let refused: Int32 = 77
   }
 
+  private static let insteadOfANewShell = "/usr/bin/false"
+
   var id: UUID
   var access: DeviceAccess
   var paths: DevicePaths
@@ -119,7 +121,7 @@ nonisolated struct DeviceGate {
     case .success(let allowed): plan = allowed
     case .failure(let refusal): return try refuse(refusal, log, action)
     }
-    if let session = plan.session, !FileManager.default.fileExists(atPath: sessionPath(session)) {
+    if let session = plan.session, !DeviceSessionWatch.isServed(sessionPath(session)) {
       return try refuse(.unknownTarget, log, action)
     }
     try log.action(action, target: request.target)
@@ -212,8 +214,10 @@ nonisolated struct DeviceGate {
 
   private func attach(_ session: String) throws -> Int32 {
     let zmx = try kageResource("zmx/zmx")
-    var arguments: [UnsafeMutablePointer<CChar>?] = [zmx, "attach", session].map { strdup($0) } + [nil]
+    let words = [zmx, "attach", session, Self.insteadOfANewShell]
+    var arguments: [UnsafeMutablePointer<CChar>?] = words.map { strdup($0) } + [nil]
     signal(SIGPIPE, SIG_DFL)
+    setenv("ZMX_NO_DETACH_KEY", "1", 1)
     execv(zmx, &arguments)
     throw DeviceGateFailure.zmxDidNotStart
   }
@@ -259,7 +263,7 @@ nonisolated struct DeviceGate {
   private func refuse(_ refusal: DeviceGateRefusal) -> Int32 { fail(refusal.message, Exit.refused) }
 
   private func fail(_ message: String, _ status: Int32) -> Int32 {
-    FileHandle.standardError.write(Data((message + "\n").utf8))
+    try? FileHandle.standardError.write(contentsOf: Data((message + "\n").utf8))
     return status
   }
 }

@@ -182,8 +182,9 @@ final class DeviceGateHost {
     return try await run(zmx, arguments)
   }
 
-  func startSession(_ name: String = DeviceGateHost.session) async throws {
-    let started = try await zmx("run", name, "-d", "cat")
+  func startSession(_ name: String = DeviceGateHost.session, running program: String...) async throws {
+    let zmx = try #require(Bundle.main.resourceURL?.appending(path: "zmx/zmx"))
+    let started = try await run(zmx, ["run", name, "-d"] + (program.isEmpty ? ["cat"] : program))
     try #require(started.status == 0, "\(started)")
     let shell = try #require(try await shellProcess(name))
     let parent = try await run(URL(filePath: "/bin/ps"), ["-o", "ppid=", "-p", String(shell)]).output
@@ -219,6 +220,14 @@ final class DeviceGateHost {
       .trimmingCharacters(in: .whitespacesAndNewlines)
     return try await run(URL(filePath: "/bin/stty"), ["-f", "/dev/" + tty, "size"]).output
       .trimmingCharacters(in: .whitespacesAndNewlines)
+  }
+
+  func eventually(_ holds: () async throws -> Bool) async throws -> Bool {
+    for _ in 0..<150 {
+      if try await holds() { return true }
+      _ = try await run(URL(filePath: "/bin/sleep"), ["0.05"])
+    }
+    return false
   }
 
   nonisolated func logText() throws -> String {
@@ -356,4 +365,82 @@ nonisolated final class RecordingZmxServer: Sendable {
   func waitUntilClientLeaves() -> Bool { finished.wait(timeout: .now() + 10) == .success }
 
   deinit { close(listener) }
+}
+
+nonisolated struct TerminalWindow: Equatable, CustomStringConvertible {
+  var rows: UInt16
+  var columns: UInt16
+
+  var description: String { "\(rows) \(columns)" }
+}
+
+nonisolated final class DeviceGateTerminal: Sendable {
+  private let process: LockIsolated<Process>
+  private let keyboard: FileHandle
+  private let chunks: AsyncStream<Data>
+  private let exits: AsyncStream<Int32>
+  private let received = LockIsolated(Data())
+
+  init(
+    _ executable: URL, _ arguments: [String], window: TerminalWindow, environment: [String: String],
+    lifetime: Double = 120
+  ) throws {
+    var primary: Int32 = -1
+    var replica: Int32 = -1
+    var size = winsize(ws_row: window.rows, ws_col: window.columns, ws_xpixel: 0, ws_ypixel: 0)
+    try #require(openpty(&primary, &replica, nil, nil, &size) == 0)
+    keyboard = FileHandle(fileDescriptor: primary, closeOnDealloc: true)
+    let terminal = FileHandle(fileDescriptor: replica, closeOnDealloc: true)
+    let (chunks, chunk) = AsyncStream<Data>.makeStream()
+    self.chunks = chunks
+    let process = Process()
+    self.process = LockIsolated(process)
+    process.executableURL = executable
+    process.arguments = arguments
+    process.environment = environment
+    process.standardInput = terminal
+    process.standardOutput = terminal
+    process.standardError = terminal
+    let (exits, exit) = AsyncStream<Int32>.makeStream()
+    self.exits = exits
+    process.terminationHandler = {
+      exit.yield($0.terminationStatus)
+      exit.finish()
+    }
+    keyboard.readabilityHandler = { handle in
+      var bytes = [UInt8](repeating: 0, count: 1 << 16)
+      let count = Darwin.read(handle.fileDescriptor, &bytes, bytes.count)
+      guard count > 0 else {
+        handle.readabilityHandler = nil
+        chunk.finish()
+        return
+      }
+      chunk.yield(Data(bytes.prefix(count)))
+    }
+    try process.run()
+    try terminal.close()
+    DispatchQueue.global().asyncAfter(deadline: .now() + lifetime) { [process = self.process] in
+      process.withValue { if $0.isRunning { $0.terminate() } }
+    }
+  }
+
+  func send(_ text: String) throws { try keyboard.write(contentsOf: Data(text.utf8)) }
+
+  func waits(for text: String) async -> Bool {
+    if holds(text) { return true }
+    for await data in chunks {
+      received.withValue { $0.append(data) }
+      if holds(text) { return true }
+    }
+    return false
+  }
+
+  func exitStatus() async -> Int32? {
+    for await status in exits { return status }
+    return nil
+  }
+
+  private func holds(_ text: String) -> Bool { received.value.range(of: Data(text.utf8)) != nil }
+
+  func stop() { process.withValue { if $0.isRunning { $0.terminate() } } }
 }

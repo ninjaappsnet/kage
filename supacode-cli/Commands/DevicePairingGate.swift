@@ -43,7 +43,7 @@ nonisolated struct DevicePairingGate {
   }
 
   private func fail(_ message: String, _ status: Int32) -> Int32 {
-    FileHandle.standardError.write(Data((message + "\n").utf8))
+    try? FileHandle.standardError.write(contentsOf: Data((message + "\n").utf8))
     return status
   }
 }

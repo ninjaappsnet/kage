@@ -2,8 +2,6 @@ import Darwin
 import Foundation
 
 nonisolated struct DeviceSessionWatch {
-  nonisolated enum Problem: Error { case unreachable }
-
   var now: () -> ContinuousClock.Instant = { .now }
   var terminalSize = DeviceTerminalSize.reader()
 
@@ -14,7 +12,7 @@ nonisolated struct DeviceSessionWatch {
   private var follower = DeviceScreenFollower()
 
   init(socketPath: String, input: Int32, output: Int32) throws {
-    guard let server = Self.connect(socketPath) else { throw Problem.unreachable }
+    guard let server = Self.connect(socketPath) else { throw DeviceGateRefusal.unknownTarget }
     self.server = server
     self.input = input
     self.output = output
@@ -100,6 +98,15 @@ nonisolated struct DeviceSessionWatch {
       return nil
     }
     return descriptor
+  }
+}
+
+nonisolated extension DeviceSessionWatch {
+  /// Whether a daemon serves this session. A socket can outlive its daemon.
+  static func isServed(_ socketPath: String) -> Bool {
+    guard let server = connect(socketPath) else { return false }
+    close(server)
+    return true
   }
 }
 

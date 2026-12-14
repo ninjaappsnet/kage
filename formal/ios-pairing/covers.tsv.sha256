@@ -6,7 +6,7 @@ supacode/DeviceGate/DeviceRegistry.swift	  func editAuthorizedKeys\(	e0f30e87360
 supacode/DeviceGate/DeviceRegistry.swift	  private func store\(	894825b821e49e3ede533ab5d8fdd4dd8d62d7f69b349f11733fac908e90b06e
 supacode/DeviceGate/DeviceRegistry.swift	  func locked<Value>\(	e3b636e495276074974d118e4835f4ad58fdd3455613b02edb85d23497fe6ba8
 supacode/DeviceGate/DeviceAuthorizedKeys.swift	  static func keeping\(	cc535b3c2b08a7ef06c65906df40fc641562eefad49d4b1a07131953e2a015e9
-supacode-cli/Commands/DevicePairingGate.swift	^import 	bd10ab814a2afd318d83f49ad6ec06707b455f6e4997900da6efe5452c4fc1b1
+supacode-cli/Commands/DevicePairingGate.swift	^import 	e3bbf8eab8ebf6f859a0c1f414f95467783fa7548ef62e45dd5ca94892286f15
 supacode-cli/Commands/HostGateCommand.swift	      if let pairing \{	2fc470ca933e4fd06c02a0fa972eee55da6cee1df55c0a0f1861d0fc2d983186
 supacode-cli/Commands/HostDevicePairCommand.swift	^import 	86b053acdc8d47f1b0a6525d45799729af879c872127bd56e97d0bfd94171582
 supacode/DeviceGate/DeviceRegistry.swift	  private func writeAuthorizedKeys\(	5f6323a278c23b00bc5ec9b4284f3890099738c7b115b73c9d0a635c30d3c8f6
