@@ -7,6 +7,7 @@ struct RemoteKageAttachedTerminalContainer: View {
   let host: RemoteKageHost
   let configuration: RemoteKageAttachedSurface.Configuration
   let runtime: GhosttyRuntime
+  let isShown: Bool
   let onExit: () -> Void
 
   @State private var pasteController: RemotePasteController
@@ -15,11 +16,13 @@ struct RemoteKageAttachedTerminalContainer: View {
     host: RemoteKageHost,
     configuration: RemoteKageAttachedSurface.Configuration,
     runtime: GhosttyRuntime,
+    isShown: Bool,
     onExit: @escaping () -> Void
   ) {
     self.host = host
     self.configuration = configuration
     self.runtime = runtime
+    self.isShown = isShown
     self.onExit = onExit
     _pasteController = State(initialValue: RemotePasteController(uploader: .ssh(host: host)))
   }
@@ -29,6 +32,7 @@ struct RemoteKageAttachedTerminalContainer: View {
       configuration: configuration,
       runtime: runtime,
       pasteController: pasteController,
+      isShown: isShown,
       onExit: onExit
     )
     .overlay(alignment: .bottomTrailing) {

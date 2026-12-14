@@ -49,6 +49,9 @@ struct RemoteKageFeature {
     var tabStarts: [RemoteKageTabKey: RemoteKageTabStart] = [:]
     /// Tabs asked to close here whose close the host hasn't answered.
     var closingTabs: Set<RemoteKageTabKey> = []
+    /// Files open in tabs here, per remote worktree (`RemoteKageFeature+FileTabs`).
+    var fileTabs: [RemoteKageSelection: RemoteKageFileTabs] = [:]
+    var pendingFileTabClose: RemoteKageFileTabClose?
     var settings = RemoteKageSettingsFeature.State()
     /// The last quick answer / new tab failure, for the detail view to show
     /// until `dismissError`.
@@ -130,9 +133,11 @@ struct RemoteKageFeature {
       worktree(for: selection)?.pullRequest.map(RemoteKagePullRequestMapping.forgePullRequest)
     }
 
-    /// The tab the detail currently shows: the selected worktree's selected tab.
+    /// The tab the detail currently shows: the selected worktree's selected tab,
+    /// unless a file opened here is in front of it.
     var shownTab: RemoteKageTabKey? {
-      guard let selection, let tabID = selectedTabByWorktree[selection] else { return nil }
+      guard let selection, fileTabs[selection]?.frontID == nil, let tabID = selectedTabByWorktree[selection]
+      else { return nil }
       return RemoteKageTabKey(hostID: selection.hostID, tabID: tabID)
     }
 
@@ -224,6 +229,7 @@ struct RemoteKageFeature {
     case pullRequestActionFinished(RemoteKageHost.ID, RemoteKageError?)
     case repositoryOperations(RepositoryOperationAction)
     case tabSessions(TabSessionAction)
+    case fileTabs(FileTabAction)
     case delegate(Delegate)
 
     @CasePathable
@@ -425,9 +431,12 @@ struct RemoteKageFeature {
       case .tabSessions(let action):
         return tabSession(action, &state)
 
-      case .delegate:
+      case .fileTabs, .delegate:
         return .none
       }
+    }
+    Reduce { state, action in
+      reduceFileTabs(action, &state)
     }
   }
 

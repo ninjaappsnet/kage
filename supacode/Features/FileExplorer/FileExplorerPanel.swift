@@ -21,7 +21,7 @@ struct FileExplorerPanel: View {
   /// mirrors this, so closing the viewer clears the highlight.
   private let openFileURL: URL?
   private let onClose: () -> Void
-  @State private var model: FileExplorerModel
+  @State private var browser: FileExplorerBrowser
   /// Copies dropped or pasted files in (`FileExplorerImporter`); nil when the
   /// caller offers no way to copy onto this disk.
   @State private var importModel: FileExplorerImportModel?
@@ -31,6 +31,8 @@ struct FileExplorerPanel: View {
   @Shared(.appStorage("fileExplorerWidth")) private var storedWidth = 260.0
   @Shared(.settingsFile) private var settingsFile
 
+  private var model: FileExplorerModel { browser.model }
+
   private static let minWidth: CGFloat = 180
   private static let maxWidth: CGFloat = 520
 
@@ -38,16 +40,15 @@ struct FileExplorerPanel: View {
     rootURL: URL,
     source: any FileSystemSource = LocalFileSystemSource(),
     openFileURL: URL? = nil,
+    preview: FilePreview,
     importer: FileExplorerImporter? = .local,
-    onOpenFile: ((URL) -> Void)? = nil,
     onClose: @escaping () -> Void
   ) {
     self.rootURL = rootURL
     self.openFileURL = openFileURL
     self.onClose = onClose
     let model = FileExplorerModel(rootURL: rootURL, source: source)
-    model.onOpenFile = onOpenFile
-    _model = State(initialValue: model)
+    _browser = State(initialValue: FileExplorerBrowser(model: model, preview: preview))
     _importModel = State(initialValue: importer.map(FileExplorerImportModel.init(importer:)))
   }
 
@@ -60,9 +61,11 @@ struct FileExplorerPanel: View {
       resizeHandle
     }
     .onAppear { width = Self.clamp(CGFloat(storedWidth)) }
+    .takesDebugClicksWhileInactive()
     .onChange(of: openFileURL, initial: true) { _, openFile in
-      model.syncSelection(toOpenFile: openFile)
+      model.syncSelection(toOpenFile: openFile ?? browser.preview.fileURL)
     }
+    .onDisappear { browser.preview.stopResting() }
     .onChange(of: rootURL) { _, newRoot in
       model.updateRoot(newRoot)
     }
@@ -86,11 +89,11 @@ struct FileExplorerPanel: View {
         Divider()
       }
       tree
+        .modifier(FileExplorerKeyboard(browser: browser, isFocused: $isTreeFocused))
         .modifier(
           FileExplorerImportTargetModifier(
             isEnabled: importModel != nil,
             isTargeted: $isRootDropTargeted,
-            isFocused: $isTreeFocused,
             onImport: { urls in importFiles(urls, onto: nil) },
             onCopySelection: copySelectionCommand
           )
@@ -153,19 +156,28 @@ struct FileExplorerPanel: View {
       ContentUnavailableView("Empty Folder", systemImage: "folder")
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     } else {
-      ScrollView {
-        LazyVStack(alignment: .leading, spacing: 0) {
-          ForEach(model.rows) { row in
-            FileExplorerRowView(
-              row: row,
-              isSelected: model.selectedURL == row.node.url,
-              model: model,
-              onImport: importModel == nil ? nil : { urls in importFiles(urls, onto: row.node) },
-              onActivate: { isTreeFocused = true },
-            )
+      ScrollViewReader { scroller in
+        ScrollView {
+          LazyVStack(alignment: .leading, spacing: 0) {
+            ForEach(model.rows) { row in
+              FileExplorerRowView(
+                row: row,
+                isSelected: model.selectedURL == row.node.url,
+                model: model,
+                onImport: importModel == nil ? nil : { urls in importFiles(urls, onto: row.node) },
+                onClick: { clickCount in
+                  isTreeFocused = true
+                  browser.click(row.node, clickCount: clickCount)
+                },
+              )
+            }
           }
+          .padding(.vertical, 4)
         }
-        .padding(.vertical, 4)
+        .onChange(of: browser.scrollTarget) { _, target in
+          guard let target else { return }
+          scroller.scrollTo(target.url)
+        }
       }
     }
   }
@@ -232,16 +244,15 @@ struct FileExplorerPanel: View {
 }
 
 /// A single tree row: indentation, disclosure chevron for directories, a
-/// type-based icon, and the name. Click selects (and toggles directories);
-/// double-click opens a file. Tap gestures rather than a `Button` because a tree
-/// row needs distinct single/double-click semantics a `Button` can't express.
+/// type-based icon, and the name. A click previews a file (or toggles a
+/// directory), a double-click opens the file in a tab (`FileExplorerBrowser`).
 private struct FileExplorerRowView: View {
   let row: FileExplorerRow
   let isSelected: Bool
   let model: FileExplorerModel
   /// Copies files dropped or pasted on this row into its folder; nil when copying in is off.
   let onImport: (([URL]) -> Void)?
-  let onActivate: () -> Void
+  let onClick: (_ clickCount: Int) -> Void
   @State private var isDropTargeted = false
 
   private var node: FileExplorerNode { row.node }
@@ -286,12 +297,8 @@ private struct FileExplorerRowView: View {
     }
     // Single tap only. A competing `.onTapGesture(count: 2)` made SwiftUI hold
     // every single click for the double-click interval — a measured 350ms of
-    // dead time before the preview even started opening. Opening a file in its
-    // default app lives in the context menu ("Open") instead.
-    .onTapGesture {
-      onActivate()
-      Task { await model.activate(node) }
-    }
+    // dead time before the preview even started opening.
+    .onTapGesture { onClick(FileExplorerBrowser.clickCount(of: NSApp.currentEvent)) }
     .contextMenu {
       // Finder and the default apps only reach files on this Mac.
       if model.isLocal {

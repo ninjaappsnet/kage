@@ -40,34 +40,6 @@ nonisolated struct RemoteKageFilesPresentationTests {
   }
 }
 
-nonisolated struct RemoteKageFileViewerOpeningTests {
-  private let file = URL(filePath: "/w/a.swift")
-  private let other = URL(filePath: "/w/b.swift")
-
-  @Test func opensWhenNothingIsShown() {
-    #expect(RemoteKageFileViewerOpening.decide(requested: file, shown: nil, isDirty: false) == .open)
-  }
-
-  @Test func reopeningTheShownFileKeepsTheBuffer() {
-    #expect(RemoteKageFileViewerOpening.decide(requested: file, shown: file, isDirty: true) == .alreadyShown)
-    #expect(RemoteKageFileViewerOpening.decide(requested: file, shown: file, isDirty: false) == .alreadyShown)
-  }
-
-  @Test func replacingACleanFileJustOpens() {
-    #expect(RemoteKageFileViewerOpening.decide(requested: other, shown: file, isDirty: false) == .open)
-  }
-
-  @Test func replacingUnsavedEditsAsksFirst() {
-    #expect(RemoteKageFileViewerOpening.decide(requested: other, shown: file, isDirty: true) == .confirmDiscard)
-  }
-
-  @Test func viewerWidthIsClamped() {
-    #expect(RemoteKageFileViewerOpening.clampedWidth(100) == RemoteKageFileViewerOpening.minimumWidth)
-    #expect(RemoteKageFileViewerOpening.clampedWidth(5000) == RemoteKageFileViewerOpening.maximumWidth)
-    #expect(RemoteKageFileViewerOpening.clampedWidth(600) == 600)
-  }
-}
-
 @MainActor
 struct RemoteKageFilesExplorerRootTests {
   private func tab(_ id: String, workingDirectory: String?) -> HostSnapshot.Tab {
@@ -90,8 +62,8 @@ struct RemoteKageFilesExplorerRootTests {
   }
 
   @Test func holdsTheConnectionOnlyWhileSomethingIsShown() {
-    #expect(!RemoteKageFiles.needsConnection(isExplorerVisible: false, isViewerOpen: false))
-    #expect(RemoteKageFiles.needsConnection(isExplorerVisible: true, isViewerOpen: false))
-    #expect(RemoteKageFiles.needsConnection(isExplorerVisible: false, isViewerOpen: true))
+    #expect(!RemoteKageFiles.needsConnection(isExplorerVisible: false, isFileShown: false))
+    #expect(RemoteKageFiles.needsConnection(isExplorerVisible: true, isFileShown: false))
+    #expect(RemoteKageFiles.needsConnection(isExplorerVisible: false, isFileShown: true))
   }
 }

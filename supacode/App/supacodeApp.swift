@@ -142,6 +142,7 @@ struct SupacodeApp: App {
   @State private var store: StoreOf<AppFeature>
 
   @MainActor init() {
+    DevSandboxHome.exitUnlessIsolated()
     // Inert unless SUPACODE_MD_SMOKE=1; guards a Release-only MarkdownUI miscompile.
     MarkdownRenderSmokeCheck.runIfRequested()
     // Inert unless KAGE_DEBUG_SNAPSHOT_DIR is set in a Debug build (dev sandbox).

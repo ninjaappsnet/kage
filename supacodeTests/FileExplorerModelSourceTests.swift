@@ -55,20 +55,20 @@ struct FileExplorerModelSourceTests {
     #expect(Self.names(model) == ["sub", ".env", "a.txt"])
   }
 
-  @Test func activatingAFileOpensItAndADirectoryExpands() async throws {
+  @Test func clickingAFilePreviewsItAndADirectoryExpands() async throws {
     let source = Self.makeSource()
     let model = FileExplorerModel(rootURL: Self.root, source: source)
-    var opened: [URL] = []
-    model.onOpenFile = { opened.append($0) }
+    let preview = FilePreview(source: source) { _ in true }
+    let browser = FileExplorerBrowser(model: model, preview: preview)
     await model.reload()
 
     let file = try #require(model.rows.first { $0.node.name == "a.txt" }?.node)
-    await model.activate(file)
-    #expect(opened == [file.url])
+    browser.click(file, clickCount: 1)
+    #expect(preview.fileURL == file.url)
     #expect(model.selectedURL == file.url)
 
     let sub = try #require(model.rows.first { $0.node.name == "sub" }?.node)
-    await model.activate(sub)
+    browser.click(sub, clickCount: 1)
     #expect(model.isExpanded(sub.url))
   }
 
