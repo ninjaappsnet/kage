@@ -10,8 +10,8 @@ ios/KageMobileKit/Projects/ProjectsFeature.swift	^      case \.macsRead\(	^$
 ios/KageMobileKit/Projects/ProjectsFeature.swift	^      case \.tabOpened\(	^$
 ios/KageMobileKit/Projects/ProjectsFeature.swift	^  private func tellEveryMac\(	^  }$
 ios/KageMobileKit/Connection/ConnectionPulse.swift	^struct ConnectionPulse: 	^}$
-ios/KageMobileKit/SSH/ConnectionArrivals.swift	^final class ConnectionArrivals: 	^}$
-ios/KageMobileKit/SSH/ConnectionArrivals.swift	^private final class ArrivalListener: 	^}$
-ios/KageMobileKit/SSH/ConnectionArrivals.swift	^private final class LargeReadListener: 	^}$
-ios/KageMobileKit/SSH/ConnectionArrivals.swift	^final class SilenceLimit: 	^}$
+ios/KageMobileKit/SSH/LinkTraffic.swift	^final class LinkTraffic: 	^}$
+ios/KageMobileKit/SSH/LinkTraffic.swift	^private final class ArrivalListener: 	^}$
+ios/KageMobileKit/SSH/LinkTraffic.swift	^private final class LargeReadListener: 	^}$
+ios/KageMobileKit/SSH/LinkTraffic.swift	^final class SilenceLimit: 	^}$
 ios/KageMobileKit/SSH/KageSSHConnection.swift	^  func openChannel\(	^  }$

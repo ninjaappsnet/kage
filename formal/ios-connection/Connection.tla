@@ -17,7 +17,7 @@ CONSTANTS MaxGen, MaxWatch, MaxOutput, MaxFrames, Tabs
 VARIABLES
   scene,       \* "active" | "background"
   allowed,     \* the app lock lets the app connect
-  phase,       \* "idle" | "connecting" | "connected" | "waiting" | "stopped"
+  phase,       \* "idle" | "connecting" | "connected" | "waiting" | "stopped" | "keyStopped"
   gen,         \* generation of the current connection
   live,        \* generations whose SSH connection is still open
   viewed,      \* tab on screen, 0 for none
@@ -33,6 +33,7 @@ VARIABLES
 vars == <<scene, allowed, phase, gen, live, viewed, watch, watches, macOut, sent, frames, shown, broken, pulse>>
 
 NoScreen == [watch |-> 0, tab |-> 0, upTo |-> 0]
+Stops == {"stopped", "keyStopped"}
 \* asking: a snapshot is in flight. quiet: beats in a row without a sign of life, as the app counts them.
 \* heard: something arrived since the last beat. silence: beats since the last arrival, or since the ask with
 \* the beat that asked; the app doesn't have it, the properties do.
@@ -165,15 +166,17 @@ GiveUp ==
   /\ phase' = "waiting" /\ watch' = 0 /\ pulse' = NoPulse
   /\ UNCHANGED <<scene, allowed, gen, live, viewed, watches, macOut, sent, frames, shown, broken>>
 
-\* A changed host key, a key the Mac refuses, or a key this device can't use.
-Refused ==
+\* A changed host key or a key the Mac refuses is "stopped". A key this device can't
+\* use is "keyStopped": the key may only have lost the Face ID it was given, which
+\* goes when the app is locked, even before the app hears that it left the screen.
+Refused(stop) ==
   /\ phase = "connecting"
-  /\ phase' = "stopped" /\ watch' = 0
+  /\ phase' = stop /\ watch' = 0
   /\ UNCHANGED <<scene, allowed, gen, live, viewed, watches, macOut, sent, frames, shown, broken, pulse>>
 
 \* The user asks to try again, or pairs the same Mac again.
 AskAgain ==
-  /\ phase = "stopped" /\ phase' = "idle"
+  /\ phase \in Stops /\ phase' = "idle"
   /\ UNCHANGED <<scene, allowed, gen, live, viewed, watch, watches, macOut, sent, frames, shown, broken, pulse>>
 
 Closed(g) ==
@@ -181,18 +184,20 @@ Closed(g) ==
   /\ live' = live \ {g}
   /\ UNCHANGED <<scene, allowed, phase, gen, viewed, watch, watches, macOut, sent, frames, shown, broken, pulse>>
 
-Quiet == phase' = (IF phase = "stopped" THEN "stopped" ELSE "idle") /\ watch' = 0 /\ pulse' = NoPulse
+Quiet(stays) ==
+  phase' = (IF phase \in stays THEN phase ELSE "idle") /\ watch' = 0 /\ pulse' = NoPulse
 
 LeaveScreen ==
-  /\ scene = "active" /\ scene' = "background" /\ Quiet
+  /\ scene = "active" /\ scene' = "background" /\ Quiet(Stops)
   /\ UNCHANGED <<allowed, gen, live, viewed, watches, macOut, sent, frames, shown, broken>>
 
 ComeBack ==
   /\ scene = "background" /\ scene' = "active"
   /\ UNCHANGED <<allowed, phase, gen, live, viewed, watch, watches, macOut, sent, frames, shown, broken, pulse>>
 
+\* The lock takes the Face ID away, so a key that failed with it is tried again with the next one.
 Forbid ==
-  /\ allowed /\ allowed' = FALSE /\ Quiet
+  /\ allowed /\ allowed' = FALSE /\ Quiet({"stopped"})
   /\ UNCHANGED <<scene, gen, live, viewed, watches, macOut, sent, frames, shown, broken>>
 
 Allow ==
@@ -205,7 +210,7 @@ Next ==
   \/ \E f \in sent : Deliver(f)
   \/ WatchOver \/ WatchAgain
   \/ Arrives \/ SnapshotAnswered \/ Beat \/ GiveUp
-  \/ Drop \/ Refused \/ AskAgain \/ \E g \in live : Closed(g)
+  \/ Drop \/ (\E stop \in Stops : Refused(stop)) \/ AskAgain \/ \E g \in live : Closed(g)
   \/ LeaveScreen \/ ComeBack \/ Forbid \/ Allow
 
 Spec == Init /\ [][Next]_vars /\ WF_vars(\E g \in live : Closed(g))
@@ -214,7 +219,10 @@ Spec == Init /\ [][Next]_vars /\ WF_vars(\E g \in live : Closed(g))
 AtMostOneConnection == Cardinality(live) <= 1
 
 \* Harm: the phone keeps using the Mac from a pocket or behind the lock.
-OnlyWhileAllowed == ~MayConnect => phase \in {"idle", "stopped"}
+OnlyWhileAllowed == ~MayConnect => phase \in Stops \cup {"idle"}
+
+\* Harm: a Mac that stays stopped and blames the key, when only its Face ID went with the lock.
+KeyBlamedOnlyWithItsFaceID == phase = "keyStopped" => allowed
 
 \* Harm: output shown twice, skipped, or one tab's output on another's screen.
 ScreenInOrder == ~broken /\ (shown.watch # 0 => shown.tab = viewed)
@@ -222,13 +230,15 @@ ScreenInOrder == ~broken /\ (shown.watch # 0 => shown.tab = viewed)
 \* Harm: a Mac that hangs while its sshd lives is waited for without end.
 GivenUpInTime == pulse.silence <= 2
 
-Safety == AtMostOneConnection /\ OnlyWhileAllowed /\ ScreenInOrder /\ GivenUpInTime
+Safety == AtMostOneConnection /\ OnlyWhileAllowed /\ KeyBlamedOnlyWithItsFaceID /\ ScreenInOrder /\ GivenUpInTime
 
 \* Harm: a slow connection is dropped while it works, and a large file starts over and never shows.
 GivesUpOnlyInSilence == [][GiveUp => pulse.silence >= 2]_vars
 
 \* Harm: a Mac whose key changed, or that removed this device, is asked again though the user didn't ask.
-NeverAfterStop == [][phase = "stopped" => (gen' = gen /\ (phase' = "stopped" \/ AskAgain))]_vars
+NeverAfterStop ==
+  [][/\ phase = "stopped" => (gen' = gen /\ (phase' = "stopped" \/ AskAgain))
+     /\ phase = "keyStopped" => (gen' = gen /\ (phase' = "keyStopped" \/ AskAgain \/ Forbid))]_vars
 
 \* Harm: a connection left open after the app leaves the screen.
 ClosesAfterLeaving == (~MayConnect) ~> (live = {} \/ MayConnect)

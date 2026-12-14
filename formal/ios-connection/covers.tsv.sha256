@@ -1,17 +1,17 @@
-ios/KageMobileKit/Connection/MacConnectionFeature.swift	^public struct MacConnectionFeature \{	9537c229ad9b3c3738509e3dc2078fb4ee4d10918465c66b7881d6c9d38775a1
+ios/KageMobileKit/Connection/MacConnectionFeature.swift	^public struct MacConnectionFeature \{	346b2c8072cabee13ff928875dc226250fa4cda2fc28b27651db14c8c33124f1
 ios/KageMobileKit/Projects/ProjectsFeature.swift	^      case \.macPaired\(	6960bd6d5b934388565b9d70ecc8c7fed6c306446809d127e5c8a79c196c247f
 ios/KageMobileKit/Projects/ProjectsFeature.swift	^      case \.macs\(\.element\(let id, \.delegate\(\.disconnected	4d0d36350f8e833eb82f82985bd66ddfce2a1b58750fdfca46d2acd7469a82ba
-ios/KageMobileKit/Projects/ProjectsFeature.swift	^      case \.forgetFinished\(let id, \.success\)	366518e5ed5c94baa78a86a037e6786d120303b9cbeb672278c744f881934627
+ios/KageMobileKit/Projects/ProjectsFeature.swift	^      case \.forgetFinished\(let id, \.success\)	7e0f74af5809958788ec0708ddaa3fa9cdb4e98ceae916b1b0f259ac726f6e94
 ios/KageMobileKit/Projects/ProjectsFeature.swift	^  private func add\(	7ef5645deb4f3abc5d9ebd6f8f85c326bdbb57ff22249774b59ca5f6cac4acff
 ios/KageMobileKit/Pairing/PairedMac.swift	^  func isSameMac\(	f92bbe332ebbdf30c88e52559bb075ea85a6c7e05375317cebae3a972859eeea
-ios/KageMobileKit/Projects/ProjectsFeature.swift	^      case \.onScreenChanged\(	58c57d4a12f616c25099c9ec22990623cd2309ccdc35128044d135a95f0decfc
+ios/KageMobileKit/Projects/ProjectsFeature.swift	^      case \.onScreenChanged\(	ace05155b9c05cc06f493399c4d996044a49f96025eaf000abbbdc98ab5484ba
 ios/KageMobileKit/Projects/ProjectsFeature.swift	^      case \.allowedChanged\(	b9a09f4a860599eab95bc7c9a9329a41905232919c44a5ff47021640203bbd13
 ios/KageMobileKit/Projects/ProjectsFeature.swift	^      case \.macsRead\(	03b96d0eaf37bb385c8ffd63d6d99debdb83c1f9a296c17d9327e901e6d540d5
 ios/KageMobileKit/Projects/ProjectsFeature.swift	^      case \.tabOpened\(	7469883a4076c8cbc1ac0814aaf53742c174d7cb1274665b7d6a71bb1f957b3f
 ios/KageMobileKit/Projects/ProjectsFeature.swift	^  private func tellEveryMac\(	d4303f49c2837ebcf569da216d594940b412ee021fe6407ec94f52de949c98fc
 ios/KageMobileKit/Connection/ConnectionPulse.swift	^struct ConnectionPulse: 	8efb64a5a268e76f6dc36d4e3a7414f2858c14dfd060d27e9c42d85502726c75
-ios/KageMobileKit/SSH/ConnectionArrivals.swift	^final class ConnectionArrivals: 	e5e1806c9eb494ecb5c06940e464f00852a8184df52020e545df6bda443b01ea
-ios/KageMobileKit/SSH/ConnectionArrivals.swift	^private final class ArrivalListener: 	ba9df45243b07ab1797f8facd53f2af590327225e87df61920f2dd724d81c2fa
-ios/KageMobileKit/SSH/ConnectionArrivals.swift	^private final class LargeReadListener: 	800b41275847c8b42dfe02c695bb1ed5cba38a0b53ebb49708fdcfcafcc7a80a
-ios/KageMobileKit/SSH/ConnectionArrivals.swift	^final class SilenceLimit: 	dcb9d297be1370b074a2cf645e7b9b2d5c44ee3cf2338347abc0b7975f88e7cb
-ios/KageMobileKit/SSH/KageSSHConnection.swift	^  func openChannel\(	dd1fb544fd6b025a82eba80d122cce92e612e8db34d49d91dfb93f5e946612b4
+ios/KageMobileKit/SSH/LinkTraffic.swift	^final class LinkTraffic: 	13fd8df6d1b7812099bc2c2052458dd126fae98f96166f4eb92d29c7fbbe96f2
+ios/KageMobileKit/SSH/LinkTraffic.swift	^private final class ArrivalListener: 	044975e48481630db810416b3e83727f9cff9c23ed5c4cae3665297621c9cda3
+ios/KageMobileKit/SSH/LinkTraffic.swift	^private final class LargeReadListener: 	44462fe31a6a4dcbbf9f347c136e8c33db00ce5e46d44fdd0d769599520442c4
+ios/KageMobileKit/SSH/LinkTraffic.swift	^final class SilenceLimit: 	c5054b67ec344b1d351541cfee0d9f5a81c6c3975a9b6ba3cb45ac822802445e
+ios/KageMobileKit/SSH/KageSSHConnection.swift	^  func openChannel\(	894d843d0eddb3130925d0820bd68b38c25c977d4e8e929644afdac73bd466e0
