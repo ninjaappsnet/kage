@@ -56,6 +56,10 @@ Use Kage from an iPhone or iPad: connect to Macs running Kage, see their project
 - On a slow connection the live screen lags behind by what is queued on the way, about 20 seconds at 100 KB/s, and a folder opened while a tab keeps printing takes about a minute.
 - If only the file browser's connection to the Mac hangs, "Loading…" lasts 3 minutes. Leaving the page ends it at once.
 - What is still on the way for something the user left counts as a working connection only in reads over 1,024 bytes, so a connection with very small packets can be dropped and opened again.
+- Typing from a device, from this Mac and from another Mac at the same moment: what one place sends can be dropped while another has just taken the session.
+- From a place that wasn't the last to type, zmx still drops Alt with [ ] O P X ^ _ as the first key, and F3 with Shift, Ctrl or Alt as xterm sends it (the same bytes as a terminal's cursor report).
+- Sessions started by an older Kage keep the old key rule until they end: Esc, Ctrl keys, arrows or text outside ASCII reach them from a second place only after another key was typed there.
+- A photo cut off midway stays incomplete on the Mac for up to 7 days; its path is never pasted.
 
 ## Slices (one contract each)
 
