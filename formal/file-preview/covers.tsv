@@ -1,0 +1,10 @@
+supacode/Features/FileExplorer/Preview/FilePreview.swift	^import 	^#never-matches#$
+supacode/Features/FileExplorer/Preview/FilePreviews.swift	^  func preview\($	^  }$
+supacode/Features/FileExplorer/Preview/FileExplorerBrowser.swift	^  func click\(_ node	^  }$
+supacode/Features/FileExplorer/Preview/FileExplorerBrowser.swift	^  func press\(	^  }$
+supacode/Features/FileExplorer/Preview/FileExplorerBrowser.swift	^  private func take\(	^  }$
+supacode/Features/FileExplorer/FileExplorerPanel.swift	onDisappear \{ browser\.preview	onChange
+supacode/Features/FileExplorer/FileViewerModel.swift	^  func startOpening\(	^  }$
+supacode/Features/FileExplorer/FileViewerModel.swift	^  private func beginLoading\(	^  }$
+supacode/Features/FileExplorer/FileViewerModel.swift	^  private func finish\(	^  }$
+supacode/Features/FileExplorer/FileViewerModel.swift	^  func close\(	^  }$

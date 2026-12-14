@@ -1,0 +1,10 @@
+supacode/Features/FileExplorer/Preview/FilePreview.swift	^import 	8cc642f26f67dc20e40b194e560041db99bdda6751f8d3c2fb1240ba0cfaee1b
+supacode/Features/FileExplorer/Preview/FilePreviews.swift	^  func preview\($	70653815f2027125584db1a41c738e4bdd7ba834210669c16ad79f2426b5cf92
+supacode/Features/FileExplorer/Preview/FileExplorerBrowser.swift	^  func click\(_ node	92da3fdf345996743120257f1264f066ddabe6f23928e52fd533b6923229ff4c
+supacode/Features/FileExplorer/Preview/FileExplorerBrowser.swift	^  func press\(	94c99037462f395f823529e86def3ba81340ca53f62647343877a2feccf2fe1a
+supacode/Features/FileExplorer/Preview/FileExplorerBrowser.swift	^  private func take\(	6a90a17d6480b83f9918d7112aa6002b6b60e2a5aea87cfddeb2afcd1e45a637
+supacode/Features/FileExplorer/FileExplorerPanel.swift	onDisappear \{ browser\.preview	769c7027708f83162e1bb7b372cac3b4098aaa093dc8ad0200c115ee86eaf64c
+supacode/Features/FileExplorer/FileViewerModel.swift	^  func startOpening\(	f0d3ea82cfb8d726e964c36bc5920252de0a301acb356e4ab7b6e18a79f51aaf
+supacode/Features/FileExplorer/FileViewerModel.swift	^  private func beginLoading\(	4cea84a6b171c663f89a115fd28d8315baab26480bd3c5427fc449c25805a6d5
+supacode/Features/FileExplorer/FileViewerModel.swift	^  private func finish\(	df88c8751fc8a3bd699fe1a235ac8f94ccde8460a780cd0aab4a65a26da54843
+supacode/Features/FileExplorer/FileViewerModel.swift	^  func close\(	49ab416a15b454e40ac2eace1e6fe891166152da18bee1de7951126afcad872c
