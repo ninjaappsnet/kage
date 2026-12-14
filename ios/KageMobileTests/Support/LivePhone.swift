@@ -19,7 +19,9 @@ final class LivePhone {
     let list = PairedMacList(keychain: MemoryMacsKeychain().client, service: "test")
     _ = try list.add(phone.mac)
     store = AppFeature.store(deviceName: "Live iPhone") { [screens, keys] in
+      $0.biometrics = ScriptedBiometrics.granting
       $0.continuousClock = ContinuousClock()
+      $0.date = DateGenerator { Date() }
       $0.deviceKeys = DeviceKeysClient(keys: { keys })
       $0.macLink = .liveValue
       $0.pairedMacList = list

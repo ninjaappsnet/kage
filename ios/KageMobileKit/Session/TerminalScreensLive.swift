@@ -24,6 +24,7 @@ extension TerminalScreensClient: DependencyKey {
   static func live(_ screens: TerminalScreens) -> Self {
     TerminalScreensClient(
       apply: { mac, frame in screens.screen(for: mac).apply(frame) },
-      clear: { mac in screens.screen(for: mac).clear() })
+      clear: { mac in screens.screen(for: mac).clear() },
+      bytes: { mac, input in screens.screen(for: mac).bytes(for: input) })
   }
 }

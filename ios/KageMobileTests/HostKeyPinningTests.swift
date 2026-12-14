@@ -448,7 +448,7 @@ struct HostKeyPinningTests {
       initialState: withDependencies {
         $0.defaultFileStorage = .inMemory
       } operation: {
-        PairingFeature.State(deviceName: "Contract iPhone")
+        PairingFeature.State(deviceName: "Contract iPhone", isAllowed: true)
       }
     ) {
       PairingFeature()

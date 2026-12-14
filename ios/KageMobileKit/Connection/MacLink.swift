@@ -1,4 +1,5 @@
 import ComposableArchitecture
+import Foundation
 import NIOSSH
 
 /// One open SSH connection to a paired Mac, carrying any number of requests at once.
@@ -8,8 +9,12 @@ struct MacLink: Sendable {
   var close: @Sendable () async -> Void
   var closed: @Sendable () async -> Void
   var files: @Sendable () -> MacFiles
-  /// How many times anything arrived on a channel the app opened, never counting a reply to ``LinkHeartbeat``.
-  var arrivals: @Sendable () -> Int
+  /// Returns once the Mac runs the attach; throws KageSSHError, or SessionWatchProblem.refused with the gate's text.
+  var attach: @Sendable (_ session: String, _ size: TerminalSize) async throws -> MacAttachment
+  /// Sends an image with `kage1 image` and returns its path on the Mac.
+  var upload: @Sendable (_ format: DeviceImageFormat, _ image: Data) async throws -> String
+  /// How many times anything moved on a channel the app opened, never counting a reply to ``LinkHeartbeat``.
+  var traffic: @Sendable () -> Int
 }
 
 @DependencyClient

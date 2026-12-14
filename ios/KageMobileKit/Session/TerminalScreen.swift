@@ -1,7 +1,7 @@
 import Foundation
 import Synchronization
 
-/// One session's screen as this device sees it. It only shows: nothing here can answer the session.
+/// One session's screen as this device sees it. It only shows: nothing here sends anything to the session.
 final class TerminalScreen: Sendable {
   static let longestHold = Duration.seconds(1)
   static let unknownSize = (rows: 24, columns: 80)
@@ -110,5 +110,9 @@ final class TerminalScreen: Sendable {
       contents.engine?.endHold()
       Self.announce(contents)
     }
+  }
+
+  func withEngine<Value: Sendable>(_ body: @Sendable (TerminalEngine) -> Value) -> Value? {
+    contents.withLock { contents in contents.engine.map(body) }
   }
 }

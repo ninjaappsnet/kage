@@ -14,7 +14,7 @@ struct AppFeatureTests {
   func withoutAMacTheAppPairsAndThenListsItAlsoAfterItWasClosedAndOpenedAgain() async throws {
     let keychain = MemoryMacsKeychain()
     let first = App(keychain)
-    #expect(first.state.root == .opening)
+    #expect(first.state.root == .locked)
     await first.send(.scenePhaseChanged(.active))
     #expect(first.state.root == .pairing)
 
@@ -187,6 +187,7 @@ private final class App {
       }
       AppFeature()
     } withDependencies: { [pairingAnswer, clock] in
+      $0.biometrics = ScriptedBiometrics.granting
       $0.pairedMacList = list
       $0.deviceKeys = DeviceKeysClient(keys: { ScriptedMac.deviceKeys })
       $0.macLink = mac.clientWithoutKeys

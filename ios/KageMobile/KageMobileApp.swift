@@ -24,6 +24,7 @@ struct KageMobileApp: App {
       DebugPairingInvite.deliver(to: store)
       await DebugOpenTab.deliver(to: store)
       await FilesDebugLaunch.deliver(to: store)
+      await DebugUnlockTyping.deliver(to: store)
     #endif
   }
 }

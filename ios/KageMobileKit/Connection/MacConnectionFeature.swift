@@ -79,6 +79,8 @@ public struct MacConnectionFeature {
     var viewed: Viewed
     var watchesStarted = 0
     var watch: Watch?
+    /// The session the latest watch shows; the tab can have another one by now.
+    var watchedSession: String?
     var watchOver: WatchOver?
     var screenFrom: Watch?
 
@@ -152,6 +154,7 @@ public struct MacConnectionFeature {
 
       case .allowedChanged(let isAllowed):
         state.isAllowed = isAllowed
+        if !isAllowed, state.phase == .stopped(.keyUnusable) { state.phase = .idle }
         return connectOrLeave(&state)
 
       case .viewed(let viewed):
@@ -312,6 +315,7 @@ public struct MacConnectionFeature {
     state.watchesStarted += 1
     let watch = Watch(generation: state.generation, number: state.watchesStarted)
     state.watch = watch
+    state.watchedSession = session
     return .run { send in
       for try await frame in link.watch(session) { await send(.frame(WatchedFrame(watch: watch, frame: frame))) }
       await send(.watchFailed(watch))
@@ -341,9 +345,9 @@ public struct MacConnectionFeature {
     .run { [clock] send in
       var heard = 0
       for await _ in clock.timer(interval: ConnectionPulse.interval) {
-        let arrivals = link.link.arrivals()
-        await send(.beat(link.generation, hasHeard: arrivals != heard))
-        heard = arrivals
+        let traffic = link.link.traffic()
+        await send(.beat(link.generation, hasHeard: traffic != heard))
+        heard = traffic
       }
     }
     .cancellable(id: CancelID.beats, cancelInFlight: true)

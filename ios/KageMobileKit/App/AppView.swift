@@ -11,7 +11,14 @@ struct AppView<Screen: View>: View {
   }
 
   var body: some View {
+    ZStack { content }
+      .alert($store.scope(state: \.shownAlert, action: \.projects.alert))
+  }
+
+  @ViewBuilder private var content: some View {
     switch store.root {
+    case .locked:
+      Color.clear
     case .opening:
       ProgressView()
     case .unreadable:
@@ -38,10 +45,12 @@ struct AppView<Screen: View>: View {
     NavigationSplitView {
       ProjectsView(store: store.scope(state: \.projects, action: \.projects))
     } detail: {
-      if let mac = store.projects.openTab?.mac,
-        let connection = store.scope(state: \.projects.macs[id: mac], action: \.projects.macs[id: mac])
+      if let tab = store.projects.openTab,
+        let connection = store.scope(state: \.projects.macs[id: tab.mac], action: \.projects.macs[id: tab.mac])
       {
-        SessionView(store: connection) { screen(mac).id(store.projects.openTab) }
+        SessionView(store: connection, projects: store.scope(state: \.projects, action: \.projects), tab: tab) {
+          screen(tab.mac)
+        }
       } else {
         ContentUnavailableView("No Session Open", systemImage: "terminal", description: Text("Choose a tab."))
       }

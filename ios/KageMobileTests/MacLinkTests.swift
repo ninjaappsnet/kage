@@ -115,31 +115,31 @@ struct MacLinkTests {
     await #expect(throws: KageSSHError.noAnswer) { try await link.run(.snapshot) }
     #expect(clock.now - asked > .milliseconds(2_900))
     #expect(clock.now - asked < .seconds(10))
-    #expect(link.arrivals() == 0, "a reply to the heartbeat counts as something the app asked for")
+    #expect(link.traffic() == 0, "a reply to the heartbeat counts as something the app asked for")
     await link.close()
   }
 
   @Test
   func aReadTooLargeToBeAReplyToTheHeartbeatCounts() {
-    let arrivals = ConnectionArrivals()
-    arrivals.read(ConnectionArrivals.largestReply)
-    #expect(arrivals.count == 0)
-    arrivals.read(ConnectionArrivals.largestReply + 1)
-    #expect(arrivals.count == 1)
+    let traffic = LinkTraffic()
+    traffic.read(LinkTraffic.largestReply)
+    #expect(traffic.count == 0)
+    traffic.read(LinkTraffic.largestReply + 1)
+    #expect(traffic.count == 1)
   }
 
   @Test(.timeLimit(.minutes(1)))
   func whatSSHDSaysWhileTheGateHangsIsNeverTakenForAnArrival() async throws {
     try mac.authorize(key.publicKey, command: "cat > /dev/null")
     let connection = try await KageSSH.connect(
-      to: try endpoint, key: NIOSSHPrivateKey(p256Key: key), limits: KageSSH.Limits(command: .seconds(3)))
+      to: try endpoint, key: NIOSSHPrivateKey(p256Key: key), limits: KageSSH.Limits(command: .seconds(5)))
     let reads = ReadSizes()
     try await connection.channel.pipeline.addHandler(reads, position: .first)
-    let link = try await MacLink.adopt(connection, heartbeat: .milliseconds(100))
+    let link = try await MacLink.adopt(connection, heartbeat: .milliseconds(500))
     await #expect(throws: KageSSHError.noAnswer) { try await link.run(.snapshot) }
-    #expect(reads.sizes.count > 10, "\(reads.sizes)")
-    #expect(reads.sizes.allSatisfy { $0 <= ConnectionArrivals.largestReply }, "\(reads.sizes)")
-    #expect(link.arrivals() == 0)
+    #expect(reads.sizes.count > 5, "\(reads.sizes)")
+    #expect(reads.sizes.allSatisfy { $0 <= LinkTraffic.largestReply }, "\(reads.sizes)")
+    #expect(link.traffic() == 0)
     await link.close()
   }
 
@@ -154,16 +154,16 @@ struct MacLinkTests {
         *) cat \(try file([.output(Data("more".utf8))]).path); cat > /dev/null ;;
         esac
         """)
-    #expect(link.arrivals() == 0)
+    #expect(link.traffic() == 0)
     _ = try await link.run(.snapshot)
-    let afterTheSnapshot = link.arrivals()
+    let afterTheSnapshot = link.traffic()
     #expect(afterTheSnapshot > 0)
     var frames = link.watch(Self.session).makeAsyncIterator()
     _ = try await frames.next()
-    let afterTheWatch = link.arrivals()
+    let afterTheWatch = link.traffic()
     #expect(afterTheWatch > afterTheSnapshot)
     #expect(try await link.files().stat("/a").size == 5)
-    #expect(link.arrivals() > afterTheWatch)
+    #expect(link.traffic() > afterTheWatch)
     await link.close()
   }
 

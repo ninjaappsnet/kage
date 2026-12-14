@@ -25,7 +25,7 @@ struct PairingFeatureTests {
     let list = PairedMacList(keychain: MemoryMacsKeychain().client, service: "test")
     let logBefore = mac.sshdLog.count
     let store = TestStore(
-      initialState: PairingFeature.State(deviceName: "Contract iPhone")
+      initialState: PairingFeature.State(deviceName: "Contract iPhone", isAllowed: true)
     ) {
       PairingFeature()
     } withDependencies: {
@@ -83,7 +83,7 @@ struct PairingFeatureTests {
     let snapshotAsks = LockIsolated(0)
     let clock = TestClock()
     let store = TestStore(
-      initialState: PairingFeature.State(deviceName: "Contract iPhone")
+      initialState: PairingFeature.State(deviceName: "Contract iPhone", isAllowed: true)
     ) {
       PairingFeature()
     } withDependencies: {
@@ -176,7 +176,7 @@ struct PairingFeatureTests {
     let invite = Self.invite(expiresAt: Date(timeIntervalSince1970: 1_800_000_000))
     let clock = TestClock()
     let store = TestStore(
-      initialState: PairingFeature.State(deviceName: "Contract iPhone")
+      initialState: PairingFeature.State(deviceName: "Contract iPhone", isAllowed: true)
     ) {
       PairingFeature()
     } withDependencies: {
@@ -206,7 +206,7 @@ struct PairingFeatureTests {
     let invite = Self.invite(expiresAt: Date(timeIntervalSince1970: 1_800_000_000))
     let clock = TestClock()
     let store = TestStore(
-      initialState: PairingFeature.State(deviceName: "Contract iPhone")
+      initialState: PairingFeature.State(deviceName: "Contract iPhone", isAllowed: true)
     ) {
       PairingFeature()
     } withDependencies: {
@@ -237,7 +237,7 @@ struct PairingFeatureTests {
     let invite = Self.invite(expiresAt: Date(timeIntervalSince1970: 1_800_000_000))
     let clock = TestClock()
     let store = TestStore(
-      initialState: PairingFeature.State(deviceName: "Contract iPhone")
+      initialState: PairingFeature.State(deviceName: "Contract iPhone", isAllowed: true)
     ) {
       PairingFeature()
     } withDependencies: {
@@ -283,7 +283,7 @@ struct PairingFeatureTests {
   func aMacWithAnotherIdentityEndsPairingAndSaysSo() async throws {
     let invite = Self.invite(expiresAt: Date(timeIntervalSince1970: 1_800_000_000))
     let store = TestStore(
-      initialState: PairingFeature.State(deviceName: "Contract iPhone")
+      initialState: PairingFeature.State(deviceName: "Contract iPhone", isAllowed: true)
     ) {
       PairingFeature()
     } withDependencies: {
@@ -306,7 +306,7 @@ struct PairingFeatureTests {
   @Test
   func textThatIsNotAnInviteIsRefusedWithoutConnecting() async {
     let store = TestStore(
-      initialState: PairingFeature.State(deviceName: "Contract iPhone")
+      initialState: PairingFeature.State(deviceName: "Contract iPhone", isAllowed: true)
     ) {
       PairingFeature()
     } withDependencies: {
@@ -405,7 +405,7 @@ private final class PhoneWithKeys {
       DeviceKeyStore(factory: RecordingEnclave().factory, keychain: MemoryKeychain().client, service: "test")
     )
     (self.list, self.keys) = (list, keys)
-    store = TestStore(initialState: PairingFeature.State(deviceName: "Contract iPhone")) {
+    store = TestStore(initialState: PairingFeature.State(deviceName: "Contract iPhone", isAllowed: true)) {
       PairingFeature()
     } withDependencies: { [request, snapshotKey, clock] in
       $0.deviceKeys = DeviceKeysClient(keys: { try keys.keys() }, freshKeys: { try keys.freshKeys() })

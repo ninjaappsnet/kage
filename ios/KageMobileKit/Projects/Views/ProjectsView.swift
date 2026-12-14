@@ -21,7 +21,6 @@ struct ProjectsView: View {
       Button("Add Mac", systemImage: "plus") { store.send(.addMacTapped) }
         .help("Pair with another Mac")
     }
-    .alert($store.scope(state: \.alert, action: \.alert))
     .sheet(item: $store.scope(state: \.files, action: \.files)) { FilesView(store: $0) }
   }
 }

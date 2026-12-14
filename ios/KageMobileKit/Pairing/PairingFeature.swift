@@ -18,9 +18,14 @@ public struct PairingFeature {
     public var deviceName: String
     public var step: Step = .scanning
     var invite: DevicePairingInvite?
+    /// The app is open, so Macs may be asked.
+    var isAllowed: Bool
+    /// Where pairing goes on if its key failed only because the Face ID it was given went with the lock.
+    var stepTheKeyFailedAt: Step?
 
-    public init(deviceName: String) {
+    public init(deviceName: String, isAllowed: Bool) {
       self.deviceName = deviceName
+      self.isAllowed = isAllowed
     }
   }
 
@@ -29,8 +34,9 @@ public struct PairingFeature {
     case inviteScanned(String)
     case requestAnswered(Result<String, any Error>)
     case macConfirmed(MacSnapshot)
-    case pairingFailed(String)
+    case pairingFailed(any Error)
     case startOverTapped
+    case allowedChanged(Bool)
     case delegate(Delegate)
 
     public enum Delegate: Equatable, Sendable {
@@ -90,30 +96,15 @@ public struct PairingFeature {
         }
         state.invite = invite
         state.step = .sendingRequest
-        let name = String(state.deviceName.prefix(Self.longestDeviceName))
-        return .run { [deviceKeys, macConnection, pairedMacList] send in
-          await send(
-            .requestAnswered(
-              Result {
-                let keys = try await Self.keysToPairWith(deviceKeys, list: pairedMacList)
-                return try await Self.sendRequest(invite, deviceName: name, keys: keys, connection: macConnection)
-              }))
-        }
-        .cancellable(id: CancelID.pairing, cancelInFlight: true)
+        return goOn(state)
 
       case .requestAnswered(.success(let code)):
-        guard let invite = state.invite else { return .none }
+        guard state.invite != nil else { return .none }
         state.step = .showingCode(code)
-        return .run { [deviceKeys, macConnection, clock, date] send in
-          await send(
-            try await Self.awaitConfirmation(
-              invite, keys: deviceKeys, connection: macConnection, clock: clock, now: { date.now }))
-        } catch: { error, send in
-          await send(.pairingFailed(Self.message(error)))
-        }
-        .cancellable(id: CancelID.pairing, cancelInFlight: true)
+        return goOn(state)
 
-      case .requestAnswered(.failure(let error)):
+      case .requestAnswered(.failure(let error)), .pairingFailed(let error):
+        state.stepTheKeyFailedAt = Self.isKeyUnusable(error) ? state.step : nil
         state.step = .failed(Self.message(error))
         return .none
 
@@ -126,23 +117,69 @@ public struct PairingFeature {
           let stored = try pairedMacList.add(paired)
           await send(.delegate(.paired(stored, snapshot)))
         } catch: { _, send in
-          await send(.pairingFailed(Self.message(Failure.notRemembered)))
+          await send(.pairingFailed(Failure.notRemembered))
         }
         .cancellable(id: CancelID.pairing, cancelInFlight: true)
 
-      case .pairingFailed(let message):
-        state.step = .failed(message)
-        return .none
-
       case .startOverTapped:
         state.invite = nil
+        state.stepTheKeyFailedAt = nil
         state.step = .scanning
         return .cancel(id: CancelID.pairing)
+
+      case .allowedChanged(let isAllowed):
+        state.isAllowed = isAllowed
+        return isAllowed ? goOn(state) : pause(&state)
 
       case .delegate:
         return .none
       }
     }
+  }
+
+  private func goOn(_ state: State) -> Effect<Action> {
+    guard state.isAllowed, let invite = state.invite else { return .none }
+    switch state.step {
+    case .sendingRequest: return sendRequest(invite, deviceName: state.deviceName)
+    case .showingCode: return awaitConfirmation(invite)
+    case .scanning, .paired, .failed: return .none
+    }
+  }
+
+  private func pause(_ state: inout State) -> Effect<Action> {
+    if let step = state.stepTheKeyFailedAt {
+      state.step = step
+      state.stepTheKeyFailedAt = nil
+    }
+    switch state.step {
+    case .sendingRequest, .showingCode: return .cancel(id: CancelID.pairing)
+    case .scanning, .paired, .failed: return .none
+    }
+  }
+
+  private func sendRequest(_ invite: DevicePairingInvite, deviceName: String) -> Effect<Action> {
+    let name = String(deviceName.prefix(Self.longestDeviceName))
+    return .run { [deviceKeys, macConnection, pairedMacList, date] send in
+      await send(
+        .requestAnswered(
+          Result {
+            guard invite.expiresAt > date.now else { throw Failure.inviteExpired }
+            let keys = try await Self.keysToPairWith(deviceKeys, list: pairedMacList)
+            return try await Self.sendRequest(invite, deviceName: name, keys: keys, connection: macConnection)
+          }))
+    }
+    .cancellable(id: CancelID.pairing, cancelInFlight: true)
+  }
+
+  private func awaitConfirmation(_ invite: DevicePairingInvite) -> Effect<Action> {
+    .run { [deviceKeys, macConnection, clock, date] send in
+      await send(
+        try await Self.awaitConfirmation(
+          invite, keys: deviceKeys, connection: macConnection, clock: clock, now: { date.now }))
+    } catch: { error, send in
+      await send(.pairingFailed(error))
+    }
+    .cancellable(id: CancelID.pairing, cancelInFlight: true)
   }
 
   private static func keysToPairWith(_ keys: DeviceKeysClient, list: PairedMacList) async throws -> DeviceKeys {
@@ -195,6 +232,11 @@ public struct PairingFeature {
         guard now() <= invite.expiresAt else { throw Failure.windowClosed }
       }
     }
+  }
+
+  private static func isKeyUnusable(_ error: any Error) -> Bool {
+    if let failure = error as? Failure { return failure == .keyUnusable }
+    return MacConnectionFeature.stopReason(error) == .keyUnusable
   }
 
   static func message(_ error: any Error) -> String {

@@ -1,0 +1,463 @@
+import SwiftUI
+import Testing
+import UIKit.UIGestureRecognizerSubclass
+
+@testable import KageMobileKit
+
+extension TypingInputTests {
+  struct Press: CustomTestStringConvertible, Sendable {
+    var name: String
+    var usage: UIKeyboardHIDUsage
+    var unmodified: String
+    var modifiers: UIKeyModifierFlags = []
+    var key: TerminalKey?
+
+    var testDescription: String { name }
+    var hardware: HardwareKey { HardwareKey(usage: usage, unmodified: unmodified, modifiers: modifiers) }
+  }
+
+  static let presses = [
+    Press(name: "Return", usage: .keyboardReturnOrEnter, unmodified: "\r", key: TerminalKey(.enter)),
+    Press(name: "Enter", usage: .keypadEnter, unmodified: "\r", key: TerminalKey(.enter)),
+    Press(
+      name: "Shift-Return", usage: .keyboardReturnOrEnter, unmodified: "\r", modifiers: .shift,
+      key: TerminalKey(.enter, .shift)),
+    Press(name: "Tab", usage: .keyboardTab, unmodified: "\t", key: TerminalKey(.tab)),
+    Press(
+      name: "Shift-Tab", usage: .keyboardTab, unmodified: "\t", modifiers: .shift, key: TerminalKey(.tab, .shift)),
+    Press(
+      name: "Esc", usage: .keyboardEscape, unmodified: UIKeyCommand.inputEscape, key: TerminalKey(.escape)),
+    Press(
+      name: "Command-Period, which iOS reports as Esc", usage: .keyboardPeriod, unmodified: UIKeyCommand.inputEscape,
+      key: TerminalKey(.escape)),
+    Press(name: "Delete", usage: .keyboardDeleteOrBackspace, unmodified: "\u{8}", key: TerminalKey(.delete)),
+    Press(
+      name: "Option-Delete", usage: .keyboardDeleteOrBackspace, unmodified: "\u{8}", modifiers: .alternate,
+      key: TerminalKey(.delete, .option)),
+    Press(
+      name: "Forward Delete", usage: .keyboardDeleteForward, unmodified: "\u{7F}", key: TerminalKey(.forwardDelete)),
+    Press(name: "Up", usage: .keyboardUpArrow, unmodified: UIKeyCommand.inputUpArrow, key: TerminalKey(.up)),
+    Press(name: "Down", usage: .keyboardDownArrow, unmodified: UIKeyCommand.inputDownArrow, key: TerminalKey(.down)),
+    Press(
+      name: "Option-Left", usage: .keyboardLeftArrow, unmodified: UIKeyCommand.inputLeftArrow,
+      modifiers: [.alternate, .numericPad], key: TerminalKey(.left, .option)),
+    Press(
+      name: "Control-Right", usage: .keyboardRightArrow, unmodified: UIKeyCommand.inputRightArrow,
+      modifiers: .control, key: TerminalKey(.right, .control)),
+    Press(name: "Home", usage: .keyboardHome, unmodified: UIKeyCommand.inputHome, key: TerminalKey(.home)),
+    Press(name: "End", usage: .keyboardEnd, unmodified: UIKeyCommand.inputEnd, key: TerminalKey(.end)),
+    Press(name: "Page Up", usage: .keyboardPageUp, unmodified: UIKeyCommand.inputPageUp, key: TerminalKey(.pageUp)),
+    Press(
+      name: "Page Down", usage: .keyboardPageDown, unmodified: UIKeyCommand.inputPageDown,
+      key: TerminalKey(.pageDown)),
+    Press(
+      name: "Control-C", usage: .keyboardC, unmodified: "c", modifiers: .control,
+      key: TerminalKey(.character("c"), .control, position: .keyboardC)),
+    Press(
+      name: "Control-C with caps lock", usage: .keyboardC, unmodified: "c", modifiers: [.control, .alphaShift],
+      key: TerminalKey(.character("c"), [.control, .capsLock], position: .keyboardC)),
+    Press(
+      name: "Control-C on a Russian layout", usage: .keyboardC, unmodified: "\u{441}", modifiers: .control,
+      key: TerminalKey(.character("\u{441}"), .control, position: .keyboardC)),
+    Press(
+      name: "Control-Space", usage: .keyboardSpacebar, unmodified: " ", modifiers: .control,
+      key: TerminalKey(.character(" "), .control, position: .keyboardSpacebar)),
+    Press(
+      name: "Control-Underscore", usage: .keyboardHyphen, unmodified: "-", modifiers: [.control, .shift],
+      key: TerminalKey(.character("-"), [.control, .shift], shifted: "_", position: .keyboardHyphen)),
+    Press(
+      name: "Option-E, a dead key elsewhere", usage: .keyboardE, unmodified: "e", modifiers: .alternate,
+      key: TerminalKey(.character("e"), .option, position: .keyboardE)),
+    Press(
+      name: "Option-Shift-Period", usage: .keyboardPeriod, unmodified: ".", modifiers: [.alternate, .shift],
+      key: TerminalKey(.character("."), [.option, .shift], shifted: ">", position: .keyboardPeriod)),
+    Press(
+      name: "Option-Shift-B on a Dvorak layout", usage: .keyboardN, unmodified: "b", modifiers: [.alternate, .shift],
+      key: TerminalKey(.character("b"), [.option, .shift], shifted: "B", position: .keyboardN)),
+    Press(name: "A, which the text system types", usage: .keyboardA, unmodified: "a"),
+    Press(name: "Shift-A, which the text system types", usage: .keyboardA, unmodified: "a", modifiers: .shift),
+    Press(name: "Control on its own", usage: .keyboardLeftControl, unmodified: "", modifiers: .control),
+    Press(name: "Command-V", usage: .keyboardV, unmodified: "v", modifiers: .command),
+    Press(
+      name: "Command-Left", usage: .keyboardLeftArrow, unmodified: UIKeyCommand.inputLeftArrow, modifiers: .command),
+  ]
+
+  @Test(arguments: presses) @MainActor
+  func aHardwareKeyIsSentOnce(_ press: Press) throws {
+    let typing = TypedInto()
+    #expect(TerminalKey(press.hardware) == press.key)
+    #expect(typing.view.pressed(press.hardware) == (press.key != nil))
+    #expect(typing.inputs == [press.key].compactMap { $0.map(TypingInput.key) })
+    #expect(typing.view.released(press.hardware) == (press.key != nil))
+    #expect(!typing.view.released(press.hardware))
+  }
+
+  @Test @MainActor
+  func aHeldKeyRepeatsUntilItIsReleased() async throws {
+    let clock = ManualClock()
+    let typing = TypedInto(clock: clock)
+    let left = HardwareKey(usage: .keyboardLeftArrow, unmodified: UIKeyCommand.inputLeftArrow, modifiers: [])
+    #expect(typing.view.pressed(left))
+    try #require(await clock.hasSleeper())
+    clock.advance(by: TerminalTypingView.repeatDelay - .milliseconds(1))
+    #expect(typing.inputs.count == 1)
+    clock.advance(by: .milliseconds(1))
+    try #require(await clock.hasSleeper())
+    #expect(typing.inputs == Array(repeating: .key(TerminalKey(.left)), count: 2))
+    clock.advance(by: TerminalTypingView.repeatInterval)
+    try #require(await clock.hasSleeper())
+    #expect(typing.inputs.count == 3)
+    #expect(typing.view.released(left))
+    #expect(clock.advance(by: .seconds(5)) == 0)
+    #expect(typing.inputs.count == 3)
+
+    #expect(typing.view.pressed(left))
+    try #require(await clock.hasSleeper())
+    typing.view.isUnlocked = false
+    #expect(clock.advance(by: .seconds(5)) == 0, "a key held while typing locked")
+    #expect(typing.inputs.count == 4)
+    #expect(!typing.view.pressed(left))
+    #expect(typing.inputs.count == 4)
+  }
+
+  @Test @MainActor
+  func aKeyPressedAfterACharacterIsSentAfterItThoughTheTextSystemTakesItsTime() {
+    let typing = TypedInto()
+    let one = HardwareKey(usage: .keyboard1, unmodified: "1", modifiers: [])
+    let enter = HardwareKey(usage: .keyboardReturnOrEnter, unmodified: "\r", modifiers: [])
+    #expect(!typing.view.pressed(one))
+    #expect(typing.view.pressed(enter))
+    #expect(!typing.view.pressed(one))
+    #expect(typing.view.pressed(enter))
+    #expect(typing.inputs.isEmpty, "Return overtakes the character before it")
+    typing.view.insertText("")
+    #expect(typing.inputs.isEmpty, "an empty text is taken for the character")
+    let typed = [TypingInput.key(TerminalKey(.character("1"), position: .keyboard1)), .key(TerminalKey(.enter))]
+    typing.view.insertText("1")
+    #expect(typing.inputs == typed)
+    typing.view.insertText("1")
+    #expect(typing.inputs == typed + typed)
+
+    #expect(!typing.view.pressed(one))
+    #expect(typing.view.pressed(enter))
+    typing.view.isUnlocked = false
+    typing.view.isUnlocked = true
+    typing.view.insertText("1")
+    #expect(typing.inputs == typed + typed + [.key(.typed("1"))], "a key pressed before typing locked is kept")
+  }
+
+  @Test(.timeLimit(.minutes(1))) @MainActor
+  func aKeyPressedAfterACharacterThatNeverComesIsSentAllTheSame() async throws {
+    let clock = ManualClock()
+    let typing = TypedInto(clock: clock)
+    let (sent, send) = AsyncStream<TypingInput>.makeStream()
+    typing.view.input = {
+      send.yield($0)
+      return true
+    }
+    let escape = HardwareKey(usage: .keyboardEscape, unmodified: UIKeyCommand.inputEscape, modifiers: [])
+    #expect(!typing.view.pressed(HardwareKey(usage: .keyboardGraveAccentAndTilde, unmodified: "`", modifiers: [])))
+    #expect(typing.view.pressed(escape) && typing.view.released(escape))
+    for _ in ["the character", "the repeat", "both"] { try #require(await clock.hasSleeper()) }
+    clock.advance(by: TerminalTypingView.longestWaitForText)
+    for await input in sent.prefix(1) { #expect(input == .key(TerminalKey(.escape))) }
+  }
+
+  @Test @MainActor
+  func whatTheTextSystemTypesIsSent() {
+    let typing = TypedInto()
+    for text in ["a", "A", "\u{4F60}", "two words", "\n", "\t", "one\ntwo", ""] { typing.view.insertText(text) }
+    typing.view.deleteBackward()
+    #expect(
+      typing.inputs == [
+        .key(TerminalKey(.character("a"))), .key(TerminalKey(.character("a"), .shift, shifted: "A")),
+        .key(TerminalKey(.character("\u{4F60}"))), .key(TerminalKey(.text("two words"))), .key(TerminalKey(.enter)),
+        .key(TerminalKey(.tab)), .paste("one\ntwo", pressesReturn: false), .key(TerminalKey(.delete)),
+      ])
+    #expect(typing.view.hasText)
+  }
+
+  @Test @MainActor
+  func thereIsAlwaysSomethingToDeleteSoAHeldDeleteKeyRepeats() throws {
+    let view = TypedInto().view
+    for _ in 0..<3 {
+      let caret = try #require(view.selectedTextRange?.start)
+      let before = try #require(view.position(from: caret, offset: -1))
+      #expect(view.textRange(from: before, to: caret).flatMap(view.text)?.isEmpty == false)
+      view.deleteBackward()
+    }
+  }
+
+  @Test @MainActor
+  func composedTextIsSentOnlyWhenItIsCommitted() throws {
+    let typing = TypedInto()
+    let view = typing.view
+    for text in ["n", "ni", "nih"] { view.setMarkedText(text, selectedRange: NSRange(location: text.count, length: 0)) }
+    #expect(typing.inputs.isEmpty)
+    #expect(view.composing.text == "nih" && !view.composing.isHidden)
+    let marked = try #require(view.markedTextRange)
+    #expect(view.text(in: marked) == "nih")
+    #expect(view.offset(from: marked.start, to: marked.end) == 3)
+    #expect(!view.pressed(HardwareKey(usage: .keyboardReturnOrEnter, unmodified: "\r", modifiers: [])))
+    view.insertText("\u{4F60}\u{597D}")
+    #expect(typing.inputs == [.key(TerminalKey(.text("\u{4F60}\u{597D}")))])
+    #expect(view.markedTextRange == nil && view.composing.isHidden)
+
+    view.setMarkedText("\u{306B}", selectedRange: NSRange(location: 1, length: 0))
+    view.unmarkText()
+    view.unmarkText()
+    #expect(typing.inputs.dropFirst() == [.key(TerminalKey(.character("\u{306B}")))])
+
+    view.setMarkedText("x", selectedRange: NSRange(location: 1, length: 0))
+    view.setMarkedText(nil, selectedRange: NSRange())
+    view.unmarkText()
+    view.setMarkedText("y", selectedRange: NSRange(location: 1, length: 0))
+    view.isUnlocked = false
+    view.unmarkText()
+    #expect(typing.inputs.count == 2, "cancelled or locked away")
+  }
+
+  @Test @MainActor
+  func nothingIsTypedWhileLocked() {
+    let typing = TypedInto()
+    typing.view.isUnlocked = false
+    #expect(!typing.view.canBecomeFirstResponder)
+    typing.view.insertText("a")
+    typing.view.deleteBackward()
+    typing.view.paste(nil)
+    #expect(!typing.view.pressed(HardwareKey(usage: .keyboardTab, unmodified: "\t", modifiers: [])))
+    #expect(typing.inputs.isEmpty)
+  }
+
+  @Test @MainActor
+  func pastingIntoTheTerminalPastesTheText() {
+    let typing = TypedInto()
+    typing.view.pasteboardText = { "one\ntwo" }
+    #expect(typing.view.canPerformAction(#selector(UIResponder.paste(_:)), withSender: nil))
+    typing.view.paste(nil)
+    typing.view.pasteboardText = { nil }
+    typing.view.paste(nil)
+    #expect(typing.inputs == [.paste("one\ntwo", pressesReturn: false)])
+  }
+
+  @Test @MainActor
+  func theKeyboardChangesNothingThatIsTyped() {
+    let view = TypedInto().view
+    #expect(view.autocorrectionType == .no && view.autocapitalizationType == .none)
+    #expect(view.smartQuotesType == .no && view.smartDashesType == .no && view.smartInsertDeleteType == .no)
+    #expect(view.spellCheckingType == .no && view.inlinePredictionType == .no)
+  }
+
+  @Test(.timeLimit(.minutes(1))) @MainActor
+  func tappingTheScreenWhileUnlockedBringsUpTheKeyboardWhichTypesDirectly() async throws {
+    let shown = try ShownTyping(TypingContent(lock: .unlocked, isReady: true), hasHardwareKeyboard: false)
+    let typing = try #require(shown.window.first(TerminalTypingView.self))
+    let comesUpByItself = await shown.window.becomes(within: 1) { typing.isFirstResponder }
+    #expect(!comesUpByItself)
+    try shown.tapTheScreen()
+    #expect(await shown.window.becomes { typing.isFirstResponder })
+    let keyboard = try #require(shown.window.window.firstResponder as? any UIKeyInput)
+    keyboard.insertText("y")
+    #expect(shown.model.inputs == [.key(TerminalKey(.character("y")))])
+
+    shown.model.content = TypingContent(lock: .locked)
+    #expect(await shown.window.becomes { !typing.isFirstResponder }, "locking puts the keyboard away")
+    keyboard.insertText("z")
+    #expect(shown.model.inputs.count == 1)
+  }
+
+  @Test(.timeLimit(.minutes(1)), arguments: [TypingContent.Lock.locked, .asking]) @MainActor
+  func tappingTheScreenWhileLockedBringsUpNothing(lock: TypingContent.Lock) async throws {
+    let shown = try ShownTyping(TypingContent(lock: lock), hasHardwareKeyboard: false)
+    let typing = try #require(shown.window.first(TerminalTypingView.self))
+    try shown.tapTheScreen()
+    #expect(await shown.window.becomes { shown.tapsHandled == 1 })
+    #expect(!typing.isFirstResponder)
+    #expect(shown.model.inputs.isEmpty && shown.model.unlocks == 0)
+
+    shown.model.content = TypingContent(lock: .unlocked, isReady: true)
+    #expect(await shown.window.becomes { typing.isUnlocked })
+    try shown.tapTheScreen()
+    #expect(await shown.window.becomes { typing.isFirstResponder })
+  }
+
+  @Test @MainActor
+  func theComposeBarKeepsWhatWasNotSent() {
+    let model = TypingModel(TypingContent(lock: .unlocked, isReady: true))
+    var draft = "one\ntwo"
+    model.accepts = false
+    model.actions.send(&draft, pressesReturn: true)
+    #expect(draft == "one\ntwo")
+    #expect(model.inputs == [.paste("one\ntwo", pressesReturn: true)])
+    model.accepts = true
+    model.actions.send(&draft, pressesReturn: false)
+    #expect(draft.isEmpty)
+    model.actions.send(&draft, pressesReturn: true)
+    #expect(
+      model.inputs == [.paste("one\ntwo", pressesReturn: true), .paste("one\ntwo", pressesReturn: false)],
+      "an empty draft sends nothing")
+  }
+
+  @Test(.timeLimit(.minutes(1))) @MainActor
+  func commandReturnSendsTheComposedText() async throws {
+    let shown = try ShownTyping(TypingContent(lock: .unlocked, isReady: true))
+    let field = try #require(shown.window.first(UITextView.self))
+    field.insertText("one")
+    let send = try #require(field.keyCommands?.first { $0.input == "\r" && $0.modifierFlags == .command })
+    let action = try #require(send.action)
+    #expect(field.canPerformAction(action, withSender: send))
+    field.perform(action, with: send)
+    #expect(shown.model.inputs == [.paste("one", pressesReturn: true)])
+    #expect(await shown.window.becomes { field.text.isEmpty })
+
+    shown.model.content = TypingContent(lock: .unlocked)
+    field.insertText("two")
+    #expect(await shown.window.becomes { !field.canPerformAction(action, withSender: send) })
+    #expect(shown.model.inputs.count == 1 && field.text == "two")
+  }
+
+  @Test(.timeLimit(.minutes(1))) @MainActor
+  func photosGoToTheSessionThatIsOnScreenWhenThePickerOpens() async throws {
+    let shown = try ShownTyping(TypingContent(lock: .unlocked, isReady: true))
+    #expect(await AccessibilityClient(shown.window).finds("Send Photos")?.accessibilityActivate() == true)
+    let root = try #require(shown.window.window.rootViewController)
+    try #require(await shown.window.becomes { root.presentedViewController != nil })
+    #expect(shown.model.pickersOpened == 1, "nothing was chosen yet, and its session is already settled")
+    root.dismiss(animated: false)
+  }
+
+  @Test(.timeLimit(.minutes(1))) @MainActor
+  func aHeldKeyStopsForGoodOnceItsSessionDidNotTakeIt() async throws {
+    let clock = ManualClock()
+    let typing = TypedInto(clock: clock)
+    let down = HardwareKey(usage: .keyboardDownArrow, unmodified: UIKeyCommand.inputDownArrow, modifiers: [])
+    #expect(typing.view.pressed(down))
+    try #require(await clock.hasSleeper())
+    typing.accepts = false
+    clock.advance(by: TerminalTypingView.repeatDelay)
+    try #require(await clock.hasSleeper())
+    typing.accepts = true
+    #expect(clock.advance(by: TerminalTypingView.repeatInterval) == 0)
+    #expect(typing.view.released(down) && typing.view.pressed(down))
+    #expect(typing.inputs.count == 2)
+  }
+
+  @Test(.timeLimit(.minutes(1))) @MainActor
+  func theComposeBarWritesWhatIsTyped() async throws {
+    let shown = try ShownTyping(TypingContent(lock: .unlocked, isReady: true))
+    let field = try #require(shown.window.first(UITextView.self))
+    #expect(field.smartQuotesType == .no && field.smartDashesType == .no && field.smartInsertDeleteType == .no)
+    #expect(field.autocapitalizationType == .none)
+    let height = field.bounds.height
+    field.insertText("git log --oneline\n\"two\"\nthree")
+    #expect(shown.model.draft == "git log --oneline\n\"two\"\nthree")
+    #expect(await shown.window.becomes { field.bounds.height > height * 1.5 }, "it grows with the text")
+    shown.model.draft = ""
+    #expect(await shown.window.becomes { field.text.isEmpty && field.bounds.height == height })
+    #expect(shown.model.inputs.isEmpty)
+  }
+}
+
+@MainActor
+final class TypedInto {
+  let view: TerminalTypingView
+  private(set) var inputs: [TypingInput] = []
+  var accepts = true
+
+  init(clock: any Clock<Duration> = ManualClock()) {
+    view = TerminalTypingView(clock: clock)
+    view.isUnlocked = true
+    view.input = { [weak self] in
+      guard let self, accepts else { return false }
+      inputs.append($0)
+      return true
+    }
+  }
+
+  nonisolated deinit {}
+}
+
+@MainActor
+@Observable
+final class TypingModel {
+  var content: TypingContent
+  var draft = ""
+  var accepts = true
+  private(set) var inputs: [TypingInput] = []
+  private(set) var unlocks = 0
+  private(set) var pickersOpened = 0
+
+  init(_ content: TypingContent) { self.content = content }
+
+  nonisolated deinit {}
+
+  var actions: TypingActions {
+    TypingActions(
+      unlock: { self.unlocks += 1 }, lock: {},
+      input: { input in
+        self.inputs.append(input)
+        return self.accepts
+      }, coverChanged: { _ in },
+      pickPhotos: {
+        self.pickersOpened += 1
+        return { _ in }
+      })
+  }
+}
+
+@MainActor
+final class ShownTyping {
+  let model: TypingModel
+  let window: ShownWindow
+  private let taps = TapCount()
+  var tapsHandled: Int { taps.count }
+
+  init(_ content: TypingContent, hasHardwareKeyboard: Bool = true) throws {
+    let model = TypingModel(content)
+    let screen = TerminalScreen()
+    screen.apply(.screen(DeviceWatchScreen(rows: 24, columns: 80, content: Data("ready".utf8))))
+    self.model = model
+    window = try ShownWindow(
+      Content(
+        model: model, screen: screen, keyboard: TypingKeyboard(hasHardwareKeyboard: { hasHardwareKeyboard })))
+    window.window.makeKeyAndVisible()
+  }
+
+  nonisolated deinit {}
+
+  func tapTheScreen() throws {
+    let scroll = try #require(window.first(TerminalScrollView.self))
+    let recognizers = scroll.gestureRecognizers ?? []
+    try #require(recognizers.contains(scroll.tap) && scroll.tap.isEnabled)
+    for case let other as UITapGestureRecognizer in recognizers where other != scroll.tap { other.state = .failed }
+    scroll.tap.addTarget(taps, action: #selector(TapCount.tapped))
+    scroll.tap.state = .ended
+  }
+
+  private struct Content: View {
+    @Bindable var model: TypingModel
+    let screen: TerminalScreen
+    let keyboard: TypingKeyboard
+
+    var body: some View {
+      TypingSessionView(
+        content: model.content, draft: $model.draft, actions: model.actions,
+        screen: { TerminalScreenView(screen: screen) }, keyboard: keyboard)
+    }
+  }
+}
+
+@MainActor
+private final class TapCount: NSObject {
+  private(set) var count = 0
+
+  nonisolated deinit {}
+
+  @objc func tapped() { count += 1 }
+}
+
+extension UIView {
+  fileprivate var firstResponder: UIView? {
+    isFirstResponder ? self : subviews.lazy.compactMap(\.firstResponder).first
+  }
+}

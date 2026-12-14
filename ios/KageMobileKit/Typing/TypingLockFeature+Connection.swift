@@ -1,0 +1,185 @@
+import ComposableArchitecture
+import Foundation
+import NIOSSH
+
+extension TypingLockFeature {
+  /// Brings the one connection and its attach to what is wanted now.
+  func settle(_ state: inout State) -> Effect<Action> {
+    guard state.lock == .unlocked else { return .none }
+    return .merge(move(&state), dial(&state), startWaiting(&state), reattach(&state))
+  }
+
+  private func move(_ state: inout State) -> Effect<Action> {
+    guard let link = state.link, link.mac != state.wantedMac else { return .none }
+    return .merge(leaveAttach(&state, photosLost: Self.sessionLeft), leaveLink(&state))
+  }
+
+  private func dial(_ state: inout State) -> Effect<Action> {
+    guard state.link == nil, state.linkAlive == nil, let pass = state.pass, let wanted = state.wantedMac,
+      let mac = state.surroundings.macs[wanted]
+    else { return .none }
+    state.linksDialled += 1
+    state.linkAlive = state.linksDialled
+    state.link = Link(number: state.linksDialled, mac: wanted)
+    return keepLink(state.linksDialled, to: mac.endpoint, pass)
+  }
+
+  private func startWaiting(_ state: inout State) -> Effect<Action> {
+    guard let link = state.link?.open?.link, let action = state.waiting else { return .none }
+    state.waiting = nil
+    state.running.append(action)
+    return .run { send in
+      let result = await Result { try await link.run(action.request) }
+      await send(.actionDone(action.id, result.mapError { _ in TypingActionProblem.interrupted }))
+    }
+    .cancellable(id: CancelID.action(action.id))
+  }
+
+  private func reattach(_ state: inout State) -> Effect<Action> {
+    let shown = state.surroundings.shown
+    let target = state.link?.open != nil && shown?.mac == state.link?.mac ? shown : nil
+    guard state.attach?.target != target else { return .none }
+    let leaving = leaveAttach(&state, photosLost: Self.sessionLeft)
+    guard let target, let link = state.link?.open?.link else { return leaving }
+    state.attachesStarted += 1
+    state.attach = Attach(number: state.attachesStarted, target: target, size: state.size)
+    return .merge(leaving, keepAttach(state.attachesStarted, to: target.session, state.size, over: link))
+  }
+
+  static let sessionLeft = "its session was left first"
+
+  func leaveLink(_ state: inout State) -> Effect<Action> {
+    defer { state.link = nil }
+    return state.link.map { .cancel(id: CancelID.link($0.number)) } ?? .none
+  }
+
+  func leaveAttach(_ state: inout State, photosLost reason: String) -> Effect<Action> {
+    guard let attach = state.attach else { return .none }
+    if attach.photosOnTheirWay > 0 { state.photoProblem = Self.lost(attach.photosOnTheirWay, "pasted", reason) }
+    state.attach = nil
+    return .merge(.cancel(id: CancelID.photos(attach.number)), .cancel(id: CancelID.attach(attach.number)))
+  }
+
+  func take(_ link: MacConnectionFeature.OpenLink, _ state: inout State) -> Effect<Action> {
+    guard state.link?.number == link.generation, state.link?.open == nil else { return .none }
+    state.link?.open = link
+    return settle(&state)
+  }
+
+  func linkGone(_ number: Int, _ error: (any Error)?, _ state: inout State) -> Effect<Action> {
+    guard state.linkAlive == number else { return .none }
+    state.linkAlive = nil
+    guard let link = state.link, link.number == number else { return settle(&state) }
+    guard state.lock == .unlocked else { return hangUp(&state) }
+    return lock(&state, because: reason(error ?? KageSSHError.closed, on: link.mac, state))
+  }
+
+  func take(_ open: OpenAttach, _ state: inout State) -> Effect<Action> {
+    guard let attach = state.attach, attach.number == open.number, attach.open == nil else { return .none }
+    state.attach?.open = open
+    return fit(state.size, &state)
+  }
+
+  func take(_ over: AttachOver, _ state: inout State) -> Effect<Action> {
+    guard let attach = state.attach, attach.number == over.number else { return .none }
+    let error: any Error =
+      switch over.reason {
+      case .notOpened(let error): error
+      case .ended(.ended): AttachEnded(errorDescription: "The session on the Mac ended.")
+      case .ended(.failed): KageSSHError.closed
+      case .ended(.refused(let reason)): AttachEnded(errorDescription: reason)
+      }
+    let problem = reason(error, on: attach.target.mac, state)
+    return state.running.isEmpty ? lock(&state, because: problem) : lockInput(&state, because: problem)
+  }
+
+  func finish(
+    _ action: TypingAction.ID, _ result: Result<KageSSHOutput, any Error>, _ state: inout State
+  ) -> Effect<Action> {
+    guard state.running.contains(where: { $0.id == action }) else { return .none }
+    state.running.removeAll { $0.id == action }
+    let isOver = state.lock != .unlocked && state.running.isEmpty
+    return .merge(answer(action, result), isOver ? hangUp(&state) : settle(&state))
+  }
+
+  func fit(_ size: TerminalSize, _ state: inout State) -> Effect<Action> {
+    state.size = size
+    guard let attach = state.attach, let open = attach.open, attach.size != size else { return .none }
+    open.attachment.resize(size)
+    state.attach?.size = size
+    return .none
+  }
+
+  private struct AttachEnded: LocalizedError {
+    var errorDescription: String?
+  }
+
+  private func reason(_ error: any Error, on mac: PairedMac.ID, _ state: State) -> String {
+    let said = (error as? any LocalizedError)?.errorDescription
+    switch error {
+    case KageSSHError.notAccepted,
+      _ where said == DeviceGateRefusal.needsTypingKey.message:
+      return "Typing is off for this device on \(state.surroundings.macs[mac]?.name ?? "this Mac"). To allow it, open "
+        + "Kage on that Mac and choose Settings → iPhone & iPad."
+    case KageSSHError.keyUnusable, is KeyUnusable:
+      return "This device couldn't use its typing key. If Face ID or Touch ID was set up again since pairing, forget "
+        + "every Mac on this device and pair again."
+    case KageSSHError.closed: return "The Mac closed the typing connection."
+    default: return said ?? "The Mac closed the typing connection."
+    }
+  }
+
+  private func keepLink(_ number: Int, to endpoint: MacEndpoint, _ pass: BiometricPass) -> Effect<Action> {
+    .run { [deviceKeys, macLink] send in
+      let link: MacLink
+      do {
+        link = try await macLink.open(endpoint, try await Self.typingKey(deviceKeys, pass))
+      } catch {
+        return await Self.sendThoughCancelled(.linkGone(number, error), send)
+      }
+      await send(.linkOpened(MacConnectionFeature.OpenLink(generation: number, link: link)))
+      await withTaskCancellationHandler {
+        await link.closed()
+      } onCancel: {
+        Task { await link.close() }
+      }
+      await Self.sendThoughCancelled(.linkGone(number, nil), send)
+    }
+    .cancellable(id: CancelID.link(number))
+  }
+
+  private func keepAttach(
+    _ number: Int, to session: String, _ size: TerminalSize, over link: MacLink
+  ) -> Effect<Action> {
+    .run { send in
+      let attachment = try await link.attach(session, size)
+      await send(.attachOpened(OpenAttach(number: number, attachment: attachment)))
+      let end = await withTaskCancellationHandler {
+        await attachment.end()
+      } onCancel: {
+        attachment.close()
+      }
+      await send(.attachOver(AttachOver(number: number, reason: .ended(end))))
+    } catch: { error, send in
+      await send(.attachOver(AttachOver(number: number, reason: .notOpened(error))))
+    }
+    .cancellable(id: CancelID.attach(number))
+  }
+
+  private struct KeyUnusable: Error {}
+
+  private static func typingKey(_ keys: DeviceKeysClient, _ pass: BiometricPass) async throws -> NIOSSHPrivateKey {
+    let key: NIOSSHPrivateKey
+    do {
+      key = try await keys.unlocked(pass).typing.signingKey
+    } catch {
+      throw KeyUnusable()
+    }
+    try Task.checkCancellation()
+    return key
+  }
+
+  private static func sendThoughCancelled(_ action: Action, _ send: Send<Action>) async {
+    await Task { await send(action) }.value
+  }
+}

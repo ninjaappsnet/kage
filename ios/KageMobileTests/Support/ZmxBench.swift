@@ -12,7 +12,11 @@ struct ZmxBench {
     var pause: Double?
     var resize: [Int]?
     var detach = false
+    var type: Data?
+    var visit: Data?
     var close = true
+    var noisy: Bool?
+    var memory: Bool?
   }
 
   struct Screen: Decodable, Equatable {
@@ -31,6 +35,7 @@ struct ZmxBench {
     var size: [Int]
     var sizes: [[Int]]
     var input: Data
+    var appAttachMemory: Int?
   }
 
   private struct Problem: Decodable {

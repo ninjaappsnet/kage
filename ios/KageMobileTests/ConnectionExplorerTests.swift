@@ -9,12 +9,12 @@ import Testing
 struct ConnectionExplorerTests {
   @Test(.timeLimit(.minutes(15)))
   func everyOrderOfEventsOnTheRealReducerKeepsTheConnectionsPromises() async throws {
-    let explorer = ConnectionExplorer()
-    try await explorer.explore()
-    #expect(explorer.worlds >= 400)
-    #expect(explorer.steps >= 10_000)
-    #expect(explorer.lateActions >= 10_000)
-    #expect(explorer.reached.isSuperset(of: ConnectionWorld.Landmark.allCases))
+    let walk = EventWalk { ExploredPhone() }
+    try await walk.explore()
+    #expect(walk.worlds.count >= 400)
+    #expect(walk.steps >= 10_000)
+    #expect(walk.lateActions >= 10_000)
+    #expect(Set(walk.worlds.flatMap(\.landmarks)).isSuperset(of: ConnectionWorld.Landmark.allCases))
   }
 }
 
@@ -80,7 +80,7 @@ struct ConnectionWorld: Hashable {
 }
 
 @MainActor
-final class ExploredPhone {
+final class ExploredPhone: WalkedPhone {
   enum Event: Hashable {
     case forget
     case pairAgain
@@ -98,6 +98,7 @@ final class ExploredPhone {
     case unreachable
     case refused
     case identityChanged
+    case signatureFails
     case linkEnds
     case snapshot(sessionsRun: Bool)
     case snapshotUnreadable
@@ -109,6 +110,11 @@ final class ExploredPhone {
     case sessionEnds
     case channelFails
     case timePasses
+  }
+
+  private enum Stop {
+    case byTheMac
+    case byTheKey
   }
 
   private struct Over {
@@ -125,7 +131,7 @@ final class ExploredPhone {
   private var isOnScreen = false
   private var isAllowed = true
   private var isForgotten = false
-  private var isStopped = false
+  private var stop: Stop?
   private var isRunning = true
   private var viewed = MacConnectionFeature.Viewed.projects
   private var over: Over?
@@ -138,7 +144,7 @@ final class ExploredPhone {
   nonisolated deinit {}
 
   private var mac: ScriptedMac { phone.mac }
-  private var mayConnect: Bool { isOnScreen && isAllowed && !isForgotten && !isStopped }
+  private var mayConnect: Bool { isOnScreen && isAllowed && !isForgotten && stop == nil }
   private var isConnected: Bool { mac.stage == .open && !mac.isToldToClose }
 
   var world: ConnectionWorld {
@@ -173,11 +179,11 @@ final class ExploredPhone {
       events += [.forget, .pairAgain, isAllowed ? .forbid : .allow]
       events += viewed == .projects ? [.openTab] : [.openOtherTab, .goBack]
     }
-    if isStopped { events.append(.tryAgain) }
+    if stop != nil { events.append(.tryAgain) }
     switch mac.stage {
     case nil: break
     case .key: events += [.keyGiven, .keyUnusable]
-    case .opening: events += [.opens, .unreachable, .refused, .identityChanged]
+    case .opening: events += [.opens, .unreachable, .refused, .identityChanged, .signatureFails]
     case .open: events.append(.linkEnds)
     }
     if mac.stage == .opening, mac.isToldToClose { events.append(.linkEnds) }
@@ -226,19 +232,20 @@ final class ExploredPhone {
   private func perform(_ event: Event) async {
     switch event {
     case .forget:
-      (isForgotten, isStopped) = (true, false)
+      (isForgotten, stop) = (true, nil)
       await phone.send(.forgotten)
     case .pairAgain:
-      isStopped = false
+      stop = nil
       await phone.send(.pairedAgain(phone.state.mac))
     case .leave, .comeBack:
       isOnScreen = event == .comeBack
       await phone.send(.onScreenChanged(isOnScreen))
     case .forbid, .allow:
       isAllowed = event == .allow
+      if !isAllowed, stop == .byTheKey { stop = nil }
       await phone.send(.allowedChanged(isAllowed))
     case .tryAgain:
-      isStopped = false
+      stop = nil
       await phone.send(.tryAgainTapped)
     case .openTab: await view(.tab(MacSnapshot.firstTab))
     case .openOtherTab:
@@ -254,13 +261,13 @@ final class ExploredPhone {
     let wasTold = mac.isToldToClose
     switch event {
     case .keyGiven: await phone.theMac { $0.giveKey() }
-    case .keyUnusable:
-      isStopped = !wasTold
-      await phone.theMac { $0.refuseKey() }
+    case .keyUnusable, .signatureFails:
+      if !wasTold { stop = .byTheKey }
+      await phone.theMac { event == .keyUnusable ? $0.refuseKey() : $0.refuse(KageSSHError.keyUnusable) }
     case .opens: await phone.theMac { $0.accept() }
     case .unreachable: await phone.theMac { $0.refuse(KageSSHError.unreachable) }
     case .refused, .identityChanged:
-      isStopped = !wasTold
+      if !wasTold { stop = .byTheMac }
       let error = event == .refused ? KageSSHError.notAccepted : .hostIdentityChanged
       await phone.theMac { $0.refuse(error) }
     case .linkEnds: await phone.theMac { $0.end() }
@@ -316,7 +323,7 @@ final class ExploredPhone {
       return "ClosesAfterLeaving: the connection stays open"
     }
     if mayConnect, mac.stage == nil, state.phase != .waiting { return "nothing tries to connect" }
-    if isStopped != (ConnectionStatus(state)?.isStopped == true) {
+    if (stop != nil) != (ConnectionStatus(state)?.isStopped == true) {
       return "NeverAfterStop: a stop isn't said, or is over"
     }
     if phone.shown != shown { return "ScreenInOrder: shows \(phone.shown), not \(shown)" }
@@ -336,7 +343,12 @@ final class ExploredPhone {
     mac.asksInFlight > 0 && !isConnected ? "a snapshot is in flight without a connection" : nil
   }
 
-  func lateActions() -> [MacConnectionFeature.Action] {
+  func takeLate() async -> (actions: Int, problem: String?) {
+    let actions = lateActions()
+    return (actions.count, await takeLate(actions))
+  }
+
+  private func lateActions() -> [MacConnectionFeature.Action] {
     let state = phone.state
     let before = state.generation - 1
     let over = state.phase == .connected || state.phase == .connecting ? [before] : [before, state.generation]
@@ -364,7 +376,7 @@ final class ExploredPhone {
     return actions
   }
 
-  func takeLate(_ actions: [MacConnectionFeature.Action]) async -> String? {
+  private func takeLate(_ actions: [MacConnectionFeature.Action]) async -> String? {
     let (state, shown, calls) = (phone.state, phone.shown, mac.calls)
     for action in actions {
       phone.store.send(action)
@@ -376,120 +388,6 @@ final class ExploredPhone {
 
   private static let lateLink = MacLink(
     run: { _ in throw KageSSHError.closed }, watch: { _ in AsyncThrowingStream { $0.finish() } }, close: {},
-    closed: {}, files: { ScriptedFiles.none }, arrivals: { 0 })
-}
-
-@MainActor
-final class ConnectionExplorer {
-  struct Problem: Error, CustomStringConvertible {
-    var promise: String
-    var events: [ExploredPhone.Event]
-    var walked: [ExploredPhone.Event]
-
-    var description: String {
-      "\(promise) after \(events.map { "\($0)" }); the walk ended \(walked.suffix(12).map { "\($0)" })"
-    }
-  }
-
-  private struct Node {
-    var untried: [ExploredPhone.Event]
-    var edges: [(event: ExploredPhone.Event, world: Int)] = []
-  }
-
-  private(set) var steps = 0
-  private(set) var lateActions = 0
-  private(set) var reached: Set<ConnectionWorld.Landmark> = []
-  private var nodes: [Node] = []
-  private var index: [ConnectionWorld: Int] = [:]
-  private var phone = ExploredPhone()
-  private var current = 0
-  private var walked: [ExploredPhone.Event] = []
-
-  nonisolated deinit {}
-
-  var worlds: Int { nodes.count }
-
-  func explore() async throws {
-    try await arrive(by: nil)
-    while true {
-      if let event = nodes[current].untried.popLast() {
-        try await take(event)
-      } else if let path = path(from: current, to: { !self.nodes[$0].untried.isEmpty }) {
-        try await walk(path)
-      } else if let path = path(from: 0, to: { !self.nodes[$0].untried.isEmpty }) {
-        phone = ExploredPhone()
-        current = 0
-        walked = []
-        try await walk(path)
-      } else {
-        return
-      }
-    }
-  }
-
-  private func take(_ event: ExploredPhone.Event) async throws {
-    steps += 1
-    walked.append(event)
-    if let promise = await phone.take(event) { throw problem(promise, event) }
-    try await arrive(by: event)
-  }
-
-  private func arrive(by event: ExploredPhone.Event?) async throws {
-    let world = phone.world
-    let from = current
-    if let known = index[world] {
-      current = known
-    } else {
-      current = nodes.count
-      index[world] = current
-      nodes.append(Node(untried: phone.events))
-      reached.formUnion(world.landmarks)
-      let late = phone.lateActions()
-      lateActions += late.count
-      if let promise = await phone.takeLate(late) { throw problem(promise, event, at: from) }
-    }
-    if let event { nodes[from].edges.append((event, current)) }
-  }
-
-  private func walk(_ path: [(event: ExploredPhone.Event, world: Int)]) async throws {
-    for (event, world) in path {
-      steps += 1
-      walked.append(event)
-      if let promise = await phone.take(event) { throw problem(promise, event) }
-      guard index[phone.world] == world else { throw problem("the same events lead elsewhere", event) }
-      current = world
-    }
-  }
-
-  private func problem(_ promise: String, _ event: ExploredPhone.Event?, at node: Int? = nil) -> Problem {
-    let node = node ?? current
-    let path = path(from: 0, to: { $0 == node }) ?? []
-    return Problem(promise: promise, events: path.map(\.event) + [event].compactMap(\.self), walked: walked)
-  }
-
-  private func path(
-    from start: Int, to isGoal: (Int) -> Bool
-  ) -> [(event: ExploredPhone.Event, world: Int)]? {
-    var cameFrom: [Int: (node: Int, event: ExploredPhone.Event)] = [:]
-    var queue = [start]
-    var head = 0
-    while head < queue.count {
-      let node = queue[head]
-      head += 1
-      if isGoal(node) {
-        var path: [(event: ExploredPhone.Event, world: Int)] = []
-        var last = node
-        while last != start, let (previous, event) = cameFrom[last] {
-          path.append((event, last))
-          last = previous
-        }
-        return path.reversed()
-      }
-      for (event, world) in nodes[node].edges where world != start && cameFrom[world] == nil {
-        cameFrom[world] = (node, event)
-        queue.append(world)
-      }
-    }
-    return nil
-  }
+    closed: {}, files: { ScriptedFiles.none }, attach: { _, _ in throw KageSSHError.closed },
+    upload: { _, _ in throw KageSSHError.closed }, traffic: { 0 })
 }

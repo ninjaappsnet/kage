@@ -204,7 +204,15 @@ final class ScriptedMac: Sendable {
       },
       closed: { await self.untilEnded(id) },
       files: { self.files.client },
-      arrivals: {
+      attach: { _, _ in
+        self.script.withLock { $0.problems.append("attaches over the view connection") }
+        throw KageSSHError.closed
+      },
+      upload: { _, _ in
+        self.script.withLock { $0.problems.append("sends an image over the view connection") }
+        throw KageSSHError.closed
+      },
+      traffic: {
         self.script.withLock { script in
           guard script.link == id else { return 0 }
           script.arrivalsHeard = script.arrivals
@@ -273,7 +281,8 @@ final class RecordedScreens: Sendable {
           shown[mac, default: []].append(frame)
         }
       },
-      clear: { mac in self.shown.withLock { $0[mac] = nil } })
+      clear: { mac in self.shown.withLock { $0[mac] = nil } },
+      bytes: { _, _ in Data() })
   }
 
   func shown(on mac: PairedMac.ID) -> [SessionFrame] { shown.withLock { $0[mac] ?? [] } }

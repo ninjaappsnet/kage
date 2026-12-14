@@ -45,14 +45,14 @@ final class MacFilesChannel: Sendable {
   }
 
   let limits: Limits
-  private let arrivals: ConnectionArrivals
-  private let ownArrivals = ConnectionArrivals()
+  private let traffic: LinkTraffic
+  private let ownTraffic = LinkTraffic()
   private let state = Mutex(State())
   private let decoding = DispatchQueue(label: "net.ninjaapps.kage.mobile.files")
 
-  init(limits: Limits, arrivals: ConnectionArrivals) {
+  init(limits: Limits, traffic: LinkTraffic) {
     self.limits = limits
-    self.arrivals = arrivals
+    self.traffic = traffic
   }
 
   deinit { state.withLock { $0.channel }?.close(promise: nil) }
@@ -62,8 +62,8 @@ final class MacFilesChannel: Sendable {
   fileprivate var isAwaited: Bool { state.withLock { !$0.isGreeted || !$0.waiting.isEmpty } }
 
   func start(over connection: KageSSHConnection) {
-    connection.openChannel { [weak self, ownArrivals] channel in
-      ownArrivals.listen(on: channel).flatMapThrowing {
+    connection.openChannel { [weak self, ownTraffic] channel in
+      ownTraffic.listen(on: channel).flatMapThrowing {
         guard let self, self.accepts(channel) else { throw CancellationError() }
         try channel.syncOptions?.setOption(ChannelOptions.autoRead, value: false)
         let greeting = try MacFilesRequest.hello.line(id: Self.greetingID)
@@ -103,8 +103,8 @@ final class MacFilesChannel: Sendable {
       if let end = state.end { return .refused(end) }
       state.waiting[id] = answered
       state.stopTiming()
-      state.silences = [(limits.silence, arrivals), (limits.ownSilence, ownArrivals)].map { limit, arrivals in
-        SilenceLimit(limit, on: arrivals) { [weak self] in self?.end(KageSSHError.noAnswer) }
+      state.silences = [(limits.silence, traffic), (limits.ownSilence, ownTraffic)].map { limit, traffic in
+        SilenceLimit(limit, on: traffic) { [weak self] in self?.end(KageSSHError.noAnswer) }
       }
       guard state.isGreeted, let channel = state.channel else {
         state.unsent[id] = line

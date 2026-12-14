@@ -15,6 +15,9 @@ public struct ProjectsFeature {
     var isOnScreen = false
     var isAllowed = true
     var openTab: OpenTab?
+    var typing = TypingLockFeature.State()
+    /// Text written for a tab and not sent yet. Only in memory.
+    var drafts: [OpenTab: String] = [:]
     @Presents var alert: AlertState<Action.Alert>?
     @Presents var files: FilesFeature.State?
 
@@ -42,6 +45,8 @@ public struct ProjectsFeature {
     case macs(IdentifiedActionOf<MacConnectionFeature>)
     case filesTapped(FilesFeature.Worktree)
     case files(PresentationAction<FilesFeature.Action>)
+    case typing(TypingLockFeature.Action)
+    case draftChanged(OpenTab, String)
 
     public enum Alert: Equatable, Sendable {
       case forgetConfirmed(PairedMac.ID)
@@ -57,7 +62,8 @@ public struct ProjectsFeature {
       switch action {
       case .onScreenChanged(let isOnScreen):
         state.isOnScreen = isOnScreen
-        return tellEveryMac(state) { _ in .onScreenChanged(isOnScreen) }
+        let back = isOnScreen ? Effect<Action>.send(.typing(.cameBack)) : .none
+        return .concatenate(tellEveryMac(state) { _ in .onScreenChanged(isOnScreen) }, back)
 
       case .allowedChanged(let isAllowed):
         state.isAllowed = isAllowed
@@ -91,7 +97,13 @@ public struct ProjectsFeature {
           await send(.forgetFinished(id, Result { try pairedMacList.remove(id) }))
         }
 
+      case .draftChanged(let tab, let text):
+        guard state.macs[id: tab.mac]?.isForgotten == false else { return .none }
+        state.drafts[tab] = text.isEmpty ? nil : text
+        return .none
+
       case .forgetFinished(let id, .success):
+        state.drafts = state.drafts.filter { $0.key.mac != id }
         let closing = Effect<Action>.send(.macs(.element(id: id, action: .forgotten)))
         return state.openTab?.mac == id ? .concatenate(.send(.tabOpened(nil)), closing) : closing
 
@@ -105,13 +117,20 @@ public struct ProjectsFeature {
         else { return .none }
         return next.isHeldBack ? .send(.macs(.element(id: next.id, action: .earlierEntryGone))) : .none
 
-      case .alert, .macs, .filesTapped, .files:
+      case .alert, .macs, .filesTapped, .files, .typing:
         return .none
       }
     }
     .forEach(\.macs, action: \.macs) { MacConnectionFeature() }
     .ifLet(\.$alert, action: \.alert)
     FilesPresenter()
+    Scope(state: \.typing, action: \.typing) { TypingLockFeature() }
+    Reduce { state, _ in
+      let surroundings = TypingLockFeature.Surroundings(state)
+      guard surroundings != state.typing.surroundings else { return .none }
+      return TypingLockFeature().reduce(into: &state.typing, action: .surroundingsChanged(surroundings))
+        .map(Action.typing)
+    }
   }
 
   private func add(_ mac: PairedMac, snapshot: MacSnapshot?, to state: inout State) {

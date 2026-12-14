@@ -12,6 +12,7 @@ final class ShownWindow {
     _ content: some View, size: CGSize = CGSize(width: 402, height: 874), style: UIUserInterfaceStyle = .light
   ) throws {
     let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+    try Self.closeHostApp(in: scene)
     window = UIWindow(windowScene: scene)
     window.frame = CGRect(origin: .zero, size: size)
     window.overrideUserInterfaceStyle = style
@@ -20,7 +21,15 @@ final class ShownWindow {
     window.layoutIfNeeded()
   }
 
+  init(showing window: UIWindow) { self.window = window }
+
   nonisolated deinit {}
+
+  /// The app that hosts the tests waits for Face ID, and its cover keeps the keys from every other window.
+  private static func closeHostApp(in scene: UIWindowScene) throws {
+    let host = try #require((scene.delegate as? any UIWindowSceneDelegate)?.window ?? nil)
+    host.rootViewController = nil
+  }
 
   func first<Found: UIView>(_ kind: Found.Type) -> Found? { window.first(kind) }
 

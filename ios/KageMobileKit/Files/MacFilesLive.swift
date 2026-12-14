@@ -57,7 +57,7 @@ final class MacFilesSession: Sendable {
   private func openChannel() -> MacFilesChannel {
     let (open, isNew) = channel.withLock { channel in
       if let channel, !channel.isOver { return (channel, false) }
-      let next = MacFilesChannel(limits: limits, arrivals: connection.value.arrivals)
+      let next = MacFilesChannel(limits: limits, traffic: connection.value.traffic)
       channel = next
       return (next, true)
     }

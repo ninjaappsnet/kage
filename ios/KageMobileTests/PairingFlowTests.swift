@@ -115,7 +115,7 @@ struct PairingFlowTests {
 
   private static func store(keys: DeviceKeyStore, list: PairedMacList) -> TestStoreOf<PairingFeature> {
     let store = TestStore(
-      initialState: PairingFeature.State(deviceName: "Contract iPhone")
+      initialState: PairingFeature.State(deviceName: "Contract iPhone", isAllowed: true)
     ) {
       PairingFeature()
     } withDependencies: {
@@ -145,7 +145,7 @@ struct PairingFlowTests {
       #expect(answer.exitStatus == 0, "request \(index) was refused")
     }
     let store = TestStore(
-      initialState: PairingFeature.State(deviceName: "Contract iPhone")
+      initialState: PairingFeature.State(deviceName: "Contract iPhone", isAllowed: true)
     ) {
       PairingFeature()
     } withDependencies: {
@@ -176,7 +176,7 @@ struct PairingFlowTests {
     let keys = SoftwareDeviceKeys.make()
     let sent = LockIsolated<[String]>([])
     let store = TestStore(
-      initialState: PairingFeature.State(deviceName: "Contract iPhone")
+      initialState: PairingFeature.State(deviceName: "Contract iPhone", isAllowed: true)
     ) {
       PairingFeature()
     } withDependencies: {
@@ -207,6 +207,13 @@ struct PairingFlowTests {
 
 extension DeviceKeysClient {
   init(keys: @escaping @Sendable () async throws -> DeviceKeys) { self.init(keys: keys, freshKeys: keys) }
+
+  init(
+    keys: @escaping @Sendable () async throws -> DeviceKeys,
+    freshKeys: @escaping @Sendable () async throws -> DeviceKeys
+  ) {
+    self.init(keys: keys, freshKeys: freshKeys, unlocked: { _ in try await keys() })
+  }
 }
 
 enum SoftwareDeviceKeys {

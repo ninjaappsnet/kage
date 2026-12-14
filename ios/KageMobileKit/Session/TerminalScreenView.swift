@@ -15,11 +15,28 @@ struct TerminalScreenView: UIViewRepresentable {
 
   func makeUIView(context: Context) -> TerminalScrollView { TerminalScrollView(screen: screen) }
 
-  func updateUIView(_ view: TerminalScrollView, context: Context) { view.screen = screen }
+  func updateUIView(_ view: TerminalScrollView, context: Context) {
+    view.screen = screen
+    view.taps = context.environment.terminalTaps
+  }
+}
+
+/// What a tap on the terminal does.
+@MainActor
+final class TerminalTaps {
+  var tapped: () -> Void = {}
+
+  nonisolated deinit {}
+}
+
+extension EnvironmentValues {
+  @Entry var terminalTaps: TerminalTaps?
 }
 
 final class TerminalScrollView: UIScrollView, UIScrollViewDelegate {
   let canvas = TerminalCanvas()
+  let tap = UITapGestureRecognizer()
+  var taps: TerminalTaps?
 
   var screen: TerminalScreen {
     didSet {
@@ -50,6 +67,9 @@ final class TerminalScrollView: UIScrollView, UIScrollViewDelegate {
     let doubleTap = UITapGestureRecognizer(target: self, action: #selector(fitWidth))
     doubleTap.numberOfTapsRequired = 2
     addGestureRecognizer(doubleTap)
+    tap.addTarget(self, action: #selector(tapEnded))
+    tap.require(toFail: doubleTap)
+    addGestureRecognizer(tap)
     addSubview(canvas)
     registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitPreferredContentSizeCategory.self]) {
       (view: TerminalScrollView, _) in
@@ -96,6 +116,8 @@ final class TerminalScrollView: UIScrollView, UIScrollViewDelegate {
     zoomedAt = CGPoint(x: bounds.midX - contentOffset.x, y: bounds.midY - contentOffset.y)
     frames?.isPaused = false
   }
+
+  @objc private func tapEnded() { taps?.tapped() }
 
   @objc private func pinched(_ pinch: UIPinchGestureRecognizer) {
     guard pinch.state == .changed else { return }

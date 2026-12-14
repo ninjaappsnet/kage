@@ -24,8 +24,8 @@ struct KageE2E {
     }
   }
 
-  func authorize(_ key: P256.Signing.PublicKey, command: String) throws {
-    let line = "command=\"\(command)\",restrict \(DeviceKey(publicKey: key).text)\n"
+  func authorize(_ key: P256.Signing.PublicKey, command: String, options: String = "restrict") throws {
+    let line = "command=\"\(command)\",\(options) \(DeviceKey(publicKey: key).text)\n"
     let handle = try FileHandle(forWritingTo: folder.appending(path: "test_keys"))
     defer { try? handle.close() }
     try handle.seekToEnd()

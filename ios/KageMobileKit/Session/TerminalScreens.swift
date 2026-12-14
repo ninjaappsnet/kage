@@ -6,6 +6,8 @@ import Foundation
 struct TerminalScreensClient: Sendable {
   var apply: @Sendable (_ mac: PairedMac.ID, _ frame: SessionFrame) -> Void
   var clear: @Sendable (_ mac: PairedMac.ID) -> Void
+  /// What the input sends to the session shown, in the modes its program has set by now.
+  var bytes: @Sendable (_ mac: PairedMac.ID, _ input: TypingInput) -> Data = { _, _ in Data() }
 }
 
 extension TerminalScreensClient: TestDependencyKey {

@@ -4,7 +4,7 @@ import GhosttyVt
 final class TerminalEngine {
   static let historyLines = 10_000
 
-  private let terminal: GhosttyTerminal
+  let terminal: GhosttyTerminal
   private let state: GhosttyRenderState
   private var rowIterator: GhosttyRenderStateRowIterator?
   private var cellIterator: GhosttyRenderStateRowCells?

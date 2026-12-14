@@ -3,6 +3,7 @@ import ProjectDescription
 let shared: [SourceFileGlob] = [
   "../supacode/DeviceGate/DeviceGateRequest.swift",
   "../supacode/DeviceGate/DeviceGateWire.swift",
+  "../supacode/DeviceGate/DeviceImageInbox.swift",
   "../supacode/DeviceGate/DeviceKey.swift",
   "../supacode/DeviceGate/DevicePairingWire.swift",
   "../supacode/DeviceGate/DeviceWatchFrame.swift",

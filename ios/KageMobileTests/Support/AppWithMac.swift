@@ -7,7 +7,7 @@ import SwiftUI
 @MainActor
 final class AppWithMac {
   @MainActor @Observable
-  fileprivate final class Scene {
+  final class Scene {
     var phase: ScenePhase
 
     init(_ phase: ScenePhase) { self.phase = phase }
@@ -21,10 +21,11 @@ final class AppWithMac {
   private let store: StoreOf<AppFeature>
   private let scene: Scene
 
-  init(phase: ScenePhase = .active) throws {
+  init(phase: ScenePhase = .active, biometrics: ScriptedBiometrics = ScriptedBiometrics(isGranting: true)) throws {
     let list = PairedMacList(keychain: MemoryMacsKeychain().client, service: "test")
     paired = try list.add(.studio())
     let store = AppFeature.store(deviceName: "Contract iPhone") { [mac] in
+      $0.biometrics = biometrics.client
       $0.continuousClock = TestClock()
       $0.deviceKeys = DeviceKeysClient(keys: { ScriptedMac.deviceKeys })
       $0.macLink = mac.clientWithoutKeys
@@ -69,7 +70,7 @@ final class AppWithMac {
   }
 }
 
-private struct AppInScene: View {
+struct AppInScene: View {
   let store: StoreOf<AppFeature>
   let scene: AppWithMac.Scene
 

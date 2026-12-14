@@ -181,8 +181,6 @@ struct MacConnectionFeatureTests {
   @Test(arguments: [
     (KageSSHError.hostIdentityChanged as any Error, MacConnectionFeature.StopReason.hostIdentityChanged),
     (KageSSHError.notAccepted, .notAccepted),
-    (KageSSHError.keyUnusable, .keyUnusable),
-    (CocoaError(.featureUnsupported), .keyUnusable),
   ])
   func aRefusalStopsEveryRetryAndSaysWhyUntilTheUserAsksAgain(
     error: any Error, reason: MacConnectionFeature.StopReason
@@ -203,6 +201,29 @@ struct MacConnectionFeatureTests {
 
     await phone.send(.tryAgainTapped)
     #expect(phone.mac.attempts == 2)
+    #expect(phone.state.phase == .connecting)
+  }
+
+  @Test(arguments: [KageSSHError.keyUnusable as any Error, CocoaError(.featureUnsupported)])
+  func aKeyThatCannotBeUsedStopsEveryRetryUntilTheUserAsksAgainOrOpensTheAppAgain(error: any Error) async {
+    let phone = PhoneWithMac()
+    await phone.send(.onScreenChanged(true))
+    await phone.theMac { $0.refuse(error) }
+    #expect(phone.state.phase == .stopped(.keyUnusable))
+    #expect(phone.status?.text == MacConnectionFeature.StopReason.keyUnusable.message)
+    await phone.wait(.seconds(120))
+    #expect(phone.mac.attempts == 1)
+
+    await phone.send(.tryAgainTapped)
+    #expect(phone.mac.attempts == 2)
+    await phone.theMac { $0.refuse(error) }
+    await phone.send(.onScreenChanged(false))
+    await phone.send(.allowedChanged(false))
+    await phone.send(.onScreenChanged(true))
+    #expect(phone.mac.attempts == 2)
+    #expect(phone.status?.isStopped == false, "the key is blamed for the Face ID that went with the lock")
+    await phone.send(.allowedChanged(true))
+    #expect(phone.mac.attempts == 3)
     #expect(phone.state.phase == .connecting)
   }
 

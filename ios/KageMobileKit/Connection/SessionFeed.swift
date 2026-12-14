@@ -128,8 +128,6 @@ final class SessionFeed: Sendable {
 private final class SessionFeedHandler: ChannelInboundHandler {
   typealias InboundIn = SSHChannelData
 
-  private static let longestReason = 1_024
-
   private let command: String
   private weak let feed: SessionFeed?
   private var reason = Data()
@@ -153,7 +151,7 @@ private final class SessionFeedHandler: ChannelInboundHandler {
     if message.type == .channel {
       feed?.received(bytes)
     } else {
-      reason.append(contentsOf: bytes.readableBytesView.prefix(Self.longestReason - reason.count))
+      reason.append(contentsOf: bytes.readableBytesView.prefix(SessionWatchProblem.longestReason - reason.count))
     }
   }
 
@@ -171,15 +169,10 @@ private final class SessionFeedHandler: ChannelInboundHandler {
   }
 
   func channelInactive(context: ChannelHandlerContext) {
-    feed?.dropped(exitStatus == 0 ? KageSSHError.closed : refusal)
+    feed?.dropped(
+      exitStatus == 0 ? KageSSHError.closed : SessionWatchProblem.refused(exitStatus: exitStatus, saying: reason))
     context.fireChannelInactive()
   }
 
   func errorCaught(context: ChannelHandlerContext, error: any Error) { context.close(promise: nil) }
-
-  private var refusal: SessionWatchProblem {
-    .refused(
-      exitStatus: exitStatus,
-      reason: (String(bytes: reason, encoding: .utf8) ?? "").trimmingCharacters(in: .whitespacesAndNewlines))
-  }
 }

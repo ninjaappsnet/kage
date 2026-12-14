@@ -6,11 +6,14 @@ import NIOSSH
 public struct DeviceKeysClient: Sendable {
   public var keys: @Sendable () async throws -> DeviceKeys
   public var freshKeys: @Sendable () async throws -> DeviceKeys
+  /// The same keys, signing with the Face ID the user already gave.
+  var unlocked: @Sendable (_ pass: BiometricPass) async throws -> DeviceKeys
 }
 
 extension DeviceKeysClient: DependencyKey {
   public static let liveValue = DeviceKeysClient(
-    keys: { try liveStore.keys() }, freshKeys: { try liveStore.freshKeys() })
+    keys: { try liveStore.keys() }, freshKeys: { try liveStore.freshKeys() },
+    unlocked: { try liveStore.keys(context: $0.context) })
 
   private static var liveStore: DeviceKeyStore {
     @Dependency(\.enclaveKeyFactory) var factory

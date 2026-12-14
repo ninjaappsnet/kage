@@ -10,6 +10,11 @@ public struct RootView: View {
 
   public var body: some View {
     AppView(store: store) { MacScreenView(mac: $0) }
+      .background {
+        ContentCover(isUp: scenePhase != .active || !store.lock.isOpen) {
+          LockView(store: store.scope(state: \.lock, action: \.lock))
+        }
+      }
       .onChange(of: scenePhase, initial: true) { _, phase in store.send(.scenePhaseChanged(phase)) }
   }
 }

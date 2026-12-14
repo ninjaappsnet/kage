@@ -3,14 +3,19 @@ import SwiftUI
 
 struct SessionView<Screen: View>: View {
   let store: StoreOf<MacConnectionFeature>
+  let projects: StoreOf<ProjectsFeature>
+  let tab: ProjectsFeature.OpenTab
   @ViewBuilder let screen: () -> Screen
 
   var body: some View {
     let content = SessionContent(store.state)
     ZStack {
       if content.hasScreen {
-        screen()
-          .opacity(content.isLive ? 1 : 0.5)
+        TypingPlace(store: projects, tab: tab) {
+          screen()
+            .opacity(content.isLive ? 1 : 0.5)
+        }
+        .id(tab)
       } else if let notice = content.notice {
         SessionNotice(notice: notice)
       }
