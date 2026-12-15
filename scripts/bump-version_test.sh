@@ -97,6 +97,33 @@ test_R1_a_plain_patch_tag_stays_plain() {
   [ "$(tag_message v2.1.1)" = "v2.1.1" ] || fail "message is $(tag_message v2.1.1)"
 }
 
+test_R1_retag_defaults_to_a_detached_head() {
+  feature_release
+  add_commit later
+  add_commit latest
+  git checkout -q HEAD~1
+  local head; head="$(git rev-parse HEAD)"
+  retag VERSION=2.2.0 || fail "retag exited non-zero: $(cat "$work/out")"
+  [ "$(tag_target v2.2.0)" = "$head" ] || fail "v2.2.0 is on $(tag_target v2.2.0), not the detached HEAD $head (main is $(git rev-parse main))"
+}
+
+test_R1_a_plain_patch_retag_moves_onto_the_target() {
+  bump VERSION=2.1.1 || fail "setup patch bump failed: $(cat "$work/out")"
+  add_commit later
+  local target; target="$(git rev-parse HEAD)"
+  add_commit latest
+  retag VERSION=2.1.1 TARGET="$target" || fail "retag exited non-zero: $(cat "$work/out")"
+  [ "$(tag_target v2.1.1)" = "$target" ] || fail "v2.1.1 is on $(tag_target v2.1.1), not the target $target"
+}
+
+test_R1_a_plain_patch_retag_is_signed() {
+  bump VERSION=2.1.1 || fail "setup patch bump failed: $(cat "$work/out")"
+  add_commit later
+  retag VERSION=2.1.1 || fail "retag exited non-zero: $(cat "$work/out")"
+  git tag -v v2.1.1 > /dev/null 2>&1 || fail "v2.1.1 is not a valid signed tag"
+  [ "$(git cat-file tag v2.1.1 | grep -c '^-----BEGIN [A-Z ]*SIGNATURE-----$')" = 1 ] || fail "v2.1.1 does not carry exactly one signature"
+}
+
 test_R2_title_and_body_replace_the_headline() {
   feature_release
   add_commit later
@@ -164,6 +191,14 @@ test_R3_retag_refuses_a_target_with_another_version() {
   if retag VERSION=2.2.0 TARGET=HEAD~1; then fail "retag onto a 2.1.0 commit succeeded"; fi
   grep -q "2.1.0" "$work/out" || fail "error does not name the target's version: $(cat "$work/out")"
   [ "$(tag_target v2.2.0)" = "$old" ] || fail "tag moved"
+}
+
+test_R3_retag_refuses_a_target_of_another_patch_version() {
+  bump VERSION=2.1.1 || fail "setup patch bump failed: $(cat "$work/out")"
+  local tag_object; tag_object="$(git rev-parse refs/tags/v2.1.1)"
+  if retag VERSION=2.1.1 TARGET=HEAD~1; then fail "retag of v2.1.1 onto a 2.1.0 commit succeeded"; fi
+  grep -q "2.1.0" "$work/out" || fail "error does not name the target's version: $(cat "$work/out")"
+  [ "$(git rev-parse refs/tags/v2.1.1)" = "$tag_object" ] || fail "tag changed"
 }
 
 test_R4_retag_changes_only_the_tag() {
