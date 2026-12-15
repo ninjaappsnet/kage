@@ -233,7 +233,7 @@ extension AppWithMac {
     try #require(await app.connects())
     let forget = try #require(await reader.menuItem("Forget This Mac", inMenuOf: "Options for Studio"))
     forget.performWithSender(nil, target: nil)
-    try #require(app.state.projects.alert != nil)
+    try #require(await reader.finds("Forget Studio?") != nil, "the alert never came up")
   }
 }
 
