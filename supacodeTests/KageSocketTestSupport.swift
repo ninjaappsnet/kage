@@ -50,6 +50,32 @@ nonisolated struct KageSocketFolder {
   func remove() { try? FileManager.default.removeItem(at: root) }
 }
 
+nonisolated final class ShortLivedProcess: Sendable {
+  let pid: pid_t
+  private let process: LockIsolated<Process>
+  private let exits: AsyncStream<Void>
+
+  init() throws {
+    let process = Process()
+    let (exits, exit) = AsyncStream<Void>.makeStream()
+    self.exits = exits
+    process.executableURL = URL(filePath: "/bin/sleep")
+    process.arguments = ["60"]
+    process.standardInput = FileHandle.nullDevice
+    process.standardOutput = FileHandle.nullDevice
+    process.standardError = FileHandle.nullDevice
+    process.terminationHandler = { _ in exit.finish() }
+    try process.run()
+    pid = process.processIdentifier
+    self.process = LockIsolated(process)
+  }
+
+  func end() async {
+    process.withValue { if $0.isRunning { $0.terminate() } }
+    for await _ in exits {}
+  }
+}
+
 nonisolated enum KageCLI {
   private static let inheritedPrefixes = ["SUPACODE", "KAGE_", "ZMX", "SSH_", "XDG_"]
 

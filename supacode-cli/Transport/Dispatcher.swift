@@ -20,29 +20,17 @@ nonisolated enum Dispatcher {
 
   /// Returns the socket path, launching the app and waiting if needed.
   static func resolveSocket() throws -> String {
-    // Inside a Kage terminal — use the env var if the socket is still alive.
-    if let envPath = SocketDiscovery.fromEnvironment(), SocketDiscovery.isAlive(envPath) {
-      return envPath
-    }
-
-    // Outside the app — look for an existing socket.
-    let existing = try SocketDiscovery.listAll()
-    if existing.count == 1 {
-      return existing[0]
-    }
-    if existing.count > 1 {
-      throw SocketClient.Error.responseError(
-        "Multiple Kage instances found. Run inside a Kage terminal or specify SUPACODE_SOCKET_PATH.\n"
-          + existing.joined(separator: "\n")
-      )
-    }
-
-    // No socket found — launch the app and wait for it.
-    try launchApp()
-    guard let path = try waitForSocket(timeout: 10.0) else {
-      throw SocketClient.Error.responseError("Timed out waiting for Kage to start.")
-    }
-    return path
+    try KageSocketChoice.commandSocket(
+      isAlive: SocketDiscovery.isAlive,
+      discover: SocketDiscovery.listAll,
+      launch: {
+        try launchApp()
+        guard let path = try waitForSocket(timeout: 10.0) else {
+          throw SocketClient.Error.responseError("Timed out waiting for Kage to start.")
+        }
+        return path
+      }
+    )
   }
 
   private static func launchApp() throws {
