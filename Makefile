@@ -206,3 +206,7 @@ check: check-ios
 check-ios: # Format and lint the iOS app
 	mise exec -- swift-format --parallel --in-place --recursive --configuration ./.swift-format.json ios/KageMobile ios/KageMobileKit ios/KageMobileTests ios/KageMobileUITests
 	cd ios && mise exec -- swiftlint lint --quiet --config .swiftlint.yml
+
+.PHONY: archive-ios
+archive-ios: # Archive the iOS app for TestFlight, unsigned (usage: make archive-ios [BUILD=n]); prints the archive's path last
+	@./scripts/archive-ios.sh

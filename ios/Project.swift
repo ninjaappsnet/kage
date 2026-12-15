@@ -28,6 +28,9 @@ let project = Project(
       "SWIFT_STRICT_CONCURRENCY": "complete",
       "ENABLE_USER_SCRIPT_SANDBOXING": "YES",
       "EXCLUDED_ARCHS[sdk=iphonesimulator*]": "x86_64",
+      "ARCHS": "arm64",
+      "MARKETING_VERSION": "1.0",
+      "CURRENT_PROJECT_VERSION": "1",
     ],
     defaultSettings: .recommended
   ),
@@ -54,12 +57,30 @@ let project = Project(
       bundleId: "net.ninjaapps.kage.mobile",
       deploymentTargets: iOS,
       infoPlist: .extendingDefault(with: [
+        "CFBundleDisplayName": "Kage",
+        "CFBundleShortVersionString": "$(MARKETING_VERSION)",
+        "CFBundleVersion": "$(CURRENT_PROJECT_VERSION)",
         "UILaunchScreen": [:],
+        "UIRequiredDeviceCapabilities": ["arm64"],
+        "UISupportedInterfaceOrientations": [
+          "UIInterfaceOrientationPortrait",
+          "UIInterfaceOrientationLandscapeLeft",
+          "UIInterfaceOrientationLandscapeRight",
+        ],
+        "UISupportedInterfaceOrientations~ipad": [
+          "UIInterfaceOrientationPortrait",
+          "UIInterfaceOrientationPortraitUpsideDown",
+          "UIInterfaceOrientationLandscapeLeft",
+          "UIInterfaceOrientationLandscapeRight",
+        ],
+        "NSLocalNetworkUsageDescription": "Kage connects to your Mac over your local network.",
         "NSCameraUsageDescription": "Kage scans the pairing code a Mac shows.",
         "NSFaceIDUsageDescription": "Kage asks for Face ID before it opens and before you type into a session.",
       ]),
       sources: ["KageMobile/**"],
-      dependencies: [.target(name: "KageMobileKit")]
+      resources: ["KageMobile/PrivacyInfo.xcprivacy", "Assets.xcassets"],
+      dependencies: [.target(name: "KageMobileKit")],
+      settings: .settings(base: ["ASSETCATALOG_COMPILER_APPICON_NAME": "AppIcon"])
     ),
     .target(
       name: "KageMobileTests",
