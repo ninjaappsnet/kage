@@ -43,6 +43,31 @@ nonisolated struct KageSocketPathOnlyTests {
     #expect(KageSocketChoice.Failure.notRunning.exitStatus == 69)
   }
 
+  @MainActor
+  @Test(
+    .timeLimit(.minutes(2)),
+    arguments: [
+      ["host", "snapshot"],
+      ["host", "notifications", "read", "-w", "worktree"],
+      ["host", "pr", "merge", "-w", "worktree"],
+      ["host", "repo", "add", "/tmp/kage-socket-test"],
+    ])
+  func aCommandThatNeverLaunchesKageDoesNotListTheSocketFolder(_ arguments: [String]) async throws {
+    let folder = try KageSocketFolder()
+    defer { folder.remove() }
+    let unreadable = FileManager.default
+    try unreadable.setAttributes([.posixPermissions: 0], ofItemAtPath: folder.sockets)
+    defer { try? unreadable.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.sockets) }
+    let gone = try ShortLivedProcess()
+    await gone.end()
+    let dead = folder.root.appending(path: "gone/pid-\(gone.pid)").path(percentEncoded: false)
+    let run = try await KageCLI.run(
+      arguments, socketDirectory: folder.sockets, home: folder.home,
+      ["KAGE_SOCKET_PATH_ONLY": "1", "SUPACODE_SOCKET_PATH": dead])
+    #expect(run.status == 69, "\(run.error)")
+    #expect(run.error == "Error: Kage isn't running.\n", "\(run.error)")
+  }
+
   @Test func aLiveGivenSocketIsUsed() throws {
     var steps = Steps(alive: [Self.given, Self.running])
     #expect(try steps.choose(["SUPACODE_SOCKET_PATH": Self.given]) == Self.given)

@@ -23,11 +23,7 @@ extension HostCommand {
     func run() throws {
       // A viewer polls this command; unlike other commands it must never launch Kage.
       // Exit 69 (EX_UNAVAILABLE) tells the viewer that Kage is not running.
-      let hasEnvironmentSocket = SocketDiscovery.fromEnvironment().map(SocketDiscovery.isAlive) ?? false
-      if !hasEnvironmentSocket, try SocketDiscovery.listAll().isEmpty {
-        FileHandle.standardError.write(Data("Error: Kage isn't running.\n".utf8))
-        throw ExitCode(69)
-      }
+      try KageSocketChoice.requireRunningKage()
       let rows = try QueryDispatcher.query(resource: "host-snapshot", timeoutSeconds: timeoutOption.timeout)
       guard let json = rows.first?["json"] else {
         throw ValidationError("Kage returned no host snapshot.")
@@ -132,11 +128,7 @@ extension HostCommand {
     /// Sends one action; a refusal surfaces as the error text and a non-zero exit.
     static func send(action: String, worktree: String, id: String?, timeout: Int) throws {
       // Like `snapshot`, never launch Kage for this: exit 69 says it isn't running.
-      let hasEnvironmentSocket = SocketDiscovery.fromEnvironment().map(SocketDiscovery.isAlive) ?? false
-      if !hasEnvironmentSocket, try SocketDiscovery.listAll().isEmpty {
-        FileHandle.standardError.write(Data("Error: Kage isn't running.\n".utf8))
-        throw ExitCode(69)
-      }
+      try KageSocketChoice.requireRunningKage()
       var params = ["action": action, "worktreeID": worktree]
       if let id { params["notificationID"] = id }
       _ = try QueryDispatcher.query(resource: resource, params: params, timeoutSeconds: timeout)
@@ -217,11 +209,7 @@ extension HostCommand {
 
     func run() throws {
       // Like `snapshot`, never launch Kage for this: exit 69 says it isn't running.
-      let hasEnvironmentSocket = SocketDiscovery.fromEnvironment().map(SocketDiscovery.isAlive) ?? false
-      if !hasEnvironmentSocket, try SocketDiscovery.listAll().isEmpty {
-        FileHandle.standardError.write(Data("Error: Kage isn't running.\n".utf8))
-        throw ExitCode(69)
-      }
+      try KageSocketChoice.requireRunningKage()
       var params = ["action": action, "worktreeID": worktree]
       params["number"] = number.map(String.init)
       _ = try QueryDispatcher.query(

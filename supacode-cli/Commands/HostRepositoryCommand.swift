@@ -33,11 +33,7 @@ extension HostCommand {
 
     static func send(kind: String, params: [String: String], operation: Operation, timeout: Int) throws {
       // Like `snapshot`, never launch Kage for this: exit 69 says it isn't running.
-      let hasEnvironmentSocket = SocketDiscovery.fromEnvironment().map(SocketDiscovery.isAlive) ?? false
-      if !hasEnvironmentSocket, try SocketDiscovery.listAll().isEmpty {
-        FileHandle.standardError.write(Data("Error: Kage isn't running.\n".utf8))
-        throw ExitCode(69)
-      }
+      try KageSocketChoice.requireRunningKage()
       let merged = operation.params.merging(params.merging(["kind": kind]) { $1 }) { $1 }
       let rows = try QueryDispatcher.query(resource: resource, params: merged, timeoutSeconds: timeout)
       guard let json = rows.first?["json"] else { throw ValidationError("Kage returned no answer.") }

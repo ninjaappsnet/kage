@@ -19,4 +19,10 @@ nonisolated extension KageSocketChoice {
       throw SocketClient.Error.responseError(failure.message)
     }
   }
+
+  /// Exits 69 with `Error: Kage isn't running.` unless this command has a Kage to talk to; never launches one.
+  static func requireRunningKage() throws {
+    _ = try commandSocket(
+      isAlive: SocketDiscovery.isAlive, discover: SocketDiscovery.listAll, launch: { throw Failure.notRunning })
+  }
 }
