@@ -40,9 +40,17 @@ extension MacSnapshot.News: Decodable {
   public init(from decoder: any Decoder) throws {
     let values = try decoder.container(keyedBy: CodingKeys.self)
     unreadCount = try values.decodeIfPresent(Int.self, forKey: .unreadCount)
-    notifications = try values.decodeIfPresent([MacSnapshot.Notification].self, forKey: .notifications) ?? []
-    pullRequest = try values.decodeIfPresent(ReportedPullRequest.self, forKey: .pullRequest)?.pullRequest
+    notifications =
+      (try? values.decodeIfPresent([Lenient<MacSnapshot.Notification>].self, forKey: .notifications))?
+      .compactMap(\.value) ?? []
+    pullRequest = (try? values.decodeIfPresent(ReportedPullRequest.self, forKey: .pullRequest))?.pullRequest
   }
+}
+
+private struct Lenient<Value: Decodable>: Decodable {
+  var value: Value?
+
+  init(from decoder: any Decoder) throws { value = try? Value(from: decoder) }
 }
 
 extension MacSnapshot.Notification: Decodable {

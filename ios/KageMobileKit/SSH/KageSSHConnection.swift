@@ -90,6 +90,8 @@ final class ExecHandler: ChannelDuplexHandler {
   typealias OutboundIn = Never
   typealias OutboundOut = SSHChannelData
 
+  static let longestErrors = 4_096
+
   private let command: String
   private let outcome: FirstAnswer<KageSSHOutput>
   private var output = Data()
@@ -121,7 +123,13 @@ final class ExecHandler: ChannelDuplexHandler {
       output.append(contentsOf: bytes)
     } else if message.type == .stdErr {
       errors.append(contentsOf: bytes)
+      if errors.count > Self.longestErrors { errors = Self.end(of: errors) }
     }
+  }
+
+  private static func end(of errors: Data) -> Data {
+    let isInsideCharacter = { (byte: UInt8) in byte & 0b1100_0000 == 0b1000_0000 }
+    return Data(errors.suffix(longestErrors).drop(while: isInsideCharacter))
   }
 
   func userInboundEventTriggered(context: ChannelHandlerContext, event: Any) {

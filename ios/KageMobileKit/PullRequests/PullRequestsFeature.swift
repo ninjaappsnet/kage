@@ -116,20 +116,26 @@ struct PullRequestsPresenter: Reducer {
     guard state.pullRequests.asking == nil, state.pullRequests.requests[ask.place]?.outcome != .asked else {
       return .none
     }
-    guard ask.action.needsConfirmation, state.objection(to: ask) == nil, let mac = state.macs[id: ask.place.mac],
-      let pullRequest = state.reported(ask.place)?.news.pullRequest
-    else { return run(ask, &state) }
-    state.pullRequests.asking = ask
-    state.ask(Self.confirmation(ask, pullRequest, on: mac.shownName))
-    return .none
+    let route = PullRequestRoute(
+      ask, objection: state.objection(to: ask), mac: state.macs[id: ask.place.mac]?.shownName,
+      pullRequest: state.reported(ask.place)?.news.pullRequest)
+    switch route {
+    case .send:
+      return run(ask, &state)
+    case .holdBack(let reason):
+      holdBack(record(ask, &state), because: reason, &state)
+      return .none
+    case .confirm(let pullRequest, let mac):
+      state.pullRequests.asking = ask
+      state.ask(Self.confirmation(ask, pullRequest, on: mac))
+      return .none
+    }
   }
 
   private func run(
     _ ask: PullRequestsAction.Ask, _ state: inout ProjectsFeature.State
   ) -> Effect<ProjectsFeature.Action> {
-    let request = PullRequestsState.Request(
-      id: uuid(), ask: ask, pullRequest: state.reported(ask.place)?.news.pullRequest)
-    state.pullRequests.requests[ask.place] = request
+    let request = record(ask, &state)
     if let objection = state.objection(to: ask) {
       holdBack(request, because: objection, &state)
       return .none
@@ -138,6 +144,15 @@ struct PullRequestsPresenter: Reducer {
       id: request.id, mac: ask.place.mac,
       request: .pullRequest(worktreeID: ask.place.worktree, number: ask.number, ask.action))
     return .send(.typing(.run(action)))
+  }
+
+  private func record(
+    _ ask: PullRequestsAction.Ask, _ state: inout ProjectsFeature.State
+  ) -> PullRequestsState.Request {
+    let request = PullRequestsState.Request(
+      id: uuid(), ask: ask, pullRequest: state.reported(ask.place)?.news.pullRequest)
+    state.pullRequests.requests[ask.place] = request
+    return request
   }
 
   private func take(
@@ -204,6 +219,25 @@ struct PullRequestsPresenter: Reducer {
     } message: {
       TextState(reason)
     }
+  }
+}
+
+enum PullRequestRoute: Equatable {
+  case send
+  case confirm(ForgePullRequest, mac: String)
+  case holdBack(String)
+
+  init(_ ask: PullRequestsAction.Ask, objection: String?, mac: String?, pullRequest: ForgePullRequest?) {
+    self =
+      if let objection {
+        .holdBack(objection)
+      } else if !ask.action.needsConfirmation {
+        .send
+      } else if let mac, let pullRequest {
+        .confirm(pullRequest, mac: mac)
+      } else {
+        .holdBack("\(mac ?? "The Mac") no longer shows \(ask.name) for this worktree. \(ask.action.notDone)")
+      }
   }
 }
 
