@@ -137,14 +137,15 @@ struct GitHubOwnerAvatarCacheTests {
     let avatarURL = try #require(await GitHubOwnerAvatar.url(for: rootURL, gitClient: gitClient))
 
     let directory = FileManager.default.temporaryDirectory.appending(path: "owner-avatar-\(UUID().uuidString)")
+    let key = GitHubOwnerAvatar.source(for: avatarURL).cacheKey
     let cache = try AvatarLoadRecorder(name: "owner-avatar-view-tests", cacheDirectoryURL: directory)
     let (image, data) = try pixel()
     try await cache.store(
-      image, original: data, forKey: GitHubOwnerAvatar.source(for: avatarURL).cacheKey,
+      image, original: data, forKey: key,
       options: GitHubOwnerAvatar.cacheOptions)
 
     let defaultOptions = KingfisherManager.shared.defaultOptions
-    KingfisherManager.shared.defaultOptions = defaultOptions + [.targetCache(cache)]
+    KingfisherManager.shared.defaultOptions = defaultOptions + [.targetCache(cache), .onlyFromCache]
     defer { KingfisherManager.shared.defaultOptions = defaultOptions }
 
     let window = NSWindow(
@@ -163,7 +164,7 @@ struct GitHubOwnerAvatarCacheTests {
       window.displayIfNeeded()
     }
 
-    return try #require(await cache.firstLoad())
+    return try #require(await cache.firstLoad(forKey: key))
   }
 
   private static func expectNoExpiryExtension(_ load: AvatarLoad) {
@@ -208,7 +209,7 @@ private nonisolated struct AvatarLoad: Sendable {
 }
 
 private nonisolated final class AvatarLoadRecorder: ImageCache, @unchecked Sendable {
-  private let loads = AsyncStream.makeStream(of: AvatarLoad.self)
+  private let loads = AsyncStream.makeStream(of: (key: String, load: AvatarLoad).self)
 
   override func retrieveImage(
     forKey key: String,
@@ -217,15 +218,18 @@ private nonisolated final class AvatarLoadRecorder: ImageCache, @unchecked Senda
     completionHandler: (@Sendable (Result<ImageCacheResult, KingfisherError>) -> Void)?
   ) {
     loads.continuation.yield(
-      AvatarLoad(
-        diskCacheAccessExtendingExpiration: options.diskCacheAccessExtendingExpiration,
-        memoryCacheAccessExtendingExpiration: options.memoryCacheAccessExtendingExpiration,
+      (
+        key,
+        AvatarLoad(
+          diskCacheAccessExtendingExpiration: options.diskCacheAccessExtendingExpiration,
+          memoryCacheAccessExtendingExpiration: options.memoryCacheAccessExtendingExpiration,
+        )
       ))
     super.retrieveImage(
       forKey: key, options: options, callbackQueue: callbackQueue, completionHandler: completionHandler)
   }
 
-  func firstLoad() async -> AvatarLoad? {
-    await loads.stream.first { _ in true }
+  func firstLoad(forKey key: String) async -> AvatarLoad? {
+    await loads.stream.first { $0.key == key }?.load
   }
 }
