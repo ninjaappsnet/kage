@@ -93,6 +93,7 @@ final class ExecHandler: ChannelDuplexHandler {
   private let command: String
   private let outcome: FirstAnswer<KageSSHOutput>
   private var output = Data()
+  private var errors = Data()
   private var exitStatus: Int?
 
   init(command: String, outcome: FirstAnswer<KageSSHOutput>) {
@@ -114,10 +115,13 @@ final class ExecHandler: ChannelDuplexHandler {
 
   func channelRead(context: ChannelHandlerContext, data: NIOAny) {
     let message = unwrapInboundIn(data)
-    guard message.type == .channel, case .byteBuffer(var buffer) = message.data,
-      let bytes = buffer.readBytes(length: buffer.readableBytes)
+    guard case .byteBuffer(var buffer) = message.data, let bytes = buffer.readBytes(length: buffer.readableBytes)
     else { return }
-    output.append(contentsOf: bytes)
+    if message.type == .channel {
+      output.append(contentsOf: bytes)
+    } else if message.type == .stdErr {
+      errors.append(contentsOf: bytes)
+    }
   }
 
   func userInboundEventTriggered(context: ChannelHandlerContext, event: Any) {
@@ -130,7 +134,7 @@ final class ExecHandler: ChannelDuplexHandler {
 
   func channelInactive(context: ChannelHandlerContext) {
     guard let exitStatus else { return outcome.fail(KageSSHError.closed) }
-    outcome.succeed(KageSSHOutput(exitStatus: exitStatus, output: output))
+    outcome.succeed(KageSSHOutput(exitStatus: exitStatus, output: output, errors: errors))
   }
 
   func errorCaught(context: ChannelHandlerContext, error: any Error) {

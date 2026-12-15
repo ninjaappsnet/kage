@@ -16,6 +16,8 @@ struct SessionView<Screen: View>: View {
             .opacity(content.isLive ? 1 : 0.5)
         }
         .id(tab)
+      } else if let start = TabStartContent(store.state, projects.tabs, tab: tab.tab) {
+        StartTabNotice(content: start) { projects.send(.tabs(.startTapped(tab))) }
       } else if let notice = content.notice {
         SessionNotice(notice: notice)
       }
@@ -31,6 +33,7 @@ struct SessionView<Screen: View>: View {
     }
     .navigationTitle(content.title)
     .navigationBarTitleDisplayMode(.inline)
+    .toolbar { SessionTabMenu(isListed: store.viewedTab != nil) { projects.send(.tabs(.closeTapped(tab))) } }
   }
 }
 

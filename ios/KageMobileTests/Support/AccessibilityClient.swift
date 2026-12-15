@@ -36,6 +36,40 @@ final class AccessibilityClient {
     return elements.first { $0.accessibilityLabel.map(isWanted) ?? false }
   }
 
+  func menuTitles(inMenuOf label: String) async -> [String] {
+    guard await finds(label)?.accessibilityActivate() == true else { return [] }
+    var titles: [String] = []
+    _ = await window.becomes {
+      titles = self.openMenus().flatMap(\.children).compactMap { ($0 as? UIAction)?.title }
+      return !titles.isEmpty
+    }
+    return titles
+  }
+
+  func barMenuItem(_ title: String, inMenuOf label: String) async -> UIAction? {
+    guard let control = window.window.all(UIControl.self).first(where: { $0.accessibilityLabel == label }) else {
+      return nil
+    }
+    Self.presentMenu(of: control)
+    var item: UIAction?
+    _ = await window.becomes {
+      item = self.openMenus().flatMap(\.children).compactMap { $0 as? UIAction }.first { $0.title == title }
+      return item != nil
+    }
+    return item
+  }
+
+  func customActions(of label: String) async -> [String] {
+    await finds(label)?.accessibilityCustomActions?.map(\.name) ?? []
+  }
+
+  func performCustomAction(_ name: String, of label: String) async -> Bool {
+    guard let action = await finds(label)?.accessibilityCustomActions?.first(where: { $0.name == name }) else {
+      return false
+    }
+    return action.actionHandler?(action) ?? false
+  }
+
   func menuItem(_ title: String, inMenuOf label: String) async -> UIAction? {
     guard await finds(label)?.accessibilityActivate() == true else { return nil }
     var item: UIAction?
@@ -47,6 +81,15 @@ final class AccessibilityClient {
   }
 
   private var elements: [NSObject] { Self.elements(in: window.window) }
+
+  private static func presentMenu(of control: UIControl) {
+    guard let interaction = control.contextMenuInteraction else { return }
+    let selector = NSSelectorFromString("_presentMenuAtLocation:")
+    guard interaction.responds(to: selector), let implementation = interaction.method(for: selector) else { return }
+    typealias Present = @convention(c) (AnyObject, Selector, CGPoint) -> Void
+    unsafeBitCast(implementation, to: Present.self)(
+      interaction, selector, CGPoint(x: control.bounds.midX, y: control.bounds.midY))
+  }
 
   private func openMenus() -> [UIMenu] {
     var menus: [UIMenu] = []

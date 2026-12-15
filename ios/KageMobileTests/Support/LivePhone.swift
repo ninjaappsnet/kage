@@ -22,6 +22,7 @@ final class LivePhone {
       $0.biometrics = ScriptedBiometrics.granting
       $0.continuousClock = ContinuousClock()
       $0.date = DateGenerator { Date() }
+      $0.uuid = UUIDGenerator { UUID() }
       $0.deviceKeys = DeviceKeysClient(keys: { keys })
       $0.macLink = .liveValue
       $0.pairedMacList = list

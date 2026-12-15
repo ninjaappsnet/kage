@@ -345,12 +345,17 @@ extension MacSnapshot {
         ]
       }
     }
-    let fields: [String: Any] = [
+    var fields: [String: Any] = [
       "machineName": machineName,
       "repositories": zip(repositories, worktrees).map { project, worktrees in
         ["id": project.id, "name": project.name, "worktrees": worktrees] as [String: Any]
       },
     ]
+    if let claudeAccounts {
+      fields["claudeAccounts"] = claudeAccounts.map {
+        ["id": $0.id, "name": $0.name, "menuTitle": $0.name, "isDefault": $0.isDefault] as [String: Any]
+      }
+    }
     let json = try? JSONSerialization.data(withJSONObject: fields)
     return KageSSHOutput(exitStatus: 0, output: json ?? Data())
   }

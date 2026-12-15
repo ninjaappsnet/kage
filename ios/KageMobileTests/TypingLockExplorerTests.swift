@@ -166,6 +166,7 @@ final class ExploredTyping: WalkedPhone {
   private struct Pending {
     var id: UUID
     var isOnMini: Bool
+    var closes: TypingPhone.Shown?
   }
 
   private static let photo = ChosenImage { Data([0xFF, 0xD8, 0xFF]) }
@@ -186,6 +187,8 @@ final class ExploredTyping: WalkedPhone {
   private var requests = 0
   private var strayPhoto: String?
   private var answered: [UUID] = []
+  private var drawn = 0
+  private static let staleAnswer = UUID()
 
   init(_ scope: Scope) {
     self.scope = scope
@@ -382,7 +385,7 @@ final class ExploredTyping: WalkedPhone {
         locks()
       }
       await phone.after { isGiven ? phone.biometrics.succeed() : phone.biometrics.fail() }
-    case .act(let isOnMini): await act(Pending(id: UUID(), isOnMini: isOnMini))
+    case .act(let isOnMini): await act(isOnMini: isOnMini)
     case .idle:
       losesItsConnection()
       await phone.wait(TypingPhone.fiveMinutes)
@@ -393,8 +396,17 @@ final class ExploredTyping: WalkedPhone {
     }
   }
 
-  private func act(_ action: Pending) async {
-    let mac = action.isOnMini ? phone.mini : phone.studio
+  private static func drawnID(_ number: Int) -> UUID {
+    UUID(uuidString: "00000000-0000-0000-0000-" + String(format: "%012x", number)) ?? UUID()
+  }
+
+  private func act(isOnMini: Bool) async {
+    let taken = ([waiting] + running.map { Optional($0) }).compactMap { $0?.closes }
+    let action = Pending(
+      id: Self.drawnID(drawn + (isOnMini ? 1 : 0)), isOnMini: isOnMini,
+      closes: isOnMini ? nil : ([TypingPhone.Shown.first, .second].first { !taken.contains($0) } ?? .first))
+    drawn += isOnMini ? 2 : 1
+    let mac = isOnMini ? phone.mini : phone.studio
     if isOverdue { losesItsConnection() }
     let isBusy = waiting != nil || running.contains { $0.isOnMini != action.isOnMini }
     if views[mac.id]?.isStopped == true || lock == .asking || isBusy {
@@ -404,8 +416,14 @@ final class ExploredTyping: WalkedPhone {
       if lock == .locked { lock = .asking }
       if lock == .open { startsIfConnected() }
     }
-    await phone.type(
-      .run(TypingAction(id: action.id, mac: mac.id, request: .closeTab(worktreeID: "/app", tabID: action.id))))
+    if isOnMini {
+      await phone.send(.projects(.tabs(.newTapped(mac.id, worktree: "/site", .shell))))
+    } else {
+      let tab = ProjectsFeature.OpenTab(
+        mac: mac.id, tab: action.closes == .second ? MacSnapshot.secondTab : MacSnapshot.firstTab)
+      await phone.send(.projects(.tabs(.closeTapped(tab))))
+      await phone.answerQuestion(toClose: tab)
+    }
   }
 
   private func startsIfConnected() {
@@ -440,7 +458,9 @@ final class ExploredTyping: WalkedPhone {
       writes("/tmp/kage/device-1.jpg", isKey: false)
       await phone.after { typing.answerUpload(.success("/tmp/kage/device-1.jpg")) }
     case .actionDone:
-      answered.append(running.removeFirst().id)
+      let finished = running.removeFirst()
+      answered.append(finished.id)
+      if finished.closes == shown { (shown, isLive) = (.list, false) }
       if lock != .open, running.isEmpty { isOverdue = false }
       await phone.after { typing.answerRun(.success(KageSSHOutput(exitStatus: 0, output: Data()))) }
     default: break
@@ -550,7 +570,10 @@ final class ExploredTyping: WalkedPhone {
   private var brokenAction: String? {
     if typing.requests.count != requests { return "ActionsRunOnlyOnTheirOwnFaceID: ran \(typing.requests.count)" }
     let answers = phone.answered.map(\.action)
-    return answers == answered ? nil : "answered \(answers.count) actions, not \(answered.count)"
+    guard answers == answered else { return "answered \(answers.count) actions, not \(answered.count)" }
+    let pending = phone.state.projects.tabs.pending.count
+    let expected = (waiting == nil ? 0 : 1) + running.count
+    return pending == expected ? nil : "\(pending) tab actions are pending, not \(expected)"
   }
 
   func takeLate() async -> (actions: Int, problem: String?) {
@@ -560,6 +583,7 @@ final class ExploredTyping: WalkedPhone {
       phone.store.send(action)
       if phone.state != state { return (actions.count, "a late \(action) changes something") }
     }
+    answered.append(Self.staleAnswer)
     await phone.settle()
     let isUnchanged = phone.state == state && typing.calls == calls && typing.written == written
     return (actions.count, isUnchanged ? brokenPromise : "a late action has an effect")
@@ -583,6 +607,10 @@ final class ExploredTyping: WalkedPhone {
     }
     return answers
       + [.projects(.typing(.actionDone(UUID(), .success(KageSSHOutput(exitStatus: 0, output: Data())))))]
+      + [
+        .projects(
+          .typing(.delegate(.actionAnswered(Self.staleAnswer, .success(KageSSHOutput(exitStatus: 0, output: Data()))))))
+      ]
       + (lock == .open || !running.isEmpty ? [] : [.projects(.typing(.idleLimitReached))])
   }
 

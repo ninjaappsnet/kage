@@ -45,6 +45,7 @@ final class TypingPhone {
       $0.biometrics = biometrics.client
       $0.continuousClock = clock
       $0.date = DateGenerator { now.value }
+      $0.uuid = .incrementing
       $0.pairedMacList = list
       $0.deviceKeys = DeviceKeysClient(
         keys: { ScriptedMac.deviceKeys }, freshKeys: { ScriptedMac.deviceKeys },
@@ -198,6 +199,12 @@ final class TypingPhone {
     now.withValue {
       $0 += TimeInterval(duration.components.seconds) + TimeInterval(duration.components.attoseconds) / 1e18
     }
+  }
+
+  /// Time passes for the pause between one alert and the next, and for nothing else.
+  func waitForAlerts() async {
+    await clock.alerts.advance(by: AlertQueue.gap)
+    await settle()
   }
 
   func waitForConnections(_ duration: Duration) async {

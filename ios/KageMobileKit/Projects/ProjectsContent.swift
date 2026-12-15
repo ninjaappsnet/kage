@@ -88,6 +88,7 @@ struct ProjectContent: Equatable, Identifiable {
 
 struct WorktreeContent: Equatable, Identifiable {
   var id: String
+  var mac: PairedMac.ID
   var name: String
   var branch: String?
   var tabs: [TabContent]
@@ -95,6 +96,7 @@ struct WorktreeContent: Equatable, Identifiable {
 
   init(_ worktree: MacSnapshot.Worktree, mac: PairedMac.ID) {
     id = worktree.id
+    self.mac = mac
     name = worktree.name
     branch = worktree.branch == worktree.name ? nil : worktree.branch
     tabs = worktree.tabs.map { TabContent($0, mac: mac) }

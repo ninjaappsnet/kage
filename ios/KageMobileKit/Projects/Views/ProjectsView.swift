@@ -22,6 +22,7 @@ struct ProjectsView: View {
         .help("Pair with another Mac")
     }
     .sheet(item: $store.scope(state: \.files, action: \.files)) { FilesView(store: $0) }
+    .tabCommands(store)
   }
 }
 
@@ -95,9 +96,11 @@ private struct ProjectRows: View {
     ForEach(project.worktrees) { worktree in
       WorktreeRow(worktree: worktree)
         .filesButton(worktree.files, onFiles: onFiles)
+        .newTabMenu(worktree)
       ForEach(worktree.tabs) { tab in
         TabRow(tab: tab)
           .tag(tab.id)
+          .tabRowActions(tab)
       }
     }
   }

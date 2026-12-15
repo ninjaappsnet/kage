@@ -20,10 +20,12 @@ public struct MacEndpoint: Codable, Equatable, Sendable {
 public struct KageSSHOutput: Equatable, Sendable {
   public var exitStatus: Int
   public var output: Data
+  public var errors: Data
 
-  public init(exitStatus: Int, output: Data) {
+  public init(exitStatus: Int, output: Data, errors: Data = Data()) {
     self.exitStatus = exitStatus
     self.output = output
+    self.errors = errors
   }
 }
 

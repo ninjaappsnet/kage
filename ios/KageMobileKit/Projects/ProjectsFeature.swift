@@ -20,6 +20,8 @@ public struct ProjectsFeature {
     var drafts: [OpenTab: String] = [:]
     @Presents var alert: AlertState<Action.Alert>?
     @Presents var files: FilesFeature.State?
+    var tabs = TabsState()
+    var alertQueue = AlertQueue()
 
     public init() {}
 
@@ -47,9 +49,12 @@ public struct ProjectsFeature {
     case files(PresentationAction<FilesFeature.Action>)
     case typing(TypingLockFeature.Action)
     case draftChanged(OpenTab, String)
+    case tabs(TabsAction)
+    case alertQueue(AlertQueueAction)
 
     public enum Alert: Equatable, Sendable {
       case forgetConfirmed(PairedMac.ID)
+      case closeTabConfirmed(OpenTab)
     }
   }
 
@@ -58,6 +63,11 @@ public struct ProjectsFeature {
   public init() {}
 
   public var body: some ReducerOf<Self> {
+    QueuedAlerts(base: base)
+  }
+
+  @ReducerBuilder<State, Action>
+  private var base: some ReducerOf<Self> {
     Reduce { state, action in
       switch action {
       case .onScreenChanged(let isOnScreen):
@@ -89,7 +99,7 @@ public struct ProjectsFeature {
 
       case .forgetTapped(let id):
         guard let mac = state.macs[id: id] else { return .none }
-        state.alert = Self.forgetAlert(id, name: mac.mac.macName)
+        state.ask(Self.forgetAlert(id, name: mac.mac.macName))
         return .none
 
       case .alert(.presented(.forgetConfirmed(let id))):
@@ -108,7 +118,7 @@ public struct ProjectsFeature {
         return state.openTab?.mac == id ? .concatenate(.send(.tabOpened(nil)), closing) : closing
 
       case .forgetFinished(let id, .failure):
-        state.alert = state.macs[id: id].map { Self.notForgottenAlert(name: $0.mac.macName) }
+        if let mac = state.macs[id: id] { state.report(Self.notForgottenAlert(name: mac.mac.macName)) }
         return .none
 
       case .macs(.element(let id, .delegate(.disconnected))):
@@ -117,6 +127,9 @@ public struct ProjectsFeature {
         else { return .none }
         return next.isHeldBack ? .send(.macs(.element(id: next.id, action: .earlierEntryGone))) : .none
 
+      case .tabs, .alertQueue:
+        return .none
+
       case .alert, .macs, .filesTapped, .files, .typing:
         return .none
       }
@@ -124,6 +137,7 @@ public struct ProjectsFeature {
     .forEach(\.macs, action: \.macs) { MacConnectionFeature() }
     .ifLet(\.$alert, action: \.alert)
     FilesPresenter()
+    TabsPresenter()
     Scope(state: \.typing, action: \.typing) { TypingLockFeature() }
     Reduce { state, _ in
       let surroundings = TypingLockFeature.Surroundings(state)

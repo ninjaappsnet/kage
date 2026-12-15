@@ -63,5 +63,29 @@ let project = Project(
       sources: ["KageMobileTests/**"],
       dependencies: [.target(name: "KageMobile"), .target(name: "KageMobileKit")]
     ),
+    .target(
+      name: "KageMobileUITests",
+      destinations: [.iPhone, .iPad],
+      product: .uiTests,
+      bundleId: "net.ninjaapps.kage.mobile.uitests",
+      deploymentTargets: iOS,
+      sources: ["KageMobileUITests/**"],
+      dependencies: [.target(name: "KageMobile")]
+    ),
+  ],
+  schemes: [
+    .scheme(
+      name: "KageMobile",
+      shared: true,
+      buildAction: .buildAction(targets: ["KageMobile"]),
+      testAction: .targets(["KageMobileTests"]),
+      runAction: .runAction(executable: "KageMobile")
+    ),
+    .scheme(
+      name: "KageMobileUITests",
+      shared: true,
+      buildAction: .buildAction(targets: ["KageMobile", "KageMobileUITests"]),
+      testAction: .targets(["KageMobileUITests"])
+    )
   ]
 )

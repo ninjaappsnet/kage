@@ -165,6 +165,8 @@ struct ProjectsFeatureTests {
     #expect(phone.state.alert != nil)
     await phone.send(.alert(.presented(.forgetConfirmed(mac.id))))
     #expect(phone.state.shownMacs.map(\.id) == [mac.id])
+    await phone.clock.advance(by: AlertQueue.gap)
+    await phone.settle()
     #expect(phone.state.alert?.title == TextState("Couldn't Forget Studio"))
     #expect(phone.macs[mac.id]?.isToldToClose == false)
   }

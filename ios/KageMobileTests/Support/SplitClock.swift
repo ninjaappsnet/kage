@@ -1,9 +1,12 @@
 import Clocks
 
+@testable import KageMobileKit
+
 /// Keeps typing's idle time apart from the view connections' retries and rhythm, so a test lets either pass alone.
 struct SplitClock: Clock {
   let typing = TestClock()
   let connections = TestClock()
+  let alerts = TestClock()
 
   private static let longestConnectionWait = Duration.seconds(60)
 
@@ -12,6 +15,7 @@ struct SplitClock: Clock {
 
   func sleep(until deadline: TestClock<Duration>.Instant, tolerance: Duration?) async throws {
     let wait = now.duration(to: deadline)
+    if wait == AlertQueue.gap { return try await alerts.sleep(for: wait) }
     guard wait > Self.longestConnectionWait else { return try await connections.sleep(until: deadline) }
     try await typing.sleep(for: wait)
   }

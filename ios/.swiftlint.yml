@@ -4,3 +4,4 @@ included:
   - KageMobile
   - KageMobileKit
   - KageMobileTests
+  - KageMobileUITests

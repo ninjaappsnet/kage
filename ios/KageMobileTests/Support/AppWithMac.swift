@@ -27,6 +27,8 @@ final class AppWithMac {
     let store = AppFeature.store(deviceName: "Contract iPhone") { [mac] in
       $0.biometrics = biometrics.client
       $0.continuousClock = TestClock()
+      $0.uuid = .incrementing
+      $0.date = .constant(TypingPhone.start)
       $0.deviceKeys = DeviceKeysClient(keys: { ScriptedMac.deviceKeys })
       $0.macLink = mac.clientWithoutKeys
       $0.pairedMacList = list

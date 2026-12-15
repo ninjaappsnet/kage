@@ -39,6 +39,7 @@ public struct MacSnapshot: Decodable, Equatable, Sendable {
 
   public var machineName: String
   public var repositories: [Project]
+  public var claudeAccounts: [ClaudeAccount]?
 
   public init(machineName: String, repositories: [Project]) {
     self.machineName = machineName
