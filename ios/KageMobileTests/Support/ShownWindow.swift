@@ -29,7 +29,6 @@ final class ShownWindow {
   nonisolated deinit {
     MainActor.assumeIsolated {
       guard isOwnWindow else { return }
-      window.isHidden = true
       window.rootViewController = nil
     }
   }
