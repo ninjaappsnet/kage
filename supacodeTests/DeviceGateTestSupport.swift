@@ -34,12 +34,15 @@ final class DeviceGateHost {
   nonisolated let acceptsCommands = LockIsolated(true)
   private let server: AgentHookSocketServer
 
-  init(projectFolder: String = "project", projectPath: String? = nil) throws {
+  nonisolated let socketName: String
+
+  init(projectFolder: String = "project", projectPath: String? = nil, socketName: String = "pid-1") throws {
+    self.socketName = socketName
     root = URL(filePath: "/tmp/kg-\(UUID().uuidString.prefix(8))", directoryHint: .isDirectory)
     for name in ["h", "z", "project"] {
       try FileManager.default.createDirectory(at: root.appending(path: name), withIntermediateDirectories: true)
     }
-    let socket = root.appending(path: "pid-1").path(percentEncoded: false)
+    let socket = root.appending(path: socketName).path(percentEncoded: false)
     server = AgentHookSocketServer(socketPathOverride: socket)
     try #require(server.socketPath == socket)
     let project = projectPath ?? root.appending(path: projectFolder).path(percentEncoded: false)
@@ -75,7 +78,8 @@ final class DeviceGateHost {
   nonisolated var environment: [String: String] {
     [
       "HOME": paths.home.path(percentEncoded: false),
-      "SUPACODE_SOCKET_PATH": root.appending(path: "pid-1").path(percentEncoded: false),
+      "SUPACODE_SOCKET_PATH": root.appending(path: socketName).path(percentEncoded: false),
+      "KAGE_SOCKET_DIRECTORY": root.appending(path: "k").path(percentEncoded: false),
       "ZMX_DIR": root.appending(path: "z").path(percentEncoded: false),
       "SSH_CONNECTION": "100.64.0.9 50000 100.64.0.1 22",
     ]
