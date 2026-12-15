@@ -24,13 +24,17 @@ struct KageSocketDispatchCLITests {
     defer { folder.remove() }
     let kage = try FakeKage(at: folder.socketOfThisProcess)
     defer { kage.shutdown() }
-    try #require(FileManager.default.createFile(atPath: folder.sockets + "/pid-1", contents: nil))
+    let owner = try ShortLivedProcess()
+    let other = try FakeKage(at: folder.sockets + "/pid-\(owner.pid)")
+    defer { other.shutdown() }
     let run = try await KageCLI.run(
       ["worktree", "focus", "-w", "worktree"], socketDirectory: folder.sockets, home: folder.home)
+    await owner.end()
     #expect(run.status == 1, "\(run.error)")
     #expect(run.error.contains("Multiple Kage instances found."), "\(run.error)")
-    #expect(run.error.contains(folder.sockets + "/pid-1"), "\(run.error)")
+    #expect(run.error.contains(kage.socket) && run.error.contains(other.socket), "\(run.error)")
     #expect(kage.received.value.isEmpty)
+    #expect(other.received.value.isEmpty)
     #expect(!FileManager.default.fileExists(atPath: KageCLI.launchMarker(home: folder.home)))
   }
 }
