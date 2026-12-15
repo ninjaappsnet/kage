@@ -18,14 +18,15 @@ extension HostKeyPinningTests {
     async throws
   {
     let mac = try KageE2E()
+    let watched = try WatchedMac(mac)
     let key = P256.Signing.PrivateKey()
     if macKnowsTheKey { try mac.authorize(key.publicKey, command: "true") }
-    let endpoint = MacEndpoint(addresses: ["127.0.0.1"], port: mac.port, user: mac.user, hostKeys: [try mac.hostKey])
+    let endpoint = MacEndpoint(
+      addresses: ["127.0.0.1"], port: watched.port, user: mac.user, hostKeys: [try mac.hostKey])
     var limits = KageSSH.Limits()
     if ending == .loginLimit { limits.login = .seconds(1) }
     let threads = MultiThreadedEventLoopGroup(numberOfThreads: 2)
     let signature = HeldSignature()
-    let logBefore = mac.sshdLog.count
 
     let attempt = Task { [limits] in
       try await KageSSH.connect(
@@ -44,13 +45,13 @@ extension HostKeyPinningTests {
     #expect(mac.timesAccepted(key.publicKey) == 0)
     signature.release()
 
-    let ended = await mac.waitForSSHDLog(within: 5) { log in
-      let since = log.dropFirst(logBefore)
-      return KageE2E.connectionsEnded(in: since) == 1 || since.contains("Accepted publickey")
+    try await mac.anotherConnectionEnds()
+    let ended = await watched.logs(within: 5) {
+      KageE2E.connectionsEnded(in: $0[...]) == 1 || $0.contains("Accepted publickey")
     }
     #expect(ended, "the app left the connection open")
     #expect(mac.timesAccepted(key.publicKey) == 0, "the Mac accepted a login after the caller was told it's over")
-    #expect(!mac.sshdLog.dropFirst(logBefore).contains("authenticating user"), "the Mac was sent the user name")
+    #expect(!watched.log.contains("authenticating user"), "the Mac was sent the user name")
     try await threads.shutdownGracefully()
   }
 

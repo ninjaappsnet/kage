@@ -11,6 +11,8 @@ ios/KageMobileKit/App/AppFeature.swift	^      case \.lock\(\.answered\):	^$
 ios/KageMobileKit/App/AppFeature.swift	^  private func allowWhatTheLockAllows\(	^  }$
 ios/KageMobileKit/Projects/ProjectsFeature.swift	^    Scope\(state: \\\.typing	^  }$
 ios/KageMobileKit/Projects/ProjectsFeature+Typing.swift	^extension TypingLockFeature\.Surroundings	^}$
+ios/KageMobileKit/Projects/ProjectsFeature+Typing.swift	^extension ProjectsFeature\.State	^}$
+ios/KageMobileKit/PullRequests/PullRequestsFeature.swift	^  func objection\(	^  }$
 ios/KageMobileKit/Projects/ProjectsFeature+Typing.swift	^extension MacConnectionFeature\.State	^}$
 ios/KageMobileKit/Typing/Views/TypingSessionView.swift	^final class TypingKeyboard \{	^}$
 ios/KageMobileKit/Typing/Views/Presentations.swift	^enum Presentations \{	^}$

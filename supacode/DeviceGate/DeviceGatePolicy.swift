@@ -72,6 +72,11 @@ nonisolated enum DeviceGatePolicy {
     for request: DeviceGateRequest, access: DeviceAccess, snapshot: DeviceGateSnapshot
   ) -> Result<DeviceGatePlan, DeviceGateRefusal> {
     guard access.covers(request.action.neededAccess) else { return .failure(.needsTypingKey) }
+    if case .pullRequest(let worktreeID, let number, _) = request,
+      let reported = snapshot.worktree(worktreeID)?.pullRequest, reported.number != number
+    {
+      return .failure(.otherPullRequest)
+    }
     let plan: DeviceGatePlan? =
       switch request {
       case .snapshot: .printSnapshot
@@ -83,7 +88,7 @@ nonisolated enum DeviceGatePolicy {
       case .closeTab(let worktreeID, let tabID): tab("close", worktreeID, tabID, snapshot)
       case .newTab(let worktreeID, let tabID, let kind): newTab(worktreeID, tabID, kind, snapshot)
       case .readNotifications(let worktreeID, let id): readNotifications(worktreeID, id, snapshot)
-      case .pullRequest(let worktreeID, let action): pullRequest(worktreeID, action, snapshot)
+      case .pullRequest(let worktreeID, let number, let action): pullRequest(worktreeID, number, action, snapshot)
       }
     return plan.map { .success($0) } ?? .failure(.unknownTarget)
   }
@@ -128,9 +133,9 @@ nonisolated enum DeviceGatePolicy {
   }
 
   private static func pullRequest(
-    _ worktreeID: String, _ action: DevicePullRequestAction, _ snapshot: DeviceGateSnapshot
+    _ worktreeID: String, _ number: Int, _ action: DevicePullRequestAction, _ snapshot: DeviceGateSnapshot
   ) -> DeviceGatePlan? {
     guard snapshot.worktree(worktreeID)?.pullRequest != nil else { return nil }
-    return .runKage(["host", "pr", action.rawValue, "-w", encoded(worktreeID)])
+    return .runKage(["host", "pr", action.rawValue, "-w", encoded(worktreeID), "--number", String(number)])
   }
 }

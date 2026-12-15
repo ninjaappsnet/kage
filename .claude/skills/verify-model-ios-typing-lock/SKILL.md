@@ -1,6 +1,6 @@
 ---
 name: verify-model-ios-typing-lock
-description: Model-checks typing from the iOS app (Face ID for the app and for typing, the one typing connection, the attach to the session on screen, photos, actions such as Close Tab, locking) with TLA+, and checks the model still matches the code. Run it after changing TypingLockFeature, AppLockFeature, how AppFeature locks, or what ProjectsFeature tells typing.
+description: Model-checks typing from the iOS app (Face ID for the app and for typing, the one typing connection, the attach to the session on screen, photos, actions such as Close Tab, locking) with TLA+, and checks the model still matches the code. Run it after changing TypingLockFeature, AppLockFeature, how AppFeature locks, or what ProjectsFeature tells typing, such as why a pull request action may no longer be sent.
 ---
 
 # Verify the typing lock model
@@ -18,6 +18,7 @@ description: Model-checks typing from the iOS app (Face ID for the app and for t
 - **OnePromptAtATime.** Harm: the user answers a Face ID prompt they didn't ask for.
 - **StoppedMacsAreLeftAlone.** Harm: a Mac that refused this device or changed its identity is asked again by typing.
 - **ActionsRunOnlyOnTheirOwnFaceID, WaitingOnlyForItsOwnTurn, RunningOnItsOwnMac.** Harm: a Close or Merge the user gave up on runs after a later unlock, or on another Mac.
+- **NothingOutdatedRuns.** Harm: a Merge or Close confirmed for one pull request is sent after a snapshot showed another one, or the same one merged, closed or unable to take it.
 
 ## Run
 
@@ -26,7 +27,7 @@ sh formal/ios-typing-lock/tlc.sh formal/ios-typing-lock/TypingLock.tla formal/io
   && sh formal/ios-typing-lock/drift.sh check formal/ios-typing-lock/covers.tsv
 ```
 
-Exit 0: the properties hold in the model and the covered code is unchanged since the model was last confirmed. TLC exit 1 prints a counterexample; drift exit 3 means covered code changed. A run takes about a minute (10,878,522 distinct states).
+Exit 0: the properties hold in the model and the covered code is unchanged since the model was last confirmed. TLC exit 1 prints a counterexample; drift exit 3 means covered code changed. A run takes one to four minutes (11,852,082 distinct states).
 
 ## What it covers
 
@@ -34,7 +35,7 @@ Exit 0: the properties hold in the model and the covered code is unchanged since
 
 ## Bounds and assumptions
 
-Three sessions on two Macs, two Face ID prompts for the app and two for typing, two typing connections, two attaches, and two inputs, photos or actions. An inactive scene (Face ID's own prompt, the app switcher) counts as on screen; `AppLockTests` checks the cover that goes up then. Anything presented over a session, the photo picker too, is the one variable `covered`: that the view notices it is checked with real key events in `TypingLockFeatureTests+Covers.swift`, on an iPhone and an iPad. What waits in the terminal's view, and that each key, its repeats and its text keep the session it was pressed for, is checked with real key events in `TypingLockFeatureTests+Keyboard.swift`. Several actions running on one Mac count as one; the explorer runs two. The 5 minutes are not modelled as time: the model lets typing lock at any moment, and `TypingLockFeatureTests` checks the limit with a test clock and a date. The model trusts the link: `closed()` returns only once the connection is gone, and a cancelled `open` ends too. Reasons shown to the user, sizes and drafts are left to the tests.
+Three sessions on two Macs, two Face ID prompts for the app and two for typing, two typing connections, two attaches, and two inputs, photos or actions. An inactive scene (Face ID's own prompt, the app switcher) counts as on screen; `AppLockTests` checks the cover that goes up then. Anything presented over a session, the photo picker too, is the one variable `covered`: that the view notices it is checked with real key events in `TypingLockFeatureTests+Covers.swift`, on an iPhone and an iPad. What waits in the terminal's view, and that each key, its repeats and its text keep the session it was pressed for, is checked with real key events in `TypingLockFeatureTests+Keyboard.swift`. Several actions running on one Mac count as one; the explorer runs two. An action that sends several requests one after the other (Mark All as Read) counts as one that runs longer. A snapshot may make a waiting action outdated, or right again, at any step; which changes do that is `ProjectsFeature.State.objection(to:)`, and `UnreadActionLockTests` walks them on the real app. The 5 minutes are not modelled as time: the model lets typing lock at any moment, and `TypingLockFeatureTests` checks the limit with a test clock and a date. The model trusts the link: `closed()` returns only once the connection is gone, and a cancelled `open` ends too. Reasons shown to the user, sizes and drafts are left to the tests.
 
 ## Real bug or modelling error
 

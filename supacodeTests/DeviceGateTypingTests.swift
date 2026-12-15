@@ -64,11 +64,50 @@ struct DeviceGateTypingTests {
     #expect(host.queries.value.last?["action"] == "read")
     #expect(host.queries.value.last?["notificationID"] == nil)
     for action in DevicePullRequestAction.allCases {
-      let run = try await host.gate("kage1 pull-request \(Self.worktree) \(action.rawValue)", as: device, .typing)
+      let run = try await host.gate("kage1 pull-request \(Self.worktree) 1 \(action.rawValue)", as: device, .typing)
       #expect(run.status == 0, "\(run.error)")
       #expect(host.queries.value.last?["resource"] == "host-pull-request")
       #expect(host.queries.value.last?["action"] == action.rawValue)
+      #expect(host.queries.value.last?["number"] == "1", "Kage isn't told which pull request is meant")
     }
+  }
+
+  @Test(.timeLimit(.minutes(2)))
+  func hostPrPassesTheNumberOnlyWhenItIsGivenAndRefusesOneThatIsNone() async throws {
+    let host = try DeviceGateHost()
+    defer { host.shutdown() }
+    let older = try await host.kage(["host", "pr", "merge", "-w", Self.worktree])
+    #expect(older.status == 0, "\(older.error)")
+    #expect(host.queries.value.last?["action"] == "merge")
+    #expect(host.queries.value.last?.keys.contains("number") == false)
+    let named = try await host.kage(["host", "pr", "merge", "-w", Self.worktree, "--number", "151"])
+    #expect(named.status == 0, "\(named.error)")
+    #expect(host.queries.value.last?["number"] == "151")
+    let asked = host.queries.value.count
+    for number in ["0", "-1", "one"] {
+      let run = try await host.kage(["host", "pr", "merge", "-w", Self.worktree, "--number=\(number)"])
+      #expect(run.status == 64, "\(number): \(run.error)")
+    }
+    #expect(host.queries.value.count == asked)
+  }
+
+  @Test(.timeLimit(.minutes(2)), arguments: DevicePullRequestAction.allCases)
+  func anActionNamingAnotherPullRequestThanTheWorktreesIsRefusedAndLogged(_ action: DevicePullRequestAction)
+    async throws
+  {
+    let host = try DeviceGateHost()
+    defer { host.shutdown() }
+    let device = try host.addDevice()
+    let run = try await host.gate("kage1 pull-request \(Self.worktree) 2 \(action.rawValue)", as: device, .typing)
+    #expect(run.status == 77)
+    #expect(
+      run.error.contains("That worktree has another pull request now, so nothing was done."), "\(run.error)")
+    #expect(host.queries.value.isEmpty)
+    #expect(host.commands.value.isEmpty)
+    let last = try host.logEntries().last
+    #expect(last?.event == .refused)
+    #expect(last?.reason == "otherPullRequest")
+    #expect(last?.action == "pull-request")
   }
 
   @Test(
@@ -81,7 +120,7 @@ struct DeviceGateTypingTests {
       "tab-new \(DeviceGateHost.encodedWorktreeID) \(DeviceGateHost.newTabID) claude stranger",
       "notifications-read %2Felsewhere",
       "notifications-read \(DeviceGateHost.encodedWorktreeID) \(DeviceGateHost.tabID)",
-      "pull-request %2Felsewhere merge", "pull-request \(DeviceGateHost.encodedOtherWorktreeID) merge",
+      "pull-request %2Felsewhere 1 merge", "pull-request \(DeviceGateHost.encodedOtherWorktreeID) 1 merge",
     ])
   func refusesWhatKageDoesNotList(_ command: String) async throws {
     let host = try DeviceGateHost()

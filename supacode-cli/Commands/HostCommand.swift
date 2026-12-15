@@ -203,12 +203,16 @@ extension HostCommand {
     @Option(name: [.short, .long], help: "Worktree ID, as `worktree list` prints it.")
     var worktree: String
 
+    @Option(help: "The pull request meant. Refused when the worktree has another one now.")
+    var number: Int?
+
     @OptionGroup var timeoutOption: TimeoutOption
 
     func validate() throws {
       guard Self.actions.contains(action) else {
         throw ValidationError("Unknown action \"\(action)\". Use one of: \(Self.actions.joined(separator: ", ")).")
       }
+      if let number, number < 1 { throw ValidationError("A pull request's number is 1 or more.") }
     }
 
     func run() throws {
@@ -218,9 +222,11 @@ extension HostCommand {
         FileHandle.standardError.write(Data("Error: Kage isn't running.\n".utf8))
         throw ExitCode(69)
       }
+      var params = ["action": action, "worktreeID": worktree]
+      params["number"] = number.map(String.init)
       _ = try QueryDispatcher.query(
         resource: Self.resource,
-        params: ["action": action, "worktreeID": worktree],
+        params: params,
         timeoutSeconds: timeoutOption.timeout
       )
     }

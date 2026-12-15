@@ -44,6 +44,7 @@ final class TypingPhone {
     let prepare: (inout DependencyValues) -> Void = { [biometrics, clock, now, signed] in
       $0.biometrics = biometrics.client
       $0.continuousClock = clock
+      $0.alertClock = clock.alerts
       $0.date = DateGenerator { now.value }
       $0.uuid = .incrementing
       $0.pairedMacList = list
@@ -202,8 +203,8 @@ final class TypingPhone {
   }
 
   /// Time passes for the pause between one alert and the next, and for nothing else.
-  func waitForAlerts() async {
-    await clock.alerts.advance(by: AlertQueue.gap)
+  func waitForAlerts(_ pause: Duration = AlertQueue.screenGap) async {
+    await clock.alerts.advance(by: pause)
     await settle()
   }
 

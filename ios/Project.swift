@@ -9,6 +9,13 @@ let shared: [SourceFileGlob] = [
   "../supacode/DeviceGate/DeviceWatchFrame.swift",
   "../supacode/RemoteFileProtocol/RemoteFileWire.swift",
   "../SupacodeSettingsShared/Support/SupaLogger.swift",
+  "../supacode/Clients/Forge/ForgeMergeQueueEntry.swift",
+  "../supacode/Clients/Forge/ForgePullRequest.swift",
+  "../supacode/Clients/Forge/ForgePullRequestCheckState.swift",
+  "../supacode/Clients/Forge/ForgePullRequestStatusCheck.swift",
+  "../supacode/Clients/Forge/PullRequestMergeReadiness.swift",
+  "../supacode/Clients/Forge/PullRequestReviewDecision.swift",
+  "../supacode/Clients/Forge/PullRequestState.swift",
 ]
 
 let iOS = DeploymentTargets.iOS("26.0")

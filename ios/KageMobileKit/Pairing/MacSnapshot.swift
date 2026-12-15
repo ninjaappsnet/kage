@@ -13,6 +13,7 @@ public struct MacSnapshot: Decodable, Equatable, Sendable {
     public var branch: String?
     public var tabs: [Tab] = []
     public var path: String?
+    var news = News()
   }
 
   public struct Tab: Equatable, Identifiable, Sendable {
@@ -71,6 +72,7 @@ extension MacSnapshot.Worktree: Decodable {
       branch: try values.decodeIfPresent(String.self, forKey: .branch),
       tabs: try values.decodeIfPresent([MacSnapshot.Tab].self, forKey: .tabs) ?? [],
       path: try values.decodeIfPresent(String.self, forKey: .path))
+    news = try MacSnapshot.News(from: decoder)
   }
 }
 

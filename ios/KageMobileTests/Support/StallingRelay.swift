@@ -91,7 +91,7 @@ final class StallingRelay: Sendable {
     resumed.wait()
   }
 
-  private static func copy(from source: Int32, to target: Int32, _ passed: (Int) -> Void) {
+  static func copy(from source: Int32, to target: Int32, _ passed: (Int) -> Void) {
     var bytes = [UInt8](repeating: 0, count: 16_384)
     while true {
       let count = read(source, &bytes, bytes.count)
@@ -108,7 +108,7 @@ final class StallingRelay: Sendable {
     shutdown(target, SHUT_WR)
   }
 
-  private static func address(_ port: UInt16) -> sockaddr_in {
+  static func address(_ port: UInt16) -> sockaddr_in {
     var address = sockaddr_in()
     address.sin_family = sa_family_t(AF_INET)
     address.sin_addr.s_addr = inet_addr("127.0.0.1")

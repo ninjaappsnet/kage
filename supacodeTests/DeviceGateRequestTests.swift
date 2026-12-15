@@ -17,8 +17,12 @@ nonisolated struct DeviceGateRequestTests {
     "kage1 watch \(session) id", "kage1 watch \(session)%0Aid", "kage1 attach \(session) sh",
     "kage1 attach SUPA-x", "kage1 image exe", "kage1 image png png", "kage1 tab-start wt", "kage1 tab-start wt no",
     "kage1 tab-close wt \(tab) x", "kage1 tab-new wt \(tab) bash", "kage1 tab-new wt \(tab) claude a b",
-    "kage1 notifications-read", "kage1 notifications-read wt no", "kage1 pull-request wt delete",
-    "kage1 pull-request wt", "kage1 tab-start %ZZ \(tab)", "kage1 tab-start w%00t \(tab)", "kage1 --help",
+    "kage1 notifications-read", "kage1 notifications-read wt no", "kage1 pull-request wt 1 delete",
+    "kage1 pull-request wt", "kage1 pull-request wt merge", "kage1 pull-request wt 1", "kage1 pull-request wt merge 1",
+    "kage1 pull-request wt 0 merge", "kage1 pull-request wt -1 merge", "kage1 pull-request wt %2B1 merge",
+    "kage1 pull-request wt 01 merge", "kage1 pull-request wt 1%20 merge", "kage1 pull-request wt 1x merge",
+    "kage1 pull-request wt 99999999999999999999 merge", "kage1 pull-request wt %D9%A1 merge",
+    "kage1 tab-start %ZZ \(tab)", "kage1 tab-start w%00t \(tab)", "kage1 --help",
     "kage1 tab-new wt \(tab) --input=id", "kage1 tab-start 'wt' \(tab)",
   ])
   func refusesWhatIsNotAKageAction(_ command: String) {
@@ -30,7 +34,7 @@ nonisolated struct DeviceGateRequestTests {
     for command in [
       "tab-start \(worktree) \(Self.tab)", "tab-close \(worktree) \(Self.tab)",
       "tab-new \(worktree) \(Self.tab) claude work", "notifications-read \(worktree) \(Self.tab)",
-      "pull-request \(worktree) merge", "watch \(Self.session)", "attach \(Self.session)", "image png",
+      "pull-request \(worktree) 1 merge", "watch \(Self.session)", "attach \(Self.session)", "image png",
     ] {
       #expect((try? DeviceGateRequest.parse("kage1 " + command).get()) != nil, "\(command)")
       #expect(throws: DeviceGateRefusal.self, "\(command)") { try DeviceGateRequest.parse("kage1 \(command) x").get() }
@@ -58,7 +62,7 @@ nonisolated struct DeviceGateRequestTests {
       ("tab-new \(encoded) \(Self.tab) claude work", .newTab(worktreeID: worktree, tabID: id, .claudeAccount("work"))),
       ("notifications-read \(encoded)", .readNotifications(worktreeID: worktree, notificationID: nil)),
       ("notifications-read \(encoded) \(Self.tab)", .readNotifications(worktreeID: worktree, notificationID: id)),
-      ("pull-request \(encoded) merge", .pullRequest(worktreeID: worktree, .merge)),
+      ("pull-request \(encoded) 150 merge", .pullRequest(worktreeID: worktree, number: 150, .merge)),
     ]
     for (command, request) in expected {
       #expect(DeviceGateRequest.parse("kage1 " + command) == .success(request), "\(command)")

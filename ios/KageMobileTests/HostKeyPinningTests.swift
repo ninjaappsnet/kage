@@ -11,12 +11,12 @@ struct HostKeyPinningTests {
   @Test
   func aMacWhoseHostKeyIsNotPinnedIsSentNothingAndTheAppGivesUpWithinFiveSeconds() async throws {
     let mac = try KageE2E()
+    let watched = try WatchedMac(mac)
     let key = P256.Signing.PrivateKey()
     let ran = mac.folder.appending(path: "ran-\(UUID().uuidString)")
     try mac.authorize(key.publicKey, command: "touch \(ran.path)")
     let impostor = String(openSSHPublicKey: NIOSSHPrivateKey(ed25519Key: .init()).publicKey)
-    let endpoint = MacEndpoint(addresses: ["127.0.0.1"], port: mac.port, user: mac.user, hostKeys: [impostor])
-    let logBefore = mac.sshdLog.count
+    let endpoint = MacEndpoint(addresses: ["127.0.0.1"], port: watched.port, user: mac.user, hostKeys: [impostor])
 
     let clock = ContinuousClock()
     let started = clock.now
@@ -32,12 +32,11 @@ struct HostKeyPinningTests {
     #expect(refusal as? KageSSHError == .hostIdentityChanged)
     #expect(refusal?.localizedDescription.contains("identity changed") == true)
     let left = 5 - Double(gaveUpAfter.components.seconds)
-    let closed = await mac.waitForSSHDLog(within: max(left, 0)) { log in
-      KageE2E.connectionsEnded(in: log.dropFirst(logBefore)) == 1
-    }
+    try await mac.anotherConnectionEnds()
+    let closed = await watched.connectionsEnded(1, within: max(left, 0))
     #expect(closed, "the app left the connection open")
     #expect(!mac.sshdLog.contains(KageE2E.fingerprint(key.publicKey)))
-    #expect(!mac.sshdLog.dropFirst(logBefore).contains("Accepted publickey"))
+    #expect(!watched.log.contains("Accepted publickey"))
     #expect(!FileManager.default.fileExists(atPath: ran.path))
   }
 
@@ -216,20 +215,19 @@ struct HostKeyPinningTests {
     .timeLimit(.minutes(1)), arguments: [["127.0.0.1", "127.0.0.1"], ["localhost", "127.0.0.1"]])
   func aMacThatAnswersAtTwoAddressesIsLoggedInToOnce(addresses: [String]) async throws {
     let mac = try KageE2E()
+    let watched = try WatchedMac(mac)
     let key = P256.Signing.PrivateKey()
     try mac.authorize(key.publicKey, command: "echo once")
     let endpoint = MacEndpoint(
-      addresses: addresses, port: mac.port, user: mac.user, hostKeys: [try mac.hostKey])
-    let logBefore = mac.sshdLog.count
+      addresses: addresses, port: watched.port, user: mac.user, hostKeys: [try mac.hostKey])
 
     let output = try await KageSSH.run(
       "kage1 snapshot", on: endpoint, key: NIOSSHPrivateKey(p256Key: key))
     #expect(output == KageSSHOutput(exitStatus: 0, output: Data("once\n".utf8)))
-    let bothEnded = await mac.waitForSSHDLog(within: 10) { log in
-      KageE2E.connectionsEnded(in: log.dropFirst(logBefore)) == 2
-    }
+    try await mac.anotherConnectionEnds()
+    let bothEnded = await watched.connectionsEnded(2, within: 10)
     #expect(bothEnded, "the app didn't dial both addresses, or left a connection open")
-    #expect(mac.timesAccepted(key.publicKey, since: logBefore) == 1)
+    #expect(mac.timesAccepted(key.publicKey) == 1)
   }
 
   @Test(.timeLimit(.minutes(1)))
@@ -366,14 +364,15 @@ struct HostKeyPinningTests {
   @Test(.timeLimit(.minutes(1)))
   func cancellingWhileACommandRunsEndsItsConnection() async throws {
     let mac = try KageE2E()
+    let watched = try WatchedMac(mac)
     let key = P256.Signing.PrivateKey()
     let running = mac.folder.appending(path: "running-\(UUID().uuidString)")
     let finish = mac.folder.appending(path: "finish-\(UUID().uuidString)")
     try mac.authorize(
       key.publicKey, command: "touch \(running.path); until [ -e \(finish.path) ]; do sleep 0.1; done")
     defer { try? Data().write(to: finish) }
-    let endpoint = MacEndpoint(addresses: ["127.0.0.1"], port: mac.port, user: mac.user, hostKeys: [try mac.hostKey])
-    let logBefore = mac.sshdLog.count
+    let endpoint = MacEndpoint(
+      addresses: ["127.0.0.1"], port: watched.port, user: mac.user, hostKeys: [try mac.hostKey])
 
     let attempt = Task {
       try await KageSSH.run("kage1 snapshot", on: endpoint, key: NIOSSHPrivateKey(p256Key: key))
@@ -381,7 +380,8 @@ struct HostKeyPinningTests {
     #expect(await FileWatch.until(mac.folder, within: 10) { FileManager.default.fileExists(atPath: running.path) })
     attempt.cancel()
     await #expect(throws: CancellationError.self) { try await attempt.value }
-    let closed = await mac.waitForSSHDLog(within: 5) { $0.dropFirst(logBefore).contains("Connection closed by") }
+    try await mac.anotherConnectionEnds()
+    let closed = await watched.connectionsEnded(1)
     #expect(closed, "the app left the connection open")
   }
 

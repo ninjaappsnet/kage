@@ -46,14 +46,20 @@ struct AlertWorld: Hashable {
     case gapOpenWithAlertsWaiting
     case gapOpenWithNothingWaiting
     case queueDrained
+    case alertMovedToTheNewsScreen
+    case alertMovedBackFromTheNewsScreen
+    case newsScreenMovedDuringAnAlertsGap
   }
 
   var isActive: Bool
   var shown: AlertKind?
   var waiting: [AlertKind]
   var isGapOpen: Bool
+  var isGapLong: Bool
   var isOnScreen: Bool
   var hasTab: Bool
+  var isNewsShown: Bool
+  var wasGapOpen: Bool
   var lastEvent: ExploredAlerts.Event?
 
   var landmarks: [Landmark] {
@@ -67,6 +73,9 @@ struct AlertWorld: Hashable {
       (.gapOpenWithAlertsWaiting, isGapOpen && !waiting.isEmpty),
       (.gapOpenWithNothingWaiting, isGapOpen && waiting.isEmpty),
       (.queueDrained, lastEvent == .gapElapses && waiting.isEmpty && shown != nil),
+      (.alertMovedToTheNewsScreen, lastEvent == .newsOpens && !waiting.isEmpty),
+      (.alertMovedBackFromTheNewsScreen, lastEvent == .newsCloses && !waiting.isEmpty),
+      (.newsScreenMovedDuringAnAlertsGap, (lastEvent == .newsOpens || lastEvent == .newsCloses) && wasGapOpen),
     ]
     return reached.filter(\.1).map(\.0)
   }
@@ -91,6 +100,8 @@ final class ExploredAlerts: WalkedPhone {
     case confirmClose
     case dismiss
     case gapElapses
+    case newsOpens
+    case newsCloses
     case leave
   }
 
@@ -99,6 +110,9 @@ final class ExploredAlerts: WalkedPhone {
   private var shown: AlertKind?
   private var waiting: [AlertKind] = []
   private var isGapOpen = false
+  private var isGapLong = false
+  private var wasGapOpen = false
+  private var isNewsShown = false
   private var isOnScreen = false
   private var hasTab = true
   private var lastEvent: Event?
@@ -113,8 +127,8 @@ final class ExploredAlerts: WalkedPhone {
 
   var world: AlertWorld {
     AlertWorld(
-      isActive: isActive, shown: shown, waiting: waiting, isGapOpen: isGapOpen, isOnScreen: isOnScreen,
-      hasTab: hasTab, lastEvent: lastEvent)
+      isActive: isActive, shown: shown, waiting: waiting, isGapOpen: isGapOpen, isGapLong: isGapLong,
+      isOnScreen: isOnScreen, hasTab: hasTab, isNewsShown: isNewsShown, wasGapOpen: wasGapOpen, lastEvent: lastEvent)
   }
 
   private var isHeld: Bool { shown != nil || waiting.contains(.forgetQuestion) }
@@ -135,12 +149,14 @@ final class ExploredAlerts: WalkedPhone {
     if !isGapOpen { events.append(hasTab ? .tabLeaves : .tabReturns) }
     if shown == .closeQuestion, !hasTab { events.append(.confirmClose) }
     if shown != nil { events.append(.dismiss) }
+    events.append(isNewsShown ? .newsCloses : .newsOpens)
     events.append(.leave)
     return events
   }
 
   func take(_ event: Event) async -> String? {
     lastEvent = event
+    wasGapOpen = [.newsOpens, .newsCloses].contains(event) && isGapOpen
     switch event {
     case .comeBack:
       await phone.arrive()
@@ -173,9 +189,21 @@ final class ExploredAlerts: WalkedPhone {
       shown = nil
       isGapOpen = true
     case .gapElapses:
-      await phone.waitForAlerts()
-      isGapOpen = false
+      if isGapLong {
+        await phone.waitForAlerts(AlertQueue.gap)
+        if let problem = brokenPromise { return problem }
+        await phone.waitForAlerts(AlertQueue.screenGap - AlertQueue.gap)
+      } else {
+        await phone.waitForAlerts(AlertQueue.gap)
+      }
+      (isGapOpen, isGapLong) = (false, false)
       present()
+    case .newsOpens, .newsCloses:
+      isNewsShown = event == .newsOpens
+      await phone.send(.projects(.unread(.shownChanged(isNewsShown))))
+      if let moved = shown { waiting.insert(moved, at: 0) }
+      shown = nil
+      (isGapOpen, isGapLong) = (true, true)
     case .leave:
       await phone.send(.projects(.onScreenChanged(false)))
       isOnScreen = false

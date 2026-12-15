@@ -14,7 +14,7 @@ struct DeviceGateLogTests {
     let device = try host.addDevice(name: "Ahmet's iPhone")
     let start = Date()
     _ = try await host.gate("kage1 snapshot", as: device, .view)
-    _ = try await host.gate("kage1 pull-request \(DeviceGateHost.encodedWorktreeID) merge", as: device, .view)
+    _ = try await host.gate("kage1 pull-request \(DeviceGateHost.encodedWorktreeID) 1 merge", as: device, .view)
     _ = try await host.gate("cat /etc/passwd", as: device, .typing)
     _ = try await host.gate(nil, as: device, .typing)
     _ = try await host.gate(
@@ -96,7 +96,7 @@ struct DeviceGateLogTests {
     let device = try host.addDevice()
     try FileManager.default.createDirectory(at: host.paths.log, withIntermediateDirectories: true)
     let run = try await host.gate(
-      "kage1 pull-request \(DeviceGateHost.encodedWorktreeID) merge", as: device, .typing)
+      "kage1 pull-request \(DeviceGateHost.encodedWorktreeID) 1 merge", as: device, .typing)
     #expect(run.status == 77)
     #expect(host.queries.value.isEmpty)
   }
@@ -142,7 +142,7 @@ struct DeviceGateLogTests {
     let device = try host.addDevice()
     host.answersSnapshot.setValue(false)
     let run = try await host.gate(
-      "kage1 pull-request \(DeviceGateHost.encodedWorktreeID) merge", as: device, .typing)
+      "kage1 pull-request \(DeviceGateHost.encodedWorktreeID) 1 merge", as: device, .typing)
     #expect(run.status == 69)
     let last = try host.logEntries().last
     #expect(last?.event == .refused)

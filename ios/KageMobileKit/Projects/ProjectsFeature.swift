@@ -22,6 +22,8 @@ public struct ProjectsFeature {
     @Presents var files: FilesFeature.State?
     var tabs = TabsState()
     var alertQueue = AlertQueue()
+    var unread = UnreadState()
+    var pullRequests = PullRequestsState()
 
     public init() {}
 
@@ -51,10 +53,13 @@ public struct ProjectsFeature {
     case draftChanged(OpenTab, String)
     case tabs(TabsAction)
     case alertQueue(AlertQueueAction)
+    case unread(UnreadAction)
+    case pullRequests(PullRequestsAction)
 
     public enum Alert: Equatable, Sendable {
       case forgetConfirmed(PairedMac.ID)
       case closeTabConfirmed(OpenTab)
+      case pullRequestConfirmed(PullRequestsAction.Ask)
     }
   }
 
@@ -127,7 +132,7 @@ public struct ProjectsFeature {
         else { return .none }
         return next.isHeldBack ? .send(.macs(.element(id: next.id, action: .earlierEntryGone))) : .none
 
-      case .tabs, .alertQueue:
+      case .tabs, .alertQueue, .unread, .pullRequests:
         return .none
 
       case .alert, .macs, .filesTapped, .files, .typing:
@@ -138,6 +143,8 @@ public struct ProjectsFeature {
     .ifLet(\.$alert, action: \.alert)
     FilesPresenter()
     TabsPresenter()
+    UnreadPresenter()
+    PullRequestsPresenter()
     Scope(state: \.typing, action: \.typing) { TypingLockFeature() }
     Reduce { state, _ in
       let surroundings = TypingLockFeature.Surroundings(state)

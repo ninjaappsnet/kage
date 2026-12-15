@@ -13,13 +13,11 @@ import Testing
 struct MacLinkTests {
   private let mac: KageE2E
   private let key = P256.Signing.PrivateKey()
-  private let logBefore: Int
   private static let session = "supa-2b6c3f0e-52b5-4b52-9e57-0e6d6a2b9a33"
   private static let shortened: TimeAmount = .milliseconds(500)
 
   init() throws {
     mac = try KageE2E()
-    logBefore = mac.sshdLog.count
   }
 
   @Test(.timeLimit(.minutes(1)))
@@ -433,8 +431,10 @@ struct MacLinkTests {
     try mac.authorize(key.publicKey, command: "true")
     let threads = MultiThreadedEventLoopGroup(numberOfThreads: 1)
     let signature = HeldSignature()
-    let endpoint = try endpoint
-    let attempt = Task {
+    let watched = try WatchedMac(mac)
+    var endpoint = try endpoint
+    endpoint.port = watched.port
+    let attempt = Task { [endpoint] in
       _ = try await MacLink.open(
         endpoint, key: NIOSSHPrivateKey(p256Key: key), threads: threads, willSign: signature.hold)
     }
@@ -445,9 +445,8 @@ struct MacLinkTests {
     attempt.cancel()
     await #expect(throws: CancellationError.self) { try await attempt.value }
     #expect(clock.now - asked > .milliseconds(900), "open threw while its connection was still there")
-    let ended = await mac.waitForSSHDLog(within: 5) { [logBefore] log in
-      KageE2E.connectionsEnded(in: log.dropFirst(logBefore)) == 1
-    }
+    try await mac.anotherConnectionEnds()
+    let ended = await watched.connectionsEnded(1)
     #expect(ended)
     #expect(mac.timesAccepted(key.publicKey) == 0)
     try await threads.shutdownGracefully()

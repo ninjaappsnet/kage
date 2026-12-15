@@ -32,6 +32,8 @@ public struct TypingLockFeature {
     var isLive = false
     /// The paired Macs that may be connected to.
     var macs: [PairedMac.ID: Mac] = [:]
+    /// Why an action may no longer be sent, for those that became pointless or wrong while they waited.
+    var objections: [TypingAction.ID: String] = [:]
   }
 
   struct Link: Equatable {

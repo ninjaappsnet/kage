@@ -16,7 +16,7 @@ struct TabsPresenter: Reducer {
         case .tabs(.startTapped(let tab)): return start(tab, &state)
         case .tabs(.closeTapped(let tab)): return ask(toClose: tab, &state)
         case .alert(.presented(.closeTabConfirmed(let tab))): return close(tab, &state)
-        case .typing(.delegate(.actionAnswered(let id, let result))): return take(TabOutcome(result), of: id, &state)
+        case .typing(.delegate(.actionAnswered(let id, let result))): return take(ActionOutcome(result), of: id, &state)
         case .macs(.element(let mac, .snapshotAnswered(let generation, .success(.snapshot(let snapshot))))):
           settleStarts(of: mac, generation, snapshot, &state)
           return .none
@@ -92,7 +92,7 @@ struct TabsPresenter: Reducer {
     .send(.typing(.run(TypingAction(id: id, mac: mac, request: request))))
   }
 
-  private func take(_ outcome: TabOutcome, of id: TypingAction.ID, _ state: inout State) -> Effect<Action> {
+  private func take(_ outcome: ActionOutcome, of id: TypingAction.ID, _ state: inout State) -> Effect<Action> {
     guard let pending = state.tabs.pending.removeValue(forKey: id) else { return .none }
     switch (pending, outcome) {
     case (.start(let tab), .carriedOut):
@@ -100,17 +100,17 @@ struct TabsPresenter: Reducer {
       let asked = state.macs[id: tab.mac]?.snapshotsAsked ?? 0
       state.tabs.starts[tab]?.phase = .answered(afterSnapshot: asked)
       return .none
-    case (.start(let tab), .failed(let reason)):
+    case (.start(let tab), .failed(let reason)), (.start(let tab), .unknown(let reason)):
       guard state.tabs.starts[tab]?.phase == .sending else { return .none }
       state.tabs.starts[tab]?.phase = .failed(reason)
       return .none
     case (.new, .carriedOut):
       return .none
-    case (.new, .failed(let reason)):
+    case (.new, .failed(let reason)), (.new, .unknown(let reason)):
       return report(.newTab, reason, &state)
     case (.close(let tab), .carriedOut):
       return state.openTab == tab ? .send(.tabOpened(nil)) : .none
-    case (.close, .failed(let reason)):
+    case (.close, .failed(let reason)), (.close, .unknown(let reason)):
       return report(.closeTab, reason, &state)
     }
   }

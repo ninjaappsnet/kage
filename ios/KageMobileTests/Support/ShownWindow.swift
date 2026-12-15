@@ -7,6 +7,7 @@ import UIKit
 @MainActor
 final class ShownWindow {
   let window: UIWindow
+  private let isOwned: Bool
 
   init(
     _ content: some View, size: CGSize = CGSize(width: 402, height: 874), style: UIUserInterfaceStyle = .light
@@ -19,11 +20,17 @@ final class ShownWindow {
     window.rootViewController = UIHostingController(rootView: content)
     window.isHidden = false
     window.layoutIfNeeded()
+    isOwned = true
   }
 
-  init(showing window: UIWindow) { self.window = window }
+  init(showing window: UIWindow) { (self.window, isOwned) = (window, false) }
 
-  nonisolated deinit {}
+  /// A window that showed a sheet and goes with its content still in it moves the sheets of later ones off screen.
+  nonisolated deinit {
+    MainActor.assumeIsolated {
+      if isOwned { window.rootViewController = nil }
+    }
+  }
 
   /// The app that hosts the tests waits for Face ID, and its cover keeps the keys from every other window.
   private static func closeHostApp(in scene: UIWindowScene) throws {

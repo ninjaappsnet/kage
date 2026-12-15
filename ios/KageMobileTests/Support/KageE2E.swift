@@ -1,4 +1,5 @@
 import CryptoKit
+import Darwin
 import Foundation
 import Synchronization
 import Testing
@@ -60,6 +61,22 @@ struct KageE2E {
     return await FileWatch.until(log, within: seconds) {
       matches((try? String(contentsOf: log, encoding: .utf8)) ?? "")
     }
+  }
+
+  /// Another connection than the test's own ends now, as one an earlier test left behind does: all tests share this
+  /// sshd and its log.
+  func anotherConnectionEnds() async throws {
+    let before = Self.connectionsEnded(in: sshdLog[...])
+    let other = socket(AF_INET, SOCK_STREAM, 0)
+    let address = StallingRelay.address(UInt16(port))
+    let isConnected = withUnsafePointer(to: address) { pointer in
+      pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+        connect(other, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) == 0
+      }
+    }
+    close(other)
+    try #require(isConnected)
+    try #require(await waitForSSHDLog(within: 10) { Self.connectionsEnded(in: $0[...]) > before })
   }
 
   func openPairingWindow() async throws -> String {

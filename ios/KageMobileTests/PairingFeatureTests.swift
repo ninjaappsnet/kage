@@ -15,15 +15,16 @@ struct PairingFeatureTests {
   @Test
   func theFlowPairsWithAMacThatAnswersLikeKageOverRealSSH() async throws {
     let mac = try KageE2E()
+    let watched = try WatchedMac(mac)
     let pairing = P256.Signing.PrivateKey()
     let recorded = mac.folder.appending(path: "pair-request-\(UUID().uuidString)")
     try mac.authorize(pairing.publicKey, command: "echo $SSH_ORIGINAL_COMMAND > \(recorded.path)")
     let invite = DevicePairingInvite(
-      id: UUID(), key: pairing.rawRepresentation, macName: "Fake", user: mac.user, port: mac.port,
+      id: UUID(), key: pairing.rawRepresentation, macName: "Fake", user: mac.user, port: watched.port,
       addresses: ["127.0.0.1"], hostKeys: [try mac.hostKey], expiresAt: Date().addingTimeInterval(300))
     let keys = SoftwareDeviceKeys.make()
     let list = PairedMacList(keychain: MemoryMacsKeychain().client, service: "test")
-    let logBefore = mac.sshdLog.count
+    try await mac.anotherConnectionEnds()
     let store = TestStore(
       initialState: PairingFeature.State(deviceName: "Contract iPhone", isAllowed: true)
     ) {
@@ -48,8 +49,8 @@ struct PairingFeatureTests {
       store.state.step
         == .showingCode(DevicePairingCode.code(pairingID: invite.id, view: request.view, typing: request.typing)))
 
-    let probed = await mac.waitForSSHDLog(within: 30) { log in
-      log.dropFirst(logBefore).components(separatedBy: "Accepted publickey").count - 1 >= 4
+    let probed = await watched.logs(within: 30) { log in
+      log.components(separatedBy: "Accepted publickey").count - 1 >= 4
     }
     #expect(probed, "the phone didn't keep checking its pairing key while waiting")
     #expect(store.state.step.isShowingCode)
@@ -58,7 +59,7 @@ struct PairingFeatureTests {
     try mac.revoke(pairing.publicKey)
     await store.receive(\.macConfirmed, timeout: .seconds(30))
     await store.receive(\.delegate)
-    let since = mac.sshdLog.dropFirst(logBefore)
+    let since = watched.log
     #expect(since.components(separatedBy: "Connection closed by authenticating user").count - 1 <= 1)
     #expect(!since.contains("penalty"))
     guard case .paired(let snapshot) = store.state.step else {

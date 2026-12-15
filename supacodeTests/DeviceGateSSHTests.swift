@@ -188,7 +188,7 @@ struct DeviceGateSSHTests {
     let attach = try await server.ssh(.view, ["-tt"], "kage1 attach \(DeviceGateHost.session)")
     #expect(attach.status != 0)
     let merge = try await server.ssh(
-      .view, [], "kage1 pull-request \(DeviceGateHost.encodedWorktreeID) merge")
+      .view, [], "kage1 pull-request \(DeviceGateHost.encodedWorktreeID) 1 merge")
     #expect(merge.status == 77)
     #expect(server.host.queries.value.isEmpty)
     await server.host.stopSession()

@@ -335,6 +335,7 @@ extension MacSnapshot {
       project.worktrees.map { worktree -> [String: Any] in
         [
           "id": worktree.id, "name": worktree.name, "branch": worktree.branch ?? "",
+          "path": worktree.path ?? NSNull(),
           "tabs": worktree.tabs.map { tab -> [String: Any] in
             var fields: [String: Any] = ["id": tab.id, "title": tab.title]
             fields["agents"] = tab.agents.map { ["kind": $0.kind, "activity": $0.activity.name] }

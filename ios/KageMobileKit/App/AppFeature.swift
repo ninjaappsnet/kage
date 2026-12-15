@@ -42,7 +42,9 @@ public struct AppFeature {
       }
     }
 
-    var shownAlert: AlertState<ProjectsFeature.Action.Alert>? { lock.isOpen ? projects.alert : nil }
+    var shownAlert: AlertState<ProjectsFeature.Action.Alert>? {
+      lock.isOpen && !projects.hasNewsOnTop ? projects.alert : nil
+    }
 
     var isAddingMac: Bool { root == .projects && pairing != nil }
   }

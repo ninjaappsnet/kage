@@ -142,8 +142,8 @@ final class ScriptedTyping: Sendable {
     script.withLock { $0.uploads.isEmpty ? nil : $0.uploads.removeFirst() }?.answer.resume(with: answer)
   }
 
-  func answerRun(_ answer: Result<KageSSHOutput, any Error>) {
-    script.withLock { $0.runs.isEmpty ? nil : $0.runs.removeFirst() }?.answer.resume(with: answer)
+  func answerRun(_ answer: Result<KageSSHOutput, any Error>, at index: Int = 0) {
+    script.withLock { $0.runs.indices.contains(index) ? $0.runs.remove(at: index) : nil }?.answer.resume(with: answer)
   }
 
   func open(_ endpoint: MacEndpoint, _ key: NIOSSHPrivateKey) async throws -> MacLink {

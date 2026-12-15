@@ -18,11 +18,14 @@ struct MacContent: Equatable, Identifiable {
   var name: String
   var status: ConnectionStatus?
   var list: List
+  /// False when the Mac's Kage is too old to report unread notifications and pull requests.
+  var reportsNews: Bool
 
   init(_ mac: MacConnectionFeature.State) {
     id = mac.id
     name = mac.snapshot?.machineName ?? mac.mac.macName
     status = ConnectionStatus(mac)
+    reportsNews = mac.snapshot?.reportsNews ?? true
     list =
       switch mac.snapshot?.repositories {
       case nil: .none
@@ -93,6 +96,8 @@ struct WorktreeContent: Equatable, Identifiable {
   var branch: String?
   var tabs: [TabContent]
   var files: FilesFeature.Worktree?
+  var pullRequest: PullRequestMark?
+  var place: MacWorktree { MacWorktree(mac: mac, worktree: id) }
 
   init(_ worktree: MacSnapshot.Worktree, mac: PairedMac.ID) {
     id = worktree.id
@@ -101,6 +106,7 @@ struct WorktreeContent: Equatable, Identifiable {
     branch = worktree.branch == worktree.name ? nil : worktree.branch
     tabs = worktree.tabs.map { TabContent($0, mac: mac) }
     files = worktree.path.map { FilesFeature.Worktree(mac: mac, name: worktree.name, path: $0) }
+    pullRequest = worktree.news.pullRequest.map(PullRequestMark.init)
   }
 }
 
@@ -121,7 +127,7 @@ struct TabContent: Equatable, Identifiable {
 extension MacSnapshot.Agent {
   var summary: String { [name, activity.label].compactMap(\.self).joined(separator: ": ") }
 
-  private var name: String {
+  var name: String {
     switch kind {
     case "antigravity": "Google Antigravity"
     case "claude": "Claude Code"

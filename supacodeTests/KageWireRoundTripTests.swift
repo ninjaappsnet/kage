@@ -34,7 +34,7 @@ nonisolated struct KageWireRoundTripTests {
         .newTab(worktreeID: worktree, tabID: tab, .claudeAccount("Work Account+1/ü")),
         .readNotifications(worktreeID: worktree, notificationID: nil),
         .readNotifications(worktreeID: worktree, notificationID: notification),
-      ] + DevicePullRequestAction.allCases.map { .pullRequest(worktreeID: worktree, $0) }
+      ] + DevicePullRequestAction.allCases.map { .pullRequest(worktreeID: worktree, number: 150, $0) }
     }
 
   @Test(arguments: requests)

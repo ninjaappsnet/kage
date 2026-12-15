@@ -65,7 +65,7 @@ nonisolated extension DeviceGateRequest {
       }
     case .readNotifications(let worktreeID, let notificationID):
       [worktreeID] + (notificationID.map { [$0.uuidString] } ?? [])
-    case .pullRequest(let worktreeID, let action): [worktreeID, action.rawValue]
+    case .pullRequest(let worktreeID, let number, let action): [worktreeID, String(number), action.rawValue]
     }
   }
 }

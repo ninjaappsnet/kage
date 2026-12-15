@@ -78,6 +78,20 @@ extension FileBrowsingTests {
       }, "\(reader.labels.suffix(5))")
   }
 
+  @Test(.timeLimit(.minutes(1)), arguments: ["main", "Files of main", "New Tab in main"])
+  func theNameAndButtonsOfAWorktreeKeepOneLineEachAtTheLargestText(label: String) async throws {
+    let app = try AppWithMac()
+    app.window.window.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge
+    var snapshot = MacSnapshot.studio()
+    snapshot.repositories[0].worktrees[0].path = "/app"
+    #expect(await app.connects(answering: snapshot))
+    let reader = AccessibilityClient(app.window)
+    let shown = try #require(await reader.finds(label), "\(reader.labels)")
+    let largest = UITraitCollection(preferredContentSizeCategory: .accessibilityExtraExtraExtraLarge)
+    let line = UIFont.preferredFont(forTextStyle: .body, compatibleWith: largest).lineHeight
+    #expect(shown.accessibilityFrame.height < 1.6 * line, "\(shown.accessibilityFrame), a line is \(line) high")
+  }
+
   private static func row(_ name: String, _ reader: AccessibilityClient) async throws -> NSObject {
     let isRow = { (label: String) in label.split(separator: ", ").contains(Substring(name)) }
     let row = await reader.finds(where: isRow)

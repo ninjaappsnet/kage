@@ -1,21 +1,27 @@
 import Foundation
 
-/// What the Mac answered to a tab request, in words for the user.
-enum TabOutcome: Equatable {
+/// What became of a request sent over the typing connection, in words for the user.
+enum ActionOutcome: Equatable {
   case carriedOut
   case failed(String)
+  /// The Mac may have done it or not.
+  case unknown(String)
 
   private static let longestReason = 300
   private static let errorPrefix = "Error: "
 
-  init(_ result: Result<KageSSHOutput, any Error>) {
+  /// `lockedBecause` is why typing is locked, which is why an action that waited for it was dropped.
+  init(_ result: Result<KageSSHOutput, any Error>, lockedBecause: String? = nil) {
     switch result {
     case .success(let output) where output.exitStatus == 0:
       self = .carriedOut
     case .success(let output):
       self = .failed(Self.reason(of: output))
+    case .failure(let error as TypingActionProblem) where error != .interrupted:
+      let reasons = [error.errorDescription, error == .notConfirmed ? lockedBecause : nil]
+      self = .failed(reasons.compactMap(\.self).joined(separator: " "))
     case .failure(let error):
-      self = .failed((error as? any LocalizedError)?.errorDescription ?? DeviceGateRefusal.failed.message)
+      self = .unknown((error as? any LocalizedError)?.errorDescription ?? DeviceGateRefusal.failed.message)
     }
   }
 

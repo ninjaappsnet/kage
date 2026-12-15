@@ -7,6 +7,7 @@ struct ProjectsView: View {
   var body: some View {
     let content = ProjectsContent(store.shownMacs)
     List(selection: $store.openTab.sending(\.tabOpened)) {
+      UnreadEntry(store: store)
       ForEach(content.macs) { mac in
         MacSection(
           mac: mac,
@@ -23,6 +24,7 @@ struct ProjectsView: View {
     }
     .sheet(item: $store.scope(state: \.files, action: \.files)) { FilesView(store: $0) }
     .tabCommands(store)
+    .modifier(WorktreeNews(store: store))
   }
 }
 
@@ -37,6 +39,7 @@ private struct MacSection: View {
       if let status = mac.status {
         ConnectionStatusRow(status: status, onTryAgain: onTryAgain, onForget: onForget)
       }
+      if !mac.reportsNews { OlderMacNotice() }
       switch mac.list {
       case .none:
         EmptyView()
@@ -97,6 +100,7 @@ private struct ProjectRows: View {
       WorktreeRow(worktree: worktree)
         .filesButton(worktree.files, onFiles: onFiles)
         .newTabMenu(worktree)
+        .worktreeNews(worktree)
       ForEach(worktree.tabs) { tab in
         TabRow(tab: tab)
           .tag(tab.id)

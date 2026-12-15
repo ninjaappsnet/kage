@@ -6,7 +6,14 @@ extension TypingLockFeature {
   /// Brings the one connection and its attach to what is wanted now.
   func settle(_ state: inout State) -> Effect<Action> {
     guard state.lock == .unlocked else { return .none }
-    return .merge(move(&state), dial(&state), startWaiting(&state), reattach(&state))
+    return .merge(holdBack(&state), move(&state), dial(&state), startWaiting(&state), reattach(&state))
+  }
+
+  /// The last look before an action is sent, after Face ID and the connection it waited for.
+  private func holdBack(_ state: inout State) -> Effect<Action> {
+    guard let action = state.waiting, let reason = state.surroundings.objections[action.id] else { return .none }
+    state.waiting = nil
+    return answer(action.id, .failure(TypingActionProblem.outdated(reason)))
   }
 
   private func move(_ state: inout State) -> Effect<Action> {
@@ -29,10 +36,21 @@ extension TypingLockFeature {
     state.waiting = nil
     state.running.append(action)
     return .run { send in
-      let result = await Result { try await link.run(action.request) }
+      let result = await Result { try await Self.carryOut(action, over: link) }
       await send(.actionDone(action.id, result.mapError { _ in TypingActionProblem.interrupted }))
     }
     .cancellable(id: CancelID.action(action.id))
+  }
+
+  /// The answer is the first refusal, if there is one.
+  private static func carryOut(_ action: TypingAction, over link: MacLink) async throws -> KageSSHOutput {
+    var answer = try await link.run(action.request)
+    for request in action.further {
+      try Task.checkCancellation()
+      let next = try await link.run(request)
+      if answer.exitStatus == 0 { answer = next }
+    }
+    return answer
   }
 
   private func reattach(_ state: inout State) -> Effect<Action> {

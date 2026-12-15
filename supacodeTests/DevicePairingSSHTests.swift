@@ -160,7 +160,7 @@ struct DevicePairingSSHTests {
     case .closeTab: .closeTab(worktreeID: worktreeID, tabID: tabID)
     case .newTab: .newTab(worktreeID: worktreeID, tabID: UUID(), .shell)
     case .readNotifications: .readNotifications(worktreeID: worktreeID, notificationID: nil)
-    case .pullRequest: .pullRequest(worktreeID: worktreeID, .merge)
+    case .pullRequest: .pullRequest(worktreeID: worktreeID, number: 1, .merge)
     }
   }
 

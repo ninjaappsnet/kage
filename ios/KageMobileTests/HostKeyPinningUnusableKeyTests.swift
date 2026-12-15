@@ -18,13 +18,13 @@ extension HostKeyPinningTests {
   @Test(.timeLimit(.minutes(1)), arguments: [1, 2])
   func aKeyThatCannotSignEndsTheDialAsUnusableAndIsTriedAtNoOtherAddress(addresses: Int) async throws {
     let mac = try KageE2E()
+    let watched = try WatchedMac(mac)
     let key = try EnclaveKey.unableToSign()
     try mac.authorize(key.publicKey, command: "true")
     let endpoint = MacEndpoint(
-      addresses: Array(repeating: "127.0.0.1", count: addresses), port: mac.port, user: mac.user,
+      addresses: Array(repeating: "127.0.0.1", count: addresses), port: watched.port, user: mac.user,
       hostKeys: [try mac.hostKey])
     let signatures = LockIsolated(0)
-    let logBefore = mac.sshdLog.count
 
     await #expect(throws: KageSSHError.keyUnusable) {
       try await KageSSH.connect(
@@ -33,24 +33,24 @@ extension HostKeyPinningTests {
       ).close()
     }
     #expect(signatures.value == 1)
-    let ended = await mac.waitForSSHDLog(within: 5) { log in
-      KageE2E.connectionsEnded(in: log.dropFirst(logBefore)) == addresses
-    }
+    try await mac.anotherConnectionEnds()
+    let ended = await watched.connectionsEnded(addresses)
     #expect(ended, "the app left a connection open")
-    #expect(!mac.sshdLog.dropFirst(logBefore).contains("authenticating user"), "the Mac was sent the user name")
+    #expect(!watched.log.contains("authenticating user"), "the Mac was sent the user name")
     #expect(mac.timesAccepted(key.publicKey) == 0)
   }
 
   @Test(.timeLimit(.minutes(1)), arguments: Ending.allCases)
   func aSignatureThatFailsAfterTheCallerWasToldItIsOverChangesNothing(ending: Ending) async throws {
     let mac = try KageE2E()
+    let watched = try WatchedMac(mac)
     let key = try EnclaveKey.unableToSign()
-    let endpoint = MacEndpoint(addresses: ["127.0.0.1"], port: mac.port, user: mac.user, hostKeys: [try mac.hostKey])
+    let endpoint = MacEndpoint(
+      addresses: ["127.0.0.1"], port: watched.port, user: mac.user, hostKeys: [try mac.hostKey])
     var limits = KageSSH.Limits()
     if ending == .loginLimit { limits.login = .seconds(1) }
     let threads = MultiThreadedEventLoopGroup(numberOfThreads: 2)
     let signature = HeldSignature()
-    let logBefore = mac.sshdLog.count
 
     let attempt = Task { [limits] in
       try await KageSSH.connect(
@@ -66,9 +66,8 @@ extension HostKeyPinningTests {
       await #expect(throws: CancellationError.self) { try await attempt.value }
     }
     signature.release()
-    let ended = await mac.waitForSSHDLog(within: 5) { log in
-      KageE2E.connectionsEnded(in: log.dropFirst(logBefore)) == 1
-    }
+    try await mac.anotherConnectionEnds()
+    let ended = await watched.connectionsEnded(1)
     #expect(ended, "the app left the connection open")
     try await threads.shutdownGracefully()
   }

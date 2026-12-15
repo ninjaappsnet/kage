@@ -14,7 +14,10 @@
    here: it changes nothing but the cover over the content. Something else the
    app shows over a session (a sheet, an alert, the photo picker) covers it:
    keys are not meant for the session then. The view looks whether it is
-   covered at every input, before it hands that on, so one variable does. *)
+   covered at every input, before it hands that on, so one variable does.
+   An action can name what it is for: Merge names a pull request's number. The
+   Mac's snapshots keep arriving while it waits, so it can be outdated at any
+   step; ProjectsFeature tells TypingLockFeature that with its surroundings. *)
 EXTENDS Naturals, FiniteSets
 
 CONSTANTS MaxAsks, MaxAttempts, MaxLinks, MaxAttaches, MaxKeys, Sessions, Macs, MacOf
@@ -49,12 +52,13 @@ over == <<covered, picking, waits>>
 vars == <<scene, appVars, typing, askVars, onScreen, stopped, wire, opened, over, photos, inputs, harm, live>>
 
 None == [state |-> "none", no |-> 0, to |-> 0]
-NoAction == [for |-> 0, mac |-> 0]
+NoAction == [for |-> 0, mac |-> 0, outdated |-> FALSE]
 Elsewhere == 99
 
 \* alive: connections that exist or are being made, also those told to close.
 \* waiting: an action that waits for Face ID or for its connection. running: the Mac an action runs on.
-\* ran: actions sent to a Mac: <<attempt they waited for, typing state, attempt then>>.
+\* outdated: the app's snapshot shows another pull request than the one it names.
+\* ran: actions sent to a Mac: <<attempt they waited for, typing state, attempt then, outdated>>.
 NoWire == [link |-> None, links |-> 0, alive |-> {}, attach |-> None, attaches |-> 0,
            waiting |-> NoAction, running |-> 0, ran |-> {}]
 
@@ -91,7 +95,7 @@ Dialled(w, shown) ==
 Started(w) ==
   IF w.link.state = "open" /\ w.waiting # NoAction
   THEN [w EXCEPT !.waiting = NoAction, !.running = w.waiting.mac,
-                 !.ran = w.ran \cup {<<w.waiting.for, typing', attempt'>>}]
+                 !.ran = w.ran \cup {<<w.waiting.for, typing', attempt', w.waiting.outdated>>}]
   ELSE w
 
 Attached(w, shown) ==
@@ -102,8 +106,11 @@ Attached(w, shown) ==
                        !.attaches = w.attaches + 1]
      ELSE left
 
+\* An outdated action is answered with the reason and never dialled for.
+Refused(w) == IF w.waiting.outdated THEN [w EXCEPT !.waiting = NoAction] ELSE w
+
 Settle(w, shown) ==
-  /\ wire' = Attached(Started(Dialled(Moved(w, shown), shown)), shown)
+  /\ wire' = Attached(Started(Dialled(Moved(Refused(w), shown), shown)), shown)
   /\ wire'.links <= MaxLinks /\ wire'.attaches <= MaxAttaches
 
 AskToOpen ==
@@ -131,7 +138,8 @@ AskToType(m) ==
   /\ app = "open" /\ typing = "locked" /\ attempt < MaxAttempts
   /\ IF m = 0 THEN onScreen # 0 ELSE m \notin stopped /\ wire.running \in {0, m}
   /\ typing' = "asking" /\ attempt' = attempt + 1 /\ prompt' = attempt + 1
-  /\ wire' = IF m = 0 THEN wire ELSE [wire EXCEPT !.waiting = [for |-> attempt + 1, mac |-> m]]
+  /\ \E isOutdated \in (IF m = 0 THEN {FALSE} ELSE BOOLEAN) :
+       wire' = IF m = 0 THEN wire ELSE [wire EXCEPT !.waiting = [for |-> attempt + 1, mac |-> m, outdated |-> isOutdated]]
   /\ UNCHANGED <<over, scene, appVars, answers, granted, onScreen, stopped, opened, photos, inputs, harm, live>>
 
 \* Refused while another action waits, or runs on another Mac.
@@ -140,7 +148,15 @@ ActWhileUnlocked(m) ==
   /\ wire.waiting = NoAction /\ wire.running \in {0, m}
   /\ inputs' = inputs + 1
   /\ UNCHANGED <<over, scene, appVars, typing, askVars, onScreen, stopped, opened, photos, harm, live>>
-  /\ Settle([wire EXCEPT !.waiting = [for |-> attempt, mac |-> m]], onScreen)
+  /\ \E isOutdated \in BOOLEAN :
+       Settle([wire EXCEPT !.waiting = [for |-> attempt, mac |-> m, outdated |-> isOutdated]], onScreen)
+
+\* A snapshot replaces, merges or closes the pull request the waiting action names, or brings it back.
+PullRequestChanges ==
+  /\ wire.waiting # NoAction
+  /\ UNCHANGED <<over, scene, appVars, typing, askVars, onScreen, stopped, opened, photos, inputs, harm, live>>
+  /\ LET changed == [wire EXCEPT !.waiting.outdated = ~wire.waiting.outdated]
+     IN IF typing = "unlocked" THEN Settle(changed, onScreen) ELSE wire' = changed
 
 ActionAnswered ==
   /\ wire.running # 0
@@ -313,7 +329,7 @@ Next ==
   \/ \E a \in 1..MaxAsks, ok \in BOOLEAN : HandleAppAnswer(a, ok)
   \/ \E m \in Macs \cup {0} : AskToType(m)
   \/ \E m \in Macs : ActWhileUnlocked(m)
-  \/ ActionAnswered
+  \/ ActionAnswered \/ PullRequestChanges
   \/ \E ok \in BOOLEAN : FaceIDAnswers(ok)
   \/ \E a \in 1..MaxAttempts, ok \in BOOLEAN : HandleAnswer(a, ok)
   \/ \E s \in Sessions \cup {0} : Show(s)
@@ -369,16 +385,20 @@ StoppedMacsAreLeftAlone == wire.link.state # "none" => wire.link.to \notin stopp
 \* Harm: a Close or Merge the user gave up on runs after a later unlock, or on another Mac.
 ActionsRunOnlyOnTheirOwnFaceID ==
   \A r \in wire.ran : r[1] = r[3] /\ r[2] = "unlocked" /\ r[1] \in granted
+\* Harm: another pull request than the one in the question is merged or closed.
+NothingOutdatedRuns == \A r \in wire.ran : ~r[4]
 WaitingOnlyForItsOwnTurn ==
   wire.waiting # NoAction =>
-    (wire.waiting.for = attempt /\ typing # "locked" /\ ~(typing = "unlocked" /\ wire.link.state = "open"))
+    /\ wire.waiting.for = attempt /\ typing # "locked"
+    /\ ~(typing = "unlocked" /\ (wire.link.state = "open" \/ wire.waiting.outdated))
 RunningOnItsOwnMac == wire.running # 0 => (wire.link.state = "open" /\ wire.link.to = wire.running)
 
 Safety ==
   /\ NoStrayInput /\ NoKeyWaitsUnderACover /\ LockedMeansNoConnection /\ LeftMeansNoConnection /\ OneConnectionAtATime
   /\ AttachedToWhatIsShown /\ OpenMeansOpened
   /\ AppOpenOnlyOnScreen /\ UnlockedOnlyOnScreen /\ UnlockedOnlyByThisFaceID /\ OnePromptAtATime
-  /\ StoppedMacsAreLeftAlone /\ ActionsRunOnlyOnTheirOwnFaceID /\ WaitingOnlyForItsOwnTurn /\ RunningOnItsOwnMac
+  /\ StoppedMacsAreLeftAlone /\ ActionsRunOnlyOnTheirOwnFaceID /\ NothingOutdatedRuns
+  /\ WaitingOnlyForItsOwnTurn /\ RunningOnItsOwnMac
 
 \* Harm: a Close Tab that worked is reported as one nobody knows the end of, because its session ended first.
 SentActionsOutliveTheirSession == [][AttachEnds => wire'.running = wire.running]_vars

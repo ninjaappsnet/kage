@@ -13,6 +13,7 @@ nonisolated enum DeviceGateRefusal: String, Error, Equatable, Sendable {
   case unknownAction
   case needsTypingKey
   case unknownTarget
+  case otherPullRequest
   case unknownDevice
   case needsTerminal
   case notAnImage
@@ -29,6 +30,7 @@ nonisolated enum DeviceGateRefusal: String, Error, Equatable, Sendable {
     case .unknownAction: "This key can only be used by Kage."
     case .needsTypingKey: "This key can only view."
     case .unknownTarget: "Kage has no such session, tab or pull request."
+    case .otherPullRequest: "That worktree has another pull request now, so nothing was done."
     case .unknownDevice: "This device isn't paired with this Mac."
     case .needsTerminal: "Attaching needs a terminal."
     case .notAnImage: "Only images can be sent."
@@ -72,7 +74,8 @@ nonisolated enum DeviceGateRequest: Equatable, Sendable {
   case closeTab(worktreeID: String, tabID: UUID)
   case newTab(worktreeID: String, tabID: UUID, DeviceNewTab)
   case readNotifications(worktreeID: String, notificationID: UUID?)
-  case pullRequest(worktreeID: String, DevicePullRequestAction)
+  /// The number is that of the pull request the user was asked about, not whichever one the worktree has by then.
+  case pullRequest(worktreeID: String, number: Int, DevicePullRequestAction)
 
   static let protocolWord = "kage1"
   static let longestCommand = 4096
@@ -164,8 +167,12 @@ nonisolated enum DeviceGateAction: String, Sendable, CaseIterable {
   }
 
   private static func pullRequest(_ arguments: [String]) -> DeviceGateRequest? {
-    guard arguments.count == 2 else { return nil }
-    return DevicePullRequestAction(rawValue: arguments[1]).map { .pullRequest(worktreeID: arguments[0], $0) }
+    guard arguments.count == 3, let number = Int(arguments[1]), number > 0, String(number) == arguments[1] else {
+      return nil
+    }
+    return DevicePullRequestAction(rawValue: arguments[2]).map {
+      .pullRequest(worktreeID: arguments[0], number: number, $0)
+    }
   }
 }
 
@@ -190,7 +197,7 @@ nonisolated extension DeviceGateRequest {
     case .snapshot, .files, .image: nil
     case .watch(let session), .attach(let session): session
     case .startTab(let worktreeID, _), .closeTab(let worktreeID, _), .newTab(let worktreeID, _, _),
-      .readNotifications(let worktreeID, _), .pullRequest(let worktreeID, _):
+      .readNotifications(let worktreeID, _), .pullRequest(let worktreeID, _, _):
       worktreeID
     }
   }

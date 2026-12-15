@@ -23,8 +23,8 @@ struct KageWireRoundTripTests {
         == "kage1 tab-new %2FUsers%2Fa%20b%2Fapp%2F 0B6C3F0E-52B5-4B52-9E57-0E6D6A2B9A11 claude Work%2B1"
     )
     #expect(
-      DeviceGateRequest.parse("kage1 pull-request folder%3A%2Ftmp%2Fx merge")
-        == .success(.pullRequest(worktreeID: "folder:/tmp/x", .merge))
+      DeviceGateRequest.parse("kage1 pull-request folder%3A%2Ftmp%2Fx 150 merge")
+        == .success(.pullRequest(worktreeID: "folder:/tmp/x", number: 150, .merge))
     )
   }
 

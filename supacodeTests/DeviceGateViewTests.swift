@@ -15,7 +15,7 @@ struct DeviceGateViewTests {
     "tab-close \(DeviceGateHost.encodedWorktreeID) \(DeviceGateHost.tabID)",
     "tab-new \(DeviceGateHost.encodedWorktreeID) \(DeviceGateHost.newTabID) claude",
     "notifications-read \(DeviceGateHost.encodedWorktreeID)",
-    "pull-request \(DeviceGateHost.encodedWorktreeID) merge",
+    "pull-request \(DeviceGateHost.encodedWorktreeID) 1 merge",
   ]
 
   @Test(.timeLimit(.minutes(2)), arguments: changes)

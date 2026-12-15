@@ -26,6 +26,8 @@ final class AccessibilityClient {
 
   func element(_ label: String) -> NSObject? { elements.first { $0.accessibilityLabel == label } }
 
+  func all(_ label: String) -> [NSObject] { elements.filter { $0.accessibilityLabel == label } }
+
   func finds(_ label: String) async -> NSObject? {
     _ = await window.becomes { self.element(label) != nil }
     return element(label)
@@ -80,6 +82,14 @@ final class AccessibilityClient {
     return item
   }
 
+  /// Performs a menu's item and closes the menu, as a tap does.
+  func choose(_ title: String, inMenuOf label: String) async -> Bool {
+    guard let item = await menuItem(title, inMenuOf: label) else { return false }
+    item.performWithSender(nil, target: nil)
+    for control in window.window.all(UIControl.self) { control.contextMenuInteraction?.dismissMenu() }
+    return await window.becomes { self.openMenus().isEmpty }
+  }
+
   private var elements: [NSObject] { Self.elements(in: window.window) }
 
   private static func presentMenu(of control: UIControl) {
@@ -103,6 +113,7 @@ final class AccessibilityClient {
   }
 
   private static func elements(in object: NSObject) -> [NSObject] {
+    if (object as? UICollectionViewCell)?.isHidden == true { return [] }
     if object.isAccessibilityElement { return [object] }
     let children = object.accessibilityElements as? [NSObject] ?? (object as? UIView)?.subviews ?? []
     return children.flatMap(elements)
