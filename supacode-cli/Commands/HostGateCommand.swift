@@ -127,6 +127,7 @@ nonisolated struct DeviceGate {
     try log.action(action, target: request.target)
     do {
       let status = try carryOut(plan, kage: kage, log: log)
+      if case .runKage = plan, status == Exit.unavailable { return try unavailable(.kageNotRunning, log, action) }
       if case .runKage = plan, status != 0 { try log.refused(DeviceGateRefusal.failed.rawValue, action: action) }
       return status
     } catch let refusal as DeviceGateRefusal {

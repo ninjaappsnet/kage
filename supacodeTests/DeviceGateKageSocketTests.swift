@@ -31,7 +31,11 @@ struct DeviceGateKageSocketTests {
     let run = try await host.gate(command, as: device, .typing, extra: ["KAGE_SOCKET_PATH_ONLY": "0"])
     #expect(try host.logEntries().contains { $0.event == .action && $0.action == action }, "\(run.error)")
     #expect(run.status == 69, "\(run.error)")
-    #expect(run.error.contains("Kage isn't running"), "\(run.error)")
+    #expect(run.error.hasSuffix(DeviceGateRefusal.kageNotRunning.message + "\n"), "\(run.error)")
+    let last = try host.logEntries().last
+    #expect(last?.event == .refused)
+    #expect(last?.reason == DeviceGateRefusal.kageNotRunning.rawValue)
+    #expect(last?.action == action)
     #expect(other.received.value.isEmpty)
     #expect(host.queries.value.isEmpty)
     #expect(host.commands.value.isEmpty)
