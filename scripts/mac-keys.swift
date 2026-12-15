@@ -43,6 +43,7 @@ struct Held {
     Held(name: "ctrl", carbon: controlKey, ghostty: GHOSTTY_MODS_CTRL),
     Held(name: "option-shift", carbon: shiftKey, ghostty: GHOSTTY_MODS_ALT | GHOSTTY_MODS_SHIFT),
     Held(name: "ctrl-shift", carbon: controlKey | shiftKey, ghostty: GHOSTTY_MODS_CTRL | GHOSTTY_MODS_SHIFT),
+    Held(name: "ctrl-option", carbon: controlKey, ghostty: GHOSTTY_MODS_CTRL | GHOSTTY_MODS_ALT),
   ]
 }
 

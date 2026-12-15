@@ -94,10 +94,11 @@ extension TerminalEngine {
 
 extension TerminalKey {
   /// Xterm sends one byte for Tab and Ctrl-I, Return and Ctrl-M, Esc and Ctrl-[. Ghostty tells them apart with CSI u
-  /// even when the program asked for nothing.
+  /// even when the program asked for nothing. With Shift or Option as well, Ghostty's own sequence goes, as on the Mac.
   fileprivate var keyWithTheSameByte: TerminalKey? {
     let twins: [Character: Code] = ["i": .tab, "m": .enter, "[": .escape]
-    guard case .character(let character) = code, modifiers.contains(.control), !modifiers.contains(.shift),
+    guard case .character(let character) = code, modifiers.contains(.control),
+      modifiers.isDisjoint(with: [.shift, .option]),
       let twin = twins[character]
     else { return nil }
     return TerminalKey(twin, modifiers.subtracting(.control))

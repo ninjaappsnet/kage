@@ -13,6 +13,9 @@ enum USKeyboard {
 
   static let keys = Dictionary(uniqueKeysWithValues: characters.map { ($1, $0) })
 
+  /// What the keys only ISO keyboards have write, the one beside Return and the one beside the left Shift.
+  static let isoCharacters: [UIKeyboardHIDUsage: Character] = [.keyboardNonUSPound: "\\", .keyboardNonUSBackslash: "§"]
+
   static func usages(from first: UIKeyboardHIDUsage) -> some Sequence<UIKeyboardHIDUsage> {
     (first.rawValue...).lazy.compactMap(UIKeyboardHIDUsage.init(rawValue:))
   }

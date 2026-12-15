@@ -119,8 +119,32 @@ extension TypingInputTests {
     ("plain", []), ("shift", [.shift]), ("option", [.option]), ("ctrl", [.control]),
   ]
   private static let heldTogether: [(String, [KeyPresses.Key])] = [
-    ("option-shift", [.option, .shift]), ("ctrl-shift", [.control, .shift]),
+    ("option-shift", [.option, .shift]), ("ctrl-shift", [.control, .shift]), ("ctrl-option", [.control, .option]),
   ]
+
+  @MainActor
+  private static func differences(
+    on terminal: KeyboardedTerminal, from mac: MacKeys, holding held: [(String, [KeyPresses.Key])],
+    where included: (MacKeys.Key) -> Bool
+  ) async throws -> [String] {
+    let screens = mac.modes.map(Self.screen)
+    var different: [String] = []
+    for (name, modifiers) in held {
+      for key in mac.keys where key.held == name && !key.isDead && included(key) {
+        let inputs = try await terminal.inputs(for: key.usage, holding: modifiers)
+        let sent = screens.map { screen in
+          inputs.map { MacKeys.readable($0.map(screen.bytes).reduce(Data(), +)) } ?? "never"
+        }
+        guard sent != key.expected(modes: mac.modes) else { continue }
+        different.append("\(String(key.usage.rawValue, radix: 16)) \(name): \(sent), the Mac \(key.sent)")
+      }
+    }
+    return different
+  }
+
+  private static func isPinnedByItsOwnTest(_ key: MacKeys.Key, on layout: String) -> Bool {
+    layout == "US" && key.usage == .keyboardNonUSBackslash && key.held == "ctrl-option"
+  }
 
   @Test(.timeLimit(.minutes(5)), arguments: ["US", "German"]) @MainActor
   func noKeyWaitsForATextThatNeverComes(layout: String) async throws {
@@ -138,19 +162,60 @@ extension TypingInputTests {
   func aKeyThatWritesSendsWhatTheMacSends(layout: String) async throws {
     let terminal = try await KeyboardedTerminal(layout: layout)
     let mac = try MacKeys(layout: layout)
-    let screens = mac.modes.map(Self.screen)
-    var different: [String] = []
-    for (name, modifiers) in Self.held + Self.heldTogether {
-      for key in mac.keys where key.held == name && !key.isDead {
-        let inputs = try await terminal.inputs(for: key.usage, holding: modifiers)
-        let sent = screens.map { screen in
-          inputs.map { MacKeys.readable($0.map(screen.bytes).reduce(Data(), +)) } ?? "never"
-        }
-        guard sent != key.expected(modes: mac.modes) else { continue }
-        different.append("\(String(key.usage.rawValue, radix: 16)) \(name): \(sent), the Mac \(key.sent)")
-      }
+    let different = try await Self.differences(on: terminal, from: mac, holding: Self.held + Self.heldTogether) {
+      !Self.isPinnedByItsOwnTest($0, on: layout)
     }
     #expect(different.isEmpty, "\(different.count) of \(mac.keys.count) keys:\n\(different.joined(separator: "\n"))")
+  }
+
+  @Test(.timeLimit(.minutes(2))) @MainActor
+  func theKeysOnlyISOKeyboardsHaveSendWhatTheMacSendsBeforeShiftAloneWasPressedWithThem() async throws {
+    let terminal = try await KeyboardedTerminal(layout: "US")
+    let mac = try MacKeys(layout: "US")
+    let isoKeys: [KeyPresses.Key] = [.keyboardNonUSPound, .keyboardNonUSBackslash]
+    let different = try await Self.differences(on: terminal, from: mac, holding: Self.heldTogether) {
+      isoKeys.contains($0.usage) && !Self.isPinnedByItsOwnTest($0, on: "US")
+    }
+    #expect(different.isEmpty, "\(different.count) keys:\n\(different.joined(separator: "\n"))")
+  }
+
+  @Test(.timeLimit(.minutes(1))) @MainActor
+  func controlWithOptionOnTheSectionKeyIsWrongOnTheUSLayout() async throws {
+    let terminal = try await KeyboardedTerminal(layout: "US")
+    let mac = try MacKeys(layout: "US")
+    let key = try #require(mac.keys.first { Self.isPinnedByItsOwnTest($0, on: "US") })
+    let inputs = try await terminal.inputs(for: key.usage, holding: [.control, .option])
+    let sent = mac.modes.map(Self.screen).map { screen in
+      inputs.map { MacKeys.readable($0.map(screen.bytes).reduce(Data(), +)) } ?? "never"
+    }
+    withKnownIssue(
+      """
+      The Mac's U.S. layout writes 0 for Control with §, and with Option as Alt that is what goes. UIKit gives what \
+      the layout writes with Control and Option together: Control's 0 on the U.S. layout, but Option's character \
+      on others (\u{201E} for the German ^), so what Control alone writes isn't known and the key itself goes
+      """
+    ) {
+      #expect(sent == key.sent)
+    }
+  }
+
+  @Test(.timeLimit(.minutes(1))) @MainActor
+  func controlOnADeadKeyIsWrongOnTheGermanLayout() async throws {
+    let terminal = try await KeyboardedTerminal(layout: "German")
+    let mac = try MacKeys(layout: "German")
+    for (name, modifiers) in [("ctrl", [KeyPresses.Key.control]), ("ctrl-option", [.control, .option])] {
+      let key = try #require(mac.keys.first { $0.usage == .keyboardNonUSBackslash && $0.held == name })
+      try #require(key.isDead)
+      let inputs = try await terminal.inputs(for: key.usage, holding: modifiers)
+      withKnownIssue(
+        """
+        On the Mac Control with the German ^ starts the accent and sends nothing. UIKit gives Control's \u{1E} for \
+        it, and says that the key is an accent only when it is pressed alone
+        """
+      ) {
+        #expect(inputs == [])
+      }
+    }
   }
 
   @Test(.timeLimit(.minutes(1)), arguments: [true, false]) @MainActor

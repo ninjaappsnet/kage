@@ -66,7 +66,7 @@ struct TypingInputTests {
     Keystroke(TerminalKey(.character("\u{F6}"), .option), "\u{1B}\u{F6}"),
     Keystroke(TerminalKey(.delete, .option), "\u{1B}\u{7F}"), Keystroke(TerminalKey(.enter, .option), "\u{1B}\r"),
     Keystroke(TerminalKey(.character("c"), [.control, .option]), "\u{1B}\u{03}"),
-    Keystroke(TerminalKey(.character("i"), [.control, .option]), "\u{1B}\t"),
+    Keystroke(TerminalKey(.character("i"), [.control, .option]), "\u{1B}[105;7u"),
   ]
 
   static let arrows = [

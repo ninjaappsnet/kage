@@ -87,12 +87,16 @@ extension TerminalKey {
   ]
 
   private static let shiftedPunctuation = Dictionary(
-    uniqueKeysWithValues: zip("1234567890-=[]\\;'`,./", "!@#$%^&*()_+{}|:\"~<>?"))
+    uniqueKeysWithValues: zip("1234567890-=[]\\;'`,./§", "!@#$%^&*()_+{}|:\"~<>?±"))
+
+  private static func usCharacter(of usage: UIKeyboardHIDUsage) -> Character? {
+    USKeyboard.characters[usage] ?? USKeyboard.isoCharacters[usage]
+  }
 
   private static func shifted(_ character: Character, _ key: HardwareKey) -> Character? {
     let uppercase = character.uppercased()
     let shifted =
-      key.writtenWithShift ?? (character == USKeyboard.characters[key.usage] ? shiftedPunctuation[character] : nil)
+      key.writtenWithShift ?? (character == Self.usCharacter(of: key.usage) ? shiftedPunctuation[character] : nil)
       ?? (uppercase.count == 1 ? uppercase.first : nil)
     return shifted == character ? nil : shifted
   }
