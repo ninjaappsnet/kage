@@ -36,4 +36,16 @@ struct DeviceGateKageSocketTests {
     #expect(host.queries.value.isEmpty)
     #expect(host.commands.value.isEmpty)
   }
+
+  @Test(.timeLimit(.minutes(2)))
+  func anActionGoesToTheKageTheGateFoundWhenItWasGivenNoSocket() async throws {
+    let host = try DeviceGateHost(socketName: "pid-\(getpid())")
+    defer { host.shutdown() }
+    let device = try host.addDevice()
+    let run = try await host.gate(
+      "kage1 notifications-read \(Self.worktree) \(DeviceGateHost.notificationID)", as: device, .typing,
+      extra: ["SUPACODE_SOCKET_PATH": "", "KAGE_SOCKET_DIRECTORY": host.root.path(percentEncoded: false)])
+    #expect(run.status == 0, "\(run.error)")
+    #expect(host.queries.value.map { $0["resource"] } == ["host-notifications"])
+  }
 }
