@@ -226,7 +226,9 @@ nonisolated struct DeviceGate {
     let process = Process()
     process.executableURL = URL(filePath: try kageResource("bin/supacode"))
     process.arguments = arguments
-    process.environment = environment.merging(["SUPACODE_SOCKET_PATH": socket]) { _, kage in kage }
+    process.environment = environment.merging(
+      [KageSocketChoice.socketPathVariable: socket, KageSocketChoice.pathOnlyVariable: "1"]
+    ) { _, kage in kage }
     process.standardInput = FileHandle.nullDevice
     try process.run()
     process.waitUntilExit()

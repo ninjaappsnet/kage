@@ -32,6 +32,7 @@ final class DeviceGateHost {
   nonisolated let sessionProcesses = LockIsolated<[ProcessIdentity]>([])
   nonisolated let answersSnapshot = LockIsolated(true)
   nonisolated let acceptsCommands = LockIsolated(true)
+  nonisolated let beforeSnapshot = LockIsolated<(@Sendable () async -> Void)?>(nil)
   private let server: AgentHookSocketServer
 
   nonisolated let socketName: String
@@ -39,7 +40,7 @@ final class DeviceGateHost {
   init(projectFolder: String = "project", projectPath: String? = nil, socketName: String = "pid-1") throws {
     self.socketName = socketName
     root = URL(filePath: "/tmp/kg-\(UUID().uuidString.prefix(8))", directoryHint: .isDirectory)
-    for name in ["h", "z", "project"] {
+    for name in ["h", "z", "k", "project"] {
       try FileManager.default.createDirectory(at: root.appending(path: name), withIntermediateDirectories: true)
     }
     let socket = root.appending(path: socketName).path(percentEncoded: false)
@@ -48,9 +49,16 @@ final class DeviceGateHost {
     let project = projectPath ?? root.appending(path: projectFolder).path(percentEncoded: false)
     let encoded = try JSONEncoder().encode(Self.snapshot(project: project))
     let json = try #require(String(bytes: encoded, encoding: .utf8))
-    server.onQuery = { [queries, answersSnapshot] resource, params, client in
+    server.onQuery = { [queries, answersSnapshot, beforeSnapshot] resource, params, client in
       if resource == "host-snapshot" {
-        AgentHookSocketServer.sendQueryResponse(clientFD: client, data: answersSnapshot.value ? [["json": json]] : [])
+        let reply: @Sendable () -> Void = {
+          AgentHookSocketServer.sendQueryResponse(clientFD: client, data: answersSnapshot.value ? [["json": json]] : [])
+        }
+        guard let before = beforeSnapshot.value else { return reply() }
+        Task {
+          await before()
+          reply()
+        }
         return
       }
       queries.withValue { $0.append(params.merging(["resource": resource]) { _, new in new }) }
