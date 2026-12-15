@@ -32,7 +32,7 @@ struct SocketLivenessCLITests {
 
     let run = try await Self.runCLI(
       arguments: ["worktree", "list", "--timeout", "30"],
-      environment: ["SUPACODE_SOCKET_PATH": socketPath]
+      environment: ["SUPACODE_SOCKET_PATH": socketPath, "KAGE_SOCKET_DIRECTORY": directory, "HOME": directory]
     )
 
     #expect(run.exitCode == 0, "CLI failed: \(run.standardError)")
@@ -42,27 +42,17 @@ struct SocketLivenessCLITests {
 
   @Test(.timeLimit(.minutes(3)))
   func socketListingUsesEPermAwareLiveness() async throws {
-    // `supacode socket` enumerates the real per-uid directory read-only, so
-    // fixture entries are additive and ignore any concurrently running app.
-    // Caveat: a Supacode build predating the EPERM-aware prune sweeping the
-    // directory mid-test would delete `pid-1` and flake this test.
-    let directory = "/tmp/supacode-\(getuid())"
+    let directory = "/tmp/supacode-cli-\(UUID().uuidString)"
     try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
     let livePid = "pid-\(ProcessInfo.processInfo.processIdentifier)"
     let fixtures = ["pid-1", "pid-999999999", "pid-abc", "pid-0", "garbage", livePid]
     for fixture in fixtures {
-      // Pre-clean leftovers from a crashed prior run: nothing else ever
-      // removes a stale `pid-1`, since the EPERM-aware prune keeps it.
-      try? FileManager.default.removeItem(atPath: "\(directory)/\(fixture)")
       try #require(FileManager.default.createFile(atPath: "\(directory)/\(fixture)", contents: nil))
     }
-    defer {
-      for fixture in fixtures {
-        try? FileManager.default.removeItem(atPath: "\(directory)/\(fixture)")
-      }
-    }
+    defer { try? FileManager.default.removeItem(atPath: directory) }
 
-    let run = try await Self.runCLI(arguments: ["socket"], environment: [:])
+    let run = try await Self.runCLI(
+      arguments: ["socket"], environment: ["KAGE_SOCKET_DIRECTORY": directory, "HOME": directory])
 
     #expect(run.exitCode == 0, "CLI failed: \(run.standardError)")
     let listed = run.standardOutput.split(separator: "\n").map(String.init)
