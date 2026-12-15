@@ -14,6 +14,6 @@ ios/KageMobileKit/Projects/ProjectsFeature+Typing.swift	^extension TypingLockFea
 ios/KageMobileKit/Projects/ProjectsFeature+Typing.swift	^extension MacConnectionFeature\.State	d0cc5c1fc35e6ce6fee9a25a32c9cb4ec8573644053a72dcbc13f167e626837b
 ios/KageMobileKit/Typing/Views/TypingSessionView.swift	^final class TypingKeyboard \{	7f35ff28e04d5882cd65001a8eeab9d0de920b3a32293dee6227e7472c4fe1cd
 ios/KageMobileKit/Typing/Views/Presentations.swift	^enum Presentations \{	073cf16aed0071739616ff67c770a8bb5de3bcdf6aea94745b504277728af34b
-ios/KageMobileKit/Typing/Views/TerminalTypingView.swift	^final class TerminalTypingView: UIView \{	423876a96daae7ae25ddd24a5ca5f85fc680868c70e6bdb52e477709913b8ac3
+ios/KageMobileKit/Typing/Views/TerminalTypingView.swift	^final class TerminalTypingView: UIView \{	7b69b972d587981e1781f2b0c986cd1d46544072bce7d3097d541beb9fed25fd
 ios/KageMobileKit/Typing/Views/TerminalTypingView+TextInput.swift	^extension TerminalTypingView: UITextInput \{	351204fd528a840c09ce0a8deb0bdc5bae9f09e802ffd2c0f4270154cb0c7121
-ios/KageMobileKit/Typing/Views/KeyPressWatch.swift	^final class KeyPressWatch: UIGestureRecognizer \{	c69951728648cbea4596f8974f2f9ccfa978d071190b5aa2d10c3cc72bb2050e
+ios/KageMobileKit/Typing/Views/KeyPressWatch.swift	^final class KeyPressWatch: UIGestureRecognizer \{	1ecc886f9fbe2e432118a34f35d41730b21c1fc7cc2b3c1bfbd9640ba610f49b

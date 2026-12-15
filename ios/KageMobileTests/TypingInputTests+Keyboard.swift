@@ -32,8 +32,8 @@ final class KeyboardedTerminal {
 
   nonisolated deinit {}
 
-  func press(_ key: KeyPresses.Key, holding modifier: KeyPresses.Key? = nil) throws {
-    try KeyPresses.press(key, holding: modifier, in: window.window)
+  func press(_ key: KeyPresses.Key, holding modifiers: [KeyPresses.Key] = []) throws {
+    try KeyPresses.press(key, holding: modifiers, in: window.window)
   }
 
   func becomes(_ condition: () -> Bool) async -> Bool { await window.becomes(condition) }
@@ -46,9 +46,9 @@ final class KeyboardedTerminal {
 
   /// Presses the key, and an arrow after it, which comes once nothing before it waits any more. Nil when it never does.
   /// An accent that waits for its letter takes the arrow instead.
-  func inputs(for key: KeyPresses.Key, holding modifier: KeyPresses.Key? = nil) async throws -> [TypingInput]? {
+  func inputs(for key: KeyPresses.Key, holding modifiers: [KeyPresses.Key] = []) async throws -> [TypingInput]? {
     let before = typing.inputs.count
-    try press(key, holding: modifier)
+    try press(key, holding: modifiers)
     try press(.down)
     let arrives = await becomes {
       !typing.view.composed.isEmpty || typing.inputs.count > before && typing.inputs.last.map(Self.isArrow) == true
@@ -72,14 +72,21 @@ struct MacKeys {
     /// Its accent waits for the next key.
     var isDead: Bool { sent.allSatisfy(\.isEmpty) }
 
-    /// What the app sends with no modes set where that isn't the Mac's: xterm's byte for Ctrl-I, Ctrl-M and Ctrl-[,
-    /// which Ghostty tells from Tab, Return and Esc unasked, and Ctrl-§, for which the Mac's U.S. layout has a "0".
-    var sentWithoutModes: String {
+    /// What the app sends where that isn't the Mac's. Without the Kitty keyboard protocol: xterm's byte for Ctrl-I,
+    /// Ctrl-M and Ctrl-[, which Ghostty tells from Tab, Return and Esc unasked, and Ctrl-§, for which the Mac's U.S.
+    /// layout has a "0". Keypad Enter with Shift, where the Kitty keyboard protocol reports alternate keys, has none:
+    /// the Mac's alternate "3" is the ETX macOS writes for it.
+    func expected(modes: [String]) -> [String] {
       let others = [
         "\\u{1b}[105;5u": "\\u{9}", "\\u{1b}[109;5u": "\\u{d}", "\\u{1b}[91;5u": "\\u{1b}",
         "\\u{1b}[167;5u": "\\u{1b}[167;5u",
       ]
-      return others[sent[1]] ?? sent[0]
+      return zip(modes, sent).map { modes, sent in
+        guard !modes.contains("[=") else {
+          return usage == .keypadEnter ? sent.replacing("57414:3;", with: "57414;") : sent
+        }
+        return others[self.sent[1]] ?? sent
+      }
     }
   }
 
@@ -91,7 +98,9 @@ struct MacKeys {
     let rows = try String(contentsOf: file, encoding: .utf8).split(separator: "\n").map {
       $0.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
     }
-    modes = try #require(rows.first).dropFirst(3).map { $0 == "legacy" ? "" : "\u{1B}[\($0)u" }
+    modes = try #require(rows.first).dropFirst(3).map {
+      ["legacy": "", "keypad": "\u{1B}=\u{1B}[?1035l"][$0] ?? "\u{1B}[\($0)u"
+    }
     keys = try rows.filter { $0[0] == layout }.map {
       let usage = try #require(Int($0[1], radix: 16).flatMap(KeyPresses.Key.init(rawValue:)))
       return Key(usage: usage, held: $0[2], sent: Array($0[3...]))
@@ -106,8 +115,11 @@ struct MacKeys {
 }
 
 extension TypingInputTests {
-  private static let held: [(String, KeyPresses.Key?)] = [
-    ("plain", nil), ("shift", .shift), ("option", .option), ("ctrl", .control),
+  private static let held: [(String, [KeyPresses.Key])] = [
+    ("plain", []), ("shift", [.shift]), ("option", [.option]), ("ctrl", [.control]),
+  ]
+  private static let heldTogether: [(String, [KeyPresses.Key])] = [
+    ("option-shift", [.option, .shift]), ("ctrl-shift", [.control, .shift]),
   ]
 
   @Test(.timeLimit(.minutes(5)), arguments: ["US", "German"]) @MainActor
@@ -115,26 +127,26 @@ extension TypingInputTests {
     let terminal = try await KeyboardedTerminal(layout: layout)
     var waiting: [String] = []
     for usage in (0x04...0xDD).compactMap(KeyPresses.Key.init(rawValue:)) {
-      for (name, modifier) in Self.held where try await terminal.inputs(for: usage, holding: modifier) == nil {
+      for (name, modifiers) in Self.held where try await terminal.inputs(for: usage, holding: modifiers) == nil {
         waiting.append("\(String(usage.rawValue, radix: 16)) \(name)")
       }
     }
     #expect(waiting.isEmpty, "\(waiting.count) keys: \(waiting.joined(separator: ", "))")
   }
 
-  @Test(.timeLimit(.minutes(5)), arguments: ["US", "German"]) @MainActor
+  @Test(.timeLimit(.minutes(10)), arguments: ["US", "German"]) @MainActor
   func aKeyThatWritesSendsWhatTheMacSends(layout: String) async throws {
     let terminal = try await KeyboardedTerminal(layout: layout)
     let mac = try MacKeys(layout: layout)
     let screens = mac.modes.map(Self.screen)
     var different: [String] = []
-    for (name, modifier) in Self.held {
+    for (name, modifiers) in Self.held + Self.heldTogether {
       for key in mac.keys where key.held == name && !key.isDead {
-        let inputs = try await terminal.inputs(for: key.usage, holding: modifier)
+        let inputs = try await terminal.inputs(for: key.usage, holding: modifiers)
         let sent = screens.map { screen in
           inputs.map { MacKeys.readable($0.map(screen.bytes).reduce(Data(), +)) } ?? "never"
         }
-        guard sent != [key.sentWithoutModes] + key.sent.dropFirst() else { continue }
+        guard sent != key.expected(modes: mac.modes) else { continue }
         different.append("\(String(key.usage.rawValue, radix: 16)) \(name): \(sent), the Mac \(key.sent)")
       }
     }
@@ -155,6 +167,33 @@ extension TypingInputTests {
       await terminal.becomes { terminal.typing.inputs.last == .key(TerminalKey(.character("1"), position: .keyboard1)) }
     )
     #expect(terminal.typing.inputs.count == 3)
+  }
+
+  @Test(.timeLimit(.minutes(1))) @MainActor
+  func optionWithShiftSendsWhatShiftAloneWritesOnTheLayoutInUse() async throws {
+    let terminal = try await KeyboardedTerminal(layout: "German")
+    let screen = Self.screen("")
+    let sent = { (inputs: [TypingInput]?) in inputs.map { MacKeys.readable($0.map(screen.bytes).reduce(Data(), +)) } }
+    #expect(sent(try await terminal.inputs(for: .keyboard7, holding: [.shift])) == "/")
+    #expect(sent(try await terminal.inputs(for: .keyboard7, holding: [.option, .shift])) == "\\u{1b}/")
+    #expect(sent(try await terminal.inputs(for: .keyboard7, holding: [.control, .shift])) == "\\u{1f}")
+    KeyPresses.use(layout: "US")
+    var tries = 0
+    while try await sent(terminal.inputs(for: .keyboardY)) != "y" {
+      tries += 1
+      try #require(tries < 100, "the layout doesn't change")
+    }
+    #expect(sent(try await terminal.inputs(for: .keyboard7, holding: [.option, .shift])) == "\\u{1b}&")
+  }
+
+  @Test(.timeLimit(.minutes(1))) @MainActor
+  func optionWithShiftOnAKeyNotPressedWithShiftAloneYetIsWrongOnOtherLayouts() async throws {
+    let terminal = try await KeyboardedTerminal(layout: "German")
+    let screen = Self.screen("")
+    let sent = try await terminal.inputs(for: .keyboard7, holding: [.option, .shift])
+    withKnownIssue("UIKit doesn't say what Shift alone writes; the U.S. layout's shifted 7 stands in") {
+      #expect(sent.map { MacKeys.readable($0.map(screen.bytes).reduce(Data(), +)) } == "\\u{1b}/")
+    }
   }
 
   @Test @MainActor

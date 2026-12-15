@@ -24,6 +24,14 @@ final class KeyPressWatch: UIGestureRecognizer {
 
   static let delete = "\u{8}"
 
+  /// UIKit doesn't say which layout is in use: a key that writes something else alone, or with Shift alone, than when
+  /// it was last pressed means another one.
+  private var written: [UIKeyboardHIDUsage: (alone: String, withShift: String?)] = [:]
+
+  func shifted(_ key: HardwareKey) -> String? {
+    written[key.usage].flatMap { $0.alone == key.unmodified ? $0.withShift : nil }
+  }
+
   /// Whether what the text system writes now can come from the last press: a repeat may follow a key just let go of.
   func lastMayWrite(at now: TimeInterval = CACurrentMediaTime()) -> Bool {
     guard let last else { return false }
@@ -45,12 +53,25 @@ final class KeyPressWatch: UIGestureRecognizer {
 
   private func count(_ event: UIEvent) {
     for press in (event as? UIPressesEvent)?.allPresses ?? [] where press.phase == .began {
+      if let key = press.key { learn(HardwareKey(key)) }
       guard press !== last || press.timestamp != lastBegan, let key = press.key, HardwareKey(key).repeats
       else { continue }
       presses += 1
       (textBeforeLast, textOfLast) = (textOfLast, Self.text(of: key))
       (last, lastBegan) = (press, press.timestamp)
     }
+  }
+
+  private func learn(_ key: HardwareKey) {
+    let isShiftAlone =
+      key.modifiers.subtracting(.numericPad) == .shift && key.characters.count == 1
+      && HardwareKey.isWritten(key.characters)
+    if let seen = written[key.usage],
+      seen.alone != key.unmodified || isShiftAlone && seen.withShift.map({ $0 != key.characters }) == true
+    {
+      written = [:]
+    }
+    written[key.usage] = (key.unmodified, isShiftAlone ? key.characters : written[key.usage]?.withShift)
   }
 
   private static func text(of key: UIKey) -> String {

@@ -9,16 +9,23 @@ extension TypingInputTests {
     var name: String
     var usage: UIKeyboardHIDUsage
     var unmodified: String
+    var characters: String?
     var modifiers: UIKeyModifierFlags = []
+    var shifted: String?
     var key: TerminalKey?
 
     var testDescription: String { name }
-    var hardware: HardwareKey { HardwareKey(usage: usage, unmodified: unmodified, modifiers: modifiers) }
+    var hardware: HardwareKey {
+      var key = HardwareKey(usage: usage, unmodified: unmodified, modifiers: modifiers)
+      key.characters = characters ?? unmodified
+      key.shifted = shifted
+      return key
+    }
   }
 
   static let presses = [
     Press(name: "Return", usage: .keyboardReturnOrEnter, unmodified: "\r", key: TerminalKey(.enter)),
-    Press(name: "Enter", usage: .keypadEnter, unmodified: "\r", key: TerminalKey(.enter)),
+    Press(name: "Enter", usage: .keypadEnter, unmodified: "\r", key: TerminalKey(.keypadEnter)),
     Press(
       name: "Shift-Return", usage: .keyboardReturnOrEnter, unmodified: "\r", modifiers: .shift,
       key: TerminalKey(.enter, .shift)),
@@ -63,14 +70,35 @@ extension TypingInputTests {
       name: "Control-Space", usage: .keyboardSpacebar, unmodified: " ", modifiers: .control,
       key: TerminalKey(.character(" "), .control, position: .keyboardSpacebar)),
     Press(
-      name: "Control-Underscore", usage: .keyboardHyphen, unmodified: "-", modifiers: [.control, .shift],
+      name: "Control-Underscore", usage: .keyboardHyphen, unmodified: "-", characters: "\u{1F}",
+      modifiers: [.control, .shift],
       key: TerminalKey(.character("-"), [.control, .shift], shifted: "_", position: .keyboardHyphen)),
+    Press(
+      name: "Control-Shift-7 on a German layout", usage: .keyboard7, unmodified: "7", characters: "/",
+      modifiers: [.control, .shift],
+      key: TerminalKey(.character("7"), [.control, .shift], shifted: "/", position: .keyboard7)),
+    Press(
+      name: "Control-Shift-1 on a U.S. layout, which writes 1", usage: .keyboard1, unmodified: "1", characters: "1",
+      modifiers: [.control, .shift], shifted: "!",
+      key: TerminalKey(.character("1"), [.control, .shift], position: .keyboard1)),
+    Press(
+      name: "Control-Shift-# on a German layout, after Shift-# wrote '", usage: .keyboardNonUSPound, unmodified: "#",
+      characters: "\u{1E}", modifiers: [.control, .shift], shifted: "'",
+      key: TerminalKey(.character("#"), [.control, .shift], shifted: "'", position: .keyboardNonUSPound)),
     Press(
       name: "Option-E, a dead key elsewhere", usage: .keyboardE, unmodified: "e", modifiers: .alternate,
       key: TerminalKey(.character("e"), .option, position: .keyboardE)),
     Press(
       name: "Option-Shift-Period", usage: .keyboardPeriod, unmodified: ".", modifiers: [.alternate, .shift],
       key: TerminalKey(.character("."), [.option, .shift], shifted: ">", position: .keyboardPeriod)),
+    Press(
+      name: "Option-Shift-7 on a German layout, after Shift-7 wrote /", usage: .keyboard7, unmodified: "7",
+      characters: "\\", modifiers: [.alternate, .shift], shifted: "/",
+      key: TerminalKey(.character("7"), [.option, .shift], shifted: "/", position: .keyboard7)),
+    Press(
+      name: "Option-Shift-ß on a German layout, after Shift-ß wrote ?", usage: .keyboardHyphen, unmodified: "\u{DF}",
+      characters: "\u{2D9}", modifiers: [.alternate, .shift], shifted: "?",
+      key: TerminalKey(.character("\u{DF}"), [.option, .shift], shifted: "?", position: .keyboardHyphen)),
     Press(
       name: "Option-Shift-B on a Dvorak layout", usage: .keyboardN, unmodified: "b", modifiers: [.alternate, .shift],
       key: TerminalKey(.character("b"), [.option, .shift], shifted: "B", position: .keyboardN)),
@@ -120,11 +148,14 @@ extension TypingInputTests {
     #expect(typing.inputs.count == 4)
   }
 
-  @Test @MainActor
-  func aKeyPressedAfterACharacterIsSentAfterItThoughTheTextSystemTakesItsTime() {
+  @Test(arguments: [(UIKeyboardHIDUsage.keyboardReturnOrEnter, TerminalKey.Code.enter), (.keypadEnter, .keypadEnter)])
+  @MainActor
+  func aKeyPressedAfterACharacterIsSentAfterItThoughTheTextSystemTakesItsTime(
+    usage: UIKeyboardHIDUsage, code: TerminalKey.Code
+  ) {
     let typing = TypedInto()
     let one = HardwareKey(usage: .keyboard1, unmodified: "1", modifiers: [])
-    let enter = HardwareKey(usage: .keyboardReturnOrEnter, unmodified: "\r", modifiers: [])
+    let enter = HardwareKey(usage: usage, unmodified: "\r", modifiers: [])
     #expect(!typing.view.pressed(one))
     #expect(typing.view.pressed(enter))
     #expect(!typing.view.pressed(one))
@@ -132,7 +163,7 @@ extension TypingInputTests {
     #expect(typing.inputs.isEmpty, "Return overtakes the character before it")
     typing.view.insertText("")
     #expect(typing.inputs.isEmpty, "an empty text is taken for the character")
-    let typed = [TypingInput.key(TerminalKey(.character("1"), position: .keyboard1)), .key(TerminalKey(.enter))]
+    let typed = [TypingInput.key(TerminalKey(.character("1"), position: .keyboard1)), .key(TerminalKey(code))]
     typing.view.insertText("1")
     #expect(typing.inputs == typed)
     typing.view.insertText("1")
@@ -144,6 +175,36 @@ extension TypingInputTests {
     typing.view.isUnlocked = true
     typing.view.insertText("1")
     #expect(typing.inputs == typed + typed + [.key(.typed("1"))], "a key pressed before typing locked is kept")
+  }
+
+  @Test(.timeLimit(.minutes(1))) @MainActor
+  func everyKeyWaitsForTheCharactersBeforeItAtMostATenthOfASecondFromItsOwnPress() async throws {
+    let window = try ShownWindow(Color.clear)
+    let (typing, clock) = (TypedInto(), ManualClock())
+    typing.view.clock = clock
+    window.window.addSubview(typing.view)
+    let step = Duration.milliseconds(30)
+    let two = HardwareKey(usage: .keyboard2, unmodified: "2", modifiers: [])
+    let enter = HardwareKey(usage: .keyboardReturnOrEnter, unmodified: "\r", modifiers: [])
+    let down = HardwareKey(usage: .keyboardDownArrow, unmodified: UIKeyCommand.inputDownArrow, modifiers: [])
+    #expect(!typing.view.pressed(two))
+    try #require(await clock.hasSleeper())
+    clock.advance(by: TerminalTypingView.longestWaitForText - .milliseconds(10))
+    #expect(typing.view.pressed(enter) && typing.view.released(enter))
+    for _ in ["the key", "its repeat"] { try #require(await clock.hasSleeper()) }
+    clock.advance(by: .milliseconds(10))
+    let goesEarly = await window.becomes(within: 0.5) { !typing.inputs.isEmpty }
+    #expect(!goesEarly, "Return goes before its own tenth of a second is over")
+    clock.advance(by: .milliseconds(20))
+    for number in 1...3 {
+      if number > 1 { clock.advance(by: step) }
+      #expect(typing.view.pressed(down) && typing.view.released(down))
+      for _ in ["the key", "its repeat"] { try #require(await clock.hasSleeper()) }
+    }
+    #expect(typing.inputs.isEmpty)
+    clock.advance(by: .milliseconds(10))
+    let sent = [TypingInput.key(TerminalKey(.enter))] + Array(repeating: .key(TerminalKey(.down)), count: 3)
+    #expect(await window.becomes { typing.inputs == sent }, "\(typing.inputs)")
   }
 
   @Test(.timeLimit(.minutes(1))) @MainActor
@@ -340,6 +401,39 @@ extension TypingInputTests {
     #expect(clock.advance(by: TerminalTypingView.repeatInterval) == 0)
     #expect(typing.view.released(down) && typing.view.pressed(down))
     #expect(typing.inputs.count == 2)
+  }
+
+  @Test(.timeLimit(.minutes(1))) @MainActor
+  func eachQuickKeySendsItsOwnKey() async throws {
+    let shown = try ShownTyping(TypingContent(lock: .unlocked, isReady: true))
+    let accessibility = AccessibilityClient(shown.window)
+    let screen = Self.screen("")
+    let keys = ["1": "1", "2": "2", "3": "3", "Escape": "\u{1B}", "Return": "\r", "Control C": "\u{03}"]
+    for (name, sent) in keys.sorted(by: { $0.key < $1.key }) {
+      let before = shown.model.inputs.count
+      #expect(await accessibility.finds(name)?.accessibilityActivate() == true, "\(name)")
+      let inputs = shown.model.inputs[before...]
+      #expect(inputs.count == 1, "\(name): \(inputs)")
+      #expect(inputs.map(screen.bytes).reduce(Data(), +) == Data(sent.utf8), "\(name)")
+    }
+  }
+
+  @Test(.timeLimit(.minutes(1)), arguments: [true, false]) @MainActor
+  func theComposeBarSendsExactlyWhatWasTyped(pressesReturn: Bool) async throws {
+    let shown = try ShownTyping(TypingContent(lock: .unlocked, isReady: true))
+    let field = try #require(shown.window.first(UITextView.self))
+    let typed = "  two  spaces\n\nand a blank line, then spaces \t\n  "
+    field.insertText(typed)
+    #expect(shown.model.draft == typed)
+    let send = try #require(await AccessibilityClient(shown.window).finds("Send"))
+    if pressesReturn {
+      #expect(send.accessibilityActivate())
+    } else {
+      let insert = try #require(send.accessibilityCustomActions?.first { $0.name == "Insert Without Return" })
+      #expect(insert.actionHandler?(insert) == true)
+    }
+    #expect(await shown.window.becomes { !shown.model.inputs.isEmpty })
+    #expect(shown.model.inputs == [.paste(typed, pressesReturn: pressesReturn)])
   }
 
   @Test(.timeLimit(.minutes(1))) @MainActor

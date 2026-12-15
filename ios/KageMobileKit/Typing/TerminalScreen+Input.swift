@@ -37,6 +37,9 @@ extension TerminalEngine {
 
   private func encode(_ key: TerminalKey) -> Data {
     let sent = ghosttyEncoding(key)
+    if let unshifted = key.withoutItsShiftedText, sent == Data([0x1B] + key.text.utf8) {
+      return ghosttyEncoding(unshifted)
+    }
     guard let twin = key.keyWithTheSameByte, isCSIu(sent), !usesKittyKeyboard else { return sent }
     return ghosttyEncoding(twin)
   }
@@ -100,6 +103,15 @@ extension TerminalKey {
     return TerminalKey(twin, modifiers.subtracting(.control))
   }
 
+  /// Ghostty on the Mac sends ESC and the key's unshifted character for Option with a shifted character outside
+  /// ASCII, where Option is Alt.
+  fileprivate var withoutItsShiftedText: TerminalKey? {
+    guard modifiers.contains(.option), let shifted, shifted.utf8.count > 1 else { return nil }
+    var key = self
+    key.shifted = nil
+    return key
+  }
+
   fileprivate var text: String {
     switch code {
     case .text(let text): text
@@ -116,6 +128,7 @@ extension TerminalKey {
   fileprivate var ghosttyKey: GhosttyKey {
     switch code {
     case .enter: GHOSTTY_KEY_ENTER
+    case .keypadEnter: GHOSTTY_KEY_NUMPAD_ENTER
     case .tab: GHOSTTY_KEY_TAB
     case .escape: GHOSTTY_KEY_ESCAPE
     case .delete: GHOSTTY_KEY_BACKSPACE

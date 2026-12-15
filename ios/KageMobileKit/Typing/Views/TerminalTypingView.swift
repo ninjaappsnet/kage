@@ -46,6 +46,7 @@ final class TerminalTypingView: UIView {
   private var passes: MainLoopPasses?
   private var held: Set<UIKeyboardHIDUsage> = []
   private struct Press {
+    var id = UUID()
     var key: HardwareKey
     /// Nil while the text system has still to write it.
     var typed: TypingInput?
@@ -60,7 +61,7 @@ final class TerminalTypingView: UIView {
   /// The last key pressed in this view, until it is let go of for good: by a session that didn't take it, by a cover.
   private var lastPress: (number: Int, press: Press)?
   private var watch: KeyPressWatch?
-  private var textWait: Task<Void, Never>?
+  private var textWaits: [UUID: Task<Void, Never>] = [:]
   private var repeating: (usage: UIKeyboardHIDUsage, task: Task<Void, Never>)?
 
   init(clock: any Clock<Duration> = ContinuousClock()) {
@@ -106,7 +107,9 @@ final class TerminalTypingView: UIView {
   }
 
   override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
-    let rest = presses.filter { $0.key.map { !pressed(HardwareKey($0), hasTextSystem: inputDelegate != nil) } ?? true }
+    let rest = presses.filter { press in
+      press.key.map { !pressed(withShift(HardwareKey($0)), hasTextSystem: inputDelegate != nil) } ?? true
+    }
     if !rest.isEmpty { super.pressesBegan(rest, with: event) }
   }
 
@@ -141,7 +144,7 @@ final class TerminalTypingView: UIView {
     guard isUnlocked, typed != nil || key.text != nil else { return false }
     unsent.append(press)
     sendKeys()
-    waitForText()
+    waitForText(for: press)
     guard typed != nil else { return false }
     held.insert(key.usage)
     if terminalKey != nil { repeating = (key.usage, repeatedly(press)) }
@@ -224,14 +227,31 @@ final class TerminalTypingView: UIView {
 
   var isWaitingForText: Bool { unsent.contains { !$0.isLate } }
 
-  private func waitForText() {
-    guard isWaitingForText else { return }
-    textWait?.cancel()
-    textWait = Task { [weak self, clock] in
-      guard (try? await clock.sleep(for: Self.longestWaitForText)) != nil, let self else { return }
-      for place in unsent.indices where unsent[place].typed == nil { unsent[place].isLate = true }
-      sendKeys()
+  private func waitForText(for press: Press) {
+    let id = press.id
+    guard unsent.contains(where: { $0.id == id }) else { return }
+    textWaits[id] = Task { [weak self, clock] in
+      let isOver = (try? await clock.sleep(for: Self.longestWaitForText)) != nil
+      guard let self else { return }
+      textWaits[id] = nil
+      if isOver { stopWaiting(for: id) }
     }
+  }
+
+  private func stopWaiting(for id: UUID) {
+    guard let place = unsent.firstIndex(where: { $0.id == id }),
+      unsent[place].typed != nil || !unsent[(place + 1)...].contains(where: { $0.typed != nil })
+    else { return }
+    for earlier in unsent.indices.prefix(through: place) where unsent[earlier].typed == nil {
+      unsent[earlier].isLate = true
+    }
+    sendKeys()
+  }
+
+  private func withShift(_ key: HardwareKey) -> HardwareKey {
+    var key = key
+    key.shifted = watch?.shifted(key)
+    return key
   }
 
   private func repeatedly(_ press: Press) -> Task<Void, Never> {
@@ -252,7 +272,8 @@ final class TerminalTypingView: UIView {
   private func stopTyping() {
     stopRepeating()
     lastPress = nil
-    textWait?.cancel()
+    textWaits.values.forEach { $0.cancel() }
+    textWaits = [:]
     unsent = []
     guard !composed.isEmpty else { return }
     inputDelegate?.textWillChange(self)

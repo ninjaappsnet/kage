@@ -4,6 +4,7 @@ import UIKit
 struct TerminalKey: Equatable, Sendable {
   enum Code: Hashable, Sendable {
     case enter
+    case keypadEnter
     case tab
     case escape
     case delete

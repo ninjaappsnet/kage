@@ -41,6 +41,8 @@ struct Held {
     Held(name: "plain", carbon: 0, ghostty: 0), Held(name: "shift", carbon: shiftKey, ghostty: GHOSTTY_MODS_SHIFT),
     Held(name: "option", carbon: 0, ghostty: GHOSTTY_MODS_ALT),
     Held(name: "ctrl", carbon: controlKey, ghostty: GHOSTTY_MODS_CTRL),
+    Held(name: "option-shift", carbon: shiftKey, ghostty: GHOSTTY_MODS_ALT | GHOSTTY_MODS_SHIFT),
+    Held(name: "ctrl-shift", carbon: controlKey | shiftKey, ghostty: GHOSTTY_MODS_CTRL | GHOSTTY_MODS_SHIFT),
   ]
 }
 
@@ -75,6 +77,7 @@ struct Key {
       Key(usage: 0x55, keyCode: 67, ghostty: GHOSTTY_KEY_NUMPAD_MULTIPLY),
       Key(usage: 0x56, keyCode: 78, ghostty: GHOSTTY_KEY_NUMPAD_SUBTRACT),
       Key(usage: 0x57, keyCode: 69, ghostty: GHOSTTY_KEY_NUMPAD_ADD),
+      Key(usage: 0x58, keyCode: 76, ghostty: GHOSTTY_KEY_NUMPAD_ENTER),
       Key(usage: 0x62, keyCode: 82, ghostty: GHOSTTY_KEY_NUMPAD_0),
       Key(usage: 0x63, keyCode: 65, ghostty: GHOSTTY_KEY_NUMPAD_DECIMAL),
       Key(usage: 0x64, keyCode: 10, ghostty: GHOSTTY_KEY_INTL_BACKSLASH),
@@ -143,7 +146,7 @@ extension String {
   }
 }
 
-let modes = [("legacy", "")] + [1, 5, 9, 31].map { ("=\($0)", "\u{1B}[=\($0)u") }
+let modes = [("legacy", "")] + [1, 5, 9, 31].map { ("=\($0)", "\u{1B}[=\($0)u") } + [("keypad", "\u{1B}=\u{1B}[?1035l")]
 print((["layout", "usage", "held"] + modes.map(\.0)).joined(separator: "\t"))
 for layout in ["US", "German"].map(Layout.init) {
   for held in Held.sets {

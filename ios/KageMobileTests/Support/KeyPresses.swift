@@ -18,10 +18,14 @@ enum KeyPresses {
   private typealias Address = @convention(c) (CFTypeRef, UInt32, Bool, Bool, CFString?, CFTimeInterval, Float) -> Void
 
   static func press(_ key: Key, holding modifier: Key? = nil, in window: UIWindow) throws {
-    if let modifier { try send(modifier, isDown: true, to: window) }
+    try press(key, holding: modifier.map { [$0] } ?? [], in: window)
+  }
+
+  static func press(_ key: Key, holding modifiers: [Key], in window: UIWindow) throws {
+    for modifier in modifiers { try send(modifier, isDown: true, to: window) }
     try send(key, isDown: true, to: window)
     try send(key, isDown: false, to: window)
-    if let modifier { try send(modifier, isDown: false, to: window) }
+    for modifier in modifiers.reversed() { try send(modifier, isDown: false, to: window) }
   }
 
   static func hold(_ key: Key, in window: UIWindow) throws { try send(key, isDown: true, to: window) }

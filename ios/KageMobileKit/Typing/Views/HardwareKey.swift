@@ -8,6 +8,7 @@ struct HardwareKey: Equatable {
   /// What it writes with them. Empty for a dead key, whose accent waits for the next key.
   var characters: String
   var modifiers: UIKeyModifierFlags
+  var shifted: String?
 }
 
 extension HardwareKey {
@@ -28,6 +29,13 @@ extension HardwareKey {
     }
     let text = characters.isEmpty ? unmodified : characters
     return Self.isWritten(text) ? text : nil
+  }
+
+  /// UIKit gives what Option makes the key write, or with Control a control character, but never what Shift alone
+  /// makes it write: that is known only from an earlier press with Shift alone.
+  var writtenWithShift: Character? {
+    [modifiers.contains(.alternate) ? nil : characters, shifted].lazy.compactMap { $0 }
+      .first { $0.count == 1 && Self.isWritten($0) }?.first
   }
 
   static func isWritten(_ text: String) -> Bool {
@@ -56,7 +64,7 @@ extension TerminalKey {
     else { return nil }
     self.init(
       .character(character), modifiers,
-      shifted: modifiers.contains(.shift) ? Self.shifted(character, USKeyboard.characters[key.usage]) : nil,
+      shifted: modifiers.contains(.shift) ? Self.shifted(character, key) : nil,
       position: key.usage)
   }
 
@@ -72,7 +80,7 @@ extension TerminalKey {
   }
 
   private static let codes: [UIKeyboardHIDUsage: Code] = [
-    .keyboardReturnOrEnter: .enter, .keypadEnter: .enter, .keyboardTab: .tab, .keyboardEscape: .escape,
+    .keyboardReturnOrEnter: .enter, .keypadEnter: .keypadEnter, .keyboardTab: .tab, .keyboardEscape: .escape,
     .keyboardDeleteOrBackspace: .delete, .keyboardDeleteForward: .forwardDelete, .keyboardUpArrow: .up,
     .keyboardDownArrow: .down, .keyboardLeftArrow: .left, .keyboardRightArrow: .right, .keyboardHome: .home,
     .keyboardEnd: .end, .keyboardPageUp: .pageUp, .keyboardPageDown: .pageDown,
@@ -81,10 +89,12 @@ extension TerminalKey {
   private static let shiftedPunctuation = Dictionary(
     uniqueKeysWithValues: zip("1234567890-=[]\\;'`,./", "!@#$%^&*()_+{}|:\"~<>?"))
 
-  private static func shifted(_ character: Character, _ position: Character?) -> Character? {
-    if character == position, let shifted = shiftedPunctuation[character] { return shifted }
+  private static func shifted(_ character: Character, _ key: HardwareKey) -> Character? {
     let uppercase = character.uppercased()
-    return uppercase.count == 1 ? uppercase.first.flatMap { $0 == character ? nil : $0 } : nil
+    let shifted =
+      key.writtenWithShift ?? (character == USKeyboard.characters[key.usage] ? shiftedPunctuation[character] : nil)
+      ?? (uppercase.count == 1 ? uppercase.first : nil)
+    return shifted == character ? nil : shifted
   }
 }
 

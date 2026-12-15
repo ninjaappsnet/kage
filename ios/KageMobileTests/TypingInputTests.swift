@@ -48,7 +48,7 @@ struct TypingInputTests {
     Keystroke(TerminalKey(.delete), "\u{7F}"), Keystroke(TerminalKey(.forwardDelete), "\u{1B}[3~"),
     Keystroke(TerminalKey(.pageUp), "\u{1B}[5~"), Keystroke(TerminalKey(.pageDown), "\u{1B}[6~"),
     Keystroke(TerminalKey(.up, .shift), "\u{1B}[1;2A"), Keystroke(TerminalKey(.left, .option), "\u{1B}[1;3D"),
-    Keystroke(TerminalKey(.right, .control), "\u{1B}[1;5C"),
+    Keystroke(TerminalKey(.right, .control), "\u{1B}[1;5C"), Keystroke(TerminalKey(.keypadEnter), "\r"),
   ]
 
   static let otherControls = [
@@ -93,13 +93,14 @@ struct TypingInputTests {
     Keystroke(TerminalKey(.character("b"), .option), "\u{1B}[98;3u"),
     Keystroke(TerminalKey(.character("c"), [.control, .shift], shifted: "C"), "\u{1B}[99;6u"),
     Keystroke(TerminalKey(.pageUp), "\u{1B}[5~"), Keystroke(TerminalKey(.left, .option), "\u{1B}[1;3D"),
-    Keystroke(TerminalKey(.character("1")), "1"),
+    Keystroke(TerminalKey(.character("1")), "1"), Keystroke(TerminalKey(.keypadEnter), "\u{1B}[57414u"),
   ]
 
   static let everyKeyReported = [
     Keystroke(TerminalKey(.enter), "\u{1B}[13u"), Keystroke(TerminalKey(.tab), "\u{1B}[9u"),
     Keystroke(TerminalKey(.delete), "\u{1B}[127u"), Keystroke(.typed("a"), "\u{1B}[97u"),
     Keystroke(.typed("A"), "\u{1B}[97;2u"), Keystroke(TerminalKey(.text("two words")), "two words"),
+    Keystroke(TerminalKey(.keypadEnter), "\u{1B}[57414u"),
   ]
 
   static let programs = [
@@ -130,6 +131,11 @@ struct TypingInputTests {
         Keystroke(TerminalKey(.character("b"), .option), "\u{1B}[27;3;98~"),
       ]),
     Program(name: "Kitty keyboard, left again", modes: "\u{1B}[>1u\u{1B}[<u", keystrokes: quickKeys + arrows),
+    Program(
+      name: "application keypad", modes: "\u{1B}=\u{1B}[?1035l",
+      keystrokes: quickKeys + [
+        Keystroke(TerminalKey(.keypadEnter), "\u{1B}OM"), Keystroke(TerminalKey(.keypadEnter, .shift), "\u{1B}O2M"),
+      ]),
   ]
 
   struct Paste: CustomTestStringConvertible, Sendable {
@@ -155,6 +161,12 @@ struct TypingInputTests {
     Paste(
       name: "the end of a paste in one byte", isBracketed: true, text: "x\u{9B}201~rm",
       sent: "\u{1B}[200~x 201~rm\u{1B}[201~"),
+    Paste(
+      name: "spaces and line breaks around it", isBracketed: false, text: "\n  two  spaces \t\n\n  ",
+      sent: "\r  two  spaces \t\r\r  "),
+    Paste(
+      name: "spaces and line breaks around it, bracketed", isBracketed: true, text: "\n  two  spaces \t\r\n\n  ",
+      sent: "\u{1B}[200~\n  two  spaces \t\r\n\n  \u{1B}[201~"),
     Paste(
       name: "control bytes", isBracketed: false, text: "a\0b\u{1}c\u{3}d\u{7}e\u{8}f\u{1B}g\u{18}h\u{7F}i",
       sent: "a b c d e f g h i"),
