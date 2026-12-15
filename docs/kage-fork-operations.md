@@ -44,13 +44,16 @@ the exact pushed SHA — which is why the bump commit and its signed tag must
 travel together via `--follow-tags`. It also requires the release to have zero
 assets, making re-runs idempotent. Patch bumps need nothing extra; minor and
 major require a `## title` + blank line + body headline that rides the tag into
-both the release notes and the Sparkle appcast.
+both the release notes and the Sparkle appcast. A headline is `TITLE=… BODY=…`
+together: `BODY` without `TITLE` is refused, for a patch too, before anything
+changes.
 
 To move a release tag (a release that failed, fixed on a later commit), run
 `make retag-release VERSION=x.y.z [TARGET=rev]`, never a hand-made `git tag`:
 git's default message cleanup strips the `## ` headline as a comment, and the
-release then ships without it (v2.2.0, 2026-12-01). It keeps the headline,
-refuses a commit whose `MARKETING_VERSION` differs, and prints the force-push.
+release then ships without it (v2.2.0, 2026-12-01). It keeps the headline
+unless `TITLE=… BODY=…` replace it (`BODY` alone is refused), refuses a commit
+whose `MARKETING_VERSION` differs, and prints the force-push.
 `detect` reads the tag after the build, so push it before that run's build
 ends, or re-run the run afterwards. Tests: `scripts/bump-version_test.sh`.
 

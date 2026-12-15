@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs bump-version.sh in a throwaway repository with a throwaway SSH signing key.
-# Usage: scripts/bump-version_test.sh [R1|R2|R3|R4|R5]  (no argument runs all)
+# Usage: scripts/bump-version_test.sh [R1|R2|R3|R4|R5|R6|R7]  (no argument runs all)
 set -uo pipefail
 
 script_under_test="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/bump-version.sh"
@@ -219,6 +219,40 @@ test_R5_a_minor_bump_to_a_patch_number_still_needs_a_headline() {
 test_R5_a_patch_bump_gets_a_plain_tag() {
   bump VERSION=2.1.1 || fail "patch bump failed: $(cat "$work/out")"
   [ "$(tag_message v2.1.1)" = "v2.1.1" ] || fail "message is $(tag_message v2.1.1)"
+}
+
+body_needs_title="error: BODY was set without TITLE; pass TITLE=… too, or leave both unset."
+
+test_R6_a_patch_retag_with_body_but_no_title_is_refused() {
+  bump VERSION=2.1.1 TITLE="Fix" BODY="the fix" || fail "setup patch bump failed: $(cat "$work/out")"
+  local tag_object; tag_object="$(git rev-parse refs/tags/v2.1.1)"
+  git cat-file tag v2.1.1 > "$work/tag-before"
+  add_commit later
+  if retag VERSION=2.1.1 BODY="a new body"; then fail "retag with BODY but no TITLE succeeded"; fi
+  grep -qxF -- "$body_needs_title" "$work/out" || fail "error is $(cat "$work/out")"
+  [ "$(git rev-parse refs/tags/v2.1.1)" = "$tag_object" ] || fail "tag object changed"
+  git cat-file tag v2.1.1 > "$work/tag-after"
+  cmp -s "$work/tag-before" "$work/tag-after" || fail "tag message changed: $(tag_message v2.1.1)"
+}
+
+test_R6_a_plain_patch_retag_with_body_but_no_title_is_refused() {
+  bump VERSION=2.1.1 || fail "setup patch bump failed: $(cat "$work/out")"
+  local tag_object; tag_object="$(git rev-parse refs/tags/v2.1.1)"
+  add_commit later
+  if retag VERSION=2.1.1 BODY="a new body"; then fail "retag with BODY but no TITLE succeeded"; fi
+  grep -qxF -- "$body_needs_title" "$work/out" || fail "error is $(cat "$work/out")"
+  [ "$(git rev-parse refs/tags/v2.1.1)" = "$tag_object" ] || fail "tag object changed"
+}
+
+test_R7_a_patch_bump_with_body_but_no_title_is_refused() {
+  local head; head="$(git rev-parse HEAD)"
+  cp Configurations/Project.xcconfig "$work/config-before"
+  if bump VERSION=2.1.1 BODY="the fix"; then fail "patch bump with BODY but no TITLE succeeded"; fi
+  grep -qxF -- "$body_needs_title" "$work/out" || fail "error is $(cat "$work/out")"
+  [ "$(git rev-parse HEAD)" = "$head" ] || fail "HEAD moved"
+  git rev-parse -q --verify refs/tags/v2.1.1 > /dev/null && fail "v2.1.1 was created"
+  cmp -s "$work/config-before" Configurations/Project.xcconfig || fail "config changed: $(cat Configurations/Project.xcconfig)"
+  [ -z "$(git status --porcelain)" ] || fail "tree dirty: $(git status --porcelain)"
 }
 
 ran=0
