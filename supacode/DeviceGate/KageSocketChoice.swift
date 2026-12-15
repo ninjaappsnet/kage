@@ -29,6 +29,9 @@ nonisolated enum KageSocketChoice {
     var errorDescription: String? { message }
   }
 
+  /// Whether a command may use only the socket it was given.
+  static func isPathOnly(_ environment: [String: String]) -> Bool { environment[pathOnlyVariable] == "1" }
+
   static func socket(
     environment: [String: String],
     isAlive: (String) -> Bool,
@@ -36,7 +39,7 @@ nonisolated enum KageSocketChoice {
     launch: () throws -> String
   ) throws -> String {
     if let given = environment[socketPathVariable], isAlive(given) { return given }
-    if environment[pathOnlyVariable] == "1" { throw Failure.notRunning }
+    if isPathOnly(environment) { throw Failure.notRunning }
     let running = try discover()
     if running.count == 1 { return running[0] }
     if running.count > 1 { throw Failure.several(running) }

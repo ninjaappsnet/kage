@@ -22,7 +22,18 @@ nonisolated extension KageSocketChoice {
 
   /// Exits 69 with `Error: Kage isn't running.` unless this command has a Kage to talk to; never launches one.
   static func requireRunningKage() throws {
-    _ = try commandSocket(
+    _ = try runningKageSocket()
+  }
+
+  /// The sockets `kage socket` lists: with `KAGE_SOCKET_PATH_ONLY=1` only the live `SUPACODE_SOCKET_PATH` (else
+  /// `Error: Kage isn't running.` and exit 69, the folder unread), otherwise every running Kage's.
+  static func listedSockets() throws -> [String] {
+    guard isPathOnly(ProcessInfo.processInfo.environment) else { return try SocketDiscovery.listAll() }
+    return [try runningKageSocket()]
+  }
+
+  private static func runningKageSocket() throws -> String {
+    try commandSocket(
       isAlive: SocketDiscovery.isAlive, discover: SocketDiscovery.listAll, launch: { throw Failure.notRunning })
   }
 }
