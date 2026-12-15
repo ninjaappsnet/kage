@@ -60,6 +60,8 @@ Use Kage from an iPhone or iPad: connect to Macs running Kage, see their project
 - From a place that wasn't the last to type, zmx still drops Alt with [ ] O P X ^ _ as the first key, and F3 with Shift, Ctrl or Alt as xterm sends it (the same bytes as a terminal's cursor report).
 - Sessions started by an older Kage keep the old key rule until they end: Esc, Ctrl keys, arrows or text outside ASCII reach them from a second place only after another key was typed there.
 - A photo cut off midway stays incomplete on the Mac for up to 7 days; its path is never pasted.
+- A hardware keyboard on a layout other than U.S.: iOS doesn't say what Shift writes on a key, so Option-Shift on a key not yet pressed with Shift alone in that window sends the U.S. layout's shifted character (German Option-Shift-7 sends ESC & instead of ESC /), and so does Ctrl-Shift where iOS gives a control character. Dead keys with Ctrl or Option, and Ctrl-Option on the U.S. layout's § key, don't match the Mac either. With Option as Meta, a German keyboard can't type @ [ ] { } | \ ~.
+- Where Ghostty and xterm differ (Ctrl-Option with I, M or [, keypad Enter), the app sends what Ghostty sends on the Mac.
 
 ## Slices (one contract each)
 
