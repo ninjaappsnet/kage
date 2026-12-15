@@ -43,6 +43,16 @@ extension TypingLockFeatureTests {
     #expect(typing.written == ["1", "2"])
   }
 
+  @Test(.timeLimit(.minutes(1)))
+  func aWindowAnEarlierTestLeftWithAnAlertTakesNoKeysFromTheNextOne() async throws {
+    try await AppWithMac.leaveWithAnAlertUnderAnOpenMenu()
+    let typing = try await HostedTyping()
+    try typing.tapTerminal()
+    try await typing.cover(with: .files)
+    try typing.press(.down)
+    #expect(try await typing.isUncoveredByEscape(), "Escape went to the window an earlier test left")
+  }
+
   @Test(.timeLimit(.minutes(2)), arguments: [Cover.files, .alertTheAppKnowsNothingAbout])
   func aComposedTextIsNotSentFromUnderACoverAndStaysInItsBar(cover: Cover) async throws {
     let typing = try await HostedTyping()
@@ -213,6 +223,17 @@ extension TypingLockFeatureTests {
     await phone.type(.coverChanged(false))
     #expect(phone.controls.input(.key(TerminalKey(.enter))))
     #expect(phone.typing.texts == ["/tmp/kage/device-1.jpg", "<enter>"])
+  }
+}
+
+extension AppWithMac {
+  fileprivate static func leaveWithAnAlertUnderAnOpenMenu() async throws {
+    let app = try AppWithMac()
+    let reader = AccessibilityClient(app.window)
+    try #require(await app.connects())
+    let forget = try #require(await reader.menuItem("Forget This Mac", inMenuOf: "Options for Studio"))
+    forget.performWithSender(nil, target: nil)
+    try #require(app.state.projects.alert != nil)
   }
 }
 

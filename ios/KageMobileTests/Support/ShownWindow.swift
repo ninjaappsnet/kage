@@ -7,7 +7,7 @@ import UIKit
 @MainActor
 final class ShownWindow {
   let window: UIWindow
-  private let isOwned: Bool
+  private let isOwnWindow: Bool
 
   init(
     _ content: some View, size: CGSize = CGSize(width: 402, height: 874), style: UIUserInterfaceStyle = .light
@@ -20,15 +20,17 @@ final class ShownWindow {
     window.rootViewController = UIHostingController(rootView: content)
     window.isHidden = false
     window.layoutIfNeeded()
-    isOwned = true
+    isOwnWindow = true
   }
 
-  init(showing window: UIWindow) { (self.window, isOwned) = (window, false) }
+  init(showing window: UIWindow) { (self.window, isOwnWindow) = (window, false) }
 
-  /// A window that showed a sheet and goes with its content still in it moves the sheets of later ones off screen.
+  /// UIKit keeps a window alive while a menu in it was never closed, and the next test's keys would go to that window.
   nonisolated deinit {
     MainActor.assumeIsolated {
-      if isOwned { window.rootViewController = nil }
+      guard isOwnWindow else { return }
+      window.isHidden = true
+      window.rootViewController = nil
     }
   }
 
