@@ -11,7 +11,7 @@ struct DeviceGateLogTests {
   func everyConnectionActionAndRefusalIsLogged() async throws {
     let host = try DeviceGateHost()
     defer { host.shutdown() }
-    let device = try host.addDevice(name: "Ahmet's iPhone")
+    let device = try host.addDevice(name: "Ada's iPhone")
     let start = Date()
     _ = try await host.gate("kage1 snapshot", as: device, .view)
     _ = try await host.gate("kage1 pull-request \(DeviceGateHost.encodedWorktreeID) 1 merge", as: device, .view)
@@ -26,7 +26,7 @@ struct DeviceGateLogTests {
         .connected, .action, .connected, .refused, .connected, .refused, .connected, .refused, .connected, .action,
         .connected, .refused,
       ])
-    #expect(entries.allSatisfy { $0.device == "Ahmet's iPhone" && $0.from == "100.64.0.9" })
+    #expect(entries.allSatisfy { $0.device == "Ada's iPhone" && $0.from == "100.64.0.9" })
     #expect(
       entries.map(\.access) == [
         "view", "view", "view", "view", "typing", "typing", "typing", "typing", "typing", "typing", "view", "view",
