@@ -78,10 +78,15 @@ nonisolated final class ShortLivedProcess: Sendable {
 
 nonisolated enum KageCLI {
   private static let inheritedPrefixes = ["SUPACODE", "KAGE_", "ZMX", "SSH_", "XDG_"]
+  static let launchMarkerVariable = "KAGE_LAUNCH_MARKER_PATH"
+
+  /// Where a command that launches Kage writes `open -a Kage` instead, so no test ever starts the app.
+  static func launchMarker(home: String) -> String { home + "/launched" }
 
   static func environment(socketDirectory: String, home: String, _ extra: [String: String] = [:]) -> [String: String] {
     ProcessInfo.processInfo.environment
       .filter { name, _ in !inheritedPrefixes.contains { name.hasPrefix($0) } }
+      .merging([launchMarkerVariable: launchMarker(home: home)]) { _, new in new }
       .merging(extra) { _, new in new }
       .merging(["KAGE_SOCKET_DIRECTORY": socketDirectory, "HOME": home]) { _, new in new }
   }

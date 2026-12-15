@@ -34,6 +34,7 @@ nonisolated enum Dispatcher {
   }
 
   private static func launchApp() throws {
+    if try launchWasRecorded() { return }
     let process = Process()
     process.executableURL = URL(fileURLWithPath: "/usr/bin/open")
     process.arguments = ["-a", "Kage"]

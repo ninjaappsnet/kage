@@ -15,6 +15,7 @@ struct KageSocketPathOnlyCLITests {
       ["host", "notifications", "read", "-w", "worktree"],
       ["host", "pr", "merge", "-w", "worktree"],
       ["worktree", "list"],
+      ["worktree", "focus", "-w", "worktree"],
     ])
   func withoutItsOwnKageACommandFailsAndTheKageInTheFolderReceivesNothing(_ arguments: [String]) async throws {
     let folder = try KageSocketFolder()
