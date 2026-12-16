@@ -48,7 +48,8 @@ let project = Project(
         .external(name: "NIOPosix"),
         .xcframework(path: "../.build/ghostty-vt/ghostty-vt.xcframework"),
         .external(name: "ComposableArchitecture"),
-      ]
+      ],
+      settings: .settings(base: ["OTHER_LDFLAGS": "$(inherited) -all_load"])
     ),
     .target(
       name: "KageMobile",
