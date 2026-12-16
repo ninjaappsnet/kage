@@ -48,6 +48,15 @@ struct HostSnapshotCLITests {
     #expect(supacode.standardOutput.contains("USAGE: supacode"))
   }
 
+  @Test(.timeLimit(.minutes(3)), arguments: ["snapshot", "serve", "claude-tab", "notifications", "pr", "repo", "tab"])
+  func everyEarlierHostCommandIsStillThere(_ name: String) async throws {
+    let run = try await Self.runCLI(arguments: ["host", name, "--help"], environment: [:])
+    #expect(run.exitCode == 0, "\(name): \(run.standardError)")
+    let usage = run.standardOutput.split(separator: "\n").first { $0.hasPrefix("USAGE:") }
+    #expect(
+      usage?.contains(" host \(name) ") == true || usage?.hasSuffix(" host \(name)") == true, "\(run.standardOutput)")
+  }
+
   // MARK: - Helpers.
 
   private struct Run {

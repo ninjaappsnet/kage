@@ -1,0 +1,17 @@
+ios/KageMobileKit/Connection/MacConnectionFeature.swift	^public struct MacConnectionFeature \{	^}$
+ios/KageMobileKit/Projects/ProjectsFeature.swift	^      case \.macPaired\(	^$
+ios/KageMobileKit/Projects/ProjectsFeature.swift	^      case \.macs\(\.element\(let id, \.delegate\(\.disconnected	^$
+ios/KageMobileKit/Projects/ProjectsFeature.swift	^      case \.forgetFinished\(let id, \.success\)	^$
+ios/KageMobileKit/Projects/ProjectsFeature.swift	^  private func add\(	^  }$
+ios/KageMobileKit/Pairing/PairedMac.swift	^  func isSameMac\(	}$
+ios/KageMobileKit/Projects/ProjectsFeature.swift	^      case \.onScreenChanged\(	^$
+ios/KageMobileKit/Projects/ProjectsFeature.swift	^      case \.allowedChanged\(	^$
+ios/KageMobileKit/Projects/ProjectsFeature.swift	^      case \.macsRead\(	^$
+ios/KageMobileKit/Projects/ProjectsFeature.swift	^      case \.tabOpened\(	^$
+ios/KageMobileKit/Projects/ProjectsFeature.swift	^  private func tellEveryMac\(	^  }$
+ios/KageMobileKit/Connection/ConnectionPulse.swift	^struct ConnectionPulse: 	^}$
+ios/KageMobileKit/SSH/LinkTraffic.swift	^final class LinkTraffic: 	^}$
+ios/KageMobileKit/SSH/LinkTraffic.swift	^private final class ArrivalListener: 	^}$
+ios/KageMobileKit/SSH/LinkTraffic.swift	^private final class LargeReadListener: 	^}$
+ios/KageMobileKit/SSH/LinkTraffic.swift	^final class SilenceLimit: 	^}$
+ios/KageMobileKit/SSH/KageSSHConnection.swift	^  func openChannel\(	^  }$

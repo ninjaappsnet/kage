@@ -25,17 +25,23 @@ nonisolated struct HostPullRequestRequest: Equatable, Sendable {
 
   var action: Action
   var worktreeID: String
+  /// The pull request the viewer means; nil from a viewer that only names the worktree.
+  var number: Int?
 
   static let resource = "host-pull-request"
 
   enum Failure: Error, Equatable, Sendable {
     case unknownAction(String)
     case missing(String)
+    case invalidNumber(String)
+    case otherPullRequest
 
     var message: String {
       switch self {
       case .unknownAction(let action): "Unknown pull request action \"\(action)\"."
       case .missing(let field): "Missing \(field)."
+      case .invalidNumber(let number): "Not a pull request number: \"\(number)\"."
+      case .otherPullRequest: "That worktree has another pull request now, so nothing was done."
       }
     }
   }
@@ -46,7 +52,14 @@ nonisolated struct HostPullRequestRequest: Equatable, Sendable {
     guard let encoded = params["worktreeID"]?.trimmingCharacters(in: .whitespacesAndNewlines), !encoded.isEmpty else {
       return .failure(.missing("worktreeID"))
     }
+    var number: Int?
+    if let text = params["number"] {
+      guard let named = Int(text), named > 0, String(named) == text else { return .failure(.invalidNumber(text)) }
+      number = named
+    }
     // The CLI passes the worktree id as `worktree list` prints it (percent-encoded).
-    return .success(Self(action: action, worktreeID: encoded.removingPercentEncoding ?? encoded))
+    return .success(Self(action: action, worktreeID: encoded.removingPercentEncoding ?? encoded, number: number))
   }
+
+  func isMeant(for current: Int) -> Bool { number == nil || number == current }
 }

@@ -294,3 +294,19 @@ Upstream's `warm` job is removed on this fork for the same reason: binary-cache
 warming only pays off when a separate job can read what it produced, which needs
 a remote cache, which needs a linked project. Restore the job alongside a real
 `fullHandle` if this repo ever gets one.
+
+## TestFlight for the iOS app
+
+`make archive-ios` makes an unsigned Release archive of the iOS app and prints its path as the last line. It uses no Apple account: no provisioning updates, no team, no profile. Everything below needs your Apple account and is yours to do. Nothing here has been tried against App Store Connect, so the first upload is the real test.
+
+1. **Membership.** Enrol in the Apple Developer Program (paid) with the Apple ID that will own the app.
+2. **App identifier.** In Certificates, Identifiers & Profiles, register an explicit App ID for `net.ninjaapps.kage.mobile`. The app needs no capability: the camera, Face ID and local network are Info.plist reasons only. The embedded `KageMobileKit.framework` needs no identifier of its own.
+3. **App Store Connect record.** My Apps, then New App: platform iOS, a name (the store name must be unique, so "Kage" may be taken: pick another and the Home Screen name stays "Kage"), primary language, the bundle ID from step 2, and any SKU.
+4. **Certificate.** In Xcode, Settings, Accounts, select the team, Manage Certificates, and add an Apple Distribution certificate. Xcode makes the App Store provisioning profile for you when you distribute.
+5. **Export compliance.** The app uses only standard encryption (SSH to your own Mac), and the maintainer declared it exempt on 2026-12-16: `ITSAppUsesNonExemptEncryption` is `NO` in the target's Info.plist keys (`ios/Project.swift`), so App Store Connect no longer asks on each build. Revisit that if the app ever adds encryption of its own.
+6. **Archive.** Run `make archive-ios BUILD=<n>`. Every upload of the same version (1.0) needs a build number `n` higher than the last one uploaded; without `BUILD` it is 1. The archive is `build/KageMobile.xcarchive`.
+7. **Sign and upload.** Run `open build/KageMobile.xcarchive`: Xcode's Organizer opens. Choose Distribute App, App Store Connect, Upload, let Xcode manage signing, pick your team, and finish. Xcode signs the app and its framework with the distribution certificate and uploads it. Apple's own upload check runs now, so a rejection for a missing reason text or privacy declaration shows up here.
+8. **TestFlight.** In App Store Connect, open the app's TestFlight tab. The build shows "Processing" for some minutes. Add yourself and other App Store Connect users as internal testers: no review is needed. External testers need a Beta App Review and test information.
+9. **Install and pair.** Install from the TestFlight app. On a real device, iOS asks "Kage would like to find and connect to devices on your local network" the first time the app reaches your Mac. That prompt can make the first pairing attempt fail, because the connection starts before you answer it. Tap Allow, then add the device again on the Mac (its 5-minute window may have run out: open a new one). If you tapped Don't Allow, turn Kage on in Settings, Privacy & Security, Local Network, and pair again. The prompt appears only on a device, so it was not tried here.
+
+What was checked without Apple: the archive's names, version, build number, arm64-only binaries, icon looks, reason texts, orientations, launch screen and privacy manifest (`ios/KageMobile/PrivacyInfo.xcprivacy`). The manifest declares file timestamp reason C617.1 for the file system calls that NIO, swift-sharing and libghostty-vt import; the app's own code reads no file timestamps, and nothing in it touches a file outside its container. Re-check it after adding a dependency: a new import of a required-reason API makes Apple's upload check fail.

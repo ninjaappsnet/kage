@@ -1,0 +1,13 @@
+ios/KageMobileKit/SSH/HostDial.swift	^struct HostDial: 	^}$
+ios/KageMobileKit/SSH/HostDialer.swift	^final class HostDialer: 	^}$
+ios/KageMobileKit/SSH/HostDialer.swift	^private final class HostKeyDelegate: 	^}$
+ios/KageMobileKit/SSH/HostDialer.swift	^private final class LoginDelegate: 	^}$
+ios/KageMobileKit/SSH/HostDialer.swift	^private final class DialEvents: 	^}$
+ios/KageMobileKit/SSH/KageSSH.swift	^  static func meansAnotherHostKey\(	^  }$
+ios/KageMobileKit/SSH/KageSSH.swift	^  struct Limits: 	^  }$
+ios/KageMobileKit/SSH/HostDialer.swift	^private final class SendGate: 	^}$
+ios/KageMobileKit/SSH/KageSSH.swift	^  private static let answeringThread	^  static var answeringLoop
+ios/KageMobileKit/SSH/KageSSH.swift	^  static func connect\($	^  }$
+ios/KageMobileKit/SSH/KageSSH.swift	^  public static func connect\(	^  }$
+ios/KageMobileKit/SSH/KageSSH.swift	^  .*static func run\(	^  }$
+ios/KageMobileKit/SSH/KageSSH.swift	^  .*static func authenticate\(	^  }$

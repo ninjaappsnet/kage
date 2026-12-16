@@ -1,0 +1,13 @@
+supacode/DeviceGate/DevicePairing.swift	^nonisolated struct DevicePairing: Sendable	^}$
+supacode/DeviceGate/DevicePairing.swift	^nonisolated enum DevicePairingLine	^}$
+supacode/DeviceGate/DeviceRegistry.swift	  func insert\(	^  }$
+supacode/DeviceGate/DeviceRegistry.swift	  func prependToAuthorizedKeys\(	^  }$
+supacode/DeviceGate/DeviceRegistry.swift	  func editAuthorizedKeys\(	^  }$
+supacode/DeviceGate/DeviceRegistry.swift	  private func store\(	^  }$
+supacode/DeviceGate/DeviceRegistry.swift	  func locked<Value>\(	^  }$
+supacode/DeviceGate/DeviceAuthorizedKeys.swift	  static func keeping\(	^  }$
+supacode-cli/Commands/DevicePairingGate.swift	^import 	^#never-matches#$
+supacode-cli/Commands/HostGateCommand.swift	      if let pairing \{	^      }$
+supacode-cli/Commands/HostDevicePairCommand.swift	^import 	^#never-matches#$
+supacode/DeviceGate/DeviceRegistry.swift	  private func writeAuthorizedKeys\(	^  }$
+supacode/DeviceGate/DevicePairingWire.swift	^nonisolated enum DevicePairingCode	^}$

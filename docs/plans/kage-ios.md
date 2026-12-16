@@ -1,0 +1,75 @@
+# Kage for iPhone and iPad
+
+Status, 2026-12-15, branch `feat/ios-app`: slice 1 (the device gate on the Mac: `kage host device` and `kage host gate`, commits 0c1d9430 and c74a0649) and slice 2 (pairing and connection: the iOS app in `ios/`, Settings → iPhone & iPad, `kage host device pair`; commits 826e660a, f532ff4e and b372a45f) are done, every rule of both contracts proven by independent verification. Slice 3 (projects and live screen, view-only; 1e0c445e and 37bc382f) is done and proven the same way; its models are in `formal/ios-connection/` and `formal/ios-session-watch/`. Slice 7 (project files, read-only) is done and proven the same way; it also changed when a connection is given up (see below). Slice 4 (typing, 3230fafe to 0312007a, model in `formal/ios-typing-lock/`), slice 5 (tabs, e63e4b86), slice 6 (unread notifications and pull requests, f581ee94) and slice 8 (an archive ready for TestFlight, 05420d5a; nothing uploaded) are built; slice 6 is proven (its R1 and R4 again after the review fixes), slices 4, 5 and 8 had their proof skipped. Before the skip, slice 5's verifier found no rule broken, and slice 4's last round (on 0312007a) found one break of R4's wording, settled by amending the contract's Out of scope. The gate's Kage commands now go only to the Kage its snapshot came from (contract gate-socket-only, d87aa2be to a2db4935, proven by independent verification 2026-12-15: `KAGE_SOCKET_PATH_ONLY`, `KAGE_SOCKET_DIRECTORY`); `kage socket` honours path-only mode too (contract kage-socket-path-only, 23598f09, proven 2026-12-15). Not on a real device yet.
+
+## Goal
+
+Use Kage from an iPhone or iPad: connect to Macs running Kage, see their projects and agents, and attach to their sessions. No shell runs on the device.
+
+## Decisions (2026-12-11)
+
+- **Session view:** live screen, plus a native compose bar and quick keys (1/2/3, Esc, Enter, Ctrl+C). Tapping the screen or a hardware keyboard types directly.
+- **Access:** a device's key can use Kage only. Devices start view-only; typing needs Face ID.
+- **Face ID:** to open the app, and again to type. Typing locks after 5 idle minutes or when the app leaves the screen.
+- **Pairing:** a QR code shown by Kage on a Mac, valid once and for a few minutes, with a matching code confirmed on the Mac.
+- **Screen size:** typing from the phone fits the session to the phone; watching never resizes it.
+- **Alerts:** none in version 1.
+- **Who:** the maintainer only, through TestFlight.
+- **Version 1 extras:** new / start / close tabs, send images, unread list and pull requests, browse project files.
+
+## Security design
+
+- **Two keys per device,** both made in the Secure Enclave and bound to the currently enrolled Face ID or Touch ID: a view key and a typing key. Each uses its own SSH connection, so locking typing means closing that connection. The Mac enforces the difference, not the app.
+- **Forced command:** each key's `authorized_keys` line is `restrict,pty,command="<kage cli> host gate …"`. The gate parses `SSH_ORIGINAL_COMMAND` as data against a list of actions and never passes it to a shell.
+- **View-only watching:** the gate speaks zmx's own protocol. It sends `Capture`, then relays `Output` on the same connection, and never sends `Init`, `Input` or `Resize`: zmx makes the first client that sends `Init` or `Resize` to a leaderless session its leader, which would resize the session.
+- **Typing** is a real `zmx attach` that only carries input and the screen size; what a tab shows always comes from the watch, and input is dropped while that screen isn't live, so nobody answers a question that is gone. A bracketed paste from the compose bar counts as input there, so the session fits the phone; `zmx send` would not resize it.
+- **Files:** `host serve` accepts any absolute path and can write, so the gate must refuse `write` and confine paths to Kage's projects after resolving links.
+- **Host keys:** pinned at pairing; a changed key is refused, with no "trust anyway".
+- **Network:** no new listening port. The device reaches hosts over SSH, through Tailscale when away.
+
+## Evidence (2026-12-11)
+
+- A private `sshd` runs unprivileged on this Mac. With `restrict,pty,command=…` it passed the requested command as data, refused port forwarding and sftp, and the forced command reached both zmx and Kage's socket. This is the test seam for slice 1.
+- The hosts run OpenSSH, not Tailscale SSH, so forced commands apply.
+- swift-nio-ssh (0.15.4) accepts Secure Enclave P-256 keys. The iOS 27.2 simulator can create and use one; Face ID binding still needs a real device.
+- The pinned Ghostty builds only `libghostty-vt` for iOS, so the screen needs another renderer. SwiftTerm (MIT) was the first candidate; see 2026-12-13.
+
+## Evidence (2026-12-12)
+
+- **Pairing over SSH instead of a new listener.** OpenSSH 10.5 honours `expiry-time` on an `authorized_keys` line: a past time is refused, a future one accepted. So Add Device can write a one-time pairing key with a 5-minute expiry and a forced `host gate --pairing` command, and the phone needs no other way in.
+- From the iOS 27.2 Simulator, swift-nio-ssh authenticated to a private sshd with a raw P-256 key (the QR code's pairing key) and with a Secure Enclave key, ran the forced command, and refused a host key other than the pinned one. A refused host key left the connection open until sshd's login grace time ended, so the app must close the connection itself when the host key doesn't match.
+- The Simulator refuses biometry-bound Secure Enclave keys ("This call is not supported on iOS Simulator"), so Face ID binding is tested by the access flags the key store asks for, and checked by hand on a device.
+- SwiftTerm renders headless on iOS (colours, cursor moves, box drawing, wide characters). Its build-info plugin needs `-skipPackagePluginValidation` with xcodebuild.
+
+## Evidence (2026-12-13)
+
+- **Renderer: libghostty-vt, not SwiftTerm.** Both were fed the same random terminal output and compared with the screen zmx reports. SwiftTerm 1.99.6 differed in 70 of 300 sequences, libghostty-vt in none of 900. It also matched on 34 of 36 hand-written fixtures (the two others need tab stops and origin mode, which zmx's captures leave out) and on every step of real programs. Its render state gives the app rows, colours and the cursor to draw. The device build links; it hasn't run on a device.
+- **A viewer that joins at an awkward moment got a wrong screen** from slice 1's watch: in the middle of an escape sequence, on the alternate screen, during a synchronized frame, or while the size changes. Slice 3 changed the watch for this: one frame with size and screen together, and a fresh one whenever the old can't be followed.
+
+## Known small things, not planned in a slice
+
+- Settings → iPhone & iPad: a device list that finishes loading late replaces the message saying why a removal failed. The device stays listed.
+- `kage host device pair` with missing arguments doesn't remove an expired pairing key line. sshd refuses that key all the same.
+- A Mac whose list of host keys changed between two pairings is listed twice on the device, and both entries connect until one is forgotten.
+- The live screen can miss the end of a very large burst (seen from about 500 KB) printed right before a session exits: zmx drops what a reader hasn't taken by then. The gate keeps about the newest 15 MB it reads while it waits for a screen.
+- A visible screen too large for one 16 MB frame (seen at 500 rows by 1,000 columns with another colour in every cell) ends the live screen with an error.
+- On a slow connection the live screen lags behind by what is queued on the way, about 20 seconds at 100 KB/s, and a folder opened while a tab keeps printing takes about a minute.
+- If only the file browser's connection to the Mac hangs, "Loading…" lasts 3 minutes. Leaving the page ends it at once.
+- What is still on the way for something the user left counts as a working connection only in reads over 1,024 bytes, so a connection with very small packets can be dropped and opened again.
+- Typing from a device, from this Mac and from another Mac at the same moment: what one place sends can be dropped while another has just taken the session.
+- From a place that wasn't the last to type, zmx still drops Alt with [ ] O P X ^ _ as the first key, and F3 with Shift, Ctrl or Alt as xterm sends it (the same bytes as a terminal's cursor report).
+- Sessions started by an older Kage keep the old key rule until they end: Esc, Ctrl keys, arrows or text outside ASCII reach them from a second place only after another key was typed there.
+- A photo cut off midway stays incomplete on the Mac for up to 7 days; its path is never pasted.
+- A hardware keyboard on a layout other than U.S.: iOS doesn't say what Shift writes on a key, so Option-Shift on a key not yet pressed with Shift alone in that window sends the U.S. layout's shifted character (German Option-Shift-7 sends ESC & instead of ESC /), and so does Ctrl-Shift where iOS gives a control character. Dead keys with Ctrl or Option, and Ctrl-Option on the U.S. layout's § key, don't match the Mac either. With Option as Meta, a German keyboard can't type @ [ ] { } | \ ~.
+- Where Ghostty and xterm differ (Ctrl-Option with I, M or [, keypad Enter), the app sends what Ghostty sends on the Mac.
+
+## Slices (one contract each)
+
+1. **Device gate** (Mac side): forced command, view and typing keys, add / remove devices, log.
+2. **Pairing and connection:** iOS app target, Secure Enclave keys, pinned host keys, QR pairing. Model-checked.
+3. **Projects and live screen,** view-only.
+4. **Typing:** Face ID unlock and lock (model-checked), compose bar, quick keys, images.
+5. **Tabs:** new, start, close.
+6. **Unread and pull requests.**
+7. **Project files,** read-only.
+8. **TestFlight:** needs an Apple Distribution certificate and an App Store Connect record.

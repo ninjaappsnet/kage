@@ -7,7 +7,7 @@ struct SocketCommand: ParsableCommand {
   )
 
   func run() throws {
-    let sockets = try SocketDiscovery.listAll()
+    let sockets = try KageSocketChoice.listedSockets()
     guard !sockets.isEmpty else {
       throw ValidationError("No Kage sockets found. Is the app running?")
     }

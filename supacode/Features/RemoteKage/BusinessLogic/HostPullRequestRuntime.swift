@@ -20,13 +20,17 @@ enum HostPullRequestRuntime {
     case .failure(let failure): return refuse(failure.message)
     case .success(let parsed): request = parsed
     }
-    let worktree = store.repositories.repositories.lazy
+    let repositories = store.withState(\.repositories)
+    let worktree = repositories.repositories.lazy
       .flatMap(\.worktrees)
       .first { $0.id.rawValue == request.worktreeID }
     guard let worktree else { return refuse("Worktree not found: \(request.worktreeID)") }
     // Without this the reducer would raise an alert on the host's screen instead of telling the viewer.
-    guard store.repositories.sidebarItems[id: worktree.id]?.pullRequest != nil else {
+    guard let pullRequest = repositories.sidebarItems[id: worktree.id]?.pullRequest else {
       return refuse("That worktree has no pull request.")
+    }
+    guard request.isMeant(for: pullRequest.number) else {
+      return refuse(HostPullRequestRequest.Failure.otherPullRequest.message)
     }
     store.send(.repositories(.pullRequestAction(worktree.id, request.action.pullRequestAction)))
     AgentHookSocketServer.sendQueryResponse(clientFD: clientFD, data: [])

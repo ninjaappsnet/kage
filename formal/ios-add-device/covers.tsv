@@ -1,0 +1,14 @@
+supacode/Features/DeviceAccess/DeviceSettingsFeature.swift	^    var canAddDevice:	^  }$
+supacode/Features/DeviceAccess/DeviceSettingsFeature.swift	^  struct Pairing:	^  }$
+supacode/Features/DeviceAccess/DeviceSettingsFeature.swift	^      case \.addDeviceTapped:	^$
+supacode/Features/DeviceAccess/DeviceSettingsFeature.swift	^      case \.pairingStarted\(\.success	^$
+supacode/Features/DeviceAccess/DeviceSettingsFeature.swift	^      case \.pairingStarted\(\.failure	^$
+supacode/Features/DeviceAccess/DeviceSettingsFeature.swift	^      case \.confirmTapped:	^$
+supacode/Features/DeviceAccess/DeviceSettingsFeature.swift	^      case \.confirmFinished\(let window, \.success	^$
+supacode/Features/DeviceAccess/DeviceSettingsFeature.swift	^      case \.confirmFinished\(let window, \.failure	^$
+supacode/Features/DeviceAccess/DeviceSettingsFeature.swift	^      case \.cancelTapped:	^$
+supacode/Features/DeviceAccess/DeviceSettingsFeature.swift	^      case \.windowExpired\(	^$
+supacode/Features/DeviceAccess/DeviceSettingsFeature.swift	^      case \.cancelFinished\(let window, \.success	^$
+supacode/Features/DeviceAccess/DeviceSettingsFeature.swift	^      case \.cancelFinished\(let window, \.failure\(let	^$
+supacode/Features/DeviceAccess/DeviceSettingsFeature.swift	^      case \.removeFinished\(\.success	^$
+supacode/Features/DeviceAccess/DeviceSettingsFeature.swift	^  private func loadDevices	^  }$

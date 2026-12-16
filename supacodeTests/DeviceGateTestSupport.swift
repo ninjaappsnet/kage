@@ -1,0 +1,458 @@
+import ConcurrencyExtras
+import CryptoKit
+import Darwin
+import Foundation
+import Testing
+
+@testable import supacode
+
+nonisolated struct DeviceGateRun: Sendable {
+  var status: Int32
+  var output: String
+  var error: String
+}
+
+@MainActor
+final class DeviceGateHost {
+  nonisolated static let worktreeID = "/tmp/kage device/project/"
+  nonisolated static let encodedWorktreeID = "%2Ftmp%2Fkage%20device%2Fproject%2F"
+  nonisolated static let otherWorktreeID = "/tmp/kage device/other/"
+  nonisolated static let encodedOtherWorktreeID = "%2Ftmp%2Fkage%20device%2Fother%2F"
+  nonisolated static let tabID = "0B6C3F0E-52B5-4B52-9E57-0E6D6A2B9A11"
+  nonisolated static let newTabID = "77777777-52B5-4B52-9E57-0E6D6A2B9A11"
+  nonisolated static let notificationID = "1B6C3F0E-52B5-4B52-9E57-0E6D6A2B9A22"
+  nonisolated static let session = "supa-2b6c3f0e-52b5-4b52-9e57-0e6d6a2b9a33"
+  nonisolated static let unlistedSession = "supa-3b6c3f0e-52b5-4b52-9e57-0e6d6a2b9a44"
+  nonisolated static let secondTabID = "4B6C3F0E-52B5-4B52-9E57-0E6D6A2B9A55"
+  nonisolated static let stoppedSession = "supa-5b6c3f0e-52b5-4b52-9e57-0e6d6a2b9a66"
+
+  nonisolated let root: URL
+  nonisolated let queries = LockIsolated<[[String: String]]>([])
+  nonisolated let commands = LockIsolated<[URL]>([])
+  nonisolated let sessionProcesses = LockIsolated<[ProcessIdentity]>([])
+  nonisolated let answersSnapshot = LockIsolated(true)
+  nonisolated let acceptsCommands = LockIsolated(true)
+  nonisolated let beforeSnapshot = LockIsolated<(@Sendable () async -> Void)?>(nil)
+  private let server: AgentHookSocketServer
+
+  nonisolated let socketName: String
+
+  init(projectFolder: String = "project", projectPath: String? = nil, socketName: String = "pid-1") throws {
+    self.socketName = socketName
+    root = URL(filePath: "/tmp/kg-\(UUID().uuidString.prefix(8))", directoryHint: .isDirectory)
+    for name in ["h", "z", "k", "project"] {
+      try FileManager.default.createDirectory(at: root.appending(path: name), withIntermediateDirectories: true)
+    }
+    let socket = root.appending(path: socketName).path(percentEncoded: false)
+    server = AgentHookSocketServer(socketPathOverride: socket)
+    try #require(server.socketPath == socket)
+    let project = projectPath ?? root.appending(path: projectFolder).path(percentEncoded: false)
+    let encoded = try JSONEncoder().encode(Self.snapshot(project: project))
+    let json = try #require(String(bytes: encoded, encoding: .utf8))
+    server.onQuery = { [queries, answersSnapshot, beforeSnapshot] resource, params, client in
+      if resource == "host-snapshot" {
+        let reply: @Sendable () -> Void = {
+          AgentHookSocketServer.sendQueryResponse(clientFD: client, data: answersSnapshot.value ? [["json": json]] : [])
+        }
+        guard let before = beforeSnapshot.value else { return reply() }
+        Task {
+          await before()
+          reply()
+        }
+        return
+      }
+      queries.withValue { $0.append(params.merging(["resource": resource]) { _, new in new }) }
+      AgentHookSocketServer.sendQueryResponse(clientFD: client, data: [])
+    }
+    server.onCommand = { [commands, acceptsCommands] url, client in
+      commands.withValue { $0.append(url) }
+      AgentHookSocketServer.sendCommandResponse(
+        clientFD: client, ok: acceptsCommands.value, error: acceptsCommands.value ? nil : "Refused by the test.")
+    }
+  }
+
+  nonisolated deinit {}
+
+  func shutdown() {
+    for process in sessionProcesses.value where process.isRunning {
+      kill(process.pid, SIGKILL)
+    }
+    server.shutdown()
+    try? FileManager.default.removeItem(at: root)
+  }
+
+  nonisolated var paths: DevicePaths { DevicePaths(home: root.appending(path: "h", directoryHint: .isDirectory)) }
+
+  nonisolated var environment: [String: String] {
+    [
+      "HOME": paths.home.path(percentEncoded: false),
+      "SUPACODE_SOCKET_PATH": root.appending(path: socketName).path(percentEncoded: false),
+      "KAGE_SOCKET_DIRECTORY": root.appending(path: "k").path(percentEncoded: false),
+      "ZMX_DIR": root.appending(path: "z").path(percentEncoded: false),
+      "SSH_CONNECTION": "100.64.0.9 50000 100.64.0.1 22",
+    ]
+  }
+
+  nonisolated static func snapshot(project: String) -> HostSnapshot {
+    HostSnapshot(
+      schemaVersion: 1, kageVersion: "0", machineName: "test", workspaces: [],
+      repositories: [
+        HostSnapshot.Repository(
+          id: "repo", name: "repo", rootPath: project, isGitRepository: true,
+          worktrees: [
+            HostSnapshot.Worktree(
+              id: worktreeID, name: "main", path: project, isMain: true, isPinned: false,
+              tabs: [
+                HostSnapshot.Tab(
+                  id: tabID, title: "tab", isFocused: true, surfaceID: tabID, zmxSession: session, agents: []),
+                HostSnapshot.Tab(
+                  id: secondTabID, title: "second", isFocused: false, surfaceID: secondTabID,
+                  zmxSession: stoppedSession, agents: []),
+              ],
+              notifications: [
+                HostSnapshot.Notification(id: notificationID, title: "t", body: "b", createdAt: 0, isRead: false)
+              ],
+              pullRequest: HostSnapshot.PullRequest(
+                number: 1, numberSigil: "#", title: "t", state: "OPEN", isDraft: false, url: "https://example.com")),
+            HostSnapshot.Worktree(
+              id: otherWorktreeID, name: "other", path: project, isMain: false, isPinned: false, tabs: []),
+          ])
+      ],
+      claudeAccounts: [
+        HostSnapshot.ClaudeAccountInfo(id: "work", name: "Work", menuTitle: "Work", isDefault: true)
+      ])
+  }
+
+  @discardableResult
+  nonisolated func addDevice(name: String = "Test Phone") throws -> PairedDevice {
+    try DeviceRegistry(paths: paths).add(
+      name: name, viewKey: Self.makeKey(), typingKey: Self.makeKey(), cliPath: "/opt/kage", id: UUID())
+  }
+
+  nonisolated static func makeKey() throws -> DeviceKey {
+    let fields = [
+      Data(DeviceKey.type.utf8), Data("nistp256".utf8), P256.Signing.PrivateKey().publicKey.x963Representation,
+    ]
+    let blob = fields.reduce(Data()) { blob, field in
+      blob + withUnsafeBytes(of: UInt32(field.count).bigEndian) { Data($0) } + field
+    }
+    return try #require(DeviceKey(DeviceKey.type + " " + blob.base64EncodedString()))
+  }
+
+  func gate(
+    _ command: String?, as device: PairedDevice, _ access: DeviceAccess, input: Data = Data(),
+    extra: [String: String] = [:]
+  ) async throws -> DeviceGateRun {
+    try await gate(command, deviceID: device.id, access, input: input, extra: extra)
+  }
+
+  func gate(
+    _ command: String?, deviceID: UUID, _ access: DeviceAccess, input: Data = Data(), extra: [String: String] = [:]
+  ) async throws -> DeviceGateRun {
+    var extra = extra
+    if let command { extra["SSH_ORIGINAL_COMMAND"] = command }
+    return try await kage(
+      ["host", "gate", "--device", deviceID.uuidString, "--access", access.rawValue], input: input, extra: extra)
+  }
+
+  func kage(_ arguments: [String], input: Data = Data(), extra: [String: String] = [:]) async throws -> DeviceGateRun {
+    let cli = try #require(Bundle.main.resourceURL?.appending(path: "bin/supacode"))
+    return try await run(cli, arguments, input: input, extra: extra)
+  }
+
+  func run(
+    _ executable: URL, _ arguments: [String], input: Data = Data(), extra: [String: String] = [:]
+  ) async throws -> DeviceGateRun {
+    let folder = root.appending(path: "run-\(UUID().uuidString)", directoryHint: .isDirectory)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    let files = ["in", "out", "err"].map { folder.appending(path: $0) }
+    try input.write(to: files[0])
+    try Data().write(to: files[1])
+    try Data().write(to: files[2])
+    let process = Process()
+    process.executableURL = executable
+    process.arguments = arguments
+    process.environment = processEnvironment(extra)
+    process.standardInput = try FileHandle(forReadingFrom: files[0])
+    process.standardOutput = try FileHandle(forWritingTo: files[1])
+    process.standardError = try FileHandle(forWritingTo: files[2])
+    try await process.runToExit()
+    return DeviceGateRun(
+      status: process.terminationStatus, output: try String(contentsOf: files[1], encoding: .utf8),
+      error: try String(contentsOf: files[2], encoding: .utf8))
+  }
+
+  nonisolated func processEnvironment(_ extra: [String: String] = [:]) -> [String: String] {
+    let base = ProcessInfo.processInfo.environment.filter { name, _ in
+      !["ZMX", "SUPACODE", "SSH_", "XDG_"].contains { name.hasPrefix($0) }
+    }
+    return base.merging(environment) { _, new in new }.merging(extra) { _, new in new }
+  }
+
+  func zmx(_ arguments: String...) async throws -> DeviceGateRun {
+    let zmx = try #require(Bundle.main.resourceURL?.appending(path: "zmx/zmx"))
+    return try await run(zmx, arguments)
+  }
+
+  func startSession(_ name: String = DeviceGateHost.session, running program: String...) async throws {
+    let zmx = try #require(Bundle.main.resourceURL?.appending(path: "zmx/zmx"))
+    let started = try await run(zmx, ["run", name, "-d"] + (program.isEmpty ? ["cat"] : program))
+    try #require(started.status == 0, "\(started)")
+    let shell = try #require(try await shellProcess(name))
+    let parent = try await run(URL(filePath: "/bin/ps"), ["-o", "ppid=", "-p", String(shell)]).output
+    let processes = [shell, pid_t(parent.trimmingCharacters(in: .whitespacesAndNewlines))].compactMap {
+      $0.flatMap(ProcessIdentity.of)
+    }
+    sessionProcesses.withValue { $0.append(contentsOf: processes) }
+  }
+
+  func stopSession(_ name: String = DeviceGateHost.session) async {
+    _ = try? await zmx("kill", name)
+  }
+
+  func screen(_ name: String = DeviceGateHost.session) async throws -> String {
+    try await zmx("history", name, "--screen").output
+  }
+
+  func shellProcess(_ name: String) async throws -> pid_t? {
+    let list = try await zmx("list").output
+    let line = try #require(list.split(separator: "\n").first { $0.contains(name) })
+    return line.split(whereSeparator: \.isWhitespace).first { $0.hasPrefix("pid=") }.flatMap { pid_t($0.dropFirst(4)) }
+  }
+
+  func sessionExists(_ name: String) async throws -> Bool {
+    let socket = root.appending(path: "z/" + name).path(percentEncoded: false)
+    let list = try await zmx("list").output
+    return list.contains(name) || FileManager.default.fileExists(atPath: socket)
+  }
+
+  func terminalSize(_ name: String = DeviceGateHost.session) async throws -> String {
+    let pid = try #require(try await shellProcess(name))
+    let tty = try await run(URL(filePath: "/bin/ps"), ["-o", "tty=", "-p", String(pid)]).output
+      .trimmingCharacters(in: .whitespacesAndNewlines)
+    return try await run(URL(filePath: "/bin/stty"), ["-f", "/dev/" + tty, "size"]).output
+      .trimmingCharacters(in: .whitespacesAndNewlines)
+  }
+
+  func eventually(_ holds: () async throws -> Bool) async throws -> Bool {
+    for _ in 0..<150 {
+      if try await holds() { return true }
+      _ = try await run(URL(filePath: "/bin/sleep"), ["0.05"])
+    }
+    return false
+  }
+
+  nonisolated func logText() throws -> String {
+    try String(contentsOf: paths.log, encoding: .utf8)
+  }
+
+  nonisolated func logEntries() throws -> [DeviceGateLog.Entry] {
+    try logText().split(separator: "\n").map {
+      try JSONDecoder().decode(DeviceGateLog.Entry.self, from: Data($0.utf8))
+    }
+  }
+}
+
+nonisolated final class DeviceGateStream: Sendable {
+  struct Exit: Sendable {
+    var status: Int32
+    var instant: ContinuousClock.Instant
+  }
+
+  private let process: LockIsolated<Process>
+  private let input = Pipe()
+  private let chunks: AsyncStream<Data>
+  private let exits: AsyncStream<Exit>
+  private let received = LockIsolated(Data())
+
+  init(_ executable: URL, _ arguments: [String], environment: [String: String], lifetime: Double = 60) throws {
+    let process = Process()
+    let output = Pipe()
+    let (chunks, chunk) = AsyncStream<Data>.makeStream()
+    let (exits, exit) = AsyncStream<Exit>.makeStream()
+    self.chunks = chunks
+    self.exits = exits
+    self.process = LockIsolated(process)
+    process.executableURL = executable
+    process.arguments = arguments
+    process.environment = environment
+    process.standardInput = input
+    process.standardOutput = output
+    process.standardError = FileHandle.nullDevice
+    _ = fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
+    process.terminationHandler = {
+      exit.yield(Exit(status: $0.terminationStatus, instant: .now))
+      exit.finish()
+    }
+    output.fileHandleForReading.readabilityHandler = { handle in
+      let data = handle.availableData
+      guard !data.isEmpty else {
+        handle.readabilityHandler = nil
+        chunk.finish()
+        return
+      }
+      chunk.yield(data)
+    }
+    try process.run()
+    DispatchQueue.global().asyncAfter(deadline: .now() + lifetime) { [process = self.process] in
+      process.withValue { if $0.isRunning { $0.terminate() } }
+    }
+  }
+
+  func send(_ data: Data) throws { try input.fileHandleForWriting.write(contentsOf: data) }
+
+  func closeInput() throws { try input.fileHandleForWriting.close() }
+
+  func waits(for text: String) async -> Bool {
+    if holds(text) { return true }
+    for await data in chunks {
+      received.withValue { $0.append(data) }
+      if holds(text) { return true }
+    }
+    return false
+  }
+
+  func holds(_ text: String) -> Bool { received.value.range(of: Data(text.utf8)) != nil }
+
+  var bytes: Data { received.value }
+
+  func exit() async -> Exit? {
+    for await exit in exits { return exit }
+    return nil
+  }
+
+  func exitStatus() async -> Int32? { await exit()?.status }
+
+  func stop() { process.withValue { if $0.isRunning { $0.terminate() } } }
+}
+
+nonisolated final class RecordingZmxServer: Sendable {
+  let tags = LockIsolated<[UInt8]>([])
+  private let listener: Int32
+  private let finished = DispatchSemaphore(value: 0)
+
+  init(path: String) throws {
+    listener = socket(AF_UNIX, SOCK_STREAM, 0)
+    var address = sockaddr_un()
+    address.sun_family = sa_family_t(AF_UNIX)
+    let bytes = path.utf8CString
+    try #require(bytes.count <= MemoryLayout.size(ofValue: address.sun_path))
+    withUnsafeMutableBytes(of: &address.sun_path) { target in bytes.withUnsafeBytes { target.copyMemory(from: $0) } }
+    let length = socklen_t(MemoryLayout<sockaddr_un>.size)
+    let bound = withUnsafePointer(to: &address) { pointer in
+      pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(listener, $0, length) }
+    }
+    try #require(bound == 0 && listen(listener, 1) == 0)
+    let listener = listener
+    let tags = tags
+    let finished = finished
+    Thread.detachNewThread {
+      defer { finished.signal() }
+      let client = accept(listener, nil, nil)
+      guard client >= 0 else { return }
+      defer { close(client) }
+      var buffer = Data()
+      var chunk = [UInt8](repeating: 0, count: 1 << 16)
+      while true {
+        let count = chunk.withUnsafeMutableBytes { Darwin.read(client, $0.baseAddress, $0.count) }
+        guard count > 0 else { return }
+        buffer.append(contentsOf: chunk.prefix(count))
+        while let message = ZmxMessage.next(&buffer) {
+          tags.withValue { $0.append(message.tag) }
+          let reply: ZmxMessage? =
+            switch message.tag {
+            case ZmxMessage.Tag.info: ZmxMessage(tag: ZmxMessage.Tag.info, payload: Data(count: 12))
+            case ZmxMessage.Tag.capture: ZmxMessage(tag: ZmxMessage.Tag.capture, payload: Data("SCREEN".utf8))
+            default: nil
+            }
+          if let reply {
+            let data = reply.encoded()
+            _ = data.withUnsafeBytes { Darwin.write(client, $0.baseAddress, $0.count) }
+          }
+        }
+      }
+    }
+  }
+
+  func waitUntilClientLeaves() -> Bool { finished.wait(timeout: .now() + 10) == .success }
+
+  deinit { close(listener) }
+}
+
+nonisolated struct TerminalWindow: Equatable, CustomStringConvertible {
+  var rows: UInt16
+  var columns: UInt16
+
+  var description: String { "\(rows) \(columns)" }
+}
+
+nonisolated final class DeviceGateTerminal: Sendable {
+  private let process: LockIsolated<Process>
+  private let keyboard: FileHandle
+  private let chunks: AsyncStream<Data>
+  private let exits: AsyncStream<Int32>
+  private let received = LockIsolated(Data())
+
+  init(
+    _ executable: URL, _ arguments: [String], window: TerminalWindow, environment: [String: String],
+    lifetime: Double = 120
+  ) throws {
+    var primary: Int32 = -1
+    var replica: Int32 = -1
+    var size = winsize(ws_row: window.rows, ws_col: window.columns, ws_xpixel: 0, ws_ypixel: 0)
+    try #require(openpty(&primary, &replica, nil, nil, &size) == 0)
+    keyboard = FileHandle(fileDescriptor: primary, closeOnDealloc: true)
+    let terminal = FileHandle(fileDescriptor: replica, closeOnDealloc: true)
+    let (chunks, chunk) = AsyncStream<Data>.makeStream()
+    self.chunks = chunks
+    let process = Process()
+    self.process = LockIsolated(process)
+    process.executableURL = executable
+    process.arguments = arguments
+    process.environment = environment
+    process.standardInput = terminal
+    process.standardOutput = terminal
+    process.standardError = terminal
+    let (exits, exit) = AsyncStream<Int32>.makeStream()
+    self.exits = exits
+    process.terminationHandler = {
+      exit.yield($0.terminationStatus)
+      exit.finish()
+    }
+    keyboard.readabilityHandler = { handle in
+      var bytes = [UInt8](repeating: 0, count: 1 << 16)
+      let count = Darwin.read(handle.fileDescriptor, &bytes, bytes.count)
+      guard count > 0 else {
+        handle.readabilityHandler = nil
+        chunk.finish()
+        return
+      }
+      chunk.yield(Data(bytes.prefix(count)))
+    }
+    try process.run()
+    try terminal.close()
+    DispatchQueue.global().asyncAfter(deadline: .now() + lifetime) { [process = self.process] in
+      process.withValue { if $0.isRunning { $0.terminate() } }
+    }
+  }
+
+  func send(_ text: String) throws { try keyboard.write(contentsOf: Data(text.utf8)) }
+
+  func waits(for text: String) async -> Bool {
+    if holds(text) { return true }
+    for await data in chunks {
+      received.withValue { $0.append(data) }
+      if holds(text) { return true }
+    }
+    return false
+  }
+
+  func exitStatus() async -> Int32? {
+    for await status in exits { return status }
+    return nil
+  }
+
+  private func holds(_ text: String) -> Bool { received.value.range(of: Data(text.utf8)) != nil }
+
+  func stop() { process.withValue { if $0.isRunning { $0.terminate() } } }
+}

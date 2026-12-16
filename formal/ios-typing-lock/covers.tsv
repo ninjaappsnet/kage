@@ -1,0 +1,21 @@
+ios/KageMobileKit/Typing/TypingLockFeature.swift	^public struct TypingLockFeature \{	^}$
+ios/KageMobileKit/Typing/TypingLockFeature+Lock.swift	^extension TypingLockFeature \{	^}$
+ios/KageMobileKit/Typing/TypingLockFeature+Connection.swift	^extension TypingLockFeature \{	^}$
+ios/KageMobileKit/Typing/TypingLockFeature+Input.swift	^extension TypingLockFeature \{	^}$
+ios/KageMobileKit/Typing/TypingLockFeature+Content.swift	^extension TypingContent \{	^}$
+ios/KageMobileKit/Typing/TypingLockFeature+Content.swift	^extension Store where State == TypingLockFeature\.State	^}$
+ios/KageMobileKit/App/AppLockFeature.swift	^public struct AppLockFeature \{	^}$
+ios/KageMobileKit/App/AppFeature.swift	^      case \.scenePhaseChanged\(\.active\):	^$
+ios/KageMobileKit/App/AppFeature.swift	^      case \.scenePhaseChanged\(\.background\):	^$
+ios/KageMobileKit/App/AppFeature.swift	^      case \.lock\(\.answered\):	^$
+ios/KageMobileKit/App/AppFeature.swift	^  private func allowWhatTheLockAllows\(	^  }$
+ios/KageMobileKit/Projects/ProjectsFeature.swift	^    Scope\(state: \\\.typing	^  }$
+ios/KageMobileKit/Projects/ProjectsFeature+Typing.swift	^extension TypingLockFeature\.Surroundings	^}$
+ios/KageMobileKit/Projects/ProjectsFeature+Typing.swift	^extension ProjectsFeature\.State	^}$
+ios/KageMobileKit/PullRequests/PullRequestsFeature.swift	^  func objection\(	^  }$
+ios/KageMobileKit/Projects/ProjectsFeature+Typing.swift	^extension MacConnectionFeature\.State	^}$
+ios/KageMobileKit/Typing/Views/TypingSessionView.swift	^final class TypingKeyboard \{	^}$
+ios/KageMobileKit/Typing/Views/Presentations.swift	^enum Presentations \{	^}$
+ios/KageMobileKit/Typing/Views/TerminalTypingView.swift	^final class TerminalTypingView: UIView \{	^}$
+ios/KageMobileKit/Typing/Views/TerminalTypingView+TextInput.swift	^extension TerminalTypingView: UITextInput \{	^}$
+ios/KageMobileKit/Typing/Views/KeyPressWatch.swift	^final class KeyPressWatch: UIGestureRecognizer \{	^}$

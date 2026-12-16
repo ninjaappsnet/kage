@@ -105,6 +105,10 @@ build-ghostty-xcframework: | preflight # Build ghostty framework
 build-zmx: | preflight # Build bundled zmx binary from ThirdParty/zmx submodule
 	./scripts/build-zmx.sh
 
+.PHONY: test-zmx-patches
+test-zmx-patches: | preflight # Run zmx's own tests with patches/zmx applied
+	./scripts/test-zmx-patches.sh
+
 inspect-dependencies: $(TUIST_INSTALL_STAMP) # Check for implicit Tuist dependencies
 	mise exec -- tuist inspect dependencies --only implicit
 
@@ -194,3 +198,15 @@ retag-release: # Move an existing release tag, keeping its headline (usage: make
 check-app-deinits: # Check the Debug app and CLI already built (by make test or make build-app) for isolated deinits
 	@test -d "$(DEBUG_APP_BUNDLE)" || { echo "error: $(DEBUG_APP_BUNDLE) not found; run make test or make build-app first" >&2; exit 1; }
 	./scripts/check-isolated-deinits.sh "$(DEBUG_APP_BUNDLE)"/Contents/MacOS/* "$(DEBUG_APP_BUNDLE)"/Contents/Resources/bin/supacode
+
+test: export TEST_RUNNER_SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH ?= $(shell sysctl -n hw.ncpu)
+
+.PHONY: check-ios
+check: check-ios
+check-ios: # Format and lint the iOS app
+	mise exec -- swift-format --parallel --in-place --recursive --configuration ./.swift-format.json ios/KageMobile ios/KageMobileKit ios/KageMobileTests ios/KageMobileUITests
+	cd ios && mise exec -- swiftlint lint --quiet --config .swiftlint.yml
+
+.PHONY: archive-ios
+archive-ios: # Archive the iOS app for TestFlight, unsigned (usage: make archive-ios [BUILD=n]); prints the archive's path last
+	@./scripts/archive-ios.sh

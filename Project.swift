@@ -32,6 +32,7 @@ let appBuildableFolders: [BuildableFolder] = [
   "supacode/Infrastructure",
   "supacode/Support",
   "supacode/RemoteFileProtocol",
+  "supacode/DeviceGate",
 ]
 
 let appDependencies: [TargetDependency] = [
@@ -196,6 +197,7 @@ let project = Project(
       buildableFolders: [
         "supacode-cli",
         "supacode/RemoteFileProtocol",
+        "supacode/DeviceGate",
       ],
       dependencies: [
         .external(name: "ArgumentParser"),

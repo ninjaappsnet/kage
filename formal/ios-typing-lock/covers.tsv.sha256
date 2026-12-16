@@ -1,0 +1,21 @@
+ios/KageMobileKit/Typing/TypingLockFeature.swift	^public struct TypingLockFeature \{	8e9c7cc79e74f48af0c92718b0b667e05cbce313e69eef81b9de4513114fad84
+ios/KageMobileKit/Typing/TypingLockFeature+Lock.swift	^extension TypingLockFeature \{	2b77233fdfe98dcee6334e12806f13b655193079278ff0025f0de0ea31191f74
+ios/KageMobileKit/Typing/TypingLockFeature+Connection.swift	^extension TypingLockFeature \{	e218765f2b330cbddab4aa6a0757f18c6e75bd057e671aa46e971579cb747c4c
+ios/KageMobileKit/Typing/TypingLockFeature+Input.swift	^extension TypingLockFeature \{	2fee010d0262d1bacb1622cfd34427afd562a88c09d9f0685f3eebed9f126f95
+ios/KageMobileKit/Typing/TypingLockFeature+Content.swift	^extension TypingContent \{	dc6ffe18954a09716a6e19ea3f13e56d3302a04408014dfab35adec5ceaed24f
+ios/KageMobileKit/Typing/TypingLockFeature+Content.swift	^extension Store where State == TypingLockFeature\.State	798c76b08c4948abcc29e908196073d65070548d5bfee4c981560c72792613c1
+ios/KageMobileKit/App/AppLockFeature.swift	^public struct AppLockFeature \{	d08a7800a465e294262756070060042f1ea66a548bc16d80eec2da03b7f4f313
+ios/KageMobileKit/App/AppFeature.swift	^      case \.scenePhaseChanged\(\.active\):	1fcca1e6808419dbddc510eb9b77824b4bee79d0fe92ca4d3add02ea59d90cf0
+ios/KageMobileKit/App/AppFeature.swift	^      case \.scenePhaseChanged\(\.background\):	f80995387730ee1f05ff6287b01ad5ece2e521efa54904f630dc53dfec50649b
+ios/KageMobileKit/App/AppFeature.swift	^      case \.lock\(\.answered\):	0b9729ff0d6bbfcdbf42a346fd696c0799857793a8a967536ac5b24fe5667791
+ios/KageMobileKit/App/AppFeature.swift	^  private func allowWhatTheLockAllows\(	7475886400404eed0d93f29f1441f8730e6a3479002e5c3ac64ae8feca1d7e80
+ios/KageMobileKit/Projects/ProjectsFeature.swift	^    Scope\(state: \\\.typing	e75d918578f61a6216ab4dcfbf3f701a4d7c62d043fad1b1e645e90f0e5288b2
+ios/KageMobileKit/Projects/ProjectsFeature+Typing.swift	^extension TypingLockFeature\.Surroundings	e864deb00972ccec4102036177e57957ed410e2340cba2dd89f133ca0a7add97
+ios/KageMobileKit/Projects/ProjectsFeature+Typing.swift	^extension ProjectsFeature\.State	08195b5a4d910e4e942ef48c65b74e41ab5858d64cfa7f88d9197c13701a6930
+ios/KageMobileKit/PullRequests/PullRequestsFeature.swift	^  func objection\(	b77e2e57140b145c93f9cde1bd15121ada5be583cd096c1a4933926233695efa
+ios/KageMobileKit/Projects/ProjectsFeature+Typing.swift	^extension MacConnectionFeature\.State	d0cc5c1fc35e6ce6fee9a25a32c9cb4ec8573644053a72dcbc13f167e626837b
+ios/KageMobileKit/Typing/Views/TypingSessionView.swift	^final class TypingKeyboard \{	7f35ff28e04d5882cd65001a8eeab9d0de920b3a32293dee6227e7472c4fe1cd
+ios/KageMobileKit/Typing/Views/Presentations.swift	^enum Presentations \{	073cf16aed0071739616ff67c770a8bb5de3bcdf6aea94745b504277728af34b
+ios/KageMobileKit/Typing/Views/TerminalTypingView.swift	^final class TerminalTypingView: UIView \{	7b69b972d587981e1781f2b0c986cd1d46544072bce7d3097d541beb9fed25fd
+ios/KageMobileKit/Typing/Views/TerminalTypingView+TextInput.swift	^extension TerminalTypingView: UITextInput \{	351204fd528a840c09ce0a8deb0bdc5bae9f09e802ffd2c0f4270154cb0c7121
+ios/KageMobileKit/Typing/Views/KeyPressWatch.swift	^final class KeyPressWatch: UIGestureRecognizer \{	1ecc886f9fbe2e432118a34f35d41730b21c1fc7cc2b3c1bfbd9640ba610f49b

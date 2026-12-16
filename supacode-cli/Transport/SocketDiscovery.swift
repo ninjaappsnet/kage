@@ -20,8 +20,7 @@ nonisolated enum SocketDiscovery {
   /// Lists all live Supacode sockets in `/tmp/supacode-<uid>/`.
   /// Throws when the directory exists but cannot be read (e.g. permission denied).
   static func listAll() throws -> [String] {
-    let uid = getuid()
-    let directory = "/tmp/supacode-\(uid)"
+    let directory = socketDirectory
     let entries: [String]
     do {
       entries = try FileManager.default.contentsOfDirectory(atPath: directory)

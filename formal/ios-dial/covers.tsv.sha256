@@ -1,0 +1,13 @@
+ios/KageMobileKit/SSH/HostDial.swift	^struct HostDial: 	66066d57da75070e389abc6df8fe986cf7413401d0cea9f89499c70920d7360a
+ios/KageMobileKit/SSH/HostDialer.swift	^final class HostDialer: 	3c8ddd294af41f3f760687d4966d21b88c6ecf21796112ffedf592a81002df21
+ios/KageMobileKit/SSH/HostDialer.swift	^private final class HostKeyDelegate: 	e863d78fc9dd51eefede1fe296cfa4d160464559d24227b1bc80b1bf4098e511
+ios/KageMobileKit/SSH/HostDialer.swift	^private final class LoginDelegate: 	d066ed6420400db53505faa53f63b9b8519d5f135dc40bbca658c93c5f642b70
+ios/KageMobileKit/SSH/HostDialer.swift	^private final class DialEvents: 	5ee83e1da558e11e8c1faf018f4563eb5c6e30476e56f928232593cbe07027b2
+ios/KageMobileKit/SSH/KageSSH.swift	^  static func meansAnotherHostKey\(	4e0a89d73c2ce9999e35641845a0e1409ed9f943c5508db65e51bf199d7a4531
+ios/KageMobileKit/SSH/KageSSH.swift	^  struct Limits: 	61a4cfdbebba53486a40e8b90a8293d80725188eeb9fc8dd2149013fc24162b2
+ios/KageMobileKit/SSH/HostDialer.swift	^private final class SendGate: 	95537f7e9d8317f56d764760861d61778eae1f1ceae7ea066f2ae94a5663bc19
+ios/KageMobileKit/SSH/KageSSH.swift	^  private static let answeringThread	74f9fbfaf9fe11ac39975fc2ad4b909f61382eb6bb0b86988be67c299c96da84
+ios/KageMobileKit/SSH/KageSSH.swift	^  static func connect\($	4abf9c45944aa2101aff6bf92b0b0fcce4891d505864abddbab2cae846cd7efe
+ios/KageMobileKit/SSH/KageSSH.swift	^  public static func connect\(	6086d8598b9a69161d2a98e557ead22b13bacecd0518f1856b9e69f41bf5cf0f
+ios/KageMobileKit/SSH/KageSSH.swift	^  .*static func run\(	2dd9206db6838565c2288ad6ce5b11a344210e311f11c69fce823d2805bc678a
+ios/KageMobileKit/SSH/KageSSH.swift	^  .*static func authenticate\(	db84e912bcd3ab91ffed7ca2daf03d19f09b3a2b58ac204f7d7872ed1cfd95f7

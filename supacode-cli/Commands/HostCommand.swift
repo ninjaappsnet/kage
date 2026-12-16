@@ -7,6 +7,7 @@ struct HostCommand: ParsableCommand {
     abstract: "Describe this Kage to another Kage.",
     subcommands: [
       Snapshot.self, Serve.self, ClaudeTab.self, Notifications.self, PullRequest.self, Repository.self, Tab.self,
+      Device.self, Gate.self,
     ]
   )
 }
@@ -22,11 +23,7 @@ extension HostCommand {
     func run() throws {
       // A viewer polls this command; unlike other commands it must never launch Kage.
       // Exit 69 (EX_UNAVAILABLE) tells the viewer that Kage is not running.
-      let hasEnvironmentSocket = SocketDiscovery.fromEnvironment().map(SocketDiscovery.isAlive) ?? false
-      if !hasEnvironmentSocket, try SocketDiscovery.listAll().isEmpty {
-        FileHandle.standardError.write(Data("Error: Kage isn't running.\n".utf8))
-        throw ExitCode(69)
-      }
+      try KageSocketChoice.requireRunningKage()
       let rows = try QueryDispatcher.query(resource: "host-snapshot", timeoutSeconds: timeoutOption.timeout)
       guard let json = rows.first?["json"] else {
         throw ValidationError("Kage returned no host snapshot.")
@@ -131,11 +128,7 @@ extension HostCommand {
     /// Sends one action; a refusal surfaces as the error text and a non-zero exit.
     static func send(action: String, worktree: String, id: String?, timeout: Int) throws {
       // Like `snapshot`, never launch Kage for this: exit 69 says it isn't running.
-      let hasEnvironmentSocket = SocketDiscovery.fromEnvironment().map(SocketDiscovery.isAlive) ?? false
-      if !hasEnvironmentSocket, try SocketDiscovery.listAll().isEmpty {
-        FileHandle.standardError.write(Data("Error: Kage isn't running.\n".utf8))
-        throw ExitCode(69)
-      }
+      try KageSocketChoice.requireRunningKage()
       var params = ["action": action, "worktreeID": worktree]
       if let id { params["notificationID"] = id }
       _ = try QueryDispatcher.query(resource: resource, params: params, timeoutSeconds: timeout)
@@ -202,24 +195,26 @@ extension HostCommand {
     @Option(name: [.short, .long], help: "Worktree ID, as `worktree list` prints it.")
     var worktree: String
 
+    @Option(help: "The pull request meant. Refused when the worktree has another one now.")
+    var number: Int?
+
     @OptionGroup var timeoutOption: TimeoutOption
 
     func validate() throws {
       guard Self.actions.contains(action) else {
         throw ValidationError("Unknown action \"\(action)\". Use one of: \(Self.actions.joined(separator: ", ")).")
       }
+      if let number, number < 1 { throw ValidationError("A pull request's number is 1 or more.") }
     }
 
     func run() throws {
       // Like `snapshot`, never launch Kage for this: exit 69 says it isn't running.
-      let hasEnvironmentSocket = SocketDiscovery.fromEnvironment().map(SocketDiscovery.isAlive) ?? false
-      if !hasEnvironmentSocket, try SocketDiscovery.listAll().isEmpty {
-        FileHandle.standardError.write(Data("Error: Kage isn't running.\n".utf8))
-        throw ExitCode(69)
-      }
+      try KageSocketChoice.requireRunningKage()
+      var params = ["action": action, "worktreeID": worktree]
+      params["number"] = number.map(String.init)
       _ = try QueryDispatcher.query(
         resource: Self.resource,
-        params: ["action": action, "worktreeID": worktree],
+        params: params,
         timeoutSeconds: timeoutOption.timeout
       )
     }
