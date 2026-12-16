@@ -177,6 +177,7 @@ GitHub-hosted. The code and its checks are in `scripts/ci-runner/` (contract
 - **One runner per Mac is why there is no `macos-runner` lock any more.** The lock
   existed because three runners on one Mac shared `~/.local/share/mise` and two
   concurrent installs corrupted it; one runner per Mac never runs two jobs at once.
+- **Xcode updates itself without the Metal Toolchain.** On 2026-12-15 mini-2, mini-3 and the MacBook moved to Xcode 27.3 on their own, and every build then failed at Ghostty's shaders ("cannot execute tool 'metal' due to missing Metal Toolchain"). `xcodebuild -downloadComponent MetalToolchain` (no sudo) fixes it on each Mac; mini-2 also had a `xcodebuild -runFirstLaunch` stuck for days waiting for a password, so its gate stayed paused until it was run with sudo. `tests/check-fleet-requirements.sh` still names Xcode 27.2.
 - **Every Mac carries the same set** (`tests/check-fleet-requirements.sh`): Xcode 27.2
   with first launch done and the Metal Toolchain, only the iOS 27.2 simulator runtime,
   xcodegen, node, gh, jq, JDK 17 with pl-liceum-app's Android SDK packages, and at least
@@ -297,7 +298,7 @@ a remote cache, which needs a linked project. Restore the job alongside a real
 
 ## TestFlight for the iOS app
 
-`make archive-ios` makes an unsigned Release archive of the iOS app and prints its path as the last line. It uses no Apple account: no provisioning updates, no team, no profile. Everything below needs your Apple account and is yours to do. Nothing here has been tried against App Store Connect, so the first upload is the real test.
+`make archive-ios` makes an unsigned Release archive of the iOS app and prints its path as the last line. It uses no Apple account: no provisioning updates, no team, no profile. Everything below needs your Apple account. The first upload went through on 2026-12-16 (build 1.0 (1), App Store Connect app "Kage Mobile", SKU `KAGEMOBILE`, an internal TestFlight group "Internal" with access to all builds; never submitted for review). Steps 6 and 7 can run without Xcode's Organizer through the `asc` CLI and its App Store Connect API key: `asc xcode export --archive-path build/KageMobile.xcarchive --ipa-path build/KageMobile.ipa --team-id <team id> --xcodebuild-flag=-allowProvisioningUpdates` signs it with an Apple Distribution certificate and an App Store profile, then `asc publish testflight --app <app id> --ipa build/KageMobile.ipa --upload-only --wait` uploads it and waits for processing. Creating the app record needs a web login (`asc web apps create`), which the API key can't do; the record was made in the browser.
 
 1. **Membership.** Enrol in the Apple Developer Program (paid) with the Apple ID that will own the app.
 2. **App identifier.** In Certificates, Identifiers & Profiles, register an explicit App ID for `net.ninjaapps.kage.mobile`. The app needs no capability: the camera, Face ID and local network are Info.plist reasons only. The embedded `KageMobileKit.framework` needs no identifier of its own.
