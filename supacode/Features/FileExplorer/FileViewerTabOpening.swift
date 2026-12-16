@@ -51,15 +51,17 @@ extension WorktreeTerminalManager {
   /// `source` is where the file lives (this Mac by default). A remote source is
   /// registered with `FileSystemSources` so the content factory, which only sees
   /// the persisted state, can find it again.
+  /// Answers whether the worktree had a layout to open it in.
+  @discardableResult
   func openFileInViewerTab(
     _ url: URL,
     in worktree: Worktree,
     source: any FileSystemSource = LocalFileSystemSource()
-  ) {
+  ) -> Bool {
     guard let layout = layoutState(for: worktree.id)?.layout else {
       // A layout-less worktree has nowhere to put a tab; the terminal bootstrap
       // creates one, and the user can open the file again once it exists.
-      return
+      return false
     }
     FileSystemSources.register(source)
     if let existing = FileViewerTabOpening.existingTab(for: url, source: source.id, in: layout) {
@@ -67,7 +69,7 @@ extension WorktreeTerminalManager {
       if let pane = layout.pane(containingTab: existing) {
         sendLayout(worktree.id, .focusPane(.pane(pane.id)))
       }
-      return
+      return true
     }
 
     let zoomedLeaf: PaneID?
@@ -97,15 +99,16 @@ extension WorktreeTerminalManager {
 
     switch placement {
     case .tab(let paneToken):
-      guard let paneID = layout.pane(forToken: paneToken)?.id else { return }
+      guard let paneID = layout.pane(forToken: paneToken)?.id else { return false }
       sendLayout(worktree.id, .newTab(inPane: paneID, spec: spec))
     case .splitRight(let paneToken):
-      guard let paneID = layout.pane(forToken: paneToken)?.id else { return }
+      guard let paneID = layout.pane(forToken: paneToken)?.id else { return false }
       sendLayout(worktree.id, .splitPane(id: paneID, direction: .right, spec: spec))
     case nil:
       // No pane at all (a tab-less layout is valid): mint the first one.
       sendLayout(worktree.id, .newTab(inPane: layout.focusedPaneID ?? PaneID(), spec: spec))
     }
+    return true
   }
 
   /// The file shown by the focused pane's selected tab, when that tab is a

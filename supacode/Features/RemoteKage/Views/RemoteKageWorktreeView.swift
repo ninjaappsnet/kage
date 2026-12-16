@@ -9,6 +9,7 @@ import SwiftUI
 struct RemoteKageWorktreeView: View {
   let store: StoreOf<RemoteKageFeature>
   let selection: RemoteKageSelection
+  var services = RemoteKageWorktreeServices.shared
 
   var body: some View {
     let state = store.state
@@ -32,7 +33,8 @@ struct RemoteKageWorktreeView: View {
         host: host,
         selection: selection,
         worktree: worktree,
-        snapshot: hostState?.lastSnapshot
+        snapshot: hostState?.lastSnapshot,
+        services: services
       )
     }
   }
@@ -44,13 +46,9 @@ private struct RemoteKageWorktreeContent: View {
   let selection: RemoteKageSelection
   let worktree: HostSnapshot.Worktree
   let snapshot: HostSnapshot?
+  let services: RemoteKageWorktreeServices
   /// Shared with local worktrees, so ⌥⌘E means the same thing everywhere.
   @Shared(.appStorage("fileExplorerVisible")) private var isFileExplorerVisible = false
-  /// One viewer per remote worktree, so switching worktrees and back keeps an
-  /// unsaved buffer instead of dropping it.
-  @State private var viewers: [RemoteKageSelection: FileViewerModel] = [:]
-  /// A file whose opening would replace unsaved edits, awaiting confirmation.
-  @State private var pendingFileToOpen: URL?
   /// Debug driver only (`explorer-root:`).
   @State private var debugExplorerRoot: URL?
   /// A tab restart under another host account, awaiting confirmation.
@@ -71,22 +69,26 @@ private struct RemoteKageWorktreeContent: View {
       in: worktree.tabs,
       stored: store.selectedTabByWorktree[selection]
     )
-    let selectedTab = worktree.tabs.first { $0.id == selectedTabID }
+    let fileTabs = store.fileTabs[selection] ?? RemoteKageFileTabs()
+    let frontFile = fileTabs.front
+    let selectedTab = frontFile == nil ? worktree.tabs.first { $0.id == selectedTabID } : nil
     let mounted = RemoteKageWorktreeDetail.mountedTerminals(
       hostID: host.id,
       tabs: worktree.tabs,
       attachedTabs: store.attachedTabs,
       zmxPath: snapshot?.zmxPath
     )
-    let viewer = viewers[selection]
+    // Created, not opened: the session opens only while held below.
+    let source = services.sessions.source(for: host, reportedCLIPath: snapshot?.cliPath)
+    let preview = services.previews.preview(for: selection, source: source) { url in
+      store.send(.fileTabs(.open(selection, url)))
+    }
     let needsFiles = RemoteKageFiles.needsConnection(
       isExplorerVisible: isFileExplorerVisible,
-      isViewerOpen: viewer != nil
+      isFileShown: preview.fileURL != nil || frontFile != nil
     )
-    // Created (not opened) on demand; the session opens only while held below.
-    let source = needsFiles ? RemoteKageFileSessions.shared.source(for: host, reportedCLIPath: snapshot?.cliPath) : nil
     HStack(spacing: 0) {
-      if isFileExplorerVisible, let source {
+      if isFileExplorerVisible {
         RemoteKageExplorerColumn(
           hostName: host.name,
           source: source,
@@ -97,12 +99,12 @@ private struct RemoteKageWorktreeContent: View {
               selectedTabID: selectedTabID,
               worktreePath: worktree.path
             ),
-          openFileURL: viewer?.fileURL,
-          status: RemoteKageFileSessions.shared.status(for: host.id),
-          onOpenFile: { openFile($0, source: source) },
+          openFileURL: frontFile?.fileURL,
+          status: services.sessions.status(for: host.id),
+          preview: preview,
           onClose: toggleFileExplorer
         )
-        .id(selection)
+        .id(FilePreviews.Scope.remote(selection, source: source))
         .transition(.move(edge: .leading).combined(with: .opacity))
       }
       VStack(spacing: 0) {
@@ -112,12 +114,16 @@ private struct RemoteKageWorktreeContent: View {
           hostID: host.id,
           hostName: host.name,
           tabs: worktree.tabs,
-          selectedTabID: selectedTabID,
+          selectedTabID: selectedTab?.id,
+          fileTabs: fileTabs,
+          contents: services.contents,
           attachedTabs: store.attachedTabs,
           claudeAccounts: claudeAccounts,
           restartingTabs: Set(store.pendingRestarts.keys),
           closingTabs: store.closingTabs,
           select: { tabID in store.send(.selectTab(selection, tabID: tabID)) },
+          selectFile: { id in store.send(.fileTabs(.show(selection, id))) },
+          closeFile: { id in store.send(.fileTabs(.close(selection, id))) },
           close: { tab in
             let key = RemoteKageTabKey(hostID: host.id, tabID: tab.id)
             if RemoteKageTabClose.needsConfirmation(settingsFile.global.confirmCloseTab) {
@@ -133,93 +139,93 @@ private struct RemoteKageWorktreeContent: View {
           newClaudeTab: { accountID in store.send(.newTabWithClaudeAccount(selection, accountID: accountID)) }
         )
         Divider()
-        HStack(spacing: 0) {
-          VStack(spacing: 0) {
-            ZStack {
-              // Every attached tab stays mounted, hidden when not shown, so switching
-              // tabs never drops its SSH session. Unmounting one detaches it.
-              ForEach(mounted) { terminal in
-                let isShown = terminal.key.tabID == selectedTabID
-                RemoteKageAttachedTerminalView(
-                  host: host,
-                  zmxPath: terminal.zmxPath,
-                  session: terminal.session,
-                  onExit: { store.send(.detachTab(terminal.key)) }
-                )
-                .opacity(isShown ? 1 : 0)
-                .allowsHitTesting(isShown)
-                .accessibilityHidden(!isShown)
-              }
-              if let selectedTab {
-                let key = RemoteKageTabKey(hostID: host.id, tabID: selectedTab.id)
-                if !mounted.contains(where: { $0.key == key }) {
-                  RemoteKageScreenPreview(
-                    hostName: host.name,
-                    preview: RemoteKageTabPreview.resolve(
-                      tab: selectedTab,
-                      screen: store.screens[key],
-                      screenError: store.screenErrors[key],
-                      start: store.tabStarts[key]
-                    ),
-                    retry: { retry in
-                      switch retry {
-                      case .start: store.send(.tabSessions(.start(key)))
-                      case .refresh: store.send(.refreshScreen(key))
-                      }
-                    }
-                  )
-                }
-              } else {
-                ContentUnavailableView(
-                  "No Tabs",
-                  systemImage: "terminal",
-                  description: Text("This worktree has no terminal tabs on \(host.name). Start one with New Tab.")
-                )
-              }
+        ZStack {
+          // Every attached tab stays mounted, hidden when not shown, so switching
+          // tabs never drops its SSH session. Unmounting one detaches it.
+          ForEach(mounted) { terminal in
+            let isShown = terminal.key.tabID == selectedTab?.id
+            RemoteKageAttachedTerminalView(
+              host: host,
+              zmxPath: terminal.zmxPath,
+              session: terminal.session,
+              isShown: isShown,
+              attachConfiguration: services.attachConfiguration,
+              onExit: { store.send(.detachTab(terminal.key)) }
+            )
+            .opacity(isShown ? 1 : 0)
+            .allowsHitTesting(isShown)
+            .accessibilityHidden(!isShown)
+          }
+          if let frontFile {
+            if let content = services.contents.content(for: frontFile.id) {
+              RemoteKageFileTabView(content: content)
+                .id(frontFile.id)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            if let selectedTab {
-              let key = RemoteKageTabKey(hostID: host.id, tabID: selectedTab.id)
-              Divider()
-              RemoteKageTabActionBar(
+          } else if let selectedTab {
+            let key = RemoteKageTabKey(hostID: host.id, tabID: selectedTab.id)
+            if !mounted.contains(where: { $0.key == key }) {
+              RemoteKageScreenPreview(
                 hostName: host.name,
-                tab: selectedTab,
-                isAttached: mounted.contains { $0.key == key },
-                isStartingToAttach: store.tabStarts[key]?.attachWhenRunning == true,
-                availability: RemoteKageAttachAvailability.resolve(zmxPath: snapshot?.zmxPath, tab: selectedTab),
-                attachShortcut: AppShortcuts.attachRemoteTab.effective(from: settingsFile.global.shortcutOverrides),
-                send: { store.send($0(key)) }
+                preview: RemoteKageTabPreview.resolve(
+                  tab: selectedTab,
+                  screen: store.screens[key],
+                  screenError: store.screenErrors[key],
+                  start: store.tabStarts[key]
+                ),
+                retry: { retry in
+                  switch retry {
+                  case .start: store.send(.tabSessions(.start(key)))
+                  case .refresh: store.send(.refreshScreen(key))
+                  }
+                }
               )
             }
+          } else {
+            ContentUnavailableView(
+              "No Tabs",
+              systemImage: "terminal",
+              description: Text("This worktree has no terminal tabs on \(host.name). Start one with New Tab.")
+            )
           }
-          if let viewer {
-            RemoteKageFileViewerPane(model: viewer, onClose: { viewers[selection] = nil })
-              .transition(.move(edge: .trailing).combined(with: .opacity))
-          }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        if let selectedTab {
+          let key = RemoteKageTabKey(hostID: host.id, tabID: selectedTab.id)
+          Divider()
+          RemoteKageTabActionBar(
+            hostName: host.name,
+            tab: selectedTab,
+            isAttached: mounted.contains { $0.key == key },
+            isStartingToAttach: store.tabStarts[key]?.attachWhenRunning == true,
+            availability: RemoteKageAttachAvailability.resolve(zmxPath: snapshot?.zmxPath, tab: selectedTab),
+            attachShortcut: AppShortcuts.attachRemoteTab.effective(from: settingsFile.global.shortcutOverrides),
+            send: { store.send($0(key)) }
+          )
         }
       }
     }
+    .modifier(FilePreviewInset(preview: preview))
     .task(id: selection) {
       // Records the shown tab and loads its preview when the worktree opens.
-      if let selectedTabID {
+      if let selectedTabID, frontFile == nil {
         store.send(.selectTab(selection, tabID: selectedTabID))
       }
     }
     .onChange(of: selectedTabID) { _, newValue in
       // The recorded tab closed on the host: record the fallback, loading its preview.
-      guard let newValue, store.selectedTabByWorktree[selection] != newValue else { return }
+      guard let newValue, frontFile == nil, store.selectedTabByWorktree[selection] != newValue else { return }
       store.send(.selectTab(selection, tabID: newValue))
     }
     // Seen by viewing, as focusing a local surface is: the shown tab's unread
     // notifications are marked read on the host, now and as new ones land.
     .task(
       id: RemoteKageShownTab(
-        tabID: selectedTabID, unreadIDs: shownTabUnreadIDs(selectedTabID), activity: windowActivity)
+        tabID: selectedTab?.id, unreadIDs: shownTabUnreadIDs(selectedTab?.id), activity: windowActivity)
     ) {
       guard
         let tabID = RemoteKageWorktreeDetail.tabToMarkRead(
-          tabID: selectedTabID,
-          unreadIDs: shownTabUnreadIDs(selectedTabID),
+          tabID: selectedTab?.id,
+          unreadIDs: shownTabUnreadIDs(selectedTab?.id),
           activity: windowActivity,
           isAppActive: NSApplication.shared.isActive
         )
@@ -227,29 +233,15 @@ private struct RemoteKageWorktreeContent: View {
       store.send(.remoteTabShown(selection, tabID: tabID))
     }
     .background(WindowFocusObserverView { windowActivity = $0 })
-    // Holds the host's file channel while the explorer or the viewer is on
-    // screen; leaving (or closing both) releases it, and it closes 30 s later.
+    // Holds the host's file channel while the explorer or a file is on screen;
+    // leaving (or closing both) releases it, and it closes 30 s later.
     .task(id: RemoteKageFilesLease(hostID: host.id, isNeeded: needsFiles)) {
-      guard let source else { return }
+      guard needsFiles else { return }
       await source.session.hold()
     }
-    .confirmationDialog(
-      "Discard unsaved changes to \(viewer?.displayName ?? "the open file")?",
-      isPresented: Binding(
-        get: { pendingFileToOpen != nil },
-        set: { if !$0 { pendingFileToOpen = nil } }
-      )
-    ) {
-      Button("Discard Changes", role: .destructive) {
-        if let url = pendingFileToOpen, let viewer {
-          Task { await viewer.open(url) }
-        }
-        pendingFileToOpen = nil
-      }
-      Button("Cancel", role: .cancel) { pendingFileToOpen = nil }
-    } message: {
-      Text("Opening another file replaces the edits in the viewer.")
-    }
+    .modifier(
+      RemoteKageFileTabCloseAlert(pending: store.pendingFileTabClose) { store.send(.fileTabs(.closeAnswered($0))) }
+    )
     .confirmationDialog(
       "Restart Tab as \(pendingRestart?.account.name ?? "")?",
       isPresented: Binding(
@@ -336,29 +328,10 @@ private struct RemoteKageWorktreeContent: View {
     }
   }
 
-  private func openFile(_ url: URL, source: RemoteFileSystemSource) {
-    let viewer = viewers[selection]
-    switch RemoteKageFileViewerOpening.decide(
-      requested: url,
-      shown: viewer?.fileURL,
-      isDirty: viewer?.isDirty ?? false
-    ) {
-    case .alreadyShown:
-      return
-    case .confirmDiscard:
-      pendingFileToOpen = url
-    case .open:
-      let model = viewer ?? FileViewerModel(source: source)
-      if viewer == nil {
-        withAnimation(.easeOut(duration: 0.2)) { viewers[selection] = model }
-      }
-      Task { await model.open(url) }
-    }
-  }
-
   #if DEBUG
     private func runDebugCommand(_ command: RemoteKageFilesDebugCommand) {
-      let viewer = viewers[selection]
+      let frontID = store.fileTabs[selection]?.front?.id
+      let viewer = frontID.flatMap { services.contents.content(for: $0)?.model }
       switch command.verb {
       case "explorer":
         $isFileExplorerVisible.withLock { $0 = command.argument != "off" }
@@ -366,10 +339,7 @@ private struct RemoteKageWorktreeContent: View {
         debugExplorerRoot =
           command.argument.isEmpty ? nil : URL(filePath: command.argument, directoryHint: .isDirectory)
       case "open":
-        openFile(
-          URL(filePath: command.argument),
-          source: RemoteKageFileSessions.shared.source(for: host, reportedCLIPath: snapshot?.cliPath)
-        )
+        store.send(.fileTabs(.open(selection, URL(filePath: command.argument))))
       case "append":
         viewer?.text += command.argument
       case "save":
@@ -377,7 +347,7 @@ private struct RemoteKageWorktreeContent: View {
       case "reload":
         if let viewer { Task { await viewer.reloadFromDisk() } }
       case "close":
-        viewers[selection] = nil
+        if let frontID { store.send(.fileTabs(.close(selection, frontID))) }
       case "import":
         // `import:<local path>|<remote directory>`: the explorer's copy, without a drag.
         let parts = command.argument.split(separator: "|", maxSplits: 1).map(String.init)
@@ -423,12 +393,17 @@ private struct RemoteKageTabStrip: View {
   let hostID: RemoteKageHost.ID
   let hostName: String
   let tabs: [HostSnapshot.Tab]
+  /// Nil while a file is in front.
   let selectedTabID: String?
+  let fileTabs: RemoteKageFileTabs
+  let contents: RemoteKageFileContents
   let attachedTabs: Set<RemoteKageTabKey>
   let claudeAccounts: [HostSnapshot.ClaudeAccountInfo]
   let restartingTabs: Set<RemoteKageTabKey>
   let closingTabs: Set<RemoteKageTabKey>
   let select: (String) -> Void
+  let selectFile: (RemoteKageFileTab.ID) -> Void
+  let closeFile: (RemoteKageFileTab.ID) -> Void
   let close: (HostSnapshot.Tab) -> Void
   let restart: (HostSnapshot.Tab, HostSnapshot.ClaudeAccountInfo) -> Void
   let newTab: (_ command: String?) -> Void
@@ -487,6 +462,16 @@ private struct RemoteKageTabStrip: View {
               }
             }
           }
+        }
+        ForEach(fileTabs.tabs) { tab in
+          RemoteKageFileTabButton(
+            tab: tab,
+            chrome: contents.content(for: tab.id)?.chrome,
+            isSelected: tab.id == fileTabs.frontID,
+            hostName: hostName,
+            select: { selectFile(tab.id) },
+            close: { closeFile(tab.id) }
+          )
         }
       }
       .padding(.horizontal, 12)

@@ -43,11 +43,6 @@ final class FileExplorerModel {
   /// reads as before: an unreadable directory lists as empty.
   private(set) var connectionErrorMessage: String?
 
-  /// Invoked when a (non-directory) file is selected, so the parent can open it
-  /// in the file viewer pane. `@ObservationIgnored` — it's a wiring callback, not
-  /// rendered state.
-  @ObservationIgnored var onOpenFile: ((URL) -> Void)?
-
   @ObservationIgnored let source: any FileSystemSource
 
   private var rootChildren: [FileExplorerNode] = []
@@ -122,31 +117,29 @@ final class FileExplorerModel {
   /// Toggle a directory open/closed. Re-lists on open so a freshly expanded
   /// folder always shows current contents.
   func toggleExpansion(_ node: FileExplorerNode) async {
-    guard node.isDirectory else { return }
-    if expanded.contains(node.url) {
+    await setExpanded(node, !isExpanded(node.url))?.value
+  }
+
+  /// Opens or closes `node` now; an opened folder's entries follow once listed.
+  @discardableResult
+  func setExpanded(_ node: FileExplorerNode, _ isExpanded: Bool) -> Task<Void, Never>? {
+    guard node.isDirectory, expanded.contains(node.url) != isExpanded else { return nil }
+    guard isExpanded else {
       collapse(node.url)
       rebuildRows()
       publishWatchedDirectories()
-      return
+      return nil
     }
     expanded.insert(node.url)
     publishWatchedDirectories()
-    let generation = generation
+    return Task { [generation] in await listExpanded(node, generation: generation) }
+  }
+
+  private func listExpanded(_ node: FileExplorerNode, generation: Int) async {
     let listing = await list(node.url)
     guard generation == self.generation, expanded.contains(node.url) else { return }
     apply(listing, to: node.url)
     rebuildRows()
-  }
-
-  /// Primary action for a row: directories expand/collapse, files open in the
-  /// viewer pane.
-  func activate(_ node: FileExplorerNode) async {
-    selectedURL = node.url
-    if node.isDirectory {
-      await toggleExpansion(node)
-    } else {
-      onOpenFile?(node.url)
-    }
   }
 
   func select(_ node: FileExplorerNode) {

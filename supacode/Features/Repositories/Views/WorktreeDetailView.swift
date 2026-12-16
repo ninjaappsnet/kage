@@ -397,19 +397,25 @@ struct WorktreeDetailView: View {
         // local-worktrees-only — a remote worktree has no on-disk path to
         // browse; its root follows the active terminal's pwd (OSC 7) and falls
         // back to the worktree dir until the shell reports one. Opening a file
-        // mints a viewer tab in the layout, so there is no viewer inset here.
+        // mints a viewer tab in the layout; its preview docks at the other edge.
         .safeAreaInset(edge: .leading, spacing: 0) {
           if isFileExplorerVisible, let fallbackRoot = selectedWorktree.localWorkingDirectory {
             FileExplorerPanel(
               rootURL: terminalManager.focusedSurfacePwd(for: selectedWorktree.id) ?? fallbackRoot,
               openFileURL: terminalManager.selectedViewerFileURL(for: selectedWorktree.id),
-              onOpenFile: { terminalManager.openFileInViewerTab($0, in: selectedWorktree) },
+              preview: FilePreviews.shared.preview(for: selectedWorktree, terminals: terminalManager),
               onClose: toggleFileExplorer
             )
             .id(selectedWorktree.id)
             .transition(.move(edge: .leading).combined(with: .opacity))
           }
         }
+        .modifier(
+          FilePreviewInset(
+            preview: selectedWorktree.localWorkingDirectory == nil
+              ? nil : FilePreviews.shared.preview(for: selectedWorktree, terminals: terminalManager)
+          )
+        )
       } else if !repositories.isInitialLoadComplete {
         DetailPlaceholderView()
       } else {

@@ -1,11 +1,9 @@
 import AppKit
-import Highlightr
 import SwiftUI
 
-/// An editable code view. When `highlightSyntax` is on it wraps an `NSTextView`
-/// backed by Highlightr's `CodeAttributedString`, which re-highlights as the user
-/// types; for large files it falls back to a plain monospaced `NSTextStorage` to
-/// avoid per-keystroke jank. `NSTextView` (not SwiftUI `TextEditor`) for
+/// An editable code view. When `highlightSyntax` is on, `SourceColoring` colors
+/// the text and re-colors it as the user types; large files stay plain monospaced
+/// to avoid per-keystroke jank. Only the part on screen is laid out. `NSTextView` (not SwiftUI `TextEditor`) for
 /// monospaced rendering, native find/undo, horizontal scrolling, and large-file
 /// performance — mirroring `PlainTextEditor`.
 struct HighlightedCodeEditor: NSViewRepresentable {
@@ -14,6 +12,8 @@ struct HighlightedCodeEditor: NSViewRepresentable {
   let language: String?
   /// When false (large files), the text is shown plain without syntax coloring.
   var highlightSyntax: Bool = true
+  /// A preview's text can be selected and copied, and takes no focus.
+  var isEditable: Bool = true
 
   func makeCoordinator() -> Coordinator { Coordinator(text: $text) }
 
@@ -23,17 +23,15 @@ struct HighlightedCodeEditor: NSViewRepresentable {
     textContainer.containerSize = NSSize(
       width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
     let layoutManager = NSLayoutManager()
+    layoutManager.allowsNonContiguousLayout = true
     layoutManager.addTextContainer(textContainer)
 
-    let textStorage: NSTextStorage = highlightSyntax ? CodeAttributedString() : NSTextStorage()
+    let textStorage = NSTextStorage()
     textStorage.addLayoutManager(layoutManager)
-    if let codeStorage = textStorage as? CodeAttributedString {
-      codeStorage.language = language
-    }
 
     let textView = NSTextView(frame: .zero, textContainer: textContainer)
     textView.delegate = context.coordinator
-    textView.isEditable = true
+    textView.isEditable = isEditable
     textView.isSelectable = true
     textView.allowsUndo = true
     textView.isRichText = false
@@ -53,15 +51,19 @@ struct HighlightedCodeEditor: NSViewRepresentable {
     textView.string = text
 
     let scrollView = NSScrollView()
+    applyTheme(for: context.environment.colorScheme, textView: textView, scrollView: scrollView)
+    context.coordinator.themeIsDark = context.environment.colorScheme == .dark
+    if highlightSyntax {
+      context.coordinator.coloring = SourceColoring(
+        textStorage, language: language, isDark: context.environment.colorScheme == .dark)
+    }
     scrollView.documentView = textView
     scrollView.hasVerticalScroller = true
     scrollView.hasHorizontalScroller = true
     scrollView.autohidesScrollers = true
     scrollView.borderType = .noBorder
 
-    applyTheme(for: context.environment.colorScheme, textView: textView, scrollView: scrollView)
-    context.coordinator.themeIsDark = context.environment.colorScheme == .dark
-
+    guard isEditable else { return scrollView }
     // Focus the editor when a file opens (the panel ids this view per file, so
     // makeNSView runs once per opened file).
     DispatchQueue.main.async { [weak textView] in
@@ -75,13 +77,12 @@ struct HighlightedCodeEditor: NSViewRepresentable {
     guard let textView = scrollView.documentView as? NSTextView else { return }
     context.coordinator.text = $text
 
-    if let codeStorage = textView.textStorage as? CodeAttributedString, codeStorage.language != language {
-      codeStorage.language = language
-    }
+    context.coordinator.coloring?.language = language
     let isDark = context.environment.colorScheme == .dark
     if context.coordinator.themeIsDark != isDark {
       applyTheme(for: context.environment.colorScheme, textView: textView, scrollView: scrollView)
       context.coordinator.themeIsDark = isDark
+      context.coordinator.coloring?.isDark = isDark
     }
     // Only push external changes (file reloaded); user typing flows the other way
     // via the delegate, so guarding on inequality avoids clobbering the cursor.
@@ -90,14 +91,16 @@ struct HighlightedCodeEditor: NSViewRepresentable {
     }
   }
 
+  static func dismantleNSView(_ scrollView: NSScrollView, coordinator: Coordinator) {
+    coordinator.coloring?.stop()
+  }
+
   private func applyTheme(for scheme: ColorScheme, textView: NSTextView, scrollView: NSScrollView) {
     let background: NSColor
-    if let codeStorage = textView.textStorage as? CodeAttributedString {
-      _ = codeStorage.highlightr.setTheme(to: scheme == .dark ? "xcode-dark" : "xcode")
-      codeStorage.highlightr.theme.setCodeFont(Self.font)
-      background = codeStorage.highlightr.theme.themeBackgroundColor ?? .textBackgroundColor
+    if highlightSyntax {
+      background = SourceTheme.background(isDark: scheme == .dark)
     } else {
-      textView.font = Self.font
+      textView.font = SourceTheme.font
       textView.textColor = .textColor
       background = .textBackgroundColor
     }
@@ -108,14 +111,11 @@ struct HighlightedCodeEditor: NSViewRepresentable {
     scrollView.backgroundColor = background
   }
 
-  private static var font: NSFont {
-    .monospacedSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
-  }
-
   @MainActor
   final class Coordinator: NSObject, NSTextViewDelegate {
     var text: Binding<String>
     var themeIsDark: Bool?
+    var coloring: SourceColoring?
 
     nonisolated deinit {}
 

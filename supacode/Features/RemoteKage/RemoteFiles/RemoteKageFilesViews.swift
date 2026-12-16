@@ -13,7 +13,7 @@ struct RemoteKageExplorerColumn: View {
   let rootURL: URL
   let openFileURL: URL?
   let status: RemoteKageServeSession.Status?
-  let onOpenFile: (URL) -> Void
+  let preview: FilePreview
   let onClose: () -> Void
 
   var body: some View {
@@ -23,8 +23,8 @@ struct RemoteKageExplorerColumn: View {
         rootURL: rootURL,
         source: source,
         openFileURL: openFileURL,
+        preview: preview,
         importer: importer,
-        onOpenFile: onOpenFile,
         onClose: onClose
       )
       .overlay {
@@ -76,74 +76,5 @@ private struct RemoteKageExplorerUnavailable: View {
       .background(.bar)
       Divider()
     }
-  }
-}
-
-/// The right-hand viewer / editor for a remote file: the local viewer's views
-/// in a resizable pane beside the attached terminal or screen preview. Closes
-/// with its button or Esc, asking first when the buffer has unsaved edits.
-struct RemoteKageFileViewerPane: View {
-  let model: FileViewerModel
-  let onClose: () -> Void
-  @Shared(.appStorage("remoteKageFileViewerWidth")) private var storedWidth = Double(
-    RemoteKageFileViewerOpening.defaultWidth)
-  @State private var width = RemoteKageFileViewerOpening.defaultWidth
-  @State private var dragStartWidth: CGFloat?
-  @State private var isConfirmingClose = false
-
-  var body: some View {
-    HStack(spacing: 0) {
-      resizeHandle
-      FileViewerTabView(model: model, onClose: requestClose)
-        .frame(minWidth: 0, idealWidth: width, maxWidth: width)
-    }
-    .onAppear { width = RemoteKageFileViewerOpening.clampedWidth(CGFloat(storedWidth)) }
-    .onExitCommand(perform: requestClose)
-    .confirmationDialog(
-      "Close \(model.displayName) without saving?",
-      isPresented: $isConfirmingClose
-    ) {
-      Button("Discard Changes", role: .destructive, action: onClose)
-      Button("Cancel", role: .cancel) {}
-    } message: {
-      Text("Your edits haven't been saved to the host.")
-    }
-  }
-
-  private func requestClose() {
-    if model.isDirty {
-      isConfirmingClose = true
-    } else {
-      onClose()
-    }
-  }
-
-  private var resizeHandle: some View {
-    ZStack {
-      Divider()
-      Color.clear
-        .frame(width: 8)
-        .contentShape(.rect)
-        .onHover { hovering in
-          if hovering {
-            NSCursor.resizeLeftRight.push()
-          } else {
-            NSCursor.pop()
-          }
-        }
-        .gesture(
-          DragGesture(minimumDistance: 1)
-            .onChanged { value in
-              let start = dragStartWidth ?? width
-              dragStartWidth = start
-              width = RemoteKageFileViewerOpening.clampedWidth(start - value.translation.width)
-            }
-            .onEnded { _ in
-              dragStartWidth = nil
-              $storedWidth.withLock { $0 = Double(width) }
-            }
-        )
-    }
-    .frame(width: 8)
   }
 }

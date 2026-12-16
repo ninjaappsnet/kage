@@ -40,7 +40,10 @@ final class FileViewerModel {
 
   /// Where the open file lives. The HTML preview serves the page's assets
   /// through it too.
-  @ObservationIgnored let source: any FileSystemSource
+  @ObservationIgnored private(set) var source: any FileSystemSource
+
+  /// A preview: shows files and never writes one.
+  @ObservationIgnored let isReadOnly: Bool
 
   /// Whether the open HTML document may reach the network. Off for every newly
   /// opened file: the preview runs the page's JavaScript, and these files are
@@ -86,9 +89,14 @@ final class FileViewerModel {
   var hasFile: Bool { fileURL != nil }
 
   /// Only text files are editable; media/binary/oversized previews are not.
-  var isEditable: Bool { loadState == .loaded }
+  var isEditable: Bool { loadState == .loaded && !isReadOnly }
 
-  var isDirty: Bool { loadState == .loaded && text != savedText }
+  var isDirty: Bool { isEditable && text != savedText }
+
+  var isUnreadable: Bool {
+    if case .unreadable = loadState { return true }
+    return false
+  }
 
   /// Highlighting is skipped for large files to avoid per-keystroke jank; they
   /// stay editable as plain monospaced text.
@@ -101,7 +109,12 @@ final class FileViewerModel {
 
   nonisolated deinit {}
 
-  init(source: any FileSystemSource = LocalFileSystemSource()) {
+  init(source: any FileSystemSource = LocalFileSystemSource(), isReadOnly: Bool = false) {
+    self.source = source
+    self.isReadOnly = isReadOnly
+  }
+
+  func useSource(_ source: any FileSystemSource) {
     self.source = source
   }
 
@@ -115,16 +128,30 @@ final class FileViewerModel {
     await load(url)
   }
 
+  /// Takes the previous file off screen now and reads `url` behind it.
+  func startOpening(_ url: URL) {
+    let load = beginLoading(url)
+    Task { await finish(load) }
+  }
+
   /// Marks the pane's real content as mounted, clearing the spinner the pane
   /// shows while the (potentially multi-second) first render runs.
   func contentDidRender() {
     isPreparingContent = false
   }
 
+  private struct Load {
+    let url: URL
+    let generation: Int
+  }
+
   private func load(_ url: URL) async {
+    await finish(beginLoading(url))
+  }
+
+  private func beginLoading(_ url: URL) -> Load {
     isPreparingContent = true
     loadGeneration += 1
-    let generation = loadGeneration
     let standardized = url.standardizedFileURL
     fileURL = standardized
     displayName = standardized.lastPathComponent
@@ -136,7 +163,12 @@ final class FileViewerModel {
     // neither editable nor dirty, so nothing can save it over the new path.
     reset(to: .loading)
     diskModificationDate = nil
+    return Load(url: standardized, generation: loadGeneration)
+  }
 
+  private func finish(_ load: Load) async {
+    let standardized = load.url
+    let generation = load.generation
     // Media (images / PDF) is previewed from its bytes, not loaded as text, so it
     // gets the larger cap. The source refuses an oversized file without reading it.
     let mediaKind = FileViewerFileType.mediaKind(for: standardized)
@@ -199,7 +231,7 @@ final class FileViewerModel {
   /// tab stays open with its buffer rather than closing on a write that has not
   /// landed.
   func saveBeforeClose() -> Bool {
-    guard loadState == .loaded, let url = fileURL else { return !isDirty }
+    guard isEditable, let url = fileURL else { return !isDirty }
     guard let immediate = source as? any ImmediateFileSystemWriting else {
       Task { await save() }
       return false
@@ -261,7 +293,7 @@ final class FileViewerModel {
     let previous = pendingWrite
     let next = Task { [weak self] in
       await previous?.value
-      guard let self, loadState == .loaded, let url = fileURL else { return }
+      guard let self, isEditable, let url = fileURL else { return }
       await write(to: url, expectedModificationDate: overwrite ? nil : diskModificationDate)
     }
     pendingWrite = next

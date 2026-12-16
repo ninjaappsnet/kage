@@ -1,4 +1,3 @@
-import CoreGraphics
 import Foundation
 
 /// What the remote file explorer column shows for the host's channel status.
@@ -33,30 +32,6 @@ nonisolated enum RemoteKageFilesPresentation: Equatable, Sendable {
   }
 }
 
-/// How a click in the remote explorer lands in the right-hand viewer pane,
-/// which shows one file at a time.
-nonisolated enum RemoteKageFileViewerOpening: Equatable, Sendable {
-  case open
-  /// Already on screen: keep the buffer (and any unsaved edits) as it is.
-  case alreadyShown
-  /// Another file would replace unsaved edits: ask first.
-  case confirmDiscard
-
-  static let minimumWidth: CGFloat = 280
-  static let maximumWidth: CGFloat = 1400
-  static let defaultWidth: CGFloat = 520
-
-  static func decide(requested: URL, shown: URL?, isDirty: Bool) -> Self {
-    guard let shown else { return .open }
-    if shown.standardizedFileURL == requested.standardizedFileURL { return .alreadyShown }
-    return isDirty ? .confirmDiscard : .open
-  }
-
-  static func clampedWidth(_ width: CGFloat) -> CGFloat {
-    min(max(width, minimumWidth), maximumWidth)
-  }
-}
-
 /// Pure decisions behind the remote worktree's files UI.
 enum RemoteKageFiles {
   /// The explorer's root: the selected tab's folder, else the worktree.
@@ -71,9 +46,9 @@ enum RemoteKageFiles {
     )
   }
 
-  /// The host's file channel stays open only while the explorer or the viewer
-  /// is on screen.
-  static func needsConnection(isExplorerVisible: Bool, isViewerOpen: Bool) -> Bool {
-    isExplorerVisible || isViewerOpen
+  /// The host's file channel stays open only while the explorer or a file is on
+  /// screen.
+  static func needsConnection(isExplorerVisible: Bool, isFileShown: Bool) -> Bool {
+    isExplorerVisible || isFileShown
   }
 }

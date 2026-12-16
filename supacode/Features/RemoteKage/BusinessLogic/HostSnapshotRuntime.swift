@@ -9,15 +9,15 @@ enum HostSnapshotRuntime {
   private static let logger = SupaLogger("HostSnapshot")
 
   @MainActor
-  static func inputs(store: StoreOf<AppFeature>, runtime: ContentRuntime = .liveValue) -> HostSnapshotBuilder.Inputs {
+  static func inputs(state: AppFeature.State, runtime: ContentRuntime = .liveValue) -> HostSnapshotBuilder.Inputs {
     @Dependency(\.zmxClient) var zmxClient
-    let repositories = store.repositories
+    let repositories = state.repositories
     let tabs = Dictionary(
-      uniqueKeysWithValues: store.terminals.layouts.map { layoutState in
+      uniqueKeysWithValues: state.terminals.layouts.map { layoutState in
         (layoutState.id, tabInputs(layout: layoutState.layout, runtime: runtime))
       }
     )
-    let agents = store.agentPresence.records.map { key, record in
+    let agents = state.agentPresence.records.map { key, record in
       HostSnapshotBuilder.AgentInput(
         surfaceID: key.surfaceID,
         kind: key.agent.rawValue,
@@ -51,11 +51,11 @@ enum HostSnapshotRuntime {
       kageVersion: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown",
       machineName: Host.current().localizedName ?? ProcessInfo.processInfo.hostName,
       claudeAccounts: HostSnapshotBuilder.claudeAccounts(
-        file: store.claudeAccounts.file, usages: store.claudeAccounts.usages),
+        file: state.claudeAccounts.file, usages: state.claudeAccounts.usages),
       notificationsByWorktree: notifications,
       pullRequestsByWorktree: pullRequests,
       repositoryOperations: HostSnapshotBuilder.repositoryOperations(
-        journal: store.hostRepositoryOperations.journal, progress: store.hostRepositoryOperations.progress),
+        journal: state.hostRepositoryOperations.journal, progress: state.hostRepositoryOperations.progress),
       homePath: HostRepositoryRegistration.standardized(
         FileManager.default.homeDirectoryForCurrentUser.path(percentEncoded: false))
     )
@@ -89,7 +89,7 @@ enum HostSnapshotRuntime {
   @MainActor
   static func respond(clientFD: Int32, store: StoreOf<AppFeature>) {
     do {
-      let snapshot = HostSnapshotBuilder.build(inputs(store: store))
+      let snapshot = HostSnapshotBuilder.build(inputs(state: store.withState { $0 }))
       AgentHookSocketServer.sendQueryResponse(clientFD: clientFD, data: try HostSnapshotBuilder.queryRows(snapshot))
     } catch {
       logger.warning("host-snapshot failed: \(error)")

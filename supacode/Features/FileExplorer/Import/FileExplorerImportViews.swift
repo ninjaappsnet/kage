@@ -25,7 +25,6 @@ enum FileExplorerImportPasteboard {
 struct FileExplorerImportTargetModifier: ViewModifier {
   let isEnabled: Bool
   @Binding var isTargeted: Bool
-  var isFocused: FocusState<Bool>.Binding
   let onImport: ([URL]) -> Void
   let onCopySelection: (() -> [NSItemProvider])?
 
@@ -51,9 +50,6 @@ struct FileExplorerImportTargetModifier: ViewModifier {
           Button("Paste") { onImport(FileExplorerImportPasteboard.fileURLs()) }
             .disabled(!FileExplorerImportPasteboard.hasFiles)
         }
-        .focusable()
-        .focusEffectDisabled()
-        .focused(isFocused)
         .onPasteCommand(of: [.fileURL]) { _ in
           onImport(FileExplorerImportPasteboard.fileURLs())
         }
