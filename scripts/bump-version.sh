@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Bumps the version and signs the release-triggering tag. A version is required;
 # minor/major bumps require a `## title\n\nbody` headline that rides the tag and
-# CI prepends to the auto-generated notes.
+# CI prepends to the auto-generated notes. BODY without TITLE is refused.
 #
 # --retag re-signs the existing vVERSION tag onto TARGET (default HEAD) through the
 # same headline rules, keeping the tag's headline unless TITLE/BODY replace it. It
@@ -136,6 +136,9 @@ elif [ "$is_bugfix" -eq 0 ] || [ -n "$TITLE" ]; then
     echo "       pass BODY=… too, or run interactively to author it in \$EDITOR." >&2
     exit 1
   fi
+elif [ -n "$BODY" ]; then
+  echo "error: BODY was set without TITLE; pass TITLE=… too, or leave both unset." >&2
+  exit 1
 fi
 
 # Enforce git's subject/body split: '## title', blank line, body. Without the blank
