@@ -101,7 +101,8 @@ struct FileExplorerPanelSizingTests {
     defer { try? FileManager.default.removeItem(at: directory) }
 
     let width = Self.hostedMinimumWidth(
-      FileExplorerPanel(rootURL: directory, onClose: {}),
+      FileExplorerPanel(
+        rootURL: directory, preview: FilePreview(source: LocalFileSystemSource()) { _ in false }, onClose: {}),
       edge: .leading
     )
     #expect(width < 100, "explorer inset minimum width was \(width)")

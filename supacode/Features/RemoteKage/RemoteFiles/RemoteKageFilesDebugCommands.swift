@@ -24,7 +24,10 @@ nonisolated struct RemoteKageFilesDebugCommand: Equatable, Sendable {
 /// - `select:<host name>|<remote worktree path>`: select that remote worktree in the sidebar
 /// - `mark:<text>`: only logged, to bracket a measurement in the app log
 /// - `explorer:on` / `explorer:off`, `explorer-root:<path>`: show the explorer, re-root it
-/// - `open:<path>`, `append:<text>`, `save`, `reload`, `close`: drive the viewer pane
+/// - `open:<path>`: open that file in a tab
+/// - `append:<text>`, `save`, `reload`, `close`: drive the file tab in front
+/// - `click:<x>,<y>[,<count>]`, `key:<up|down|left|right|return|escape|text>`: post real events to the window
+/// - `select-local:<worktree path>`: select that worktree of this Mac in the sidebar
 /// - `import:<local path>|<remote directory>`: copy onto the host as a drop on the explorer does
 @MainActor
 @Observable
@@ -53,7 +56,9 @@ final class RemoteKageFilesDebugCommands {
         MainActor.assumeIsolated {
           let commands = RemoteKageFilesDebugCommands.shared
           commands.sequence += 1
-          commands.latest = (commands.sequence, RemoteKageFilesDebugCommand.parse(text))
+          let command = RemoteKageFilesDebugCommand.parse(text)
+          commands.latest = (commands.sequence, command)
+          if let event = DebugWindowEvent.parse(command) { DebugWindowEvents.post(event) }
         }
       }
     #endif
@@ -71,10 +76,9 @@ struct RemoteKageFilesDebugSelection: ViewModifier {
       content
         .onAppear { RemoteKageFilesDebugCommands.shared.installIfRequested() }
         .onChange(of: RemoteKageFilesDebugCommands.shared.latest?.sequence) { _, _ in
-          guard let command = RemoteKageFilesDebugCommands.shared.latest?.command,
-            command.verb == "select",
-            let remoteKageStore
-          else { return }
+          guard let command = RemoteKageFilesDebugCommands.shared.latest?.command else { return }
+          if command.verb == "select-local" { selectLocal(command.argument) }
+          guard command.verb == "select", let remoteKageStore else { return }
           // `select:<host name>|<worktree path>`
           let parts = command.argument.split(separator: "|", maxSplits: 1).map(String.init)
           guard parts.count == 2,
@@ -88,5 +92,11 @@ struct RemoteKageFilesDebugSelection: ViewModifier {
     #else
       content
     #endif
+  }
+
+  private func selectLocal(_ path: String) {
+    let worktrees = repositoriesStore.repositories.flatMap(\.worktrees)
+    guard let worktree = worktrees.first(where: { $0.workingDirectory.path == path }) else { return }
+    repositoriesStore.send(.selectionChanged([.worktree(worktree.id)]))
   }
 }

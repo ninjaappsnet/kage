@@ -10,12 +10,13 @@ import SwiftUI
 /// dialog this view raises.
 struct FileViewerTabView: View {
   @Bindable var model: FileViewerModel
-  /// Set when the viewer is a pane rather than a tab (a remote worktree's
-  /// right-hand viewer): the header then carries its own close button.
+  /// Set when the viewer is the preview pane rather than a tab: the header then
+  /// carries its own close button.
   var onClose: (() -> Void)?
+  var onOpenInTab: (() -> Void)?
 
   /// Gates the real renderer behind one runloop turn so the spinner paints first.
-  @State private var isContentMounted = false
+  @State private var mountedURL: URL?
 
   var body: some View {
     VStack(spacing: 0) {
@@ -34,8 +35,13 @@ struct FileViewerTabView: View {
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     .background(.background)
     // Every new file goes back through the spinner: the next document may be the
-    // slow one, and the view is reused rather than rebuilt.
-    .onChange(of: model.fileURL) { _, _ in isContentMounted = false }
+    // slow one, and the view is reused rather than rebuilt. The mount is handed to
+    // the next runloop turn, so the spinner's frame reaches the screen first.
+    // `.task` alone wouldn't: it can run inside the same transaction, before
+    // anything is drawn.
+    .onChange(of: model.fileURL, initial: true) { _, _ in
+      DispatchQueue.main.async { mountedURL = model.fileURL }
+    }
     .busyCursor(model.isPreparingContent)
   }
 
@@ -76,7 +82,8 @@ struct FileViewerTabView: View {
         .pickerStyle(.segmented)
         .labelsHidden()
         .fixedSize()
-        .help("Toggle the rendered page and editable source")
+        .help(
+          model.isReadOnly ? "Toggle the rendered page and its source" : "Toggle the rendered page and editable source")
       }
       if model.isEditable {
         Button {
@@ -98,6 +105,14 @@ struct FileViewerTabView: View {
       }
       .buttonStyle(.borderless)
       .help("Reload from Disk")
+      if let onOpenInTab {
+        Button(action: onOpenInTab) {
+          Image(systemName: "plus.rectangle.on.rectangle")
+            .accessibilityLabel("Open in Tab")
+        }
+        .buttonStyle(.borderless)
+        .help("Open in Tab to edit (double-click or Return in the file explorer)")
+      }
       if let onClose {
         Button(action: onClose) {
           Image(systemName: "xmark")
@@ -146,7 +161,7 @@ struct FileViewerTabView: View {
 
   @ViewBuilder
   private var content: some View {
-    if isContentMounted {
+    if mountedURL == model.fileURL {
       loadedContent
         // Fires after the (potentially multi-second) first layout of the real
         // renderer, which is the moment the tab is genuinely usable.
@@ -172,14 +187,6 @@ struct FileViewerTabView: View {
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .accessibilityElement(children: .combine)
     .accessibilityLabel("Opening \(model.displayName)")
-    // Hand the mount of the real content to the next runloop turn, so this frame
-    // reaches the screen first. `.task` alone wouldn't: it can run inside the
-    // same transaction, before anything is drawn.
-    .onAppear {
-      DispatchQueue.main.async {
-        isContentMounted = true
-      }
-    }
   }
 
   @ViewBuilder
@@ -200,7 +207,8 @@ struct FileViewerTabView: View {
         HighlightedCodeEditor(
           text: $model.text,
           language: model.language,
-          highlightSyntax: model.shouldHighlightSyntax
+          highlightSyntax: model.shouldHighlightSyntax,
+          isEditable: !model.isReadOnly
         )
         .id(model.fileURL)
       }

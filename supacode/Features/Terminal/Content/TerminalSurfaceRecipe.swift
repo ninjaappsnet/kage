@@ -296,6 +296,7 @@ struct TerminalContentBuilder {
   var wireSurface: (GhosttySurfaceView, ContentRequest) -> Void
   /// Extra environment for a spawning surface (blocking-script markers).
   var environmentExtras: (ContentRequest) -> [String: String]
+  var gate: WorktreeTerminalGate
 
   func factory() -> LayoutContentFactory {
     LayoutContentFactory { request in
@@ -326,6 +327,7 @@ struct TerminalContentBuilder {
         "Refusing a new terminal in missing worktree \(request.worktreeID.rawValue)")
       return nil
     }
+    guard gate.admits(request.contentID, origin: request.origin, in: capturedWorktree) else { return nil }
     let lookUpWorktree = worktree
     return TerminalContent(
       id: request.contentID,
@@ -381,7 +383,12 @@ struct TerminalContentBuilder {
         wireSurface(view, effective)
         return TerminalContent.SpawnedSurface(view: view, usesZmx: plan.usesZmx)
       },
-      initialState: terminalState
+      initialState: terminalState,
+      canStart: { phase in
+        gate.admits(
+          request.contentID, origin: phase == .rewake ? .restored : request.origin,
+          in: lookUpWorktree(request.worktreeID) ?? capturedWorktree)
+      }
     )
   }
 }

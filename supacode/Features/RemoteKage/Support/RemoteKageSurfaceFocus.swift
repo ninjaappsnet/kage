@@ -14,6 +14,8 @@ enum RemoteKageSurfaceFocus {
     case terminal
     /// A text field's field editor or any text view.
     case textInput
+    /// A file tab in front of the terminals mounted behind it.
+    case fileInFront
     case other
   }
 
@@ -22,6 +24,7 @@ enum RemoteKageSurfaceFocus {
     if responder === window { return .window }
     if responder is GhosttySurfaceView { return .terminal }
     if responder is NSText { return .textInput }
+    if isInsideFileTab(responder) { return .fileInFront }
     return .other
   }
 
@@ -29,7 +32,11 @@ enum RemoteKageSurfaceFocus {
     switch currentOwner {
     case .none, .window, .terminal: true
     case .other: firstShow
-    case .textInput: false
+    case .textInput, .fileInFront: false
     }
+  }
+
+  private static func isInsideFileTab(_ responder: NSResponder) -> Bool {
+    sequence(first: responder as? NSView, next: { $0?.superview }).contains { $0 is RemoteKageFileTabHostView }
   }
 }

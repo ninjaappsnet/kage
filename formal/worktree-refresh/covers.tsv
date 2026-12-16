@@ -1,0 +1,17 @@
+supacode/Features/Repositories/BusinessLogic/RepositoryLoads.swift	^import 	^#never-matches#$
+supacode/Features/Repositories/BusinessLogic/ProjectChanges.swift	^import 	^#never-matches#$
+supacode/Features/App/Reducer/AppFeature+WorktreeRefresh.swift	^import 	^#never-matches#$
+supacode/App/MainWindowWatch.swift	^import 	^#never-matches#$
+supacode/Features/Repositories/Reducer/RepositoriesFeature.swift	case \.removeFailedRepository\(let repositoryID\):	case \.alert\(\.presented\(\.confirmRemoveFailedRepository
+supacode/Features/Repositories/Reducer/RepositoriesFeature.swift	case \.repositoriesRemoved\(let repositoryIDs	^      default:$
+supacode/Features/Repositories/Reducer/RepositoriesFeature.swift	case \.removeRemoteRepository\(let repositoryID\):	case \.remoteRepositoryResolved\(
+supacode/Features/Repositories/Reducer/RepositoriesFeature.swift	case \.openRepositories\(let urls\):	case \.selectionChanged\(
+supacode/Features/Repositories/Reducer/RepositoriesFeature.swift	private func loadRepositories\(	^  }$
+supacode/Features/Repositories/Reducer/RepositoriesFeature+HomeTerminal.swift	case \.openHomeTerminal:	case \.homeTerminalLoaded\(
+supacode/Features/Repositories/Reducer/RepositoriesFeature+NestedFolder.swift	case \.addResolvedRoots\(let urls\):	^      default:$
+supacode/Features/RemoteKage/HostRepositories/HostRepositoryRegistration.swift	static func register\(	^  struct Outcome
+supacode/Clients/Repositories/RepositoryPersistenceClient.swift	loadRoots: \{$	pruneRepositoryConfigs: \{ repositoryIDs
+supacode/Features/App/Reducer/AppFeature.swift	case \.refreshWorktreesRequested:	case \.repositories\(\.delegate\(\.selectedWorktreeChanged
+supacode/Features/App/Reducer/AppFeature.swift	^    Scope\(state: .\.repositories, action: .\.repositories\)	^    }$
+supacode/Features/App/Reducer/AppFeature.swift	^    RemoteRepositoryOperationsWiring\(\)	^    WorktreeRefreshSchedule\(\)
+supacode/App/supacodeApp.swift	func applicationDidFinishLaunching	func applicationShouldHandleReopen

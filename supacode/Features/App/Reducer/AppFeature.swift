@@ -12,7 +12,6 @@ private nonisolated let jumpLogger = SupaLogger("JumpToLatestUnread")
 private nonisolated let notificationsLogger = SupaLogger("Notifications")
 
 private enum CancelID {
-  static let periodicRefresh = "app.periodicRefresh"
   static let backgroundPersist = "app.backgroundPersist"
   static let agentPresencePersist = "app.agentPresencePersist"
   static let installedOpenActions = "app.installedOpenActions"
@@ -194,6 +193,7 @@ struct AppFeature {
     /// timeout action can't fire against a dialog that recycled the same fd.
     var confirmationGeneration: Int = 0
     var appLifecycleEventDebouncer = AppLifecycleEventDebouncer()
+    var worktreeRefresh: WorktreeRefreshSchedule.Standing?
 
     init(
       repositories: RepositoriesFeature.State = .init(),
@@ -372,6 +372,7 @@ struct AppFeature {
     case alert(PresentationAction<Alert>)
     case deeplinkInputConfirmation(PresentationAction<DeeplinkInputConfirmationFeature.Action>)
     case terminalEvent(TerminalClient.Event)
+    case worktreeRefresh(WorktreeRefreshSchedule.Signal)
   }
 
   enum Alert: Equatable {
@@ -500,7 +501,6 @@ struct AppFeature {
         switch phase {
         case .active:
           return .merge(
-            .send(.repositories(.refreshWorktrees)),
             // Freshen the files inspector after external edits made while
             // the app was inactive (Finder, editors).
             .send(.repositories(.fileExplorer(.applicationBecameActive))),
@@ -510,19 +510,7 @@ struct AppFeature {
             .send(.settings(.refreshAgentIntegrationStates)),
             // Resume background git polling only while foreground-active so an
             // idle / backgrounded app stays quiet.
-            .run { _ in await worktreeInfoWatcher.send(.setActive(true)) },
-            .run { send in
-              while !Task.isCancelled {
-                try? await ContinuousClock().sleep(for: .seconds(30))
-                guard !Task.isCancelled else { return }
-                // Worktree discovery stays ungated so externally created /
-                // removed worktrees still sync; the setting gates status
-                // polling (line counts, branch, PR, remote SSH) in the watcher.
-                await send(.repositories(.refreshWorktrees))
-                await send(.refreshInstalledOpenActions)
-              }
-            }
-            .cancellable(id: CancelID.periodicRefresh, cancelInFlight: true)
+            .run { _ in await worktreeInfoWatcher.send(.setActive(true)) }
           )
         case .background:
           // Snapshot on the way out so a force-quit / crash doesn't drop
@@ -530,7 +518,6 @@ struct AppFeature {
           // Coalesce so rapid Cmd+Tab churn writes once per 1s burst.
           let agentsBySurface = state.agentPresence.agentsBySurface()
           return .merge(
-            .cancel(id: CancelID.periodicRefresh),
             .run { _ in await worktreeInfoWatcher.send(.setActive(false)) },
             .run { [clock] _ in
               try await clock.sleep(for: .seconds(1))
@@ -541,15 +528,9 @@ struct AppFeature {
             .cancellable(id: CancelID.backgroundPersist, cancelInFlight: true)
           )
         case .inactive:
-          return .merge(
-            .cancel(id: CancelID.periodicRefresh),
-            .run { _ in await worktreeInfoWatcher.send(.setActive(false)) }
-          )
+          return .run { _ in await worktreeInfoWatcher.send(.setActive(false)) }
         @unknown default:
-          return .merge(
-            .cancel(id: CancelID.periodicRefresh),
-            .run { _ in await worktreeInfoWatcher.send(.setActive(false)) }
-          )
+          return .run { _ in await worktreeInfoWatcher.send(.setActive(false)) }
         }
 
       case .repositories(.delegate(.selectedWorktreeChanged(let worktree))):
@@ -1592,7 +1573,7 @@ struct AppFeature {
         return .send(.settings(.setSelection(.claudeAccounts)))
       case .claudeAccounts:
         return .none
-      case .remoteKage, .sidebarHotkeySlotPressed, .hostRepositoryOperations:
+      case .remoteKage, .sidebarHotkeySlotPressed, .hostRepositoryOperations, .worktreeRefresh:
         return .none
       case .dotfilesSync:
         return .none
@@ -2194,7 +2175,7 @@ struct AppFeature {
       AgentPresenceFeature()
     }
     Scope(state: \.repositories, action: \.repositories) {
-      RepositoriesFeature()
+      TrackedRepositoryLoads()
     }
     Scope(state: \.settings, action: \.settings) {
       SettingsFeature()
@@ -2214,6 +2195,7 @@ struct AppFeature {
     }
     RemoteRepositoryOperationsWiring()
     SidebarHotkeySlotDispatch()
+    WorktreeRefreshSchedule()
     Scope(state: \.dotfilesSync, action: \.dotfilesSync) {
       DotfilesSyncFeature()
     }

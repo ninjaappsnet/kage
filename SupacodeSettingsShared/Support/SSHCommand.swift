@@ -16,7 +16,7 @@ import Foundation
 /// per-call TCP+handshake round trip that would otherwise make a many-worktree
 /// sidebar crawl.
 public nonisolated enum SSHCommand {
-  public static let sshExecutablePath = "/usr/bin/ssh"
+  public static let sshExecutablePath = DebugSSHExecutable.path
 
   /// `%C` is ssh's hash of (local host, remote host, port, user): stable per
   /// connection and short, keeping the control socket well under the

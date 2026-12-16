@@ -153,7 +153,8 @@ extension RepositoriesFeature {
     shell: ShellClient? = nil
   ) async -> (repository: Repository, failure: LoadFailure?) {
     let rootURL = URL(fileURLWithPath: remotePath)
-    let shell = shell ?? .ssh(host: host, extraOptions: SSHCommand.backgroundProbeOptions)
+    @Dependency(ShellClient.self) var shellClient
+    let shell = shell ?? .ssh(host: host, base: shellClient, extraOptions: SSHCommand.backgroundProbeOptions)
     let client = GitClient(shell: shell)
 
     // A populated worktree listing is the unambiguous git case; skip the extra

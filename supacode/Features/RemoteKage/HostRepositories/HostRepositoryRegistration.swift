@@ -8,8 +8,11 @@ import Foundation
 nonisolated enum HostRepositoryRegistration {
   private static let queue = SerialQueue()
 
+  @MainActor
   static func register(id: UUID, path: String) -> Effect<AppFeature.Action> {
-    .run { send in
+    @Dependency(RepositoryLoads.self) var loads
+    let read = loads.beginRead(savesProjects: true)
+    return .run { [loads] send in
       let outcome = await queue.run {
         @Dependency(RepositoryPersistenceClient.self) var persistence
         return await saveRoot(
@@ -17,10 +20,11 @@ nonisolated enum HostRepositoryRegistration {
           load: { await RepositoriesFeature().loadRepositoriesData($0) })
       }
       await send(.repositories(.gitEnvironmentChanged(outcome.result.environmentError)))
-      await send(
-        .repositories(
-          .openRepositoriesFinished(
-            outcome.result.repositories, failures: outcome.result.failures, invalidRoots: [], roots: outcome.roots)))
+      await MainActor.run {
+        let finished = RepositoriesFeature.Action.openRepositoriesFinished(
+          outcome.result.repositories, failures: outcome.result.failures, invalidRoots: [], roots: outcome.roots)
+        send(.repositories(loads.deliver(finished, from: read)))
+      }
       await send(
         .hostRepositoryOperations(.registered(id, error: outcome.loaded ? nil : "Kage couldn't read \(path).")))
     }

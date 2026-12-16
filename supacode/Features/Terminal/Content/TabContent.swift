@@ -175,6 +175,7 @@ final class TerminalContent: TabContent {
   // injected; it receives the current recorded state so a wake replans from
   // the hibernation-recorded grid and cwd, not the creation-time seed.
   private let makeSurface: (ContentGeometry, TerminalContentState, SpawnPhase) -> SpawnedSurface
+  private let canStart: (SpawnPhase) -> Bool
   // Latest recorded terminal state, so hibernated snapshots stay truthful.
   private var state: TerminalContentState
   private var surfaceView: GhosttySurfaceView?
@@ -184,10 +185,12 @@ final class TerminalContent: TabContent {
   init(
     id: ContentID,
     makeSurface: @escaping (ContentGeometry, TerminalContentState, SpawnPhase) -> SpawnedSurface,
-    initialState: TerminalContentState
+    initialState: TerminalContentState,
+    canStart: @escaping (SpawnPhase) -> Bool
   ) {
     self.id = id
     self.makeSurface = makeSurface
+    self.canStart = canStart
     self.state = initialState
     self.searchToolbar = TerminalSearchToolbar(contentID: id)
   }
@@ -214,6 +217,7 @@ final class TerminalContent: TabContent {
 
   func startSession(at geometry: ContentGeometry) {
     guard surfaceView == nil else { return }
+    guard canStart(hasSpawned ? .rewake : .first) else { return }
     let spawned = makeSurface(geometry, state, hasSpawned ? .rewake : .first)
     surfaceView = spawned.view
     searchToolbar.surfaceView = spawned.view
