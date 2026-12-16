@@ -76,6 +76,7 @@ let project = Project(
         "NSLocalNetworkUsageDescription": "Kage connects to your Mac over your local network.",
         "NSCameraUsageDescription": "Kage scans the pairing code a Mac shows.",
         "NSFaceIDUsageDescription": "Kage asks for Face ID before it opens and before you type into a session.",
+        "ITSAppUsesNonExemptEncryption": false,
       ]),
       sources: ["KageMobile/**"],
       resources: ["KageMobile/PrivacyInfo.xcprivacy", "Assets.xcassets"],
