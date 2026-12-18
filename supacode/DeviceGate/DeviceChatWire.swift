@@ -1,0 +1,65 @@
+import Foundation
+
+nonisolated struct DeviceChatEntry: Codable, Equatable, Sendable, Identifiable {
+  nonisolated enum Kind: Codable, Equatable, Sendable {
+    case user(text: String, images: Int)
+    case assistant(text: String)
+    case step(toolUseID: String, name: String, summary: String)
+    case result(toolUseID: String, isError: Bool, isHidden: Bool)
+    case compacted
+    case problem(text: String)
+    case notShown
+  }
+
+  var id: String
+  var kind: Kind
+  var isCut: Bool
+}
+
+nonisolated struct DeviceChatPage: Codable, Equatable, Sendable {
+  var conversation: String
+  var from: Int64
+  var to: Int64
+  var entries: [DeviceChatEntry]
+}
+
+nonisolated struct DeviceChatDetails: Codable, Equatable, Sendable {
+  nonisolated enum Line: Codable, Equatable, Sendable {
+    case same(String)
+    case removed(String)
+    case added(String)
+  }
+
+  var conversation: String
+  var toolUseID: String
+  var path: String?
+  var input: String
+  var diff: [Line]?
+  var output: String?
+  var isCut: Bool
+}
+
+nonisolated enum DeviceChatFrame: Codable, Equatable, Sendable {
+  case opened(DeviceChatPage)
+  case added(DeviceChatPage)
+  case older(DeviceChatPage)
+  case details(DeviceChatDetails)
+  case unreadable
+  case ended
+}
+
+nonisolated enum DeviceChatAsk: Codable, Equatable, Sendable {
+  case older(conversation: String, before: Int64)
+  case details(conversation: String, toolUseID: String, stepAt: String, resultAt: String?)
+}
+
+nonisolated enum DeviceChatWire {
+  static let longestLine = 4 << 20
+
+  static func line(_ frame: DeviceChatFrame) throws -> Data { try JSONEncoder().encode(frame) + Data("\n".utf8) }
+  static func line(_ ask: DeviceChatAsk) throws -> Data { try JSONEncoder().encode(ask) + Data("\n".utf8) }
+  static func frame(_ line: Data) throws -> DeviceChatFrame {
+    try JSONDecoder().decode(DeviceChatFrame.self, from: line)
+  }
+  static func ask(_ line: Data) throws -> DeviceChatAsk { try JSONDecoder().decode(DeviceChatAsk.self, from: line) }
+}

@@ -67,6 +67,7 @@ nonisolated enum DeviceNewTab: Equatable, Sendable {
 nonisolated enum DeviceGateRequest: Equatable, Sendable {
   case snapshot
   case watch(session: String)
+  case chat(session: String)
   case files
   case attach(session: String)
   case image(DeviceImageFormat)
@@ -101,6 +102,7 @@ nonisolated enum DeviceGateRequest: Equatable, Sendable {
 nonisolated enum DeviceGateAction: String, Sendable, CaseIterable {
   case snapshot
   case watch
+  case chat
   case files
   case attach
   case image
@@ -112,7 +114,7 @@ nonisolated enum DeviceGateAction: String, Sendable, CaseIterable {
 
   var neededAccess: DeviceAccess {
     switch self {
-    case .snapshot, .watch, .files: .view
+    case .snapshot, .watch, .chat, .files: .view
     case .attach, .image, .startTab, .closeTab, .newTab, .readNotifications, .pullRequest: .typing
     }
   }
@@ -122,6 +124,7 @@ nonisolated enum DeviceGateAction: String, Sendable, CaseIterable {
     case .snapshot: arguments.isEmpty ? .snapshot : nil
     case .files: arguments.isEmpty ? .files : nil
     case .watch: Self.session(arguments).map { .watch(session: $0) }
+    case .chat: Self.session(arguments).map { .chat(session: $0) }
     case .attach: Self.session(arguments).map { .attach(session: $0) }
     case .image: arguments.count == 1 ? DeviceImageFormat(rawValue: arguments[0]).map { .image($0) } : nil
     case .startTab: arguments.count == 2 ? Self.tab(arguments).map { .startTab(worktreeID: $0, tabID: $1) } : nil
@@ -181,6 +184,7 @@ nonisolated extension DeviceGateRequest {
     switch self {
     case .snapshot: .snapshot
     case .watch: .watch
+    case .chat: .chat
     case .files: .files
     case .attach: .attach
     case .image: .image
@@ -195,7 +199,7 @@ nonisolated extension DeviceGateRequest {
   var target: String? {
     switch self {
     case .snapshot, .files, .image: nil
-    case .watch(let session), .attach(let session): session
+    case .watch(let session), .chat(let session), .attach(let session): session
     case .startTab(let worktreeID, _), .closeTab(let worktreeID, _), .newTab(let worktreeID, _, _),
       .readNotifications(let worktreeID, _), .pullRequest(let worktreeID, _, _):
       worktreeID

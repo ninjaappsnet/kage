@@ -153,6 +153,7 @@ struct DevicePairingSSHTests {
     return switch action {
     case .snapshot: .snapshot
     case .watch: .watch(session: DeviceGateHost.session)
+    case .chat: .chat(session: DeviceGateHost.session)
     case .files: .files
     case .attach: .attach(session: DeviceGateHost.session)
     case .image: .image(.png)

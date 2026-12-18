@@ -83,6 +83,7 @@ nonisolated enum DeviceGatePolicy {
       case .files: .serveFiles
       case .image(let format): .saveImage(format)
       case .watch(let session): snapshot.hasSession(session) ? .watch(session: session) : nil
+      case .chat: nil
       case .attach(let session): snapshot.hasSession(session) ? .attach(session: session) : nil
       case .startTab(let worktreeID, let tabID): tab("start", worktreeID, tabID, snapshot)
       case .closeTab(let worktreeID, let tabID): tab("close", worktreeID, tabID, snapshot)
