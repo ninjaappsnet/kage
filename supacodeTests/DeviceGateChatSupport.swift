@@ -5,7 +5,6 @@ import Testing
 
 @testable import supacode
 
-/// A process that looks like Claude Code to the kernel and to Kage, with made-up conversations.
 /// The kernel hides the environment of programs that belong to macOS, so it runs a copy signed ad hoc.
 @MainActor
 struct FakeClaude {

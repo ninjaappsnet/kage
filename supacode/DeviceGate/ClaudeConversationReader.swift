@@ -1,13 +1,11 @@
 import Darwin
 import Foundation
 
-/// Cuts a conversation file into pages of whole rows. A row that is still being written is never read.
 nonisolated struct ClaudeConversationReader: Sendable {
   nonisolated struct Limits: Sendable {
     var entries = 60
     var encoded = 512 << 10
     var scanned: Int64 = 4 << 20
-    /// How far back the first page looks for a message when there are only other rows.
     var farthest: Int64 = 32 << 20
     var row = 32 << 20
     var encodedRow = 1 << 20
@@ -20,7 +18,6 @@ nonisolated struct ClaudeConversationReader: Sendable {
     var messages = 0
     var strange = 0
 
-    /// Rows were there and none of them could be read as a message.
     var isUnreadable: Bool { messages == 0 && strange > 0 }
   }
 
@@ -59,7 +56,6 @@ nonisolated struct ClaudeConversationReader: Sendable {
     return page
   }
 
-  /// Nil while no whole row follows.
   func rows(after start: Int64, size: Int64) -> Rows? {
     var page = Rows(from: start, upTo: start)
     var budget = Budget(limits)
@@ -72,7 +68,6 @@ nonisolated struct ClaudeConversationReader: Sendable {
     return page.upTo > start ? page : nil
   }
 
-  /// The row that starts here, without its data when it is too long to read, and where the next one starts.
   func row(at start: Int64, size: Int64) -> (data: Data?, next: Int64)? {
     var held = Data()
     var lower = start
@@ -164,7 +159,6 @@ nonisolated private struct BackwardRows {
 
   private var isDone: Bool
 
-  /// The row that ends where the last one given began; its data is nil when it is too long to read.
   mutating func next() -> (offset: Int64, data: Data?)? {
     guard !isDone else { return nil }
     while true {

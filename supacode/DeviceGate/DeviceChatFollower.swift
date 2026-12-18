@@ -1,14 +1,11 @@
 import Foundation
 
-/// What a tab's conversation is right now.
 nonisolated enum ClaudeConversationPlace: Sendable {
   case notKnownYet
   case unreadable
   case session(String, ClaudeConversationFile?)
 }
 
-/// Decides what a paired device hears about a conversation, one turn at a time (formal/ios-chat/Chat.tla).
-/// Each turn opens, answers or adds, never two of them.
 nonisolated struct DeviceChatFollower {
   nonisolated enum Turn: Equatable, Sendable {
     case send(DeviceChatFrame)
@@ -27,7 +24,7 @@ nonisolated struct DeviceChatFollower {
 
   mutating func turn(at place: ClaudeConversationPlace) -> Turn {
     switch place {
-    case .notKnownYet: return .idle
+    case .notKnownYet: return dropAsk()
     case .unreadable:
       guard followed?.isLost != true else { return dropAsk() }
       followed = .lost

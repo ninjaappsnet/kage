@@ -3,7 +3,6 @@ import Testing
 
 @testable import supacode
 
-/// The app's side of formal/ios-chat/Chat.tla: what it shows after each frame.
 nonisolated private struct ChatViewer {
   var conversation: String?
   var from: Int64 = 0
@@ -15,7 +14,8 @@ nonisolated private struct ChatViewer {
   mutating func receive(_ frame: DeviceChatFrame) {
     switch frame {
     case .opened(let page):
-      let keeps = page.conversation == conversation && from <= page.from && page.from <= upTo && page.upTo >= upTo
+      if page.conversation == conversation, page.upTo < upTo { problems.append("\(conversation ?? "") shrank") }
+      let keeps = page.conversation == conversation && from <= page.from && page.from <= upTo
       if keeps {
         entries = entries.filter { Self.offset($0) < page.from } + page.entries
       } else {
@@ -226,6 +226,8 @@ extension DeviceGateChatTests {
   @Test func aSessionWithoutAFileIsAnEmptyChatUntilItHasOne() throws {
     var follower = DeviceChatFollower()
     #expect(follower.turn(at: .notKnownYet) == .idle)
+    follower.receive(.older(conversation: "s", before: 1))
+    #expect(follower.turn(at: .notKnownYet) == .ignored && follower.asks.isEmpty)
     let empty = DeviceChatPage(conversation: "s", from: 0, upTo: 0, entries: [])
     #expect(follower.turn(at: .session("s", nil)) == .send(.opened(empty)))
     #expect(follower.turn(at: .session("s", nil)) == .idle)

@@ -1,8 +1,6 @@
 import Darwin
 import Foundation
 
-/// Serves `kage1 chat`: frames go out as they come up, requests come in on the same connection. It reads the
-/// conversation's file only and has no connection to the session's terminal.
 nonisolated struct DeviceChat {
   nonisolated enum End: Equatable, Sendable {
     case left
@@ -60,7 +58,6 @@ nonisolated struct DeviceChat {
     (try? output.write(contentsOf: DeviceChatWire.line(frame))) != nil
   }
 
-  /// Nothing more is read while requests wait, so a device can't pile them up here.
   private mutating func listen(for time: Duration) -> End? {
     guard follower.asks.isEmpty else { return nil }
     var polled = pollfd(fd: input, events: Int16(POLLIN), revents: 0)

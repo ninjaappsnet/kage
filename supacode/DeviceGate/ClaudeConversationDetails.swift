@@ -20,7 +20,6 @@ nonisolated extension ClaudeConversation {
     var place: Place
   }
 
-  /// Nil unless both rows show exactly this tool step, so that no other text of the file can be asked for.
   static func details(
     of toolUseID: String, step: Found, result: Found?, in conversation: String
   ) -> DeviceChatDetails? {

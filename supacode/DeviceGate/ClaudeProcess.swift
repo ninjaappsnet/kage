@@ -1,12 +1,10 @@
 import Darwin
 import Foundation
 
-/// The Claude Code process of one tab, and where it keeps its conversations. Nothing here comes from a device.
 nonisolated struct ClaudeProcess: Sendable {
   var identity: ProcessIdentity
   var folder: String
 
-  /// Nil unless the process is this user's, is Claude Code and was started in this session's terminal.
   init?(_ pid: pid_t, session: String, home: URL) {
     guard let identity = ProcessIdentity.of(pid), ProcessIdentity.isOwn(pid), let launch = ProcessLaunch.of(pid),
       launch.claudeArguments != nil,
@@ -49,7 +47,6 @@ nonisolated struct ClaudeConversationFolder: Sendable {
 
   var projects: String
 
-  /// The session's file in one of the project folders. No link inside the projects folder is followed.
   func conversation(_ sessionID: String) -> Found {
     guard ClaudeSessionFile.isSessionID(sessionID) else { return .refused }
     let name = sessionID + ".jsonl"
@@ -90,7 +87,6 @@ nonisolated struct ClaudeConversationFolder: Sendable {
   }
 }
 
-/// Keeps the place of a process's conversation up to date without looking more often than needed.
 nonisolated struct ClaudeConversationLookup {
   static let interval: Duration = .seconds(1)
   static let patience: Duration = .seconds(5)

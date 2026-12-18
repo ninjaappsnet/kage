@@ -1,7 +1,5 @@
 import Foundation
 
-/// Reads the rows of a Claude Code conversation file. The format is internal to Claude Code, so a row
-/// or block that is not understood becomes an entry that says so and never ends the conversation.
 nonisolated enum ClaudeConversation {
   static let longestText = 64 << 10
   static let longestSummary = 200

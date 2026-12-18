@@ -304,11 +304,13 @@ nonisolated final class DeviceGateStream: Sendable {
 
   func closeInput() throws { try input.fileHandleForWriting.close() }
 
-  func waits(for text: String) async -> Bool {
-    if holds(text) { return true }
+  func waits(for text: String) async -> Bool { await waits { holds(text) } }
+
+  func waits(until isTrue: () -> Bool) async -> Bool {
+    if isTrue() { return true }
     for await data in chunks {
       received.withValue { $0.append(data) }
-      if holds(text) { return true }
+      if isTrue() { return true }
     }
     return false
   }

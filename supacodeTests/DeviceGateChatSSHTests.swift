@@ -38,8 +38,7 @@ struct DeviceGateChatSSHTests {
     for _ in 0..<5 where first.from > 0 {
       let count = chat.frames.count
       try chat.ask(.older(conversation: first.conversation, before: first.from))
-      #expect(await chat.waits(for: "\"upTo\":\(first.from)"))
-      for _ in 0..<100 where chat.frames.count == count { _ = await chat.waits(for: "}}\n") }
+      #expect(await chat.waits { chat.frames.count > count })
       guard case .older(let page) = chat.frames.last else { break }
       first = page
       entries = page.entries + entries

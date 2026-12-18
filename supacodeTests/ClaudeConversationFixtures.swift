@@ -4,7 +4,6 @@ import Testing
 
 @testable import supacode
 
-/// Made-up rows in the shape Claude Code writes them.
 nonisolated enum ClaudeRow {
   static func json(_ value: [String: Any]) -> Data {
     let data = try? JSONSerialization.data(withJSONObject: value, options: [.sortedKeys, .withoutEscapingSlashes])
@@ -55,7 +54,6 @@ nonisolated enum ClaudeRow {
   static func kinds(_ row: Data) -> [DeviceChatEntry.Kind] { entries(row).map(\.kind) }
 }
 
-/// A conversation file in a folder of its own, written to the way Claude Code does.
 nonisolated final class ConversationFixture: Sendable {
   let folder: URL
   let url: URL
@@ -98,7 +96,6 @@ nonisolated final class ConversationFixture: Sendable {
   var size: Int64 { Int64(data.count) }
 }
 
-/// Every whole row of a file, read in the simplest way there is.
 nonisolated enum WholeConversation {
   struct Row {
     var from: Int64

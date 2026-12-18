@@ -1,7 +1,6 @@
 import Darwin
 import Foundation
 
-/// One open conversation file. It is only ever read.
 nonisolated final class ClaudeConversationFile: Sendable {
   nonisolated struct Identity: Hashable, Sendable {
     var inode: UInt64
@@ -16,7 +15,6 @@ nonisolated final class ClaudeConversationFile: Sendable {
   let identity: Identity
   private let descriptor: Int32
 
-  /// Takes the descriptor over, also when this fails.
   init?(descriptor: Int32) {
     var info = stat()
     guard descriptor >= 0, fstat(descriptor, &info) == 0, info.st_mode & S_IFMT == S_IFREG else {
