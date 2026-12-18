@@ -1,6 +1,6 @@
 # Kage for iPhone and iPad
 
-Status, 2026-12-16: merged to main (PR #40, 4b9786a3) and shipped with Kage v2.5.0. Slice 1 (the device gate on the Mac: `kage host device` and `kage host gate`, commits 0c1d9430 and c74a0649) and slice 2 (pairing and connection: the iOS app in `ios/`, Settings → iPhone & iPad, `kage host device pair`; commits 826e660a, f532ff4e and b372a45f) are done, every rule of both contracts proven by independent verification. Slice 3 (projects and live screen, view-only; 1e0c445e and 37bc382f) is done and proven the same way; its models are in `formal/ios-connection/` and `formal/ios-session-watch/`. Slice 7 (project files, read-only) is done and proven the same way; it also changed when a connection is given up (see below). Slice 4 (typing, 3230fafe to 0312007a, model in `formal/ios-typing-lock/`), slice 5 (tabs, e63e4b86), slice 6 (unread notifications and pull requests, f581ee94) and slice 8 (an archive ready for TestFlight, 05420d5a; build 1.0 (1) uploaded to TestFlight on 2026-12-16 as the App Store Connect app "Kage Mobile", internal testers only, never sent for review; it crashed on the phone's first SSH connection because the Release link dropped conformance records, fixed by contract ios-release-conformances on branch fix/ios-release-conformances, c76443e1, and build 1.0 (2) uploaded the same day) are built; slice 6 is proven (its R1 and R4 again after the review fixes), slices 4, 5 and 8 had their proof skipped. Before the skip, slice 5's verifier found no rule broken, and slice 4's last round (on 0312007a) found one break of R4's wording, settled by amending the contract's Out of scope. The gate's Kage commands now go only to the Kage its snapshot came from (contract gate-socket-only, d87aa2be to a2db4935, proven by independent verification 2026-12-15: `KAGE_SOCKET_PATH_ONLY`, `KAGE_SOCKET_DIRECTORY`); `kage socket` honours path-only mode too (contract kage-socket-path-only, 23598f09, proven 2026-12-15). Not on a real device yet.
+Status, 2026-12-16: merged to main (PR #40, 4b9786a3) and shipped with Kage v2.5.0. Slice 1 (the device gate on the Mac: `kage host device` and `kage host gate`, commits 0c1d9430 and c74a0649) and slice 2 (pairing and connection: the iOS app in `ios/`, Settings → iPhone & iPad, `kage host device pair`; commits 826e660a, f532ff4e and b372a45f) are done, every rule of both contracts proven by independent verification. Slice 3 (projects and live screen, view-only; 1e0c445e and 37bc382f) is done and proven the same way; its models are in `formal/ios-connection/` and `formal/ios-session-watch/`. Slice 7 (project files, read-only) is done and proven the same way; it also changed when a connection is given up (see below). Slice 4 (typing, 3230fafe to 0312007a, model in `formal/ios-typing-lock/`), slice 5 (tabs, e63e4b86), slice 6 (unread notifications and pull requests, f581ee94) and slice 8 (an archive ready for TestFlight, 05420d5a; build 1.0 (1) uploaded to TestFlight on 2026-12-16 as the App Store Connect app "Kage Mobile", internal testers only, never sent for review; it crashed on the phone's first SSH connection because the Release link dropped conformance records, fixed by contract ios-release-conformances, c76443e1, merged with PR #42 (083f43ab) on 2026-12-18, and build 1.0 (2) uploaded the same day) are built; slice 6 is proven (its R1 and R4 again after the review fixes), slices 4, 5 and 8 had their proof skipped. Before the skip, slice 5's verifier found no rule broken, and slice 4's last round (on 0312007a) found one break of R4's wording, settled by amending the contract's Out of scope. The gate's Kage commands now go only to the Kage its snapshot came from (contract gate-socket-only, d87aa2be to a2db4935, proven by independent verification 2026-12-15: `KAGE_SOCKET_PATH_ONLY`, `KAGE_SOCKET_DIRECTORY`); `kage socket` honours path-only mode too (contract kage-socket-path-only, 23598f09, proven 2026-12-15). On a real iPhone since 2026-12-18: the maintainer paired build 1.0 (2) and controls the terminal and Claude Code from it. The next stage is the native chat, see "Native chat (from 2026-12-18)" below.
 
 ## Goal
 
@@ -10,10 +10,10 @@ Use Kage from an iPhone or iPad: connect to Macs running Kage, see their project
 
 - **Session view:** live screen, plus a native compose bar and quick keys (1/2/3, Esc, Enter, Ctrl+C). Tapping the screen or a hardware keyboard types directly.
 - **Access:** a device's key can use Kage only. Devices start view-only; typing needs Face ID.
-- **Face ID:** to open the app, and again to type. Typing locks after 5 idle minutes or when the app leaves the screen.
+- **Face ID (until chat step 2, see 2026-12-18):** to open the app, and again to type. Typing locks after 5 idle minutes or when the app leaves the screen.
 - **Pairing:** a QR code shown by Kage on a Mac, valid once and for a few minutes, with a matching code confirmed on the Mac.
-- **Screen size:** typing from the phone fits the session to the phone; watching never resizes it.
-- **Alerts:** none in version 1.
+- **Screen size (until chat step 2, see 2026-12-18):** typing from the phone fits the session to the phone; watching never resizes it.
+- **Alerts:** none in version 1. Reversed on 2026-12-18 (chat step 4).
 - **Who:** the maintainer only, through TestFlight.
 - **Version 1 extras:** new / start / close tabs, send images, unread list and pull requests, browse project files.
 
@@ -73,3 +73,24 @@ Use Kage from an iPhone or iPad: connect to Macs running Kage, see their project
 6. **Unread and pull requests.**
 7. **Project files,** read-only.
 8. **TestFlight:** needs an Apple Distribution certificate and an App Store Connect record.
+
+## Native chat (from 2026-12-18)
+
+Why: typing from the phone narrows the Mac's session to the phone's width, and a terminal is hard to read there. The maintainer mainly uses Claude Code, not the shell, so Claude sessions become a native chat; the terminal stays one tap away.
+
+Decisions (2026-12-18):
+
+- **Chat in Kage,** not the Claude app's Remote Control, so projects, worktrees, accounts, pull requests and chat are in one place. The Mac reads the conversation file Claude Code writes and sends the device a small form of it. That format is internal to Claude Code and can change with any version, so the terminal is the fallback.
+- **Width:** the device never resizes a session when it types; input goes in the way `zmx send` does, which leaves the leader alone (`ThirdParty/zmx/src/loop.zig`, `handleSend`). Only a "Fit to this screen" button resizes.
+- **Face ID:** once, when the app opens. No separate unlock for typing.
+- **Notifications:** questions, permissions, finished turns and errors, quiet only for the tab on the Mac's screen. The Mac sends them to Apple itself, with encrypted text; no server.
+- **Files outside projects:** only files and folders Claude named in that conversation (other worktrees and /tmp included), checked by the Mac. Keys and credential files stay blocked; naming the home folder or anything above it opens nothing.
+
+Steps, one accepted contract each:
+
+1. **Read-only chat** (contract ios-chat, branch feat/ios-chat): in progress since 2026-12-18.
+2. **Sending and starting Claude,** no resizing, one Face ID; a folder without a session gets a message box and an account picker. Open.
+3. **Files Claude mentions:** images, video, formatted Markdown, text, folders; reply with the file open. Open.
+4. **Notifications.** Needs an Apple push key and the push capability on the App ID, both made by the maintainer. Open.
+5. **Answer buttons** for questions and permissions. First a throwaway test: can a hook answer a question while the Mac's own prompt stays usable? Open.
+6. **Ship:** a Kage release (Mac side) and a new TestFlight build, each only when the maintainer asks; possible after any step. Open.
