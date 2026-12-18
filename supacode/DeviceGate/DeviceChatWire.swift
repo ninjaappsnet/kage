@@ -19,7 +19,7 @@ nonisolated struct DeviceChatEntry: Codable, Equatable, Sendable, Identifiable {
 nonisolated struct DeviceChatPage: Codable, Equatable, Sendable {
   var conversation: String
   var from: Int64
-  var to: Int64
+  var upTo: Int64
   var entries: [DeviceChatEntry]
 }
 

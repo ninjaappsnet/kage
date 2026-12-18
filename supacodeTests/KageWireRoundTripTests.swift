@@ -204,7 +204,7 @@ nonisolated struct KageWireRoundTripTests {
   }
 
   private static let chatPage = DeviceChatPage(
-    conversation: "0B6C3F0E-52B5-4B52-9E57-0E6D6A2B9A11:12:34", from: 1024, to: 9_007_199_254_740_993,
+    conversation: "0B6C3F0E-52B5-4B52-9E57-0E6D6A2B9A11:12:34", from: 1024, upTo: 9_007_199_254_740_993,
     entries: [
       DeviceChatEntry(id: "1024.0", kind: .user(text: "two\nlines \u{2028} ü ✨", images: 2), isCut: false),
       DeviceChatEntry(id: "1030.0", kind: .assistant(text: "**bold** \"quoted\""), isCut: true),
@@ -216,7 +216,7 @@ nonisolated struct KageWireRoundTripTests {
     ])
 
   static let chatFrames: [DeviceChatFrame] = [
-    .opened(chatPage), .added(chatPage), .older(DeviceChatPage(conversation: "c", from: 0, to: 0, entries: [])),
+    .opened(chatPage), .added(chatPage), .older(DeviceChatPage(conversation: "c", from: 0, upTo: 0, entries: [])),
     .details(
       DeviceChatDetails(
         conversation: "c", toolUseID: "t1", path: "/a b/ü.swift", input: "{\n}",
