@@ -24,6 +24,7 @@ nonisolated struct KageWireRoundTripTests {
   static let requests: [DeviceGateRequest] =
     [
       .snapshot, .files, .watch(session: "supa-0b6c3f0e-52b5-4b52-9e57-0e6d6a2b9a11"),
+      .chat(session: "supa-0b6c3f0e-52b5-4b52-9e57-0e6d6a2b9a11"),
       .attach(session: "supa-0b6c3f0e-52b5-4b52-9e57-0e6d6a2b9a11"),
     ]
     + DeviceImageFormat.allCases.map { .image($0) }
@@ -200,5 +201,50 @@ nonisolated struct KageWireRoundTripTests {
     #expect(throws: DeviceWatchFrameProblem.tooLarge(DeviceWatchFrame.largestPayload + 1)) {
       try DeviceWatchFrame.next(&huge)
     }
+  }
+
+  private static let chatPage = DeviceChatPage(
+    conversation: "0B6C3F0E-52B5-4B52-9E57-0E6D6A2B9A11:12:34", from: 1024, upTo: 9_007_199_254_740_993,
+    entries: [
+      DeviceChatEntry(id: "1024.0", kind: .user(text: "two\nlines \u{2028} ü ✨", images: 2), isCut: false),
+      DeviceChatEntry(id: "1030.0", kind: .assistant(text: "**bold** \"quoted\""), isCut: true),
+      DeviceChatEntry(id: "1040.1", kind: .step(toolUseID: "t1", name: "Bash", summary: "List"), isCut: false),
+      DeviceChatEntry(id: "1050.0", kind: .result(toolUseID: "t1", isError: true, isHidden: false), isCut: false),
+      DeviceChatEntry(id: "1060.0", kind: .compacted, isCut: false),
+      DeviceChatEntry(id: "1070.0", kind: .problem(text: "Overloaded"), isCut: false),
+      DeviceChatEntry(id: "1080.0", kind: .notShown, isCut: false),
+    ])
+
+  static let chatFrames: [DeviceChatFrame] = [
+    .opened(chatPage), .added(chatPage), .older(DeviceChatPage(conversation: "c", from: 0, upTo: 0, entries: [])),
+    .details(
+      DeviceChatDetails(
+        conversation: "c", toolUseID: "t1", path: "/a b/ü.swift", input: "{\n}",
+        diff: [.same("a"), .removed("\tb\r"), .added("")], output: "done\n", isCut: true)),
+    .details(
+      DeviceChatDetails(
+        conversation: "c", toolUseID: "t1", path: nil, input: "", diff: nil, output: nil, isCut: false)),
+    .unreadable, .ended,
+  ]
+
+  @Test(arguments: chatFrames)
+  func aChatFrameParsesBackUnchangedFromOneLine(_ frame: DeviceChatFrame) throws {
+    let line = try DeviceChatWire.line(frame)
+    #expect(line.last == UInt8(ascii: "\n"))
+    #expect(line.count { $0 == UInt8(ascii: "\n") } == 1)
+    try #require(!line.isEmpty)
+    #expect(try DeviceChatWire.frame(line.dropLast()) == frame)
+  }
+
+  @Test(arguments: [
+    DeviceChatAsk.older(conversation: "c:1:2", before: 4096),
+    .details(conversation: "c:1:2", toolUseID: "t\n1", stepAt: "10.0", resultAt: "20.0"),
+    .details(conversation: "c:1:2", toolUseID: "t1", stepAt: "10.0", resultAt: nil),
+  ])
+  func aChatRequestParsesBackUnchangedFromOneLine(_ ask: DeviceChatAsk) throws {
+    let line = try DeviceChatWire.line(ask)
+    #expect(line.count { $0 == UInt8(ascii: "\n") } == 1)
+    try #require(!line.isEmpty)
+    #expect(try DeviceChatWire.ask(line.dropLast()) == ask)
   }
 }
