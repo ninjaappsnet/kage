@@ -33,7 +33,10 @@ struct SessionView<Screen: View>: View {
     }
     .navigationTitle(content.title)
     .navigationBarTitleDisplayMode(.inline)
-    .toolbar { SessionTabMenu(isListed: store.viewedTab != nil) { projects.send(.tabs(.closeTapped(tab))) } }
+    .toolbar {
+      TabFaceSwitch(store: store)
+      SessionTabMenu(isListed: store.viewedTab != nil) { projects.send(.tabs(.closeTapped(tab))) }
+    }
   }
 }
 

@@ -3,15 +3,31 @@ import NIOCore
 import NIOSSH
 import Synchronization
 
-/// The frames of one watched session, read from the Mac only as fast as they are taken.
-final class SessionFeed: Sendable {
+/// Puts the frames of a channel together from the bytes that come.
+protocol FrameReader: Sendable {
+  associatedtype Frame: Sendable
+
+  init()
+  mutating func append(_ bytes: inout ByteBuffer)
+  mutating func next() throws -> Frame?
+  static func isLast(_ frame: Frame) -> Bool
+}
+
+typealias SessionFeed = ChannelFeed<SessionFrameReader>
+
+/// The frames of one channel, read from the Mac only as fast as they are taken.
+final class ChannelFeed<Reader: FrameReader>: Sendable {
+  typealias Frame = Reader.Frame
+
   private struct State {
-    var reader = SessionFrameReader()
-    var consumer: CheckedContinuation<SessionFrame?, any Error>?
+    var reader = Reader()
+    var unsent: [Data] = []
+    var canSend = false
+    var consumer: CheckedContinuation<Frame?, any Error>?
     var isOpening = false
     var channel: (any Channel)?
     var dropped: (any Error)?
-    var outcome: Result<SessionFrame?, any Error>?
+    var outcome: Result<Frame?, any Error>?
 
     mutating func step() -> Step {
       guard let consumer else { return .wait }
@@ -29,14 +45,14 @@ final class SessionFeed: Sendable {
       return channel
     }
 
-    private mutating func answer() -> Result<SessionFrame?, any Error>? {
+    private mutating func answer() -> Result<Frame?, any Error>? {
       if let outcome { return outcome }
       do {
         guard let frame = try reader.next() else {
           outcome = dropped.map { .failure($0) }
           return outcome
         }
-        if frame == .ended { outcome = .success(nil) }
+        if Reader.isLast(frame) { outcome = .success(nil) }
         return .success(frame)
       } catch {
         outcome = .failure(error)
@@ -49,7 +65,7 @@ final class SessionFeed: Sendable {
     case wait
     case open
     case read((any Channel)?)
-    case answer(CheckedContinuation<SessionFrame?, any Error>, Result<SessionFrame?, any Error>)
+    case answer(CheckedContinuation<Frame?, any Error>, Result<Frame?, any Error>)
   }
 
   private let command: String
@@ -63,17 +79,44 @@ final class SessionFeed: Sendable {
 
   deinit { state.withLock { $0.channel }?.close(promise: nil) }
 
-  nonisolated(nonsending) func next() async throws -> SessionFrame? {
+  nonisolated(nonsending) func next() async throws -> Frame? {
     try await withTaskCancellationHandler {
       try await withCheckedThrowingContinuation { consumer in
         update(askingForMore: true) { state in
-          precondition(state.consumer == nil, "Only one task can read a watch.")
+          precondition(state.consumer == nil, "Only one task can read a channel.")
           state.consumer = consumer
         }
       }
     } onCancel: {
       update { $0.outcome = .failure(CancellationError()) }
     }
+  }
+
+  /// Goes out in the order given, as soon as the channel is open.
+  func send(_ bytes: Data) {
+    let channel = state.withLock { state in
+      state.unsent.append(bytes)
+      return state.channel
+    }
+    channel?.eventLoop.execute { self.sendWaiting() }
+  }
+
+  fileprivate func opened() {
+    state.withLock { $0.canSend = true }
+    sendWaiting()
+  }
+
+  private func sendWaiting() {
+    let (channel, waiting) = state.withLock { state -> ((any Channel)?, [Data]) in
+      guard state.canSend else { return (nil, []) }
+      defer { state.unsent = [] }
+      return (state.channel, state.unsent)
+    }
+    guard let channel, !waiting.isEmpty else { return }
+    for bytes in waiting {
+      channel.write(SSHChannelData(type: .channel, data: .byteBuffer(ByteBuffer(bytes: bytes))), promise: nil)
+    }
+    channel.flush()
   }
 
   func received(_ bytes: ByteBuffer) {
@@ -111,7 +154,7 @@ final class SessionFeed: Sendable {
       channel.eventLoop.makeCompletedFuture {
         guard let self, self.accepts(channel) else { throw CancellationError() }
         try channel.syncOptions?.setOption(ChannelOptions.autoRead, value: false)
-        try channel.pipeline.syncOperations.addHandler(SessionFeedHandler(command: command, feed: self))
+        try channel.pipeline.syncOperations.addHandler(ChannelFeedHandler(command: command, feed: self))
       }
     }.whenFailure { [weak self] _ in self?.dropped(KageSSHError.closed) }
   }
@@ -125,15 +168,15 @@ final class SessionFeed: Sendable {
   }
 }
 
-private final class SessionFeedHandler: ChannelInboundHandler {
+private final class ChannelFeedHandler<Reader: FrameReader>: ChannelInboundHandler {
   typealias InboundIn = SSHChannelData
 
   private let command: String
-  private weak let feed: SessionFeed?
+  private weak let feed: ChannelFeed<Reader>?
   private var reason = Data()
   private var exitStatus = 0
 
-  init(command: String, feed: SessionFeed) {
+  init(command: String, feed: ChannelFeed<Reader>) {
     self.command = command
     self.feed = feed
   }
@@ -141,6 +184,7 @@ private final class SessionFeedHandler: ChannelInboundHandler {
   func channelActive(context: ChannelHandlerContext) {
     context.triggerUserOutboundEvent(
       SSHChannelRequestEvent.ExecRequest(command: command, wantReply: true), promise: nil)
+    feed?.opened()
     context.read()
     context.fireChannelActive()
   }

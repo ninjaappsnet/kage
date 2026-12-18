@@ -19,7 +19,12 @@ extension ChatFeatureTests {
     @MainActor var isAtEnd: Bool {
       guard let scroll, scroll.contentSize.height > 0 else { return false }
       let end = scroll.contentSize.height + scroll.adjustedContentInset.bottom - scroll.bounds.height
-      return scroll.contentOffset.y >= end - 2
+      return abs(scroll.contentOffset.y - end) < 2
+    }
+
+    @MainActor var numbers: [String: CGFloat] {
+      let numbers = reader.messages.filter { $0.label.hasPrefix("Number") && (0...800).contains($0.top) }
+      return Dictionary(numbers.map { ($0.label, $0.top) }, uniquingKeysWith: min)
     }
 
     @MainActor func top(of text: String) -> CGFloat? { reader.element(text)?.accessibilityFrame.minY }
@@ -82,11 +87,11 @@ extension ChatFeatureTests {
 
   @Test(.timeLimit(.minutes(1)))
   func aNewMessageDoesNotMoveWhatIsReadFurtherUpAndAButtonLeadsToTheEnd() async throws {
-    let talk = Self.talk(42)
+    let talk = Self.talk(43)
     let screen = try await open(talk.page(1...40))
     #expect(await screen.app.window.becomes { screen.isAtEnd })
     let scroll = try #require(screen.scroll)
-    scroll.setContentOffset(CGPoint(x: 0, y: scroll.contentOffset.y - 2_000), animated: false)
+    scroll.drag(to: scroll.contentOffset.y - 2_000)
     let button = try #require(await screen.reader.finds("Jump to Newest"), "nothing leads back to the end")
     let read = try #require(screen.reader.labels.first { $0.hasPrefix("Number") && (screen.top(of: $0) ?? 0) > 200 })
     let before = try #require(screen.top(of: read))
@@ -96,6 +101,12 @@ extension ChatFeatureTests {
     #expect(button.accessibilityActivate())
     #expect(await screen.reader.finds(Self.text(42)) != nil)
     #expect(await screen.app.window.becomes { screen.isAtEnd })
+    #expect(await screen.app.window.becomes { screen.reader.element("Jump to Newest") == nil })
+    screen.app.mac.sendChat(.added(talk.page(43...43)))
+    #expect(await screen.reader.finds(Self.text(43)) != nil)
+    #expect(await screen.app.window.becomes { screen.isAtEnd }, "stops following after the jump")
+    _ = await screen.app.window.becomes(within: 1) { false }
+    #expect(screen.isAtEnd)
   }
 
   @Test(.timeLimit(.minutes(1)))
@@ -107,7 +118,7 @@ extension ChatFeatureTests {
     let scroll = try #require(screen.scroll)
     for _ in 1...60 where scroll.contentOffset.y > -scroll.adjustedContentInset.top {
       let top = -scroll.adjustedContentInset.top
-      scroll.setContentOffset(CGPoint(x: 0, y: max(top, scroll.contentOffset.y - 400)), animated: false)
+      scroll.drag(to: max(top, scroll.contentOffset.y - 400))
       _ = await screen.app.window.becomes(within: 0.05) { false }
     }
     let asked = await screen.app.window.becomes { screen.app.mac.chats.first?.asks.count == 1 }
@@ -120,6 +131,62 @@ extension ChatFeatureTests {
     let after = try #require(screen.top(of: read), "what was read went off the screen: \(screen.reader.labels)")
     #expect(abs(after - before) < 60, "what was read jumped by \(after - before)")
   }
+}
+
+extension ChatFeatureTests {
+  private static func mixed(_ count: Int) -> ChatPages {
+    ChatPages(
+      rows: (1...count).map { number in
+        switch number % 5 {
+        case 0: .assistant(text: "Number \(number)\n\n| a | b |\n|---|---|\n| one | two |\n| three | four |")
+        case 1: .user(text: "Number \(number)", images: 1)
+        case 2: .assistant(text: "Number \(number)\n\n" + String(repeating: "- an item of a list\n", count: 12))
+        case 3: .step(toolUseID: "t\(number)", name: "Bash", summary: "Number \(number)")
+        default:
+          .assistant(
+            text: "Number \(number)\n\n```swift\n" + String(repeating: "let answer = 42\n", count: 20) + "```")
+        }
+      })
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func scrollingUpThroughLongAndShortMessagesMovesThemNoFurtherThanTheFinger() async throws {
+    let screen = try await open(Self.mixed(60).page(1...60))
+    #expect(await screen.app.window.becomes { screen.isAtEnd })
+    let scroll = try #require(screen.scroll)
+    var jumps: [CGFloat] = []
+    for _ in 1...25 {
+      let before = screen.numbers
+      scroll.drag(to: scroll.contentOffset.y - 150)
+      _ = await screen.app.window.becomes(within: 0.1) { false }
+      let after = screen.numbers
+      jumps += before.compactMap { label, top in after[label].map { $0 - top - 150 } }.filter { abs($0) > 8 }
+    }
+    #expect(jumps.isEmpty, "messages jumped by \(jumps)")
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func aStepOpenedAtTheEndStaysUnderTheFinger() async throws {
+    var talk = Self.talk(30)
+    talk.rows.append(.step(toolUseID: "t1", name: "Bash", summary: "Run the tests"))
+    let screen = try await open(talk.page(1...31))
+    #expect(await screen.app.window.becomes { screen.isAtEnd })
+    let step = try #require(await screen.reader.finds { $0.contains("Run the tests") })
+    let before = step.accessibilityFrame.minY
+    #expect(step.accessibilityActivate())
+    #expect(await screen.app.window.becomes { screen.app.mac.chats.first?.asks.count == 1 })
+    let output = (1...20).map { "line \($0)" }.joined(separator: "\n")
+    let details = DeviceChatDetails(
+      conversation: "first", toolUseID: "t1", path: nil, input: "make test", diff: nil, output: output, isCut: false)
+    screen.app.mac.sendChat(.details(details))
+    #expect(await screen.reader.finds { $0.contains("make test") } != nil)
+    let after = try #require(await screen.reader.finds { $0.contains("Run the tests") }).accessibilityFrame.minY
+    #expect(abs(after - before) < 8, "the step moved by \(after - before)")
+  }
+}
+
+extension UIScrollView {
+  fileprivate func drag(to offset: CGFloat) { setContentOffset(CGPoint(x: 0, y: offset), animated: false) }
 }
 
 extension ChatFallbackTests {

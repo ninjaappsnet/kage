@@ -24,6 +24,10 @@ final class AccessibilityClient {
 
   var labels: [String] { elements.compactMap(\.accessibilityLabel) }
 
+  var messages: [(label: String, top: CGFloat)] {
+    elements.compactMap { element in element.accessibilityLabel.map { ($0, element.accessibilityFrame.minY) } }
+  }
+
   func element(_ label: String) -> NSObject? { elements.first { $0.accessibilityLabel == label } }
 
   func all(_ label: String) -> [NSObject] { elements.filter { $0.accessibilityLabel == label } }

@@ -1,7 +1,7 @@
 import Foundation
 import NIOCore
 
-struct SessionFrameReader: Sendable {
+struct SessionFrameReader: FrameReader {
   private var buffer = ByteBuffer()
 
   mutating func append(_ bytes: inout ByteBuffer) {
@@ -21,6 +21,8 @@ struct SessionFrameReader: Sendable {
     guard let whole = buffer.readBytes(length: header.count + Int(length)) else { return nil }
     return try Self.frame(in: Data(whole))
   }
+
+  static func isLast(_ frame: SessionFrame) -> Bool { frame == .ended }
 
   private static func frame(in bytes: Data) throws(SessionWatchProblem) -> SessionFrame? {
     var bytes = bytes

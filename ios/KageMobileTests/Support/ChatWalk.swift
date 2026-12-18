@@ -4,7 +4,8 @@ import Synchronization
 @testable import KageMobileKit
 
 /// The real chat reducer against the Mac of formal/ios-chat/Chat.tla: a value, so that a search can go on from it in
-/// every direction. Rows are written whole here; that the gate sends no half row is the Mac's side of the model.
+/// every direction. Rows are written whole here; that the gate sends no half row is the Mac's side of the model. A
+/// channel the app has left sends nothing new: the app can't tell that from what was on its way already.
 struct ChatWalk {
   struct Bounds {
     var tabs: Int
@@ -22,7 +23,6 @@ struct ChatWalk {
     case gateOpens(Int, from: Int)
     case gateAdds(Int)
     case gateAnswers(Int, from: Int)
-    case gateStops(Int)
     case arrives(Int)
     case viewed(Int)
     case drops
@@ -67,7 +67,6 @@ struct ChatWalk {
     var conversation: Int
     var from: Int
     var upTo: Int
-    var texts: [String]
   }
 
   struct World: Hashable {
@@ -139,7 +138,6 @@ struct ChatWalk {
   private func gateEvents(_ index: Int, _ served: Served) -> [Event] {
     var events: [Event] = served.pages.isEmpty ? [] : [.arrives(index)]
     guard served.isOpen else { return events }
-    if world.channel != index + 1 { events.append(.gateStops(index)) }
     guard served.pages.count < bounds.framesOnTheWay else { return events }
     let current = world.current[served.tab - 1]
     let rows = world.rows[current - 1]
@@ -167,9 +165,10 @@ struct ChatWalk {
     case .resumed(let tab, let conversation):
       landmarks.insert(.resumed)
       world.current[tab - 1] = conversation
-    case .gateOpens, .gateAdds, .gateAnswers, .gateStops: serve(event)
+    case .gateOpens, .gateAdds, .gateAnswers: serve(event)
     case .arrives(let index):
       let page = world.served[index].pages.removeFirst()
+      if world.channel != index + 1 { leave(index) }
       return arrives(page, on: index + 1)
     case .viewed(let tab):
       world.viewed = tab
@@ -202,7 +201,6 @@ struct ChatWalk {
       guard ask.conversation == world.served[index].conversation else { return }
       world.served[index].pages.append(
         Page(kind: .older, conversation: ask.conversation, from: from, upTo: ask.before))
-    case .gateStops(let index): (world.served[index].isOpen, world.served[index].asks) = (false, [])
     default: break
     }
   }
@@ -259,9 +257,10 @@ struct ChatWalk {
       world.served.append(Served(tab: world.viewed))
       if channel.session != "session \(world.viewed)" { return "opens another tab's chat" }
     }
+    for index in world.served.indices where index + 1 != app.channel?.number { leave(index) }
     (world.channel, world.hasOpened) = (app.channel?.number, app.channel?.hasOpened ?? false)
     world.isAsking = app.isAskingForOlder
-    world.shown = app.rows.map(Self.shown)
+    world.shown = app.rows.map(Shown.init)
     let asked = questions.asked.withLock { asked in
       defer { asked = [] }
       return asked
@@ -274,10 +273,9 @@ struct ChatWalk {
     return brokenPromise
   }
 
-  private static func shown(_ rows: ChatRows) -> Shown {
-    Shown(
-      conversation: Int(rows.conversation) ?? 0, from: Int(rows.from / ChatPages.rowLength),
-      upTo: Int(rows.upTo / ChatPages.rowLength), texts: rows.lines.map(\.text))
+  private mutating func leave(_ index: Int) {
+    let pages = world.served[index].pages
+    world.served[index] = Served(tab: pages.isEmpty ? 0 : world.served[index].tab, isOpen: false, pages: pages)
   }
 
   private var brokenPromise: String? {
@@ -285,7 +283,8 @@ struct ChatWalk {
     if app.problem != nil { return "says \(app.problem?.message ?? "")" }
     if let shown = world.shown {
       let texts = shown.from < shown.upTo ? (shown.from + 1...shown.upTo).map { "\(shown.conversation).\($0)" } : []
-      if shown.texts != texts { return "OnceAndInOrder: shows \(shown.texts), not \(texts)" }
+      let lines = app.rows?.lines.map(\.text) ?? []
+      if lines != texts { return "OnceAndInOrder: shows \(lines), not \(texts)" }
       if shown.upTo > world.rows[shown.conversation - 1] { return "OnlyWholeRows: shows a row that isn't there" }
       if world.viewed == 0 || world.owners[shown.conversation - 1] != world.viewed {
         return "OnlyTheTabOnScreen: shows conversation \(shown.conversation) in tab \(world.viewed)"
@@ -303,5 +302,13 @@ struct ChatWalk {
       && served.sent == world.rows[current - 1]
     guard isAtRest else { return false }
     return world.shown?.conversation != current || world.shown?.upTo != served.sent || world.isAsking
+  }
+}
+
+extension ChatWalk.Shown {
+  fileprivate init(_ rows: ChatRows) {
+    self.init(
+      conversation: Int(rows.conversation) ?? 0, from: Int(rows.from / ChatPages.rowLength),
+      upTo: Int(rows.upTo / ChatPages.rowLength))
   }
 }

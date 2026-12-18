@@ -9,7 +9,7 @@ extension TypingLockFeature.Surroundings {
       })
     objections = projects.pullRequestObjections
     guard let tab = projects.openTab, macs[tab.mac] != nil, let mac = projects.macs[id: tab.mac],
-      let session = mac.snapshot?.tab(tab.tab)?.runningSession
+      mac.face(of: tab.tab) == .terminal, let session = mac.snapshot?.tab(tab.tab)?.runningSession
     else { return }
     shown = TypingLockFeature.Target(mac: tab.mac, session: session)
     isLive = mac.viewed == .tab(tab.tab) && mac.watchedSession == session && SessionContent(mac).isLive

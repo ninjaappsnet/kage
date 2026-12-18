@@ -14,7 +14,7 @@ extension MacConnectionFeature.State {
 
   func faceToOpen(_ id: MacSnapshot.Tab.ID) -> TabFace? {
     guard let tab = snapshot?.tab(id) else { return nil }
-    return tab.id == id ? .terminal : nil
+    return tab.claudeSession == nil ? .terminal : chosenFaces[id] ?? .chat
   }
 }
 

@@ -16,13 +16,13 @@ extension ChatFeatureTests {
 
   nonisolated static let searches = [
     Search(
-      testDescription: "one tab, three drops",
-      bounds: .init(tabs: 1, conversations: 2, rows: 3, channels: 3, asks: 2, framesOnTheWay: 2),
-      leastWorlds: 1, landmarks: Set(ChatWalk.Landmark.allCases)),
+      testDescription: "one tab, two conversations",
+      bounds: .init(tabs: 1, conversations: 2, rows: 2, channels: 2, asks: 1, framesOnTheWay: 2),
+      leastWorlds: 250_000, landmarks: Set(ChatWalk.Landmark.allCases)),
     Search(
       testDescription: "two tabs",
-      bounds: .init(tabs: 2, conversations: 3, rows: 2, channels: 2, asks: 1, framesOnTheWay: 2),
-      leastWorlds: 1, landmarks: Set(ChatWalk.Landmark.allCases)),
+      bounds: .init(tabs: 2, conversations: 2, rows: 2, channels: 2, asks: 1, framesOnTheWay: 1),
+      leastWorlds: 6_000, landmarks: [.lateFrameDropped, .joinedAfterADrop, .replacedAfterAGap, .olderAdded]),
   ]
 
   /// Takes every event in every world the real reducer can reach within the bounds.

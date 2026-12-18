@@ -31,5 +31,49 @@ struct ChatStep: Equatable, Sendable {
 }
 
 extension ChatLine {
-  static func lines(_ entries: [DeviceChatEntry]) -> [ChatLine] { [] }
+  private struct Result {
+    var id: DeviceChatEntry.ID
+    var isError: Bool
+    var isHidden: Bool
+  }
+
+  static func lines(_ entries: [DeviceChatEntry]) -> [ChatLine] {
+    var results: [String: Result] = [:]
+    var lastMessage = entries.startIndex
+    for (index, entry) in entries.enumerated() {
+      switch entry.kind {
+      case .result(let step, let isError, let isHidden):
+        results[step] = Result(id: entry.id, isError: isError, isHidden: isHidden)
+      case .user: lastMessage = index
+      default: break
+      }
+    }
+    return entries.enumerated().compactMap { index, entry in
+      kind(entry, results, isAnswered: index < lastMessage).map { ChatLine(id: entry.id, kind: $0, isCut: entry.isCut) }
+    }
+  }
+
+  private static func kind(_ entry: DeviceChatEntry, _ results: [String: Result], isAnswered: Bool) -> Kind? {
+    switch entry.kind {
+    case .user(let text, let images): .message(text, images: images)
+    case .assistant(let text): text.allSatisfy(\.isWhitespace) ? nil : .reply(text)
+    case .step(let id, let name, let summary):
+      switch results[id] {
+      case .some(let result) where result.isHidden: nil
+      case .some(let result):
+        .step(
+          ChatStep(
+            toolUseID: id, name: name, summary: summary, outcome: result.isError ? .failed : .done, stepAt: entry.id,
+            resultAt: result.id))
+      case nil:
+        .step(
+          ChatStep(
+            toolUseID: id, name: name, summary: summary, outcome: isAnswered ? .none : .waiting, stepAt: entry.id))
+      }
+    case .result: nil
+    case .compacted: .compacted
+    case .problem(let text): .problem(text)
+    case .notShown: .notShown
+    }
+  }
 }
