@@ -36,4 +36,7 @@ fi
 )
 
 [ -d "${archive}" ] || { echo "error: no archive was made" >&2; exit 1; }
+bash "${srcroot}/scripts/check-ios-conformance-records.sh" \
+  "${archive}/dSYMs/KageMobileKit.framework.dSYM/Contents/Resources/DWARF/KageMobileKit" \
+  "${derived_data}/Build/Intermediates.noindex/ArchiveIntermediates/KageMobile/BuildProductsPath/Release-iphoneos"
 echo "${archive}"
