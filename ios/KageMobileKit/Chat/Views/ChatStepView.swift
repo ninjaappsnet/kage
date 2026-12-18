@@ -24,10 +24,7 @@ struct ChatStepView: View {
   private var header: some View {
     let tool = ChatTool(step.name)
     return HStack(alignment: .firstTextBaseline, spacing: 8) {
-      Image(systemName: tool.symbol)
-        .imageScale(.small)
-        .frame(minWidth: 20)
-        .accessibilityHidden(true)
+      ChatSymbol(name: tool.symbol)
       Text(
         "\(Text(verbatim: tool.title).fontWeight(.medium).foregroundStyle(.primary))  \(Text(verbatim: step.summary))"
       )
@@ -64,6 +61,20 @@ struct ChatStepView: View {
   }
 }
 
+/// The symbol in front of a line, as wide as every other one.
+struct ChatSymbol: View {
+  let name: String
+
+  @ScaledMetric(relativeTo: .subheadline) private var width = 22
+
+  var body: some View {
+    Image(systemName: name)
+      .imageScale(.small)
+      .frame(width: width)
+      .accessibilityHidden(true)
+  }
+}
+
 private struct ChatStepDetails: View {
   let step: ChatStep
   let details: DeviceChatDetails?
@@ -71,10 +82,11 @@ private struct ChatStepDetails: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
       if let details {
-        if let path = details.path {
+        if let path = details.path, path != step.summary {
           Text(verbatim: path)
             .font(.footnote.monospaced())
             .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
             .textSelection(.enabled)
         }
         if let diff = details.diff {

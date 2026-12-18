@@ -6,6 +6,8 @@ struct ChatLines: View {
   let store: StoreOf<ChatFeature>
   let lines: [ChatLine]
   let hasOlder: Bool
+  /// The edges of the screen without anything of the chat's between them and the messages.
+  let reachesUnder: Edge.Set
 
   @State private var isAtEnd = true
   @State private var jumps = 0
@@ -23,7 +25,7 @@ struct ChatLines: View {
         .environment(\.openURL, OpenURLAction { ChatLinks.opens($0) ? .systemAction : .discarded })
       }
     )
-    .ignoresSafeArea()
+    .ignoresSafeArea(edges: reachesUnder)
     .overlay(alignment: .bottomTrailing) {
       if !isAtEnd { jumpButton }
     }

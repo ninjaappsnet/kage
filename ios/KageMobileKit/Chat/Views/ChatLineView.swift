@@ -73,10 +73,9 @@ private struct ChatNote: View {
   var symbolStyle = Color.secondary
 
   var body: some View {
-    Label {
+    HStack(alignment: .firstTextBaseline, spacing: 8) {
+      ChatSymbol(name: symbol).foregroundStyle(symbolStyle)
       Text(verbatim: text).foregroundStyle(.secondary)
-    } icon: {
-      Image(systemName: symbol).foregroundStyle(symbolStyle)
     }
     .font(.subheadline)
     .padding(.vertical, 8)

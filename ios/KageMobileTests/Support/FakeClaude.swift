@@ -29,7 +29,7 @@ final class FakeClaude {
       try FileManager.default.createDirectory(at: config.appending(path: folder), withIntermediateDirectories: true)
     }
     let ask = bench.appending(path: name + ".claude-part")
-    try JSONEncoder().encode(["config": config.path]).write(to: ask)
+    try JSONEncoder().encode(["config": config.path, "session": session.name]).write(to: ask)
     try FileManager.default.moveItem(at: ask, to: bench.appending(path: name + ".claude-ask"))
     let answer = bench.appending(path: name + ".claude-answer")
     let answered = await FileWatch.until(bench, within: 30) { FileManager.default.fileExists(atPath: answer.path) }

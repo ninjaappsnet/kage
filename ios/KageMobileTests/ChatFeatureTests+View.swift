@@ -85,6 +85,20 @@ extension ChatFeatureTests {
     #expect(screen.reader.element("Jump to Newest") == nil)
   }
 
+  @Test(.timeLimit(.minutes(1)), arguments: [3, 4, 5, 6, 40])
+  func theEndStaysInViewWhenALineComesUnderTheChat(messages: Int) async throws {
+    let screen = try await open(Self.talk(messages).page(1...messages))
+    let newest = Self.text(messages)
+    #expect(await screen.reader.finds(newest) != nil)
+    let bottom = { screen.app.window.window.bounds.maxY }
+    screen.app.mac.end()
+    #expect(await screen.reader.finds { $0.hasPrefix("Not live.") } != nil)
+    let status = try #require(await screen.reader.finds { $0.hasPrefix("Not live.") })
+    _ = await screen.app.window.becomes(within: 0.5) { false }
+    let message = try #require(screen.reader.element(newest), "the newest message isn't on screen")
+    #expect(message.accessibilityFrame.maxY <= min(status.accessibilityFrame.minY, bottom()))
+  }
+
   @Test(.timeLimit(.minutes(1)))
   func aNewMessageDoesNotMoveWhatIsReadFurtherUpAndAButtonLeadsToTheEnd() async throws {
     let talk = Self.talk(43)

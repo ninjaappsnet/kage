@@ -9,27 +9,9 @@ struct ChatView: View {
 
   var body: some View {
     let content = ChatContent(store.state)
-    ZStack {
-      switch content.place {
-      case .lines:
-        ChatLines(store: store.scope(state: \.chat, action: \.chat), lines: content.lines, hasOlder: content.hasOlder)
-      case .loading:
-        ProgressView("Loading the chat…")
-      case .empty:
-        ContentUnavailableView("No messages yet.", systemImage: "bubble.left.and.text.bubble.right")
-      case .unavailable(let reason):
-        ContentUnavailableView {
-          Label("No Chat", systemImage: "exclamationmark.bubble")
-        } description: {
-          Text(reason)
-        } actions: {
-          OpenTerminalButton(action: openTerminal)
-            .buttonStyle(.borderedProminent)
-        }
-      }
-    }
-    .frame(maxWidth: .infinity, maxHeight: .infinity)
-    .safeAreaInset(edge: .bottom, spacing: 0) {
+    VStack(spacing: 0) {
+      place(content)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
       if let status = content.status { ChatStatusBar(status: status, onOpenTerminal: openTerminal) }
     }
     .navigationTitle(content.title)
@@ -37,6 +19,28 @@ struct ChatView: View {
     .toolbar {
       TabFaceSwitch(store: store)
       SessionTabMenu(isListed: store.viewedTab != nil) { projects.send(.tabs(.closeTapped(tab))) }
+    }
+  }
+
+  @ViewBuilder private func place(_ content: ChatContent) -> some View {
+    switch content.place {
+    case .lines:
+      ChatLines(
+        store: store.scope(state: \.chat, action: \.chat), lines: content.lines, hasOlder: content.hasOlder,
+        reachesUnder: content.status == nil ? .all : [.top, .horizontal])
+    case .loading:
+      ProgressView("Loading the chat…")
+    case .empty:
+      ContentUnavailableView("No messages yet.", systemImage: "bubble.left.and.text.bubble.right")
+    case .unavailable(let reason):
+      ContentUnavailableView {
+        Label("No Chat", systemImage: "exclamationmark.bubble")
+      } description: {
+        Text(reason)
+      } actions: {
+        OpenTerminalButton(action: openTerminal)
+          .buttonStyle(.borderedProminent)
+      }
     }
   }
 
@@ -90,7 +94,7 @@ private struct ChatStatusBar: View {
     }
     .chatWidth()
     .padding(.vertical, 10)
-    .background(.bar)
+    .background(.bar, ignoresSafeAreaEdges: .bottom)
     .overlay(alignment: .top) { Divider() }
   }
 

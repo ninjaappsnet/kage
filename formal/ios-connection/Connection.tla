@@ -20,7 +20,7 @@ VARIABLES
   phase,       \* "idle" | "connecting" | "connected" | "waiting" | "stopped" | "keyStopped"
   gen,         \* generation of the current connection
   live,        \* generations whose SSH connection is still open
-  viewed,      \* tab on screen, 0 for none
+  viewed,      \* tab whose terminal is on screen, 0 for none: the list, or a tab that shows its chat (formal/ios-chat)
   watch,       \* current watch, 0 for none
   watches,     \* every watch started: <<gen, watch, tab>>
   macOut,      \* outputs each tab's session has produced so far
@@ -72,7 +72,8 @@ Opened ==
   /\ pulse' = JustAsked
   /\ UNCHANGED <<scene, allowed, gen, live, viewed, macOut, sent, frames, shown, broken>>
 
-\* The user opens a tab, switches to another, or goes back to the list.
+\* The user opens a tab, switches to another, goes back to the list, or switches a tab between its terminal and its
+\* chat. The first snapshot that lists a tab decides which of the two it opens with.
 View(t) ==
   /\ t # viewed
   /\ viewed' = t

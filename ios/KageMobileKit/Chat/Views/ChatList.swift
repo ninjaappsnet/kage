@@ -76,6 +76,13 @@ final class ChatCollectionView: UICollectionView {
     var lineCount: Int
   }
 
+  /// What an offset is made for: when one of these changes, the offset that comes with it is not the reader's.
+  private struct Room: Equatable {
+    var size: CGSize
+    var contentHeight: CGFloat
+    var inset: UIEdgeInsets
+  }
+
   private enum Anchor: Equatable {
     case end
     case line(ChatLine.ID, top: CGFloat)
@@ -93,6 +100,7 @@ final class ChatCollectionView: UICollectionView {
   private var anchor = Anchor.end
   private var isArranging = false
   private var isKeepingPlace = false
+  private var arrangedIn: Room?
   private var told: Place?
 
   init() {
@@ -121,7 +129,7 @@ final class ChatCollectionView: UICollectionView {
   }
 
   override var contentOffset: CGPoint {
-    didSet { if !isArranging, contentOffset != oldValue { rememberPlace() } }
+    didSet { if !isArranging, contentOffset != oldValue, arrangedIn == room { rememberPlace() } }
   }
 
   /// Stays where the reader is while `change` adds, removes or changes lines.
@@ -152,9 +160,17 @@ final class ChatCollectionView: UICollectionView {
     super.layoutSubviews()
     if bounds.height > 0, numberOfSections > 0, isKeepingPlace || !isFollowingFinger { arrange() }
     isArranging = false
+    arrangedIn = room
     older.center = CGPoint(x: bounds.midX, y: -Self.olderHeight / 2)
     tell()
   }
+
+  override func adjustedContentInsetDidChange() {
+    super.adjustedContentInsetDidChange()
+    setNeedsLayout()
+  }
+
+  private var room: Room { Room(size: bounds.size, contentHeight: contentSize.height, inset: adjustedContentInset) }
 
   private var isFollowingFinger: Bool { isTracking || isDecelerating }
 
