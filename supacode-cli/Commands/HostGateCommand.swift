@@ -155,6 +155,7 @@ nonisolated struct DeviceGate {
         socketPath: sessionPath(session), input: STDIN_FILENO, output: STDOUT_FILENO)
       watch.run()
       return 0
+    case .chat(let session, let processID): return try chat(session, processID, log: log)
     case .serveFiles: return try serveFiles(json: kage.snapshot, log: log)
     case .attach(let session): return try attach(session)
     case .saveImage(let format):
@@ -188,6 +189,20 @@ nonisolated struct DeviceGate {
     let sockets = try SocketDiscovery.listAll()
     guard sockets.count <= 1 else { throw SocketClient.Error.responseError("More than one Kage is running.") }
     return sockets.first
+  }
+
+  private func chat(_ session: String, _ processID: pid_t, log: DeviceGateLog) throws -> Int32 {
+    guard let claude = ClaudeProcess(processID, session: session, home: paths.home) else {
+      throw DeviceGateRefusal.unknownTarget
+    }
+    let action = DeviceGateAction.chat.rawValue
+    var chat = DeviceChat(
+      isRunning: { claude.identity.isRunning }, lookup: ClaudeConversationLookup(claude), input: STDIN_FILENO,
+      output: STDOUT_FILENO, refused: { try log.refused(DeviceGateRefusal.unknownTarget.rawValue, action: action) })
+    switch try chat.run() {
+    case .left, .ended: return 0
+    case .malformed: throw DeviceGateRefusal.malformed
+    }
   }
 
   private func serveFiles(json: String, log: DeviceGateLog) throws -> Int32 {
