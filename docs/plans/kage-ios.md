@@ -86,7 +86,7 @@ Decisions (2026-12-18):
 - **Notifications:** questions, permissions, finished turns and errors, quiet only for the tab on the Mac's screen. The Mac sends them to Apple itself, with encrypted text; no server.
 - **Files outside projects:** only files and folders Claude named in that conversation (other worktrees and /tmp included), checked by the Mac. Keys and credential files stay blocked; naming the home folder or anything above it opens nothing.
 
-Steps, one accepted contract each:
+Steps, one accepted contract each. On 2026-12-18 the maintainer let the advisor approve the rules of steps 2 to 5, so the work goes on without waiting; a release, a TestFlight upload and the Apple push key stay with the maintainer:
 
 1. **Read-only chat** (contract ios-chat, branch feat/ios-chat): in progress since 2026-12-18.
 2. **Sending and starting Claude,** no resizing, one Face ID; a folder without a session gets a message box and an account picker. Open.
