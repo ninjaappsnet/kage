@@ -20,6 +20,14 @@ final class ScriptedMac: Sendable {
     var sent = 0
   }
 
+  struct Chat {
+    var number: Int
+    var session: String
+    var frames: AsyncThrowingStream<DeviceChatFrame, any Error>.Continuation
+    var asks: [DeviceChatAsk] = []
+    var isOver = false
+  }
+
   private struct Script {
     var stage: Stage?
     var isToldToClose = false
@@ -32,6 +40,7 @@ final class ScriptedMac: Sendable {
     var asked = 0
     var channels: [Channel] = []
     var channelsOpened = 0
+    var chats: [Chat] = []
     var arrivals = 0
     var arrivalsHeard = 0
     var isOutputOnTheWay = false
@@ -53,6 +62,9 @@ final class ScriptedMac: Sendable {
   var asked: Int { script.withLock { $0.asked } }
   var asksInFlight: Int { script.withLock { $0.asks.count } }
   var channels: [Channel] { script.withLock { $0.channels.filter { !$0.isOver } } }
+  /// Every chat channel the app opened, the closed ones too.
+  var allChats: [Chat] { script.withLock { $0.chats } }
+  var chats: [Chat] { allChats.filter { !$0.isOver } }
   var hasUnheardArrivals: Bool { script.withLock { $0.arrivals != $0.arrivalsHeard } }
   var isOutputOnTheWay: Bool { script.withLock { $0.isOutputOnTheWay } }
   var endpoints: [MacEndpoint] { script.withLock { $0.endpoints } }
@@ -110,6 +122,7 @@ final class ScriptedMac: Sendable {
       }
       return (script.closing, script.asks.values, script.channels)
     }
+    endChats(throwing: KageSSHError.closed)
     for waiter in closing { waiter.resume() }
     for ask in asks { ask.resume(throwing: KageSSHError.closed) }
     for channel in channels { channel.frames.finish(throwing: KageSSHError.closed) }
@@ -142,6 +155,22 @@ final class ScriptedMac: Sendable {
     }
     frames?.yield(frame)
     if frame == .ended { frames?.finish() }
+  }
+
+  func sendChat(_ frame: DeviceChatFrame) {
+    let frames = script.withLock { script in
+      script.arrivals += 1
+      return script.chats.last { !$0.isOver }?.frames
+    }
+    frames?.yield(frame)
+  }
+
+  func endChats(throwing error: any Error) {
+    let open = chats
+    script.withLock { script in
+      for index in script.chats.indices { script.chats[index].isOver = true }
+    }
+    for chat in open { chat.frames.finish(throwing: error) }
   }
 
   func failChannel() {
@@ -195,6 +224,7 @@ final class ScriptedMac: Sendable {
     MacLink(
       run: { request in try await self.run(request, on: id) },
       watch: { session in self.watch(session, on: id) },
+      chat: { session in self.chat(session, on: id) },
       close: {
         self.script.withLock { script in
           script.calls += 1
@@ -246,6 +276,33 @@ final class ScriptedMac: Sendable {
     } onCancel: {
       script.withLock { $0.asks.removeValue(forKey: number) }?.resume(throwing: CancellationError())
     }
+  }
+
+  private func chat(_ session: String, on id: Int) -> MacChat {
+    let (stream, frames) = AsyncThrowingStream.makeStream(of: DeviceChatFrame.self)
+    let index = script.withLock { script in
+      script.calls += 1
+      if script.link != id || script.stage != .open {
+        script.problems.append("opens a chat on a connection that is over")
+      }
+      script.chats.append(Chat(number: script.chats.count + 1, session: session, frames: frames))
+      return script.chats.count - 1
+    }
+    frames.onTermination = { _ in
+      self.script.withLock { script in
+        script.calls += 1
+        script.chats[index].isOver = true
+      }
+    }
+    return MacChat(
+      frames: stream,
+      ask: { ask in
+        self.script.withLock { script in
+          script.calls += 1
+          if script.chats[index].isOver { script.problems.append("asks on a chat channel that is over") }
+          script.chats[index].asks.append(ask)
+        }
+      })
   }
 
   private func watch(_ session: String, on id: Int) -> AsyncThrowingStream<SessionFrame, any Error> {

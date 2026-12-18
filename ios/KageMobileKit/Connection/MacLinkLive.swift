@@ -53,6 +53,7 @@ extension MacLink {
         let feed = SessionFeed(.watch(session: session), over: held)
         return AsyncThrowingStream { try await feed.next() }
       },
+      chat: { _ in MacChat(frames: AsyncThrowingStream { $0.finish() }, ask: { _ in }) },
       close: { await held.value.end() },
       closed: { await connection.ended() },
       files: { files.files() },

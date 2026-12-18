@@ -83,6 +83,13 @@ public struct MacConnectionFeature {
     var watchedSession: String?
     var watchOver: WatchOver?
     var screenFrom: Watch?
+    /// How many snapshots had been asked for when the latest one came.
+    var snapshotsAnswered = 0
+    /// What the tab on screen shows, nil until a snapshot lists it.
+    var face: TabFace?
+    /// What the user switched tabs to, as long as the app runs.
+    var chosenFaces: [MacSnapshot.Tab.ID: TabFace] = [:]
+    var chat = ChatFeature.State()
 
     init(
       mac: PairedMac, isOnScreen: Bool = false, isAllowed: Bool = true, isHeldBack: Bool = false,
@@ -121,6 +128,8 @@ public struct MacConnectionFeature {
     case snapshotAnswered(Int, Result<SnapshotAnswer, any Error>)
     case frame(WatchedFrame)
     case watchFailed(Watch)
+    case faceChosen(TabFace)
+    case chat(ChatFeature.Action)
     case delegate(Delegate)
 
     public enum Delegate: Equatable, Sendable {
@@ -248,10 +257,11 @@ public struct MacConnectionFeature {
         endWatch(&state, .channelFailed)
         return .none
 
-      case .delegate:
+      case .faceChosen, .chat, .delegate:
         return .none
       }
     }
+    ChatPresenter()
   }
 
   private func connectOrLeave(_ state: inout State) -> Effect<Action> {
