@@ -9,7 +9,7 @@ nonisolated enum ClaudeConversationPlace: Sendable {
 nonisolated struct DeviceChatFollower {
   nonisolated enum Turn: Equatable, Sendable {
     case send(DeviceChatFrame)
-    case refused
+    case refused(DeviceChatFrame)
     case ignored
     case idle
   }
@@ -77,23 +77,7 @@ nonisolated struct DeviceChatFollower {
 
   private func answer(_ ask: DeviceChatAsk) -> Turn {
     guard let followed, followed.isReadable, ask.conversation == followed.conversation else { return .ignored }
-    guard let reader = followed.reader else { return .refused }
-    switch ask {
-    case .older(_, let before):
-      guard before > 0, before <= followed.upTo, reader.isRowStart(before) else { return .refused }
-      let rows = reader.rows(before: before)
-      return rows.from < before ? .send(.older(followed.page(rows))) : .refused
-    case .details(_, let toolUseID, let stepAt, let resultAt):
-      guard let step = followed.row(stepAt) else { return .refused }
-      var result: ClaudeConversation.Found?
-      if let resultAt {
-        guard let found = followed.row(resultAt) else { return .refused }
-        result = found
-      }
-      let details = ClaudeConversation.details(
-        of: toolUseID, step: step, result: result, in: followed.conversation)
-      return details.map { .send(.details($0)) } ?? .refused
-    }
+    return followed.answer(ask).map(Turn.send) ?? .refused(ask.answeredWithNothing)
   }
 }
 
@@ -153,6 +137,21 @@ nonisolated private struct Followed {
     return ClaudeConversation.Found(row: data, place: place)
   }
 
+  func answer(_ ask: DeviceChatAsk) -> DeviceChatFrame? {
+    switch ask {
+    case .older(_, let before):
+      guard let reader, before > 0, before <= upTo, reader.isRowStart(before) else { return nil }
+      let rows = reader.rows(before: before)
+      return rows.from < before ? .older(page(rows)) : nil
+    case .details(_, let toolUseID, let stepAt, let resultAt):
+      guard let step = row(stepAt) else { return nil }
+      let result = resultAt.flatMap(row)
+      guard (result == nil) == (resultAt == nil) else { return nil }
+      return ClaudeConversation.details(of: toolUseID, step: step, result: result, in: conversation)
+        .map(DeviceChatFrame.details)
+    }
+  }
+
   private func tail(_ reader: ClaudeConversationReader) -> Data {
     reader.file.read(max(0, upTo - Self.longestMark)..<upTo)
   }
@@ -162,6 +161,17 @@ nonisolated extension DeviceChatAsk {
   fileprivate var conversation: String {
     switch self {
     case .older(let conversation, _), .details(let conversation, _, _, _): conversation
+    }
+  }
+
+  fileprivate var answeredWithNothing: DeviceChatFrame {
+    switch self {
+    case .older(let conversation, let before):
+      .older(DeviceChatPage(conversation: conversation, from: before, upTo: before, entries: []))
+    case .details(let conversation, let toolUseID, _, _):
+      .details(
+        DeviceChatDetails(
+          conversation: conversation, toolUseID: toolUseID, path: nil, input: "", diff: nil, output: nil, isCut: false))
     }
   }
 }
