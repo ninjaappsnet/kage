@@ -186,6 +186,9 @@ nonisolated struct HostSnapshot: Codable, Equatable, Sendable {
     var kind: String
     /// `AgentPresenceFeature.Activity` raw value: awaitingInput, busy, idle, error, compacting.
     var activity: String
+    /// The Claude Code process the tab runs, so a paired device's chat finds its
+    /// conversation. Nil for other agents, when unknown or from an older host.
+    var processID: Int32?
   }
 
   /// A tint as it travels on the wire: a predefined name or `#RRGGBB[AA]`.

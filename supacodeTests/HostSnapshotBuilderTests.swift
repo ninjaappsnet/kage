@@ -352,6 +352,33 @@ struct HostSnapshotBuilderTests {
     #expect(result.last?.agents.isEmpty == true)
   }
 
+  @Test func aClaudeTabReportsItsRootProcess() throws {
+    let surface = UUID()
+    let tabs = [WorktreeID("/tmp/r"): [tab(surface: surface)]]
+    let agents: [HostSnapshotBuilder.AgentInput] = [
+      .init(surfaceID: surface, kind: "claude", activity: "busy", processID: 4321)
+    ]
+    let result = try firstTabs(build(repositories: [makeRepository("/tmp/r")], tabs: tabs, agents: agents))
+    #expect(result.first?.agents.first?.processID == 4321)
+
+    let parents: [pid_t: pid_t] = [30: 20, 20: 10]
+    #expect(HostSnapshotBuilder.claudeProcess(.claude, pids: [20, 30], parent: { parents[$0] }) == 20)
+    #expect(HostSnapshotBuilder.claudeProcess(.claude, pids: [], parent: { parents[$0] }) == nil)
+    #expect(HostSnapshotBuilder.claudeProcess(.codex, pids: [20], parent: { parents[$0] }) == nil)
+  }
+
+  @Test func theRunningAppReportsTheProcessOfAClaudeTab() {
+    let surface = UUID()
+    var state = AppFeature.State()
+    for agent in [SkillAgent.claude, .codex] {
+      state.agentPresence.records[AgentPresenceFeature.PresenceKey(agent: agent, surfaceID: surface)] =
+        AgentPresenceFeature.PresenceRecord(activity: .busy, pids: [getpid()])
+    }
+    let agents = HostSnapshotRuntime.inputs(state: state, runtime: ContentRuntime()).agents
+    #expect(agents.first { $0.kind == "claude" }?.processID == getpid())
+    #expect(agents.first { $0.kind == "codex" }?.processID == nil)
+  }
+
   // MARK: - Wire
 
   @Test func jsonRoundTripPreservesSchemaVersion() throws {
