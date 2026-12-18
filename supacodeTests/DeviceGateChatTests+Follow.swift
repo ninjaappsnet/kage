@@ -278,8 +278,16 @@ extension DeviceGateChatTests {
       follower.receive(ask)
       return follower.turn(at: place)
     }
+    func nothing(_ id: String) -> DeviceChatFollower.Turn {
+      .refused(
+        .details(
+          DeviceChatDetails(
+            conversation: page.conversation, toolUseID: id, path: nil, input: "", diff: nil, output: nil, isCut: false))
+      )
+    }
     for before in [0, -1, 1, stepAt - 1, stepAt + 1, size + 1, size + 10, .max, .min] {
-      #expect(answer(.older(conversation: page.conversation, before: before)) == .refused, "\(before)")
+      let nothing = DeviceChatPage(conversation: page.conversation, from: before, upTo: before, entries: [])
+      #expect(answer(.older(conversation: page.conversation, before: before)) == .refused(.older(nothing)), "\(before)")
     }
     for conversation in [
       "", "s", "S" + page.conversation.dropFirst(), page.conversation + ":1", "../other", "/etc/passwd",
@@ -294,13 +302,13 @@ extension DeviceGateChatTests {
     for step in [
       "\(stepAt).1", "\(stepAt + 1).0", "0.0", "\(resultAt).0", "\(size).0", "\(Int64.max).0", "x", "",
     ] {
-      #expect(details("t1", step) == .refused, "\(step)")
+      #expect(details("t1", step) == nothing("t1"), "\(step)")
     }
     for result in ["0.0", "\(stepAt).0", "\(resultAt + 1).0", "\(resultAt).1", "\(size).0", "x"] {
-      #expect(details("t1", "\(stepAt).0", result) == .refused, "\(result)")
+      #expect(details("t1", "\(stepAt).0", result) == nothing("t1"), "\(result)")
     }
-    #expect(details("t2", "\(stepAt).0") == .refused)
-    #expect(details("t9", "\(sidechainAt).0") == .refused)
+    #expect(details("t2", "\(stepAt).0") == nothing("t2"))
+    #expect(details("t9", "\(sidechainAt).0") == nothing("t9"))
     guard case .send(.details(let shown)) = details("t1", "\(stepAt).0", "\(resultAt).0") else {
       Issue.record("no details")
       return

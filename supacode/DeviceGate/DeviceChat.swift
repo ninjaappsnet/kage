@@ -43,7 +43,9 @@ nonisolated struct DeviceChat {
       let turn = follower.turn(at: lookup.place)
       switch turn {
       case .send(let frame): guard send(frame) else { return .left }
-      case .refused: try refused()
+      case .refused(let nothing):
+        try refused()
+        guard send(nothing) else { return .left }
       case .ignored: break
       case .idle where isEnding:
         _ = send(.ended)

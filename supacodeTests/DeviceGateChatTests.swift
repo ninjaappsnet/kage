@@ -139,6 +139,31 @@ struct DeviceGateChatTests {
   }
 
   @Test(.timeLimit(.minutes(2)))
+  func aRefusedRequestIsAnsweredWithNothing() async throws {
+    let host = try DeviceGateHost()
+    defer { host.shutdown() }
+    let device = try host.addDevice()
+    let claude = try await FakeClaude.start(in: host)
+    try claude.isIn(FakeClaude.first)
+    try claude.write(ClaudeRow.user("made-up question"), to: FakeClaude.first)
+    host.lists(claude.pid)
+    let chat = try host.chat(device)
+    defer { chat.stop() }
+    #expect(await chat.waits { !chat.frames.isEmpty })
+    let page = try #require(chat.frames.first?.page)
+    try chat.ask(.details(conversation: page.conversation, toolUseID: "t1", stepAt: "0.0", resultAt: nil))
+    try chat.ask(.older(conversation: page.conversation, before: 1))
+    #expect(await chat.waits { chat.frames.count == 3 })
+    try chat.closeInput()
+    #expect(await chat.exitStatus() == 0)
+    let nothing = DeviceChatDetails(
+      conversation: page.conversation, toolUseID: "t1", path: nil, input: "", diff: nil, output: nil, isCut: false)
+    let unmoved = DeviceChatPage(conversation: page.conversation, from: 1, upTo: 1, entries: [])
+    #expect(Array(chat.frames.dropFirst()) == [.details(nothing), .older(unmoved)])
+    #expect(try host.logEntries().filter { $0.event == .refused }.map(\.reason) == ["unknownTarget", "unknownTarget"])
+  }
+
+  @Test(.timeLimit(.minutes(2)))
   func aRequestThatNeverEndsIsRefused() async throws {
     let host = try DeviceGateHost()
     defer { host.shutdown() }
