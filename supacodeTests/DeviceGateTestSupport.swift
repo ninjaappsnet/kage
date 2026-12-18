@@ -32,6 +32,7 @@ final class DeviceGateHost {
   nonisolated let sessionProcesses = LockIsolated<[ProcessIdentity]>([])
   nonisolated let answersSnapshot = LockIsolated(true)
   nonisolated let acceptsCommands = LockIsolated(true)
+  nonisolated let listed: LockIsolated<HostSnapshot>
   nonisolated let beforeSnapshot = LockIsolated<(@Sendable () async -> Void)?>(nil)
   private let server: AgentHookSocketServer
 
@@ -47,10 +48,10 @@ final class DeviceGateHost {
     server = AgentHookSocketServer(socketPathOverride: socket)
     try #require(server.socketPath == socket)
     let project = projectPath ?? root.appending(path: projectFolder).path(percentEncoded: false)
-    let encoded = try JSONEncoder().encode(Self.snapshot(project: project))
-    let json = try #require(String(bytes: encoded, encoding: .utf8))
-    server.onQuery = { [queries, answersSnapshot, beforeSnapshot] resource, params, client in
+    listed = LockIsolated(Self.snapshot(project: project))
+    server.onQuery = { [queries, answersSnapshot, beforeSnapshot, listed] resource, params, client in
       if resource == "host-snapshot" {
+        let json = (try? HostSnapshotBuilder.encodeJSON(listed.value)) ?? ""
         let reply: @Sendable () -> Void = {
           AgentHookSocketServer.sendQueryResponse(clientFD: client, data: answersSnapshot.value ? [["json": json]] : [])
         }
@@ -328,6 +329,7 @@ nonisolated final class DeviceGateStream: Sendable {
 
 nonisolated final class RecordingZmxServer: Sendable {
   let tags = LockIsolated<[UInt8]>([])
+  let wasReached = LockIsolated(false)
   private let listener: Int32
   private let finished = DispatchSemaphore(value: 0)
 
@@ -346,10 +348,12 @@ nonisolated final class RecordingZmxServer: Sendable {
     let listener = listener
     let tags = tags
     let finished = finished
+    let wasReached = wasReached
     Thread.detachNewThread {
       defer { finished.signal() }
       let client = accept(listener, nil, nil)
       guard client >= 0 else { return }
+      wasReached.setValue(true)
       defer { close(client) }
       var buffer = Data()
       var chunk = [UInt8](repeating: 0, count: 1 << 16)
