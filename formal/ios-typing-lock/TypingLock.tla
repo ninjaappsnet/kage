@@ -8,9 +8,9 @@
    session on screen; it is made as soon as one of them is there. It carries
    only input: what a tab shows comes from the view connection's watch, and
    nothing but the action Fit to This Screen resizes a session.
-   Typing locks 5 minutes after the last use, and when the typing key can't sign
-   with the Face ID it has. The next key, tap or action then asks Face ID for
-   typing alone. Leaving the app locks both. A typing connection that fails or
+   Typing locks 5 minutes after the last use, when the user taps Lock Typing,
+   and when the typing key can't sign with the Face ID it has. The next key, tap
+   or action then asks Face ID for typing alone. Leaving the app locks both. A typing connection that fails or
    ends, and a session that ends, lock nothing: typing rests on that Mac until
    the user does something.
    Every step below is one main-actor step in AppLockFeature or
@@ -369,6 +369,11 @@ LocksWhenOverdue ==
   /\ overdue /\ Lock(wire)
   /\ UNCHANGED <<over, scene, appVars, askVars, onScreen, stopped, opened, photos, harm, live>>
 
+\* Lock Typing does what the 5 minutes do, whatever is on its way. The button is under the session.
+UserLocks ==
+  /\ MayUse /\ typing # "locked" /\ Lock(wire)
+  /\ UNCHANGED <<over, scene, appVars, askVars, onScreen, stopped, opened, photos, harm, live>>
+
 \* The view connection to a Mac stops for good, or the Mac is forgotten: typing leaves it alone.
 MacStops(m) ==
   /\ m \notin stopped /\ stopped' = stopped \cup {m}
@@ -414,7 +419,7 @@ Next ==
   \/ Cover \/ Uncover \/ PickPhoto
   \/ Key \/ KeyWaits \/ WaitingKeyIsWritten \/ SendPhoto \/ \E p \in photos : PhotoAnswered(p)
   \/ ScreenIsLive \/ ScreenStops \/ \E m \in Macs : MacStops(m)
-  \/ AttachEnds \/ FiveMinutesPass \/ LocksWhenOverdue \/ LeaveScreen \/ ComeBack
+  \/ AttachEnds \/ FiveMinutesPass \/ LocksWhenOverdue \/ UserLocks \/ LeaveScreen \/ ComeBack
 
 Spec == Init /\ [][Next]_vars
 
@@ -462,7 +467,9 @@ UnlockedOnlyByThisFaceID ==
        \/ pass.by = "own" /\ pass.no = attempt /\ pass.no \in granted
 
 \* Harm: two Face ID prompts at once, and the user answers one they didn't ask for.
-OnePromptAtATime == appPrompt = 0 \/ prompt = 0
+OnePromptAtATime ==
+  /\ appPrompt = 0 \/ prompt = 0
+  /\ prompt # 0 => (typing = "asking" /\ prompt = attempt)
 
 \* Harm: a Mac that refused this device or changed its identity is asked again by typing.
 StoppedMacsAreLeftAlone == wire.link.state # "none" => wire.link.to \notin stopped
@@ -496,8 +503,9 @@ TypingFollowsTheApp ==
 \* Harm: the user is asked for Face ID again although they used the app a moment ago, because a connection dropped, a
 \* session ended or a Mac was forgotten.
 LocksOnlyForAReason ==
-  [][(typing = "unlocked" /\ typing' # "unlocked") =>
-       overdue \/ scene' # "active" \/ \E n \in wire.alive : HandleSignatureRefused(n)]_vars
+  [][/\ (typing = "unlocked" /\ typing' # "unlocked") =>
+          overdue \/ scene' # "active" \/ UserLocks \/ \E n \in wire.alive : HandleSignatureRefused(n)
+     /\ AttachEnds => typing' = typing]_vars
 
 \* Harm: Face ID comes up for nothing the user did, again and again for one action, or while something else covers the
 \* session.
