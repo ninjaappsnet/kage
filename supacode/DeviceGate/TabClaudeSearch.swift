@@ -45,7 +45,6 @@ nonisolated struct TabClaudeSearch {
 }
 
 nonisolated extension ClaudeProcess {
-  /// Only Kage's Claude hooks report a process number, so without one, or with an outdated one, the Mac looks itself.
   static func running(in session: String, reported: pid_t?, socket: String, home: URL) -> ClaudeProcess? {
     if let claude = reported.flatMap({ ClaudeProcess($0, session: session, home: home) }) { return claude }
     let search = TabClaudeSearch(
