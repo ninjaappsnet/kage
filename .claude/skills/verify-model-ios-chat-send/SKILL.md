@@ -26,7 +26,7 @@ sh formal/ios-chat-send/tlc.sh formal/ios-chat-send/Send.tla formal/ios-chat-sen
   && sh formal/ios-chat-send/drift.sh check formal/ios-chat-send/covers.tsv
 ```
 
-Exit 0: the properties hold in the model and the covered code is unchanged since the model was last confirmed. TLC exit 1 prints a counterexample; drift exit 3 means covered code changed. On 2026-12-19 a run took three and a half minutes on 14 cores (40,869,026 distinct states).
+Exit 0: the properties hold in the model and the covered code is unchanged since the model was last confirmed. TLC exit 1 prints a counterexample; drift exit 3 means covered code changed. On 2026-12-19 a run took three and a half minutes on 14 cores (40,869,026 distinct states), and four minutes on 7. `TLC_WORKERS=7` before the command leaves the other cores to other tests.
 
 The windows that are left must stay visible. Each of these is violated on purpose, and "the order is gone" means the model no longer reaches it:
 
@@ -42,8 +42,9 @@ done
 
 Two messages with equal or different texts, two pieces each, two channels, two prompts or tools, two changes of conversation between two conversations, two Claude processes. Leaving out any constant in `Guards` breaks a property, with one exception: `ids` and `sendsOnce` guard the same thing, and only leaving out both does.
 
-- A tool reported to Kage counts as recent until its prompt shows in the state file or it runs without one. Measured, that takes at most 59 of the 250 ms. A slower hook beside Kage's, or a classifier after the hooks, breaks this assumption, and then only the state file warns.
-- Taken means that Claude has applied the keys. The gate can only see that they were read, so its pause before the next look must cover the rest (a write took effect within 22 ms) and the 4 ms by which the state file follows a prompt. The pause itself is not measured.
+- A tool reported to Kage counts as recent until its prompt shows in the state file or it runs without one. Measured, that takes at most 59 of the 250 ms. It needs Kage's hooks in Claude's settings; without them no tool is reported and only the state file warns. A slower hook beside Kage's, or a classifier after the hooks, breaks this assumption, and then only the state file warns.
+- Taken means that Claude has applied the keys. The gate can only see that they were read, so it pauses 30 ms before the next look. That this covers both the rest and the up to 6 ms by which the state file follows a prompt is an assumption: text was on the screen at most 13 ms after the gate saw it taken at a machine load of 80, but up to 106 ms at 110 to 140. It also assumes writes of at most 900 bytes; the terminal holds 1,022, and a larger write can look taken too early.
+- The write that sets a draft aside holds its keys and the first words together, as `oneWrite` says. Claude obeys the keys only while that write is under 64 bytes; above that the message joins the draft.
 - A look is one step, the write after it another. This holds only if nothing is awaited after Kage's answer.
 - What takes a person longer than the gate needs between two looks (answering a prompt, starting or resuming Claude, typing at the Mac) happens only while no message is half typed.
 - Ctrl+S sets aside what stands in the prompt, and in an empty prompt brings back what was set aside. That /clear keeps the prompt's text and the queue is assumed, not measured.

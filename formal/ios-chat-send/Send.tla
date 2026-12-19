@@ -12,8 +12,8 @@
    Time is not in the model. A tool reported to Kage counts as recent until its prompt
    shows in the state file or it runs without one: measured, that takes at most 59 ms of
    the 250. Taken means that the program has applied the keys. The state file follows a prompt
-   by at most 4 ms and the gate pauses longer than that before it looks again, so a prompt
-   that was open when the keys were taken shows by then. What takes a person longer than the Mac needs between two looks (answering a
+   by a few milliseconds and the gate pauses longer than that before it looks again, so a
+   prompt that was open when the keys were taken shows by then. What takes a person longer than the Mac needs between two looks (answering a
    prompt, starting or resuming Claude, typing at the Mac) happens only while no
    message is half typed.
    The constants in Guards name the checks the design rests on; Send.cfg has them all. *)
