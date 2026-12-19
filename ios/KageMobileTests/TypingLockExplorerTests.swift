@@ -768,7 +768,7 @@ final class ExploredTyping: WalkedPhone {
     let state = phone.typingState
     let link = MacLink(
       run: { _ in throw KageSSHError.closed }, watch: { _ in AsyncThrowingStream { $0.finish() } },
-      chat: { _ in .none }, close: {}, closed: {}, files: { ScriptedFiles.none },
+      chat: { _, _ in .none }, close: {}, closed: {}, files: { ScriptedFiles.none },
       type: { _ in throw KageSSHError.closed },
       upload: { _, _ in throw KageSSHError.closed }, traffic: { 0 })
     let attachment = MacAttachment(write: { _ in true }, close: {}, end: { .ended })

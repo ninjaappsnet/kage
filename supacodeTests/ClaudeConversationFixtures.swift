@@ -85,15 +85,17 @@ nonisolated final class ConversationFixture: Sendable {
 
   var data: Data { FileManager.default.contents(atPath: url.path(percentEncoded: false)) ?? Data() }
 
-  func open() throws -> ClaudeConversationFile {
-    try #require(
-      ClaudeConversationFile(descriptor: Darwin.open(url.path(percentEncoded: false), O_RDONLY | O_CLOEXEC)))
+  func open(beforeEachCall: @escaping @Sendable () -> Void = {}) throws -> ClaudeConversationFile {
+    let descriptor = Darwin.open(url.path(percentEncoded: false), O_RDONLY | O_CLOEXEC)
+    return try #require(ClaudeConversationFile(descriptor: descriptor, beforeEachCall: beforeEachCall))
   }
 
   func reader(_ limits: ClaudeConversationReader.Limits = .init(), chunk: Int64 = 256 << 10) throws
     -> ClaudeConversationReader
   {
-    ClaudeConversationReader(file: try open(), limits: limits, chunk: chunk)
+    var limits = limits
+    limits.chunk = chunk
+    return ClaudeConversationReader(file: try open(), limits: limits)
   }
 
   var size: Int64 { Int64(data.count) }
