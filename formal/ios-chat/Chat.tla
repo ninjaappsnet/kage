@@ -330,6 +330,11 @@ CatchesUp ==
 \* Harm: the chat jumps and loads again what it already showed, though nothing was cut and the new page reaches it.
 KeepsWhatItHas == ~startedOver
 
+\* Harm: the gate reads on and on and the chat stands still. Onwards lists all a turn can still do, so it ends by itself.
+\* Only a cut puts a turn into the variable, so one is thrown away and read again at most once for each cut.
+EveryTurnEnds ==
+  turn # NotReading => \A t \in Onwards({turn}) : CanEnd(t) \/ (t.step \in {"check", "rows"} /\ AfterOneStep(t) # {})
+
 RECURSIVE Total(_)
 Total(files) == IF files = {} THEN 0 ELSE LET c == CHOOSE c \in files : TRUE IN Len(rows[c]) + Total(files \ {c})
 
