@@ -37,6 +37,11 @@ upstream is marked `KAGE PATCH` in the source and listed here.
    `supacodeTests/MarkdownChunkingTests.swift` and `MarkdownPreviewChunkParityTests.swift` (stacked
    chunk heights equal the whole document's).
 
+3. **Content without links** (`Sources/MarkdownUI/KageLinks.swift`, new file).
+   `MarkdownContent.withoutLinks()` replaces every link with the text or picture it showed. The iOS app
+   shows Markdown files from a Mac that way, because nothing a Mac sends may become a link there.
+   Covered by `ios/KageMobileTests/NamedFilesTests+View.swift`.
+
 ## Bumping
 
 Re-copy `Sources/MarkdownUI` (minus `Documentation.docc`) from the new tag, re-apply each patch
