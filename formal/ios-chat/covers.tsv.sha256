@@ -1,0 +1,20 @@
+ios/KageMobileKit/Chat/ChatRows.swift	^struct ChatRows	ec18a0e3798b190d1e96fb751bb9c91f23ee73223276f22d9088d32452ff868c
+ios/KageMobileKit/Chat/ChatFeature.swift	^  public var body: some ReducerOf	7ca1cb0b68c13470e5fdbf0c162b3ec70de7aef450095ce45a8ed530fcedbd5a
+ios/KageMobileKit/Chat/ChatFeature.swift	^  private func move\(	a5788edb91ab4701e317f15cfb88946b01bae46127fa31674ae8d520c7945dd1
+ios/KageMobileKit/Chat/ChatFeature.swift	^  private func openChannel\(	dcc7a657fb046d45e09ba1475cd7fe24a1c2554e94c988241d657e1e2ac44b2d
+ios/KageMobileKit/Chat/ChatFeature.swift	^  private func leaveChannel\(	3d1df0f08dc79cb3d22f45f910773a3afb0ab705c918fd61cdb1820676fbe92f
+ios/KageMobileKit/Chat/ChatFeature.swift	^  private func endChannel\(	8a56d0ab5322aa98003e9821bd3960a1beae86ceade70c9a9c0a926e420d823b
+ios/KageMobileKit/Chat/ChatFeature.swift	^  private func take\(	e68e7b616ca60cf19d3a451615a9c611d3aea89d6f9d55a1b77277592fde8896
+ios/KageMobileKit/Chat/ChatFeature.swift	^  private func open\(	02c1f8b3d88206daaf554d5d31bf61a0a5a661c01fd67b153bf802095ca8b2dd
+ios/KageMobileKit/Chat/ChatFeature.swift	^  private func askForOlder\(	8a7e0183ceab36fea69b97df9ca0a4ac31e64a4c1b322b225ea46c1aeddd080c
+ios/KageMobileKit/Chat/TabFace.swift	^struct ChatPresenter	bf389d9eb78cbbb01a5f6f2c4e3c03d614bf887566b567d82a11e9dd8f3b3f96
+ios/KageMobileKit/Chat/TabFace.swift	^extension ChatFeature\.Surroundings	9b618da9d76a6da6acbf3dd03a048d079354ea6635705c70ddf3bafed2fed6e5
+supacode/DeviceGate/DeviceChatFollower.swift	^nonisolated struct DeviceChatFollower	5fef575b85445a7cbc796c460b5b547613556855b3b00b11ad46936e13f2209f
+supacode/DeviceGate/DeviceChatFollower.swift	struct Followed	abdb425e025afc8ec00eeea2940b64a3d8482d61b81867eaef163a1dea476068
+supacode/DeviceGate/DeviceChat.swift	^  mutating func run\(	d68457b2609db8de48fea9d8be0fba88283a5ed921bd7c76161f8020ba2b96bf
+supacode/DeviceGate/DeviceChat.swift	^  private mutating func listen\(	3bb15df190a6953c44446650696de8f0cc674c99f4d7293a065c46d0956ef4af
+supacode/DeviceGate/ClaudeConversationReader.swift	^  func end\(of	bebf64cb8984badf91bbd00ff7c774af1aba6264e487ceb040ae2d884ed882b8
+supacode/DeviceGate/ClaudeConversationReader.swift	^  func rows\(before	e8fd74573b2c5483be5a566613484e3bc342d2a9a8fd32da6f5c4943adfa79a7
+supacode/DeviceGate/ClaudeConversationReader.swift	^  func rows\(after	f18b5eb99abfe8be280193edb61e9e268b8219adb84a4f6dedc55ebc758b006c
+supacode/DeviceGate/ClaudeConversationReader.swift	^  func row\(at	c0293f9ad604fc224f41f40d587384158728df8fc9ca1da1694ebd1dfcf8db67
+supacode/DeviceGate/ClaudeProcess.swift	^nonisolated struct ClaudeConversationLookup	0fd34a5f64dc29a9ae25fed48ff8a2926dc7b028a8bfd2d5d7da1ee3db8e9c05
