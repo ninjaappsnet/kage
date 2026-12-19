@@ -123,6 +123,49 @@ struct ChatFlowTests {
   }
 
   @Test(.timeLimit(.minutes(2)))
+  func messagesCutWhileTheConnectionWasDownAreGoneAfterwards() async throws {
+    let claude = try await FakeClaude()
+    func message(_ number: Int, _ word: String) -> String { "\(word) \(number + 1000)" }
+    try claude.write((1...100).map { .assistant(message($0, "early")) })
+    let phone = try await phone(on: claude)
+    #expect(await phone.becomes { phone.chatTexts.last == message(100, "early") })
+    try #require(phone.chatTexts.first == message(41, "early"), "\(phone.chatTexts.first ?? "")")
+    try await KageE2E().dropConnections()
+    #expect(await phone.becomes { phone.connection?.phase != .connected })
+    try claude.cut(keeping: 45)
+    try claude.write((46...110).map { .assistant(message($0, "later")) })
+    #expect(await phone.becomes { phone.chatTexts.last == message(110, "later") }, "\(phone.chatTexts.suffix(3))")
+    #expect(phone.chatTexts == (51...110).map { message($0, "later") }, "\(phone.chatTexts.prefix(12))")
+    phone.send(.chat(.olderWanted))
+    let all = (1...45).map { message($0, "early") } + (46...110).map { message($0, "later") }
+    #expect(await phone.chats(all), "\(phone.chatTexts.prefix(12))")
+    try await finish(phone, claude)
+  }
+
+  @Test(.timeLimit(.minutes(2)))
+  func aDroppedConnectionKeepsEveryMessageThatWasLoaded() async throws {
+    let claude = try await FakeClaude()
+    let texts = (1...100).map { "message \($0)" }
+    try claude.write(texts.map { .assistant($0) })
+    let phone = try await phone(on: claude)
+    #expect(await phone.becomes { phone.chatTexts.count == 60 }, "\(phone.chatTexts.count)")
+    phone.send(.chat(.olderWanted))
+    #expect(await phone.chats(texts))
+    try await KageE2E().dropConnections()
+    #expect(await phone.becomes { phone.connection?.phase != .connected })
+    let news = (101...160).map { "message \($0)" }
+    try claude.write(news.map { .assistant($0) })
+    var shortest = phone.chatTexts.count
+    let isBack = await phone.becomes {
+      shortest = min(shortest, phone.chatTexts.count)
+      return phone.chatTexts.last == news.last
+    }
+    #expect(isBack && shortest == 100, "loads again what was on screen: \(shortest)")
+    #expect(phone.chatTexts == texts + news, "\(phone.chatTexts.count)")
+    try await finish(phone, claude)
+  }
+
+  @Test(.timeLimit(.minutes(2)))
   func switchingBetweenTwoTabsShowsOnlyTheConversationOfTheOneOnScreen() async throws {
     let first = try await FakeClaude()
     let second = try await FakeClaude()

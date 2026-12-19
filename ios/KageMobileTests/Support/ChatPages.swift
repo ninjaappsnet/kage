@@ -20,8 +20,11 @@ struct ChatPages {
   func page(from: Int, upTo: Int) -> DeviceChatPage {
     DeviceChatPage(
       conversation: conversation, from: Int64(from) * Self.rowLength, upTo: Int64(upTo) * Self.rowLength,
-      entries: (from..<upTo).map { DeviceChatEntry(id: Self.id(row: $0 + 1), kind: rows[$0], isCut: false) })
+      entries: (from..<upTo).map { DeviceChatEntry(id: Self.id(row: $0 + 1), kind: rows[$0], isCut: false) },
+      mark: upTo > 0 ? mark(upTo) : nil)
   }
+
+  func mark(_ row: Int) -> String { "mark of \(rows[row - 1])" }
 
   static func id(row: Int) -> DeviceChatEntry.ID { "\(Int64(row - 1) * rowLength).0" }
 

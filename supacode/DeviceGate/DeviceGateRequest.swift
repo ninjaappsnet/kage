@@ -71,7 +71,7 @@ nonisolated enum DeviceNewTab: Equatable, Sendable {
 nonisolated enum DeviceGateRequest: Equatable, Sendable {
   case snapshot
   case watch(session: String)
-  case chat(session: String)
+  case chat(session: String, lastRow: DeviceChatLastRow? = nil)
   case files
   case attach(session: String)
   /// Carries what is typed to the session and never changes its size. See ``DeviceTypingSignal``.
@@ -137,7 +137,7 @@ nonisolated enum DeviceGateAction: String, Sendable, CaseIterable {
     case .snapshot: arguments.isEmpty ? .snapshot : nil
     case .files: arguments.isEmpty ? .files : nil
     case .watch: Self.session(arguments).map { .watch(session: $0) }
-    case .chat: Self.session(arguments).map { .chat(session: $0) }
+    case .chat: Self.chat(arguments)
     case .attach: Self.session(arguments).map { .attach(session: $0) }
     case .type: Self.session(arguments).map { .type(session: $0) }
     case .fit: Self.fit(arguments)
@@ -169,6 +169,15 @@ nonisolated enum DeviceGateAction: String, Sendable, CaseIterable {
   private static func side(_ word: String) -> Int? {
     guard let side = Int(word), String(side) == word, DeviceGateRequest.fittingSides.contains(side) else { return nil }
     return side
+  }
+
+  private static func chat(_ arguments: [String]) -> DeviceGateRequest? {
+    guard let session = session(Array(arguments.prefix(1))) else { return nil }
+    switch arguments.count {
+    case 1: return .chat(session: session)
+    case 4: return DeviceChatLastRow(arguments.dropFirst()).map { .chat(session: session, lastRow: $0) }
+    default: return nil
+    }
   }
 
   private static func tab(_ arguments: [String]) -> (String, UUID)? {
@@ -229,7 +238,7 @@ nonisolated extension DeviceGateRequest {
   var target: String? {
     switch self {
     case .snapshot, .files, .image: nil
-    case .watch(let session), .chat(let session), .attach(let session), .type(let session),
+    case .watch(let session), .chat(let session, _), .attach(let session), .type(let session),
       .fit(let session, _, _), .say(let session):
       session
     case .startTab(let worktreeID, _), .closeTab(let worktreeID, _), .newTab(let worktreeID, _, _),

@@ -70,7 +70,7 @@ nonisolated struct DeviceGateSnapshot: Decodable, Equatable, Sendable {
 nonisolated enum DeviceGatePlan: Equatable, Sendable {
   case printSnapshot
   case watch(session: String)
-  case chat(session: String, processID: Int32?)
+  case chat(session: String, processID: Int32?, lastRow: DeviceChatLastRow? = nil)
   case serveFiles
   case attach(session: String)
   case type(session: String)
@@ -104,8 +104,8 @@ nonisolated enum DeviceGatePolicy {
       case .files: .serveFiles
       case .image(let format): .saveImage(format)
       case .watch, .attach, .type, .fit, .say: sessionPlan(request, snapshot)
-      case .chat(let session):
-        snapshot.claude(in: session).map { .chat(session: session, processID: $0.processID) }
+      case .chat(let session, let lastRow):
+        snapshot.claude(in: session).map { .chat(session: session, processID: $0.processID, lastRow: lastRow) }
       case .startTab(let worktreeID, let tabID): tab("start", worktreeID, tabID, snapshot)
       case .closeTab(let worktreeID, let tabID): tab("close", worktreeID, tabID, snapshot)
       case .newTab(let worktreeID, let tabID, let kind): newTab(worktreeID, tabID, kind, snapshot)

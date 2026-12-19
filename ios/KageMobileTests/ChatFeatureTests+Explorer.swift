@@ -18,11 +18,27 @@ extension ChatFeatureTests {
     Search(
       testDescription: "one tab, two conversations",
       bounds: .init(tabs: 1, conversations: 2, rows: 2, channels: 2, asks: 1, framesOnTheWay: 2),
-      leastWorlds: 250_000, landmarks: Set(ChatWalk.Landmark.allCases)),
+      leastWorlds: 250_000,
+      landmarks: Set(ChatWalk.Landmark.allCases).subtracting([
+        .cutSeenWhileConnected, .startedOverAfterACut, .startedOverWhereTheShownRowsEnded, .replacedAfterAGap,
+      ])),
+    Search(
+      testDescription: "a conversation that is cut twice",
+      bounds: .init(tabs: 1, conversations: 1, rows: 2, cuts: 2, channels: 2, asks: 1, framesOnTheWay: 1),
+      leastWorlds: 10_000,
+      landmarks: [
+        .joinedAfterADrop, .cutSeenWhileConnected, .startedOverAfterACut, .startedOverWhereTheShownRowsEnded,
+        .olderAdded,
+      ]),
+    Search(
+      testDescription: "a longer conversation that is cut once",
+      bounds: .init(tabs: 1, conversations: 1, rows: 3, cuts: 1, channels: 2, asks: 1, framesOnTheWay: 1),
+      leastWorlds: 50_000,
+      landmarks: [.replacedAfterAGap, .joinedAfterADrop, .startedOverAfterACut, .startedOverWhereTheShownRowsEnded]),
     Search(
       testDescription: "two tabs",
       bounds: .init(tabs: 2, conversations: 2, rows: 2, channels: 2, asks: 1, framesOnTheWay: 1),
-      leastWorlds: 6_000, landmarks: [.lateFrameDropped, .joinedAfterADrop, .replacedAfterAGap, .olderAdded]),
+      leastWorlds: 6_000, landmarks: [.lateFrameDropped, .joinedAfterADrop, .olderAdded]),
   ]
 
   /// Takes every event in every world the real reducer can reach within the bounds.

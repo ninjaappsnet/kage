@@ -165,7 +165,7 @@ nonisolated struct DeviceGate {
         socketPath: sessionPath(session), input: STDIN_FILENO, output: STDOUT_FILENO)
       watch.run()
       return 0
-    case .chat(let session, let processID): return try chat(session, processID, log: log)
+    case .chat(let session, let processID, let lastRow): return try chat(session, processID, lastRow, log: log)
     case .serveFiles: return try serveFiles(json: kage.snapshot, log: log)
     case .attach(let session): return try attach(session)
     case .type(let session):
@@ -211,15 +211,18 @@ nonisolated struct DeviceGate {
     return sockets.first
   }
 
-  private func chat(_ session: String, _ processID: pid_t?, log: DeviceGateLog) throws -> Int32 {
+  private func chat(
+    _ session: String, _ processID: pid_t?, _ lastRow: DeviceChatLastRow?, log: DeviceGateLog
+  ) throws -> Int32 {
     guard
       let claude = ClaudeProcess.running(
         in: session, reported: processID, socket: sessionPath(session), home: paths.home)
     else { throw DeviceGateRefusal.unknownTarget }
     let action = DeviceGateAction.chat.rawValue
     var chat = DeviceChat(
-      isRunning: { claude.identity.isRunning }, lookup: ClaudeConversationLookup(claude), input: STDIN_FILENO,
-      output: STDOUT_FILENO, refused: { try log.refused(DeviceGateRefusal.unknownTarget.rawValue, action: action) })
+      isRunning: { claude.identity.isRunning }, lookup: ClaudeConversationLookup(claude), lastRow: lastRow,
+      input: STDIN_FILENO, output: STDOUT_FILENO,
+      refused: { try log.refused(DeviceGateRefusal.unknownTarget.rawValue, action: action) })
     switch try chat.run() {
     case .left, .ended: return 0
     case .malformed: throw DeviceGateRefusal.malformed

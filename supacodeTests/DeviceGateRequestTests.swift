@@ -6,6 +6,8 @@ import Testing
 nonisolated struct DeviceGateRequestTests {
   private static let session = DeviceGateHost.session
   private static let tab = DeviceGateHost.tabID
+  private static let mark = String(repeating: "0123456789abcdef", count: 4)
+  private static let lastRow = DeviceChatLastRow(conversation: "s:1:2", upTo: 10, mark: mark)
 
   @Test(arguments: [
     "ls", "id", "rm -rf x; echo hi", "scp -t /tmp", "/usr/libexec/sftp-server", "internal-sftp", "sh -c id",
@@ -16,6 +18,11 @@ nonisolated struct DeviceGateRequestTests {
     "kage1 watch supa-x", "kage1 chat", "kage1 chat ", "kage1 chat supa-x", "kage1 chat ../../x",
     "kage1 chat \(session) \(session)", "kage1 chat \(session) /etc/passwd", "kage1 chat \(session)%2F..",
     "kage1 chat \(tab)", "kage1 chat \(session) 0", "kage1 chats \(session)",
+    "kage1 chat \(session) c 10", "kage1 chat \(session) c 10 \(mark) x", "kage1 chat \(session) c 0 \(mark)",
+    "kage1 chat \(session) c -1 \(mark)", "kage1 chat \(session) c 01 \(mark)", "kage1 chat \(session) c x \(mark)",
+    "kage1 chat \(session) c %2B1 \(mark)", "kage1 chat \(session) c 9223372036854775808 \(mark)",
+    "kage1 chat \(session) c 10 \(mark)0", "kage1 chat \(session) c 10 abc", "kage1 chat \(session) c%00 10 \(mark)",
+    "kage1 chat \(session) c 10 \(mark.uppercased())", "kage1 chat supa-x c 10 \(mark)",
     "kage1 watch \(session) id", "kage1 watch \(session)%0Aid", "kage1 attach \(session) sh",
     "kage1 type", "kage1 type supa-x", "kage1 type \(session) sh", "kage1 type \(session)%0Aid",
     "kage1 type \(tab)", "kage1 types \(session)", "kage1 say",
@@ -68,6 +75,7 @@ nonisolated struct DeviceGateRequestTests {
     let expected: [(String, DeviceGateRequest)] = [
       ("snapshot", .snapshot), ("files", .files), ("watch \(Self.session)", .watch(session: Self.session)),
       ("chat \(Self.session)", .chat(session: Self.session)),
+      ("chat \(Self.session) s%3A1%3A2 10 \(Self.mark)", .chat(session: Self.session, lastRow: Self.lastRow)),
       ("attach \(Self.session)", .attach(session: Self.session)), ("image png", .image(.png)),
       ("type \(Self.session)", .type(session: Self.session)),
       ("say \(Self.session)", .say(session: Self.session)),
