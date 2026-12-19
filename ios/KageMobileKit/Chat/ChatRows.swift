@@ -31,7 +31,6 @@ struct ChatRows: Equatable, Sendable {
     (from, upTo, mark) = (min(from, page.from), page.upTo, page.mark)
   }
 
-  /// Whether the page begins no later than the end of the last shown row, so that no row between them is missing.
   private func isReached(by page: DeviceChatPage) -> Bool { page.from <= upTo }
 
   /// Returns whether the page goes on where the shown rows end.

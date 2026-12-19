@@ -4,7 +4,6 @@ import Testing
 
 @testable import supacode
 
-/// A chat whose file Claude changes right before the gate's nth call to the file.
 nonisolated private final class DisturbedChat {
   enum Start: CaseIterable {
     case opens
@@ -72,7 +71,6 @@ nonisolated private final class DisturbedChat {
 
   func comesBack() { follower = DeviceChatFollower(limits: limits, lastRow: viewer.lastRow) }
 
-  /// Returns whether the gate made that many calls before it had nothing left to do.
   func settles(changedBeforeCall call: Int) -> Bool {
     callsLeft.setValue(call)
     settles()
@@ -80,12 +78,11 @@ nonisolated private final class DisturbedChat {
     return callsLeft.value.map { $0 <= 0 } ?? false
   }
 
-  /// The gate looks again after a pause, so a change in its last look shows in the one after.
   func settles() {
     turns = 0
-    var idleTurns = 0
-    while turns < 1000, idleTurns < 2 {
-      idleTurns = takesATurn() == .idle ? idleTurns + 1 : 0
+    var idleTurnsInARow = 0
+    while turns < 1000, idleTurnsInARow < 2 {
+      idleTurnsInARow = takesATurn() == .idle ? idleTurnsInARow + 1 : 0
       turns += 1
     }
   }
@@ -132,12 +129,14 @@ nonisolated private final class DisturbedChat {
 }
 
 extension DeviceGateChatTests {
-  /// Rows shorter than what a mark covers, rows longer than that, and rows that take more than one call to read.
   @Test(.timeLimit(.minutes(5)), arguments: DisturbedChat.Start.allCases, DisturbedChat.Change.allCases)
   fileprivate func noRowThatIsCutWhileTheGateReadsStays(
     _ start: DisturbedChat.Start, _ change: DisturbedChat.Change
   ) throws {
-    for (rowLength, chunk) in [(0, 256 << 10), (1100, 256 << 10), (0, 50)] {
+    let rowsShorterThanAMark = (0, 256 << 10)
+    let rowsLongerThanAMark = (1100, 256 << 10)
+    let rowsOfSeveralCalls = (0, 50)
+    for (rowLength, chunk) in [rowsShorterThanAMark, rowsLongerThanAMark, rowsOfSeveralCalls] {
       for call in 1... {
         let chat = try DisturbedChat(start, change, rowLength: rowLength, chunk: Int64(chunk))
         let before = chat.viewer
@@ -161,5 +160,42 @@ extension DeviceGateChatTests {
         }
       }
     }
+  }
+
+  @Test(.timeLimit(.minutes(1)), arguments: [false, true])
+  func aFileThatIsNeverLeftAloneIsReadWithPausesUntilTheDeviceLeaves(isAsking: Bool) throws {
+    let fixture = try ConversationFixture(ClaudeRow.says("one"))
+    let calls = LockIsolated(0)
+    let turns = LockIsolated(0)
+    let file = try fixture.open {
+      let call = calls.withValue { calls in
+        calls += 1
+        return calls
+      }
+      guard turns.value < 1000 else { return }
+      try? fixture.truncate(to: 0)
+      try? fixture.append(ClaudeRow.says("\(1000 + call)"))
+    }
+    let (requests, frames) = (Pipe(), Pipe())
+    if isAsking {
+      try requests.fileHandleForWriting.write(
+        contentsOf: DeviceChatWire.line(DeviceChatAsk.older(conversation: "s", before: 1)))
+    }
+    var chat = DeviceChat(
+      isRunning: {
+        let turn = turns.withValue { turns in
+          turns += 1
+          return turns
+        }
+        if turn == 4 { try? requests.fileHandleForWriting.close() }
+        return true
+      },
+      lookup: ClaudeConversationLookup(sessionID: { "s" }, find: { _ in .file(file) }),
+      input: requests.fileHandleForReading.fileDescriptor, output: frames.fileHandleForWriting.fileDescriptor,
+      refused: {})
+    let start = ContinuousClock.now
+    #expect(try chat.run() == .left)
+    #expect(turns.value == 4)
+    #expect(ContinuousClock.now - start >= DeviceChat.pollInterval * 2)
   }
 }

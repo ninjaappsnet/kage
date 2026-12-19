@@ -53,7 +53,8 @@ nonisolated struct DeviceChat {
         return .ended
       case .idle: break
       }
-      if let end = listen(for: turn == .idle ? Self.pollInterval : .zero) { return end }
+      let waits = turn == .idle || turn == .disturbed
+      if let end = listen(for: waits ? Self.pollInterval : .zero) { return end }
     }
   }
 
@@ -62,7 +63,7 @@ nonisolated struct DeviceChat {
   }
 
   private mutating func listen(for time: Duration) -> End? {
-    guard follower.asks.isEmpty else { return nil }
+    guard follower.asks.isEmpty || time > .zero else { return nil }
     var polled = pollfd(fd: input, events: Int16(POLLIN), revents: 0)
     guard poll(&polled, 1, Int32(time / .milliseconds(1))) > 0 else { return nil }
     var chunk = [UInt8](repeating: 0, count: Self.longestRequest)

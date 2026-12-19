@@ -11,7 +11,6 @@ nonisolated struct DeviceChatFollower {
     case send(DeviceChatFrame)
     case refused(DeviceChatFrame)
     case ignored
-    /// Claude cut rows off the file while it was read: what was read doesn't count, and the next turn reads again.
     case disturbed
     case idle
   }
@@ -49,7 +48,6 @@ nonisolated struct DeviceChatFollower {
     return .ignored
   }
 
-  /// Goes on under the version that is known as long as the last row known of it still stands.
   private mutating func open(_ key: Key, _ file: ClaudeConversationFile?, goingOnAfter last: LastRow? = nil) -> Turn {
     var next = Followed(key: key)
     guard let file, let stamp = file.stamp else {
