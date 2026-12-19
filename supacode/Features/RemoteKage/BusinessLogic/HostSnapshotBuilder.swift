@@ -35,6 +35,8 @@ nonisolated enum HostSnapshotBuilder {
     var kind: String
     /// `AgentPresenceFeature.Activity` raw value.
     var activity: String
+    /// `HostSnapshotBuilder.claudeProcess`.
+    var processID: Int32?
   }
 
   /// One worktree's notification state as the host's sidebar row holds it.
@@ -59,6 +61,12 @@ nonisolated enum HostSnapshotBuilder {
     var pullRequestsByWorktree: [Worktree.ID: ForgePullRequest] = [:]
     var repositoryOperations: [HostSnapshot.RepositoryOperation]?
     var homePath: String?
+  }
+
+  static func claudeProcess(
+    _ agent: SkillAgent, pids: Set<pid_t>, parent: (pid_t) -> pid_t? = ClaudeProcessInspector.parentPID(of:)
+  ) -> pid_t? {
+    agent == .claude ? ClaudeLaunchReplay.rootPID(of: pids, parent: parent) : nil
   }
 
   static func build(_ inputs: Inputs) -> HostSnapshot {
@@ -92,7 +100,7 @@ nonisolated enum HostSnapshotBuilder {
                 zmxSession: zmxAvailable && tab.usesZmx ? ZmxSessionID.make(surfaceID: tab.surfaceID) : nil,
                 agents: (agentsBySurface[tab.surfaceID] ?? [])
                   .sorted { ($0.kind, $0.activity) < ($1.kind, $1.activity) }
-                  .map { HostSnapshot.Agent(kind: $0.kind, activity: $0.activity) },
+                  .map { HostSnapshot.Agent(kind: $0.kind, activity: $0.activity, processID: $0.processID) },
                 workingDirectory: tab.workingDirectory,
                 claudeAccountID: tab.claudeAccountID,
                 isSessionRunning: zmxAvailable && tab.usesZmx ? tab.isSessionRunning : nil

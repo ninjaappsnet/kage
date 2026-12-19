@@ -19,9 +19,11 @@ struct LiveSession {
     try showTab()
   }
 
-  func showTab(isRunning: Bool? = nil) throws {
+  func showTab(isRunning: Bool? = nil, agents: [MacTab.Agent] = []) throws {
     try Self.showTab(
-      MacTab(id: tab, title: "live", surfaceID: tab, zmxSession: name, isSessionRunning: isRunning), in: bench.folder)
+      MacTab(
+        id: tab, title: "live", surfaceID: tab, zmxSession: name, isSessionRunning: isRunning, agents: agents),
+      in: bench.folder)
   }
 
   @discardableResult
@@ -73,11 +75,17 @@ struct LiveSession {
 }
 
 struct MacTab: Encodable {
+  struct Agent: Encodable {
+    var kind: String
+    var activity: String
+    var processID: Int?
+  }
+
   var id: String
   var title: String
   var isFocused = false
   var surfaceID: String
   var zmxSession: String?
   var isSessionRunning: Bool?
-  var agents: [String] = []
+  var agents: [Agent] = []
 }

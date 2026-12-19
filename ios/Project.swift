@@ -1,6 +1,7 @@
 import ProjectDescription
 
 let shared: [SourceFileGlob] = [
+  "../supacode/DeviceGate/DeviceChatWire.swift",
   "../supacode/DeviceGate/DeviceGateRequest.swift",
   "../supacode/DeviceGate/DeviceGateWire.swift",
   "../supacode/DeviceGate/DeviceImageInbox.swift",
@@ -48,8 +49,35 @@ let project = Project(
         .external(name: "NIOPosix"),
         .xcframework(path: "../.build/ghostty-vt/ghostty-vt.xcframework"),
         .external(name: "ComposableArchitecture"),
+        .target(name: "MarkdownUI"),
       ],
       settings: .settings(base: ["OTHER_LDFLAGS": "$(inherited) -all_load"])
+    ),
+    .target(
+      name: "MarkdownUI",
+      destinations: [.iPhone, .iPad],
+      product: .staticFramework,
+      bundleId: "net.ninjaapps.kage.mobile.markdownui",
+      deploymentTargets: iOS,
+      infoPlist: .default,
+      sources: ["../ThirdParty/swift-markdown-ui/Sources/MarkdownUI/**"],
+      dependencies: [
+        .external(name: "cmark-gfm"),
+        .external(name: "cmark-gfm-extensions"),
+        .external(name: "NetworkImage"),
+      ],
+      settings: .settings(
+        base: [
+          "GCC_WARN_INHIBIT_ALL_WARNINGS": "YES",
+          "SWIFT_ACTIVE_COMPILATION_CONDITIONS": "$(inherited) SWIFT_PACKAGE",
+          // -O miscompiles MarkdownUI, see the same target in the root Project.swift.
+          "SWIFT_OPTIMIZATION_LEVEL": "-Onone",
+          "SWIFT_STRICT_CONCURRENCY": "minimal",
+          "SWIFT_SUPPRESS_WARNINGS": "YES",
+          "SWIFT_VERSION": "5.0",
+        ],
+        defaultSettings: .essential
+      )
     ),
     .target(
       name: "KageMobile",

@@ -38,9 +38,19 @@ final class LivePhone {
   var lines: [String] { screen.picture().lines.map(\.text) }
   var connection: MacConnectionFeature.State? { store.withState { $0.projects.macs[id: mac.id] } }
   var session: SessionContent? { connection.map(SessionContent.init) }
+  var chat: ChatContent? { connection.map(ChatContent.init) }
+  var chatTexts: [String] { chat?.lines.map(\.text) ?? [] }
 
   func open(_ tab: String?) {
     store.send(.projects(.tabOpened(tab.map { ProjectsFeature.OpenTab(mac: mac.id, tab: $0) })))
+  }
+
+  func send(_ action: MacConnectionFeature.Action) {
+    store.send(.projects(.macs(.element(id: mac.id, action: action))))
+  }
+
+  func chats(_ texts: [String], within seconds: Double = 20) async -> Bool {
+    await becomes(within: seconds) { self.chatTexts == texts }
   }
 
   func shows(_ lines: [String], within seconds: Double = 20) async -> Bool {

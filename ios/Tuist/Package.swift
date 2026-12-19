@@ -7,6 +7,8 @@ let package = Package(
     .package(url: "https://github.com/apple/swift-nio-ssh.git", exact: "0.15.4"),
     .package(url: "https://github.com/apple/swift-nio.git", exact: "2.106.0"),
     .package(url: "https://github.com/pointfreeco/swift-composable-architecture", exact: "1.23.3"),
+    .package(url: "https://github.com/gonzalezreal/NetworkImage", exact: "6.0.1"),
+    .package(url: "https://github.com/swiftlang/swift-cmark", exact: "0.8.0"),
     .package(url: "https://github.com/apple/swift-collections", exact: "1.3.0"),
     .package(url: "https://github.com/pointfreeco/swift-case-paths", exact: "1.7.2"),
     .package(url: "https://github.com/pointfreeco/swift-clocks", exact: "1.0.6"),

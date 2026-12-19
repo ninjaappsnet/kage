@@ -1,0 +1,127 @@
+import ComposableArchitecture
+import SwiftUI
+
+/// The chat of the tab on screen.
+struct ChatView: View {
+  let store: StoreOf<MacConnectionFeature>
+  let projects: StoreOf<ProjectsFeature>
+  let tab: ProjectsFeature.OpenTab
+
+  var body: some View {
+    let content = ChatContent(store.state)
+    VStack(spacing: 0) {
+      place(content)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+      if let status = content.status { ChatStatusBar(status: status, onOpenTerminal: openTerminal) }
+    }
+    .navigationTitle(content.title)
+    .navigationBarTitleDisplayMode(.inline)
+    .toolbar {
+      TabFaceSwitch(store: store)
+      SessionTabMenu(isListed: store.viewedTab != nil) { projects.send(.tabs(.closeTapped(tab))) }
+    }
+  }
+
+  @ViewBuilder private func place(_ content: ChatContent) -> some View {
+    switch content.place {
+    case .lines:
+      ChatLines(
+        store: store.scope(state: \.chat, action: \.chat), lines: content.lines, hasOlder: content.hasOlder,
+        reachesUnder: content.status == nil ? .all : [.top, .horizontal])
+    case .loading:
+      ProgressView("Loading the chat…")
+    case .empty:
+      ContentUnavailableView("No messages yet.", systemImage: "bubble.left.and.text.bubble.right")
+    case .unavailable(let reason):
+      ContentUnavailableView {
+        Label("No Chat", systemImage: "exclamationmark.bubble")
+      } description: {
+        Text(reason)
+      } actions: {
+        OpenTerminalButton(action: openTerminal)
+          .buttonStyle(.borderedProminent)
+      }
+    }
+  }
+
+  private func openTerminal() { store.send(.faceChosen(.terminal)) }
+}
+
+/// Switches the tab between its chat and its terminal.
+struct TabFaceSwitch: ToolbarContent {
+  let store: StoreOf<MacConnectionFeature>
+
+  var body: some ToolbarContent {
+    ToolbarItem(placement: .primaryAction) {
+      if store.state.canSwitchFace {
+        if store.face == .chat {
+          Button("Show Terminal", systemImage: "terminal") { store.send(.faceChosen(.terminal)) }
+            .help("Show the terminal this chat runs in")
+        } else {
+          Button("Show Chat", systemImage: "bubble.left.and.text.bubble.right") { store.send(.faceChosen(.chat)) }
+            .help("Show this session as a chat")
+        }
+      }
+    }
+  }
+}
+
+private struct OpenTerminalButton: View {
+  let action: () -> Void
+
+  var body: some View {
+    Button("Open Terminal", action: action)
+      .help("Show the terminal this chat runs in")
+  }
+}
+
+private struct ChatStatusBar: View {
+  let status: ChatContent.Status
+  let onOpenTerminal: () -> Void
+
+  var body: some View {
+    ViewThatFits(in: .horizontal) {
+      HStack(spacing: 12) {
+        text
+        Spacer(minLength: 0)
+        button
+      }
+      VStack(alignment: .leading, spacing: 8) {
+        text
+        button
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+    }
+    .chatWidth()
+    .padding(.vertical, 10)
+    .background(.bar, ignoresSafeAreaEdges: .bottom)
+    .overlay(alignment: .top) { Divider() }
+  }
+
+  private var text: some View {
+    HStack(spacing: 8) {
+      if status.isWorking { ProgressView().controlSize(.small) }
+      Text(status.text)
+        .font(.subheadline)
+        .foregroundStyle(status.offersTerminal ? .primary : .secondary)
+    }
+    .accessibilityElement(children: .combine)
+  }
+
+  @ViewBuilder private var button: some View {
+    if status.offersTerminal {
+      OpenTerminalButton(action: onOpenTerminal)
+        .buttonStyle(.bordered)
+        .controlSize(.small)
+    }
+  }
+}
+
+extension View {
+  /// The width of a line that is easy to read, in the middle of a wide screen.
+  func chatWidth() -> some View {
+    padding(.horizontal, 16)
+      .frame(maxWidth: 720, alignment: .leading)
+      .frame(maxWidth: .infinity)
+  }
+}

@@ -1,0 +1,20 @@
+ios/KageMobileKit/Chat/ChatRows.swift	^struct ChatRows	^}$
+ios/KageMobileKit/Chat/ChatFeature.swift	^  public var body: some ReducerOf	^  }$
+ios/KageMobileKit/Chat/ChatFeature.swift	^  private func move\(	^  }$
+ios/KageMobileKit/Chat/ChatFeature.swift	^  private func openChannel\(	^  }$
+ios/KageMobileKit/Chat/ChatFeature.swift	^  private func leaveChannel\(	^  }$
+ios/KageMobileKit/Chat/ChatFeature.swift	^  private func endChannel\(	^  }$
+ios/KageMobileKit/Chat/ChatFeature.swift	^  private func take\(	^  }$
+ios/KageMobileKit/Chat/ChatFeature.swift	^  private func open\(	^  }$
+ios/KageMobileKit/Chat/ChatFeature.swift	^  private func askForOlder\(	^  }$
+ios/KageMobileKit/Chat/TabFace.swift	^struct ChatPresenter	^}$
+ios/KageMobileKit/Chat/TabFace.swift	^extension ChatFeature\.Surroundings	^}$
+supacode/DeviceGate/DeviceChatFollower.swift	^nonisolated struct DeviceChatFollower	^}$
+supacode/DeviceGate/DeviceChatFollower.swift	struct Followed	^}$
+supacode/DeviceGate/DeviceChat.swift	^  mutating func run\(	^  }$
+supacode/DeviceGate/DeviceChat.swift	^  private mutating func listen\(	^  }$
+supacode/DeviceGate/ClaudeConversationReader.swift	^  func end\(of	^  }$
+supacode/DeviceGate/ClaudeConversationReader.swift	^  func rows\(before	^  }$
+supacode/DeviceGate/ClaudeConversationReader.swift	^  func rows\(after	^  }$
+supacode/DeviceGate/ClaudeConversationReader.swift	^  func row\(at	^  }$
+supacode/DeviceGate/ClaudeProcess.swift	^nonisolated struct ClaudeConversationLookup	^}$

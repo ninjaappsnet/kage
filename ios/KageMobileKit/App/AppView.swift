@@ -48,8 +48,12 @@ struct AppView<Screen: View>: View {
       if let tab = store.projects.openTab,
         let connection = store.scope(state: \.projects.macs[id: tab.mac], action: \.projects.macs[id: tab.mac])
       {
-        SessionView(store: connection, projects: store.scope(state: \.projects, action: \.projects), tab: tab) {
-          screen(tab.mac)
+        let projects = store.scope(state: \.projects, action: \.projects)
+        if connection.state.face(of: tab.tab) == .chat {
+          ChatView(store: connection, projects: projects, tab: tab)
+            .id(tab)
+        } else {
+          SessionView(store: connection, projects: projects, tab: tab) { screen(tab.mac) }
         }
       } else {
         ContentUnavailableView("No Session Open", systemImage: "terminal", description: Text("Choose a tab."))

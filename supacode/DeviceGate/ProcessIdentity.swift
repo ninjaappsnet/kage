@@ -9,6 +9,8 @@ nonisolated struct ProcessIdentity: Codable, Hashable, Sendable {
     info(pid).map { ProcessIdentity(pid: pid, startedAt: startTime($0)) }
   }
 
+  static func isOwn(_ pid: pid_t) -> Bool { info(pid)?.kp_eproc.e_ucred.cr_uid == getuid() }
+
   static func sshServer(of pid: pid_t) -> ProcessIdentity? {
     guard let child = info(pid) else { return nil }
     let parentID = child.kp_eproc.e_ppid

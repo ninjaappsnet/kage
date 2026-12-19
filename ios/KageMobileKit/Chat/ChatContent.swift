@@ -1,0 +1,76 @@
+/// What the chat of a tab shows.
+struct ChatContent: Equatable {
+  enum Place: Equatable {
+    case lines
+    case loading
+    case empty
+    case unavailable(String)
+  }
+
+  struct Status: Equatable {
+    var text: String
+    var isWorking = false
+    var offersTerminal = false
+  }
+
+  var title: String
+  var place: Place
+  var lines: [ChatLine]
+  var hasOlder: Bool
+  /// What is said under the chat.
+  var status: Status?
+
+  init(_ mac: MacConnectionFeature.State) {
+    let chat = mac.chat
+    title = mac.viewedTab?.title ?? "Chat"
+    lines = chat.rows?.lines ?? []
+    hasOlder = chat.rows?.hasOlder ?? false
+    if !lines.isEmpty {
+      (place, status) = (.lines, Self.status(mac))
+    } else if let problem = chat.problem {
+      place = .unavailable(problem.message)
+    } else if let offline = Self.offline(mac) {
+      (place, status) = (chat.rows == nil ? .loading : .empty, offline)
+    } else if chat.rows != nil, !hasOlder {
+      (place, status) = (.empty, Self.status(mac))
+    } else {
+      place = .loading
+    }
+  }
+
+  private static func status(_ mac: MacConnectionFeature.State) -> Status? {
+    if let problem = mac.chat.problem { return Status(text: problem.message, offersTerminal: true) }
+    if let offline = offline(mac) { return offline }
+    guard mac.chat.channel?.hasOpened == true else { return Status(text: "Loading the chat…", isWorking: true) }
+    return activity(mac.viewedTab?.claudeAgents.map(\.activity) ?? [])
+  }
+
+  private static func offline(_ mac: MacConnectionFeature.State) -> Status? {
+    guard mac.phase != .connected else { return nil }
+    let connection = ConnectionStatus(mac)
+    return Status(
+      text: ["Not live.", connection?.text].compactMap(\.self).joined(separator: " "),
+      isWorking: connection?.isWorking == true)
+  }
+
+  private static func activity(_ activities: [MacSnapshot.Activity]) -> Status? {
+    if activities.contains(.awaitingInput) { return Status(text: "Claude is waiting for you.", offersTerminal: true) }
+    if activities.contains(.error) { return Status(text: "Claude stopped with an error.", offersTerminal: true) }
+    if activities.contains(.compacting) { return Status(text: "Compacting the conversation…", isWorking: true) }
+    return activities.contains(.busy) ? Status(text: "Claude is working…", isWorking: true) : nil
+  }
+}
+
+extension ChatFeature.Problem {
+  var message: String {
+    switch self {
+    case .ended: "Claude has ended."
+    case .unreadable:
+      "This conversation can't be read. Claude Code on this Mac may have changed its format."
+    case .kageTooOld: "Update Kage on this Mac to see chats."
+    case .noClaude: "Kage found no running Claude in this tab."
+    case .refused(let reason): reason
+    case .failed: "The Mac couldn't show this chat. Trying again…"
+    }
+  }
+}

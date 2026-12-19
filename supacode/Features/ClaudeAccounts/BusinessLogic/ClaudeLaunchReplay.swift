@@ -11,11 +11,7 @@ import Foundation
 /// a launch that is not an interactive Claude Code session gives nil, so the
 /// caller falls back to the plain resume command.
 nonisolated enum ClaudeLaunchReplay {
-  /// A process's arguments (argv[0] first) and the environment it was started with.
-  struct Launch: Equatable, Sendable {
-    var arguments: [String]
-    var environment: [String: String]
-  }
+  typealias Launch = ProcessLaunch
 
   struct Relaunch: Equatable, Sendable {
     /// What the new shell types, without the trailing newline.
@@ -52,19 +48,8 @@ nonisolated enum ClaudeLaunchReplay {
 
   // MARK: - Program.
 
-  /// The arguments after the program when `argv` runs Claude Code (the native
-  /// `claude` binary, or `node …/claude-code/cli.js`); nil for any other process.
   static func programArguments(_ argv: [String]) -> [String]? {
-    guard let program = argv.first else { return nil }
-    if basename(program) == "claude" { return Array(argv.dropFirst()) }
-    if ["node", "bun"].contains(basename(program)), argv.count > 1, argv[1].contains("claude-code") {
-      return Array(argv.dropFirst(2))
-    }
-    return nil
-  }
-
-  private static func basename(_ path: String) -> String {
-    path.split(separator: "/").last.map(String.init) ?? path
+    ProcessLaunch(arguments: argv, environment: [:]).claudeArguments
   }
 
   // MARK: - Flags.
@@ -250,16 +235,7 @@ nonisolated enum ClaudeLaunchReplay {
   /// belongs to `pid` and names one. The file is undocumented, so anything
   /// unexpected reads as "unknown" and the folder's latest is continued.
   static func sessionID(fromSessionFile data: Data, pid: pid_t) -> String? {
-    struct SessionFile: Decodable {
-      var pid: Int?
-      var sessionId: String?
-    }
-    guard let file = try? JSONDecoder().decode(SessionFile.self, from: data),
-      file.pid == Int(pid),
-      let sessionID = file.sessionId,
-      UUID(uuidString: sessionID) != nil
-    else { return nil }
-    return sessionID
+    ClaudeSessionFile(data, pid: pid)?.sessionID
   }
 
   /// The session to relaunch among the pids the presence hooks reported for a

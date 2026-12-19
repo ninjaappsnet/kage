@@ -83,6 +83,13 @@ public struct MacConnectionFeature {
     var watchedSession: String?
     var watchOver: WatchOver?
     var screenFrom: Watch?
+    /// How many snapshots had been asked for when the latest one came.
+    var snapshotsAnswered = 0
+    /// What the tab on screen shows, nil until a snapshot lists it.
+    var face: TabFace?
+    /// What the user switched tabs to, as long as the app runs.
+    var chosenFaces: [MacSnapshot.Tab.ID: TabFace] = [:]
+    var chat = ChatFeature.State()
 
     init(
       mac: PairedMac, isOnScreen: Bool = false, isAllowed: Bool = true, isHeldBack: Bool = false,
@@ -121,6 +128,8 @@ public struct MacConnectionFeature {
     case snapshotAnswered(Int, Result<SnapshotAnswer, any Error>)
     case frame(WatchedFrame)
     case watchFailed(Watch)
+    case faceChosen(TabFace)
+    case chat(ChatFeature.Action)
     case delegate(Delegate)
 
     public enum Delegate: Equatable, Sendable {
@@ -220,6 +229,8 @@ public struct MacConnectionFeature {
         case .success(.snapshot(let snapshot)):
           state.snapshot = snapshot
           state.snapshotProblem = nil
+          state.snapshotsAnswered = state.snapshotsAsked
+          if state.face == nil, case .tab(let tab) = state.viewed { state.face = state.faceToOpen(tab) }
           if let over = state.watchOver, over.snapshotsAsked < state.snapshotsAsked,
             state.viewedTab?.runningSession != nil
           {
@@ -248,10 +259,14 @@ public struct MacConnectionFeature {
         endWatch(&state, .channelFailed)
         return .none
 
-      case .delegate:
+      case .faceChosen(let face):
+        return show(face, &state)
+
+      case .chat, .delegate:
         return .none
       }
     }
+    ChatPresenter()
   }
 
   private func connectOrLeave(_ state: inout State) -> Effect<Action> {
@@ -300,16 +315,29 @@ public struct MacConnectionFeature {
 
   private func view(_ viewed: Viewed, _ state: inout State) -> Effect<Action> {
     guard viewed != state.viewed else { return .none }
-    if case .tab = state.viewed { terminalScreens.clear(state.id) }
+    leaveScreen(&state)
     state.viewed = viewed
-    state.screenFrom = nil
-    state.watch = nil
-    state.watchOver = nil
+    state.face = if case .tab(let tab) = viewed { state.faceToOpen(tab) } else { nil }
     return .concatenate(.cancel(id: CancelID.watch), startWatch(&state))
   }
 
+  private func show(_ face: TabFace, _ state: inout State) -> Effect<Action> {
+    guard case .tab(let tab) = state.viewed, state.face != nil, state.face != face else { return .none }
+    leaveScreen(&state)
+    state.chosenFaces[tab] = face
+    state.face = face
+    return .concatenate(.cancel(id: CancelID.watch), startWatch(&state))
+  }
+
+  private func leaveScreen(_ state: inout State) {
+    if case .tab = state.viewed { terminalScreens.clear(state.id) }
+    state.screenFrom = nil
+    state.watch = nil
+    state.watchOver = nil
+  }
+
   private func startWatch(_ state: inout State) -> Effect<Action> {
-    guard let link = state.link?.link, state.watch == nil, state.watchOver == nil,
+    guard state.face == .terminal, let link = state.link?.link, state.watch == nil, state.watchOver == nil,
       let session = state.viewedTab?.runningSession
     else { return .none }
     state.watchesStarted += 1

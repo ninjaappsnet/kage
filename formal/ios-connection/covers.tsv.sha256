@@ -1,4 +1,4 @@
-ios/KageMobileKit/Connection/MacConnectionFeature.swift	^public struct MacConnectionFeature \{	346b2c8072cabee13ff928875dc226250fa4cda2fc28b27651db14c8c33124f1
+ios/KageMobileKit/Connection/MacConnectionFeature.swift	^public struct MacConnectionFeature \{	0c0c3a70c539ff3a2412d16f5f0e9148bb4a0cc937909e06a1cdee102d4b832f
 ios/KageMobileKit/Projects/ProjectsFeature.swift	^      case \.macPaired\(	6960bd6d5b934388565b9d70ecc8c7fed6c306446809d127e5c8a79c196c247f
 ios/KageMobileKit/Projects/ProjectsFeature.swift	^      case \.macs\(\.element\(let id, \.delegate\(\.disconnected	4d0d36350f8e833eb82f82985bd66ddfce2a1b58750fdfca46d2acd7469a82ba
 ios/KageMobileKit/Projects/ProjectsFeature.swift	^      case \.forgetFinished\(let id, \.success\)	7e0f74af5809958788ec0708ddaa3fa9cdb4e98ceae916b1b0f259ac726f6e94

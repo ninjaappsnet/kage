@@ -34,7 +34,7 @@ VARIABLES
   prompt,     \* attempt of the typing Face ID prompt on screen, 0 for none
   answers,    \* Face ID answers not yet handled: <<attempt, success>>
   granted,    \* attempts whose Face ID prompt succeeded
-  onScreen,   \* session shown, 0 for the list
+  onScreen,   \* session whose terminal is shown, 0 for the list or a chat
   stopped,    \* Macs that refused this device, changed their identity, were forgotten or whose view key failed
   wire,       \* the typing connection and what it carries, see NoWire
   opened,     \* attaches the Mac opened; their events can be handled late
@@ -178,7 +178,8 @@ HandleAnswer(a, ok) ==
           ELSE typing' = "locked" /\ wire' = Closed(wire)
      ELSE UNCHANGED <<typing, wire>>
 
-\* The user opens another session or goes back to the list, or the tab shown gets another session.
+\* The user opens another session, goes back to the list, or switches the tab shown between its terminal and its
+\* chat, or that tab gets another session.
 Show(s) ==
   /\ app = "open" /\ s # onScreen /\ (s # 0 => MacOf[s] \notin stopped)
   /\ onScreen' = s /\ live' = FALSE

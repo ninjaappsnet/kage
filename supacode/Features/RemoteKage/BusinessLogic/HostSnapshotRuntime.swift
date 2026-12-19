@@ -21,7 +21,8 @@ enum HostSnapshotRuntime {
       HostSnapshotBuilder.AgentInput(
         surfaceID: key.surfaceID,
         kind: key.agent.rawValue,
-        activity: record.activity.rawValue
+        activity: record.activity.rawValue,
+        processID: HostSnapshotBuilder.claudeProcess(key.agent, pids: record.pids)
       )
     }
     let notifications = Dictionary(
