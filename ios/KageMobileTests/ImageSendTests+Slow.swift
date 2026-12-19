@@ -7,7 +7,6 @@ import Testing
 extension ImageSendTests {
   private static let session = "supa-2b6c3f0e-52b5-4b52-9e57-0e6d6a2b9a33"
   private static let another = "supa-5b0d7c52-6a0f-4f5c-8a44-7f0f7a1f0b1e"
-  private static let size = TerminalSize(rows: 24, columns: 80)
   private static let takingPhotosAndActions = """
     case "$SSH_ORIGINAL_COMMAND" in *image*) cat >/dev/null; echo /tmp/sent ;; *) echo done ;; esac
     """
@@ -44,13 +43,13 @@ extension ImageSendTests {
     let relay = try StallingRelay(to: gate.mac.port)
     let link = try await gate.open(
       """
-      case "$SSH_ORIGINAL_COMMAND" in *attach*) printf '\\033[2J\\033[H' ;; esac
+      case "$SSH_ORIGINAL_COMMAND" in *type*) printf '\\001' ;; esac
       cat >/dev/null; echo /tmp/sent
       """, limits: KageSSH.Limits(command: .seconds(2)), through: relay, sendBuffer: 1 << 20)
     relay.slowDown()
     let sending = Task { try await link.upload(.png, Self.image(of: 1_000_000)) }
     #expect(await FileWatch.until(gate.mac.folder, within: 20) { gate.requests().count == 1 })
-    _ = try await link.attach(Self.session, Self.size)
+    _ = try await link.type(Self.session)
     #expect(try await sending.value == "/tmp/sent")
     await link.close()
   }
@@ -93,15 +92,15 @@ extension ImageSendTests {
     let link = try await gate.open(
       """
       case "$SSH_ORIGINAL_COMMAND" in
-      *\(Self.session)*) printf '\\033[2J\\033[H'; exec yes 'a long line the session prints again and again' ;;
-      *attach*) printf '\\033[2J\\033[H' ;;
+      *\(Self.session)*) printf '\\001'; exec yes 'a long line the session prints again and again' ;;
+      *type*) printf '\\001' ;;
       esac
       cat >/dev/null; echo /tmp/sent
       """, limits: KageSSH.Limits(command: .seconds(2)), through: relay)
-    let printing = try await link.attach(Self.session, Self.size)
+    let printing = try await link.type(Self.session)
     relay.slowDownTheMac()
     #expect(try await link.upload(.png, Self.image(of: 8)) == "/tmp/sent")
-    _ = try await link.attach(Self.another, Self.size)
+    _ = try await link.type(Self.another)
     printing.close()
     await link.close()
   }
@@ -113,11 +112,11 @@ extension ImageSendTests {
     let link = try await gate.open(
       """
       case "$SSH_ORIGINAL_COMMAND" in
-      *attach*) printf '\\033[2J\\033[H'; exec yes 'a long line the session prints again and again' ;;
+      *type*) printf '\\001'; exec yes 'a long line the session prints again and again' ;;
       esac
       cat >/dev/null; echo /tmp/sent
       """, limits: KageSSH.Limits(command: .seconds(2)), through: relay, sendBuffer: 16_384)
-    let printing = try await link.attach(Self.session, Self.size)
+    let printing = try await link.type(Self.session)
     relay.slowDownTheMac()
     relay.slowDown()
     #expect(try await link.upload(.png, Self.image(of: 500_000)) == "/tmp/sent")
@@ -131,11 +130,11 @@ extension ImageSendTests {
     let link = try await gate.open(
       """
       case "$SSH_ORIGINAL_COMMAND" in
-      *attach*) printf '\\033[2J\\033[H'; while :; do echo printed; sleep 0.1; done ;;
+      *type*) printf '\\001'; while :; do echo printed; sleep 0.1; done ;;
       esac
       exec sleep 60
       """, limits: KageSSH.Limits(command: .seconds(2)))
-    let printing = try await link.attach(Self.session, Self.size)
+    let printing = try await link.type(Self.session)
     let sending = Self.boundedTask { try await link.upload(.png, Self.image(of: 8 << 20)) }
     await #expect(throws: KageSSHError.noAnswer) { try await sending.value }
     printing.close()
@@ -149,11 +148,11 @@ extension ImageSendTests {
     let link = try await gate.open(
       """
       case "$SSH_ORIGINAL_COMMAND" in
-      *attach*) printf '\\033[2J\\033[H'; while :; do echo printed; sleep 0.1; done ;;
+      *type*) printf '\\001'; while :; do echo printed; sleep 0.1; done ;;
       esac
       cat >/dev/null; exec sleep 60
       """, unanswered: .seconds(4))
-    let printing = try await link.attach(Self.session, Self.size)
+    let printing = try await link.type(Self.session)
     let sending = Self.boundedTask { try await link.upload(.png, Self.image(of: 100_000)) }
     await #expect(throws: KageSSHError.noAnswer) { try await sending.value }
     printing.close()
@@ -168,11 +167,11 @@ extension ImageSendTests {
     let link = try await gate.open(
       """
       case "$SSH_ORIGINAL_COMMAND" in
-      *attach*) stty raw -echo; printf '\\033[2J\\033[H'; exec cat >\(received.path) ;;
+      *type*) printf '\\001'; exec cat >\(received.path) ;;
       esac
       cat >/dev/null; echo /tmp/sent
       """, through: relay, sendBuffer: nil)
-    let attachment = try await link.attach(Self.session, Self.size)
+    let attachment = try await link.type(Self.session)
     relay.slowDown()
     let sending = Task { try await link.upload(.png, Self.image(of: 2 << 20)) }
     #expect(await FileWatch.until(gate.mac.folder, within: 20) { gate.requests().count == 2 })

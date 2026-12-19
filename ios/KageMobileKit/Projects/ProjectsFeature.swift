@@ -14,6 +14,8 @@ public struct ProjectsFeature {
     var macs: IdentifiedArrayOf<MacConnectionFeature.State> = []
     var isOnScreen = false
     var isAllowed = true
+    /// The Face ID that opened the app, which typing signs with too. Only the app's lock ends it.
+    var pass: BiometricPass?
     var openTab: OpenTab?
     var typing = TypingLockFeature.State()
     /// Text written for a tab and not sent yet. Only in memory.

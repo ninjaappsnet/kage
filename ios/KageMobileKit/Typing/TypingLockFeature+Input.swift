@@ -3,11 +3,14 @@ import Foundation
 
 extension TypingLockFeature {
   func write(_ made: Made, _ state: inout State) -> Effect<Action> {
-    if let locking = lockIfOverdue(&state) { return locking }
-    guard made.session == state.surroundings.shown, !state.isCovered, hand(made.input, &state) else { return .none }
+    let isMeantForWhatIsShown =
+      made.turn == state.turn && made.session != nil && made.session == state.surroundings.shown && !state.isCovered
+    guard isMeantForWhatIsShown else { return lockIfOverdue(&state) ?? .none }
+    let isOverdue = isOverdue(state)
+    guard !isOverdue, hand(made.input, &state) else { return made.isRepeat && !isOverdue ? .none : use(&state) }
     state.photoProblem = nil
     state.attach?.endsWithAPhoto = false
-    return noteInput(&state)
+    return noteUse(&state)
   }
 
   func send(_ chosen: Chosen, _ state: inout State) -> Effect<Action> {
@@ -30,7 +33,7 @@ extension TypingLockFeature {
         await send(.photoAnswered(PhotoAnswer(attach: attach.number, path: path)))
       }
     }
-    return .merge(noteInput(&state), sending.cancellable(id: CancelID.photos(attach.number)))
+    return .merge(noteUse(&state), sending.cancellable(id: CancelID.photos(attach.number)))
   }
 
   func take(_ answer: PhotoAnswer, _ state: inout State) -> Effect<Action> {

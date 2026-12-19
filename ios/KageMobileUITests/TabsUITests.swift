@@ -64,8 +64,6 @@ final class TabsUITests: XCTestCase {
     let title = "session number 3"
     tap(row(title))
     XCTAssertTrue(exists(app.buttons["Tab Options"], within: 20, missing: "session-without-menu"))
-    app.buttons["Unlock Typing"].firstMatch.tap()
-    sleep(6)
     app.buttons["Tab Options"].tap()
     picture("tab-options-menu")
     app.buttons["Close Tab"].tap()

@@ -10,9 +10,9 @@ Use Kage from an iPhone or iPad: connect to Macs running Kage, see their project
 
 - **Session view:** live screen, plus a native compose bar and quick keys (1/2/3, Esc, Enter, Ctrl+C). Tapping the screen or a hardware keyboard types directly.
 - **Access:** a device's key can use Kage only. Devices start view-only; typing needs Face ID.
-- **Face ID (until chat step 2, see 2026-12-18):** to open the app, and again to type. Typing locks after 5 idle minutes or when the app leaves the screen.
+- **Face ID:** once, to open the app; that unlocks typing too (since 2026-12-19, chat step 2a; before, typing asked again). Typing locks 5 minutes after the last use, with Lock Typing or when the app leaves the screen, and the next key or action then asks for a Face ID of its own.
 - **Pairing:** a QR code shown by Kage on a Mac, valid once and for a few minutes, with a matching code confirmed on the Mac.
-- **Screen size (until chat step 2, see 2026-12-18):** typing from the phone fits the session to the phone; watching never resizes it.
+- **Screen size:** neither watching nor typing resizes a session; only Fit to This Screen in the tab's menu does, once (since 2026-12-19, chat step 2a; before, typing fitted the session to the phone).
 - **Alerts:** none in version 1. Reversed on 2026-12-18 (chat step 4).
 - **Who:** the maintainer only, through TestFlight.
 - **Version 1 extras:** new / start / close tabs, send images, unread list and pull requests, browse project files.
@@ -22,7 +22,7 @@ Use Kage from an iPhone or iPad: connect to Macs running Kage, see their project
 - **Two keys per device,** both made in the Secure Enclave and bound to the currently enrolled Face ID or Touch ID: a view key and a typing key. Each uses its own SSH connection, so locking typing means closing that connection. The Mac enforces the difference, not the app.
 - **Forced command:** each key's `authorized_keys` line is `restrict,pty,command="<kage cli> host gate …"`. The gate parses `SSH_ORIGINAL_COMMAND` as data against a list of actions and never passes it to a shell.
 - **View-only watching:** the gate speaks zmx's own protocol. It sends `Capture`, then relays `Output` on the same connection, and never sends `Init`, `Input` or `Resize`: zmx makes the first client that sends `Init` or `Resize` to a leaderless session its leader, which would resize the session.
-- **Typing** is a real `zmx attach` that only carries input and the screen size; what a tab shows always comes from the watch, and input is dropped while that screen isn't live, so nobody answers a question that is gone. A bracketed paste from the compose bar counts as input there, so the session fits the phone; `zmx send` would not resize it.
+- **Typing** (`kage1 type`, since 2026-12-19; a real `zmx attach` before) only carries input, which the gate hands to zmx the way `zmx send` does, so the session keeps its size and its leader. What a tab shows always comes from the watch, and input is dropped while that screen isn't live, so nobody answers a question that is gone. Fit to This Screen is an action of its own (`kage1 fit`).
 - **Files:** `host serve` accepts any absolute path and can write, so the gate must refuse `write` and confine paths to Kage's projects after resolving links.
 - **Host keys:** pinned at pairing; a changed key is refused, with no "trust anyway".
 - **Network:** no new listening port. The device reaches hosts over SSH, through Tailscale when away.

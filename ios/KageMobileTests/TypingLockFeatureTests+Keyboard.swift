@@ -287,9 +287,11 @@ extension TypingLockFeatureTests {
       try #require(await clock.hasSleeper())
       clock.advance(by: TerminalTypingView.longestWaitForText)
       #expect(await shown.becomes { !typing.view.isWaitingForText })
-      typing.view.input = {
-        later.append($0)
-        return true
+      typing.view.press = {
+        TypingPress { input, _ in
+          later.append(input)
+          return true
+        }
       }
     }
     for text in ["1", "2"] { typing.view.insertText(text) }
@@ -365,21 +367,20 @@ extension TypingLockFeatureTests {
   }
 
   @Test(.timeLimit(.minutes(1)))
-  func unlockingLetsAHardwareKeyboardTypeWithoutATap() async throws {
-    let typing = try await HostedTyping(unlocked: false)
-    #expect(!typing.isTerminalFocused)
-    try await typing.unlock()
+  func aHardwareKeyboardTypesIntoAnOpenedTabWithoutATapOrAnUnlock() async throws {
+    let typing = try await HostedTyping(opened: false)
     #expect(await typing.window.becomes { typing.isTerminalFocused })
+    try await typing.open()
     try typing.press(.one)
     try typing.press(.enter)
     #expect(await typing.writes(["1", "<enter>"]), "\(typing.written)")
   }
 
   @Test(.timeLimit(.minutes(1)))
-  func unlockingUnderACoverTakesTheKeyboardOnceItIsGone() async throws {
-    let typing = try await HostedTyping(unlocked: false)
+  func aSessionOpenedUnderACoverGetsTheKeyboardOnceItIsGone() async throws {
+    let typing = try await HostedTyping(opened: false)
     try await typing.cover(with: .alertTheAppKnowsNothingAbout)
-    try await typing.unlock()
+    try await typing.open()
     #expect(await typing.staysSo { !typing.isTerminalFocused })
     try typing.press(.one)
     #expect(try await typing.isUncoveredByEscape(), "Escape didn't reach what covers the session")
@@ -390,12 +391,61 @@ extension TypingLockFeatureTests {
 
   @Test(.timeLimit(.minutes(1)))
   func unlockingLeavesTheKeyboardToATextThatIsBeingWritten() async throws {
-    let typing = try await HostedTyping(unlocked: false)
-    let tab = try #require(typing.phone.tab(.first))
-    typing.phone.store.send(.projects(.draftChanged(tab, "draft")))
-    try await typing.unlock()
-    try #require(await typing.window.becomes { typing.window.first(ComposeTextView.self)?.text == "draft" })
-    #expect(await typing.staysSo { !typing.isTerminalFocused })
+    let typing = try await HostedTyping()
+    let bar = try typing.composeBar()
+    try #require(bar.becomeFirstResponder())
+    try typing.press(.one)
+    try #require(await typing.window.becomes { bar.text == "1" })
+    await typing.phone.type(.lockTapped)
+    await typing.phone.after { typing.phone.typing.end() }
+    #expect(await AccessibilityClient(typing.window).finds("Unlock Typing") != nil)
+    #expect(await typing.staysSo { bar.isFirstResponder && bar.text == "1" }, "locking took the text")
+    await typing.phone.unlock()
+    try #require(typing.phone.content.isReady)
+    #expect(await typing.staysSo { bar.isFirstResponder && !typing.isTerminalFocused })
+  }
+
+  @Test(.timeLimit(.minutes(2)), arguments: [KeyPresses.Key.one, .enter, .down, .delete])
+  func theNextKeyAfterALockAsksForFaceIDOnceHoweverLongItIsHeld(key: KeyPresses.Key) async throws {
+    let typing = try await HostedTyping()
+    let phone = typing.phone
+    try typing.tapTerminal()
+    await phone.type(.lockTapped)
+    await phone.after { phone.typing.end() }
+    try #require(await typing.window.becomes { typing.window.first(TerminalTypingView.self)?.isTypingOn == false })
+    #expect(typing.isTerminalFocused, "the next key has nowhere to go")
+    try KeyPresses.hold(key, in: typing.window.window)
+    #expect(await typing.window.becomes { phone.biometrics.isAsking }, "\(key) asks for nothing")
+    #expect(await typing.staysSo { phone.biometrics.asked == 2 })
+    await phone.after { phone.biometrics.fail(.cancelled) }
+    #expect(await typing.staysSo { phone.biometrics.asked == 2 }, "a key that is held asks again")
+    try KeyPresses.release(key, in: typing.window.window)
+    #expect(typing.written == [])
+
+    try typing.press(key)
+    #expect(await typing.window.becomes { phone.biometrics.isAsking })
+    await phone.after { phone.biometrics.succeed() }
+    await phone.openTyping()
+    try #require(phone.content.isReady)
+    #expect(await typing.staysSo { typing.written == [] }, "\(typing.written)")
+    try typing.press(.two)
+    #expect(await typing.writes(["2"]), "\(typing.written)")
+  }
+
+  @Test(.timeLimit(.minutes(1)), arguments: [KeyPresses.Key.down, .space, .delete])
+  func aKeyHeldWhileTheConnectionDropsDoesNotDialAgain(key: KeyPresses.Key) async throws {
+    let typing = try await HostedTyping()
+    let phone = typing.phone
+    try typing.tapTerminal()
+    try KeyPresses.hold(key, in: typing.window.window)
+    try #require(await typing.window.becomes { typing.written.count > 2 }, "\(key) doesn't repeat")
+    await phone.after { phone.typing.end() }
+    #expect(await typing.staysSo { phone.content.rest == .paused && phone.typing.endpoints.count == 1 })
+    try KeyPresses.release(key, in: typing.window.window)
+    let written = typing.written
+    try typing.press(key)
+    #expect(await typing.window.becomes { phone.typing.endpoints.count == 2 }, "the next key doesn't resume typing")
+    #expect(typing.written == written)
   }
 
   @Test(.timeLimit(.minutes(1)))
@@ -448,7 +498,7 @@ extension TypingLockFeatureTests {
     var isReported = false
     let keyboard = TypingKeyboard(hasHardwareKeyboard: { isReported })
     keyboard.terminal = terminal
-    keyboard.unlocked()
+    keyboard.offerToTerminal()
     keyboard.look()
     #expect(!terminal.isFirstResponder)
     isReported = true
@@ -463,7 +513,6 @@ extension TypingLockFeatureTests {
     case noHardwareKeyboard
     case composeBarHasIt
     case anotherFieldHasIt
-    case lockedAgain
   }
 
   @Test(.timeLimit(.minutes(1)), arguments: [nil] + Unfocused.allCases.map(Optional.some))
@@ -476,8 +525,7 @@ extension TypingLockFeatureTests {
     (keyboard.terminal, keyboard.composeBar) = (terminal, bar)
     if reason == .composeBarHasIt { try #require(bar.becomeFirstResponder()) }
     if reason == .anotherFieldHasIt { try #require(field.becomeFirstResponder()) }
-    terminal.isUnlocked = reason != .lockedAgain
-    keyboard.unlocked()
+    keyboard.offerToTerminal()
     keyboard.look()
     #expect(terminal.isFirstResponder == (reason == nil))
     #expect(bar.isFirstResponder == (reason == .composeBarHasIt))

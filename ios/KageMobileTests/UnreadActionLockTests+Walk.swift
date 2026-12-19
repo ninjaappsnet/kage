@@ -103,6 +103,7 @@ final class ExploredMerge: WalkedPhone {
     enum Kind: Hashable {
       case outdated
       case notSent
+      case notReached
       case refused
       case lost
       case taken
@@ -117,6 +118,8 @@ final class ExploredMerge: WalkedPhone {
       switch kind {
       case .outdated: text == about.reason
       case .notSent: text.hasPrefix("It wasn't merged. Nothing was done on the Mac")
+      case .notReached:
+        text == "It wasn't merged. Nothing was done on the Mac. Kage couldn't reach the Mac."
       case .refused: text == "It wasn't merged. " + DeviceGateRefusal.otherPullRequest.message
       case .lost: text == TypingActionProblem.interrupted.errorDescription
       case .taken: text.hasPrefix("Studio took the request.")
@@ -207,7 +210,7 @@ final class ExploredMerge: WalkedPhone {
       await phone.send(.scenePhaseChanged(.background))
       for view in phone.views.values { await phone.after { view.end() } }
     case .comeBack:
-      isActive = true
+      (isActive, lock) = (true, .open)
       await news.arrive(reported.news)
       await news.send(.shownChanged(news.studio))
     case .reports(let report):
@@ -259,10 +262,10 @@ final class ExploredMerge: WalkedPhone {
         if isInUse { goesOn() }
       }
     case .connectionFails:
-      if isInUse { locks() }
+      if isInUse { losesTheConnection(.notReached) }
       await phone.after { typing.refuse(KageSSHError.unreachable) }
     case .connectionEnds:
-      if isInUse { locks() }
+      if isInUse { losesTheConnection(.notReached) }
       await phone.after { typing.end() }
     case .macTakesIt:
       ends(.taken)
@@ -285,9 +288,13 @@ final class ExploredMerge: WalkedPhone {
 
   private func locks() {
     lock = .locked
+    losesTheConnection(.notSent)
+  }
+
+  private func losesTheConnection(_ waited: Notice.Kind) {
     switch stage {
     case .idle: break
-    case .waits: ends(.notSent)
+    case .waits: ends(waited)
     case .runs: ends(.lost)
     }
   }

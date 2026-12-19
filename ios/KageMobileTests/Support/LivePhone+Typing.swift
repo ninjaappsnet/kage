@@ -8,7 +8,7 @@ extension LivePhone {
 
   func send(_ action: TypingLockFeature.Action) { store.send(.projects(.typing(action))) }
 
-  private var controls: TypingActions {
+  var controls: TypingActions {
     let typing = store.scope(state: \.projects.typing, action: \.projects.typing)
     return typing.typingActions(for: typing.withState(\.surroundings.shown))
   }
@@ -22,11 +22,6 @@ extension LivePhone {
 
   func isReadyToType(within seconds: Double = 20) async -> Bool {
     await becomes(within: seconds) { self.typing.isReady }
-  }
-
-  func unlocksTyping() async -> Bool {
-    send(.unlockTapped)
-    return await isReadyToType()
   }
 }
 

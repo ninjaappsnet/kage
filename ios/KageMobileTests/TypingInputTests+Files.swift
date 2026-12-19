@@ -16,7 +16,7 @@ extension TypingInputTests {
     let phone = try LivePhone(paired)
     phone.open(session.tab)
     #expect(try await phone.shows(await session.lines()))
-    try #require(await phone.unlocksTyping())
+    try #require(await phone.isReadyToType())
     phone.browse(folder)
     #expect(await phone.becomes { phone.files?.pages.last?.shown != nil })
     phone.store.send(.projects(.files(.presented(.pathChanged([file])))))

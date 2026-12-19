@@ -1,7 +1,7 @@
 import ComposableArchitecture
 import Foundation
 
-/// New, start and close for the tabs of the projects list, sent over the typing connection.
+/// New, start, close and Fit to This Screen for tabs, sent over the typing connection.
 struct TabsPresenter: Reducer {
   typealias State = ProjectsFeature.State
   typealias Action = ProjectsFeature.Action
@@ -15,6 +15,7 @@ struct TabsPresenter: Reducer {
         case .tabs(.newTapped(let mac, let worktree, let kind)): return open(kind, in: worktree, on: mac, &state)
         case .tabs(.startTapped(let tab)): return start(tab, &state)
         case .tabs(.closeTapped(let tab)): return ask(toClose: tab, &state)
+        case .tabs(.fitTapped(let tab, let size)): return fit(tab, to: size, &state)
         case .alert(.presented(.closeTabConfirmed(let tab))): return close(tab, &state)
         case .typing(.delegate(.actionAnswered(let id, let result))): return take(ActionOutcome(result), of: id, &state)
         case .macs(.element(let mac, .snapshotAnswered(let generation, .success(.snapshot(let snapshot))))):
@@ -88,6 +89,16 @@ struct TabsPresenter: Reducer {
     return run(action, on: tab.mac, .closeTab(worktreeID: found.worktree.id, tabID: tabID))
   }
 
+  private func fit(_ tab: ProjectsFeature.OpenTab, to size: TerminalSize, _ state: inout State) -> Effect<Action> {
+    guard state.openTab == tab, let shown = TypingLockFeature.Surroundings(state).shown,
+      !state.tabs.pending.values.contains(.fit(tab))
+    else { return .none }
+    let action = uuid()
+    state.tabs.pending[action] = .fit(tab)
+    let request = DeviceGateRequest.fit(session: shown.session, rows: size.rows, columns: size.columns)
+    return .send(.typing(.run(TypingAction(id: action, mac: tab.mac, request: request, fits: shown))))
+  }
+
   private func run(_ id: TypingAction.ID, on mac: PairedMac.ID, _ request: DeviceGateRequest) -> Effect<Action> {
     .send(.typing(.run(TypingAction(id: id, mac: mac, request: request))))
   }
@@ -104,8 +115,14 @@ struct TabsPresenter: Reducer {
       guard state.tabs.starts[tab]?.phase == .sending else { return .none }
       state.tabs.starts[tab]?.phase = .failed(reason)
       return .none
-    case (.new, .carriedOut):
+    case (.new, .carriedOut), (.fit, .carriedOut):
       return .none
+    case (.fit(let tab), .failed(let reason)), (.fit(let tab), .unknown(let reason)):
+      guard state.openTab == tab else { return .none }
+      let isKageTooOld = reason == DeviceGateRefusal.unknownAction.message
+      let name = state.macs[id: tab.mac]?.shownName ?? "this Mac"
+      return report(
+        .fit, isKageTooOld ? "Update Kage on \(name) to change a session's size from this device." : reason, &state)
     case (.new, .failed(let reason)), (.new, .unknown(let reason)):
       return report(.newTab, reason, &state)
     case (.close(let tab), .carriedOut):
@@ -147,11 +164,13 @@ extension TabsPresenter {
   enum Failure {
     case newTab
     case closeTab
+    case fit
 
     var title: String {
       switch self {
       case .newTab: "Couldn't Open a New Tab"
       case .closeTab: "Couldn't Close Tab"
+      case .fit: "Couldn't Fit to This Screen"
       }
     }
   }

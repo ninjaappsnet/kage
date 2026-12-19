@@ -16,6 +16,7 @@ extension NotificationReadTests {
   private static func waiting() async throws -> NewsPhone {
     let phone = try NewsPhone()
     await phone.arrive(.unread(shown))
+    await phone.phone.type(.lockTapped)
     await phone.markRead(nil)
     return phone
   }

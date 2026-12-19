@@ -34,13 +34,11 @@ struct CloseTabTests {
   }
 
   @Test(.timeLimit(.minutes(2)))
-  func afterTheConfirmationFaceIDIsAskedThenTheTabIsClosedAndGoneFromTheNextSnapshot() async throws {
+  func afterTheConfirmationTheTabIsClosedWithoutAnotherFaceIDAndGoneFromTheNextSnapshot() async throws {
     let phone = try await Self.arrived()
     await phone.tap(.closeTapped(phone.firstTab))
     await phone.confirmClose(phone.firstTab)
-    #expect(phone.biometrics.asked == 2)
-    #expect(phone.requests == [])
-    await phone.after { phone.biometrics.succeed() }
+    #expect(phone.biometrics.asked == 1)
     #expect(phone.requests == [])
     await phone.after { phone.typing.accept() }
     #expect(phone.requests == [Self.closeRequest])
@@ -58,7 +56,6 @@ struct CloseTabTests {
       await phone.show(.first)
       await phone.tap(.closeTapped(phone.firstTab))
       await phone.confirmClose(phone.firstTab)
-      await phone.after { phone.biometrics.succeed() }
       await phone.after { phone.typing.accept() }
       if other { await phone.show(.second) }
       await phone.after { phone.typing.answerRun(.success(.carriedOut)) }
@@ -71,7 +68,6 @@ struct CloseTabTests {
     let phone = try await Self.arrived()
     await phone.tap(.closeTapped(phone.firstTab))
     await phone.confirmClose(phone.firstTab)
-    await phone.after { phone.biometrics.succeed() }
     await phone.after { phone.typing.accept() }
     await phone.after { phone.typing.answerRun(.success(.failed("Kage has no such tab.", status: 77))) }
     await phone.waitForAlerts()
@@ -100,7 +96,6 @@ struct CloseTabTests {
     let phone = try await Self.arrived()
     await phone.tap(.closeTapped(phone.firstTab))
     await phone.confirmClose(phone.firstTab)
-    await phone.after { phone.biometrics.succeed() }
     await phone.after { phone.typing.accept() }
     await phone.tap(.closeTapped(phone.firstTab))
     await phone.answerQuestion(toClose: phone.firstTab)

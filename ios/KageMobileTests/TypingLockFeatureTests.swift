@@ -8,50 +8,43 @@ import Testing
 @Suite(.serialized, .onMainSerialExecutor)
 struct TypingLockFeatureTests {
   private static let instant = Duration.milliseconds(1)
+  static let ready = TypingContent(lock: .unlocked, isReady: true)
+  static let keyUnusable =
+    "This device couldn't use its typing key. If Face ID or Touch ID was set up again since pairing, forget "
+    + "every Mac on this device and pair again."
 
   @Test
-  func unlockingAsksForFaceIDAndThenAttachesOverAConnectionOfItsOwn() async throws {
+  func theFaceIDThatOpensTheAppUnlocksTypingWhichConnectsToTheSessionOnScreen() async throws {
     let phone = try TypingPhone()
-    await phone.arrive()
-    await phone.show(.first)
-    await phone.type(.sizeChanged(TerminalSize(rows: 40, columns: 60)))
-    #expect(phone.content == TypingContent(lock: .locked, isReady: false, reason: nil))
-    #expect(phone.biometrics.asked == 1)
-
-    await phone.type(.unlockTapped)
-    #expect(phone.biometrics.asked == 2)
-    #expect(phone.biometrics.reasons.last == "Type into sessions on Studio.")
-    #expect(phone.content.lock == .asking)
-    #expect(phone.typing.endpoints.isEmpty, "connects before Face ID")
-
+    await phone.send(.scenePhaseChanged(.active))
+    #expect(phone.content.lock == .locked)
     await phone.after { phone.biometrics.succeed() }
-    #expect(phone.content.lock == .unlocked)
+    #expect(phone.content.lock == .unlocked, "opening the app leaves typing locked")
+    await phone.connectViews()
+    #expect(phone.typing.endpoints.isEmpty, "connects though nothing needs it yet")
+
+    await phone.show(.first)
     #expect(phone.typing.endpoints == [phone.studio.endpoint])
-    #expect(phone.passesUsed.last == phone.biometrics.passes.last)
+    #expect(phone.passesUsed.last == phone.biometrics.passes.first)
     #expect(phone.typing.attach == nil)
     await phone.after { phone.typing.accept() }
-    let attach = try #require(phone.typing.attach)
-    #expect(attach.session == phone.session(.first))
-    #expect(attach.sizes == [TerminalSize(rows: 40, columns: 60)])
+    #expect(phone.typing.attach?.session == phone.session(.first))
     #expect(!phone.content.isReady)
     #expect(phone.content.reason == "Opening the session for typing…")
     await phone.after { phone.typing.openAttach() }
-    #expect(phone.content == TypingContent(lock: .unlocked, isReady: true, reason: nil))
+    #expect(phone.content == Self.ready)
 
     await phone.type(phone.made(.paste("yes", pressesReturn: true)))
     #expect(phone.typing.written == [.init(session: phone.session(.first), mac: phone.studio.endpoint, text: "yes\r")])
+    #expect(phone.biometrics.asked == 1, "Face ID is asked a second time")
     #expect(phone.problems == [])
   }
 
   @Test
-  func inputIsDroppedAndNeverKeptUntilTypingIsUnlockedTheSessionIsOpenAndItsScreenIsLive() async throws {
+  func inputIsDroppedAndNeverKeptUntilTheSessionIsOpenAndItsScreenIsLive() async throws {
     let phone = try TypingPhone()
     await phone.arrive()
     await phone.show(.first, live: false)
-    await phone.press("locked")
-    await phone.type(.unlockTapped)
-    await phone.press("asking")
-    await phone.after { phone.biometrics.succeed() }
     await phone.press("connecting")
     await phone.after { phone.typing.accept() }
     await phone.press("attaching")
@@ -69,6 +62,8 @@ struct TypingLockFeatureTests {
     await phone.press("gone")
     #expect(phone.typing.texts == ["1"])
     #expect(phone.content.lock == .unlocked)
+    #expect(phone.biometrics.asked == 1)
+    #expect(phone.typing.endpoints.count == 1 && phone.typing.attaches == 1)
     #expect(phone.problems == [])
   }
 
@@ -78,7 +73,8 @@ struct TypingLockFeatureTests {
     await phone.arrive()
     await phone.show(.first)
     #expect(!phone.controls.input(.paste("draft", pressesReturn: true)))
-    await phone.unlock()
+    await phone.settle()
+    await phone.openTyping()
     #expect(phone.controls.input(.paste("draft", pressesReturn: true)))
     await phone.settle()
     #expect(phone.typing.texts == ["draft\r"])
@@ -93,70 +89,112 @@ struct TypingLockFeatureTests {
       "Face ID or Touch ID is off after too many tries. Lock this device, unlock it with its passcode, then try again."
     ),
   ])
-  func withoutFaceIDTypingStaysLockedAndNothingConnects(problem: BiometricsProblem, reason: String?) async throws {
+  func withoutTheFaceIDItAsksForTypingStaysLockedAndNothingConnects(
+    problem: BiometricsProblem, reason: String?
+  ) async throws {
     let phone = try TypingPhone()
-    await phone.arrive()
-    await phone.show(.first)
-    await phone.type(.unlockTapped)
+    await phone.arriveReady()
+    await phone.type(.lockTapped)
+    await phone.after { phone.typing.end() }
+    await phone.type(.typeTapped)
     #expect(phone.biometrics.isAsking)
+    #expect(phone.biometrics.reasons.last == "Type into sessions on Studio.")
+    #expect(phone.content.lock == .asking)
     await phone.after { phone.biometrics.fail(problem) }
-    #expect(phone.content == TypingContent(lock: .locked, isReady: false, reason: reason))
-    #expect(phone.typing.endpoints.isEmpty)
+    #expect(phone.content == TypingContent(lock: .locked, reason: reason))
+    #expect(phone.typing.endpoints.count == 1)
     await phone.wait(TypingPhone.fiveMinutes)
     #expect(phone.biometrics.asked == 2, "asks again by itself")
-    await phone.type(.unlockTapped)
+    await phone.type(.typeTapped)
     #expect(phone.biometrics.asked == 3)
   }
 
-  @Test
-  func typingLocks5MinutesAfterTheLastInput() async throws {
+  @Test(arguments: [true, false])
+  func typingLocks5MinutesAfterTheLastKeyOrTouchAndTheNextKeyAsksForFaceIDOfItsOwn(isKey: Bool) async throws {
     let phone = try TypingPhone()
-    await phone.arrive()
-    await phone.show(.first)
-    await phone.unlock()
+    await phone.arriveReady()
     await phone.wait(TypingPhone.fiveMinutes - Self.instant)
-    await phone.press("1")
+    if isKey { await phone.press("1") } else { await phone.type(.used) }
     await phone.wait(TypingPhone.fiveMinutes - Self.instant)
-    #expect(phone.content.isReady)
+    #expect(phone.content.isReady, "locked though the app was used")
     #expect(phone.typing.isInUse)
 
     await phone.wait(Self.instant)
-    #expect(
-      phone.content
-        == TypingContent(lock: .locked, isReady: false, reason: "Typing locked after 5 minutes without input."))
+    #expect(phone.content == TypingContent(lock: .locked, reason: "The app wasn't used for 5 minutes."))
     #expect(phone.typing.connection?.isToldToClose == true, "the typing connection stays open")
-    await phone.press("2")
-    #expect(phone.typing.texts == ["1"])
     #expect(phone.view(phone.studio).channels.count == 1, "the tab isn't watched any more")
+    #expect(phone.biometrics.asked == 1, "asks by itself")
+    await phone.type(.used)
+    #expect(phone.content.lock == .locked && phone.biometrics.asked == 1, "a touch unlocks or asks")
+
+    await phone.press("2")
+    #expect(phone.biometrics.asked == 2, "the next key asks for no Face ID")
+    await phone.after { phone.typing.end() }
+    await phone.after { phone.biometrics.succeed() }
+    #expect(phone.passesUsed.last == phone.biometrics.passes.last)
+    await phone.openTyping()
+    #expect(phone.content == Self.ready)
+    #expect(phone.typing.texts == (isKey ? ["1"] : []), "the key that brought up Face ID is kept")
+    await phone.press("3")
+    #expect(phone.typing.texts.last == "3")
     #expect(phone.problems == [])
   }
 
   @Test
-  func afterASuspensionTheLimitHoldsThoughNoTimerRan() async throws {
+  func theFiveMinutesStartWhenTheAppOpensAlsoOnTheListOfProjects() async throws {
     let phone = try TypingPhone()
     await phone.arrive()
+    await phone.wait(TypingPhone.fiveMinutes - Self.instant)
+    #expect(phone.content.lock == .unlocked)
+    await phone.wait(Self.instant)
+    #expect(phone.content.lock == .locked)
     await phone.show(.first)
-    await phone.unlock()
-    phone.suspend(for: TypingPhone.fiveMinutes)
-    await phone.press("1")
-    #expect(phone.content.lock == .locked)
-    #expect(phone.typing.texts == [])
-    await phone.after { phone.typing.end() }
+    #expect(phone.typing.endpoints.isEmpty, "opening a tab unlocks typing because the app is open")
+    #expect(phone.biometrics.asked == 1)
+  }
 
-    await phone.unlock()
+  enum TooLate: CaseIterable {
+    case key
+    case repeatedKey
+    case unlockButton
+    case touch
+    case comingBack
+    case anotherTab
+    case snapshot
+    case actionAnswer
+  }
+
+  @Test(arguments: TooLate.allCases)
+  func whatComesAfterTheFiveMinutesDoesNotRenewThemThoughNoTimerRan(_ late: TooLate) async throws {
+    let phone = try TypingPhone()
+    await phone.arriveReady()
+    if late == .actionAnswer { await phone.type(.run(Self.closing(on: phone.studio))) }
     phone.suspend(for: TypingPhone.fiveMinutes)
-    await phone.send(.scenePhaseChanged(.inactive))
-    await phone.send(.scenePhaseChanged(.active))
-    #expect(phone.content.lock == .locked)
+    switch late {
+    case .key: await phone.press("1")
+    case .repeatedKey: await phone.holdOn("1")
+    case .unlockButton: await phone.type(.typeTapped)
+    case .touch: await phone.type(.used)
+    case .comingBack:
+      await phone.send(.scenePhaseChanged(.inactive))
+      await phone.send(.scenePhaseChanged(.active))
+    case .anotherTab: await phone.show(.second)
+    case .snapshot: await phone.replaceFirstSession()
+    case .actionAnswer:
+      await phone.after { phone.typing.answerRun(.success(KageSSHOutput(exitStatus: 0, output: Data()))) }
+    }
+    let asks = [.key, .repeatedKey, .unlockButton].contains(late)
+    #expect(phone.content.lock == (asks ? .asking : .locked))
+    #expect(phone.biometrics.asked == (asks ? 2 : 1))
     #expect(phone.typing.connection?.isToldToClose == true)
+    #expect(phone.typing.texts == [])
+    #expect(phone.problems == [])
   }
 
   @Test
-  func leavingTheScreenLocksTypingAndClosesItsConnection() async throws {
+  func leavingTheScreenLocksTypingAndTheNextOpeningUnlocksItAgain() async throws {
     let phone = try TypingPhone()
-    await phone.arrive()
-    await phone.show(.first)
-    await phone.unlock()
+    await phone.arriveReady()
     let pass = try #require(phone.biometrics.passes.last)
     await phone.send(.scenePhaseChanged(.background))
     #expect(phone.content.lock == .locked)
@@ -166,18 +204,22 @@ struct TypingLockFeatureTests {
     await phone.after { phone.typing.end() }
 
     await phone.send(.scenePhaseChanged(.active))
+    #expect(phone.content.lock == .locked && phone.typing.endpoints.count == 1, "connects before Face ID")
     await phone.after { phone.biometrics.succeed() }
-    #expect(phone.content.lock == .locked, "opening the app unlocks typing")
-    #expect(phone.typing.endpoints.count == 1)
+    #expect(phone.content.lock == .unlocked)
+    #expect(phone.typing.endpoints.count == 2)
+    #expect(phone.passesUsed.last == phone.biometrics.passes.last)
+    #expect(phone.biometrics.asked == 2)
     #expect(phone.problems == [])
   }
 
   @Test(arguments: [true, false])
   func theFaceIDPromptItselfMakesTheAppInactiveAndThatLocksNothing(answersWhileInactive: Bool) async throws {
     let phone = try TypingPhone()
-    await phone.arrive()
-    await phone.show(.first)
-    await phone.type(.unlockTapped)
+    await phone.arriveReady()
+    await phone.type(.lockTapped)
+    await phone.after { phone.typing.end() }
+    await phone.type(.typeTapped)
     await phone.send(.scenePhaseChanged(.inactive))
     if answersWhileInactive { await phone.after { phone.biometrics.succeed() } }
     await phone.send(.scenePhaseChanged(.active))
@@ -189,115 +231,34 @@ struct TypingLockFeatureTests {
     #expect(phone.problems == [])
   }
 
-  enum Loss: CaseIterable {
-    case connectionGone
-    case attachEnded
-    case attachFailed
-    case attachRefused
-    case notReachable
-    case attachNotOpened
-
-    var reason: String {
-      switch self {
-      case .connectionGone, .attachFailed: "The Mac closed the typing connection."
-      case .attachEnded: "The session on the Mac ended."
-      case .attachRefused, .attachNotOpened: "Kage has no such session, tab or pull request."
-      case .notReachable: "Kage couldn't reach the Mac."
-      }
-    }
+  static func closing(on mac: PairedMac) -> TypingAction {
+    TypingAction(id: UUID(), mac: mac.id, request: .closeTab(worktreeID: "/app", tabID: UUID()))
   }
 
-  @Test(arguments: Loss.allCases)
-  func aLostTypingConnectionLocksTypingSaysWhyAndIsNotTriedAgainWithoutATap(loss: Loss) async throws {
+  @Test(arguments: [TypingPhone.Shown.second, .mini])
+  func onlyOneTypingConnectionExistsAndAnotherMacGetsItsOwnWithTheSameFaceID(next: TypingPhone.Shown) async throws {
     let phone = try TypingPhone()
-    await phone.arrive()
-    await phone.show(.first)
-    await phone.type(.unlockTapped)
-    await phone.after { phone.biometrics.succeed() }
-    if loss == .notReachable {
-      await phone.after { phone.typing.refuse(KageSSHError.unreachable) }
-    } else {
-      await phone.after { phone.typing.accept() }
-      if loss != .attachNotOpened { await phone.after { phone.typing.openAttach() } }
-      await phone.after {
-        switch loss {
-        case .connectionGone: phone.typing.end()
-        case .attachEnded: phone.typing.endAttach(.ended)
-        case .attachFailed: phone.typing.endAttach(.failed)
-        case .attachRefused: phone.typing.endAttach(.refused(DeviceGateRefusal.unknownTarget.message))
-        case .attachNotOpened:
-          phone.typing.refuseAttach(
-            SessionWatchProblem.refused(exitStatus: 77, reason: DeviceGateRefusal.unknownTarget.message))
-        case .notReachable: break
-        }
-      }
+    await phone.arriveReady()
+    await phone.show(next)
+    if next == .mini {
+      #expect(phone.typing.connection?.isToldToClose == true)
+      #expect(phone.typing.endpoints == [phone.studio.endpoint], "connects before the other connection is gone")
+      await phone.press("early")
+      await phone.after { phone.typing.end() }
+      #expect(phone.typing.endpoints == [phone.studio.endpoint, phone.mini.endpoint])
     }
-    #expect(phone.content == TypingContent(lock: .locked, isReady: false, reason: loss.reason))
-    #expect(!phone.typing.isInUse)
-    if phone.typing.connection != nil { await phone.after { phone.typing.end() } }
-    await phone.wait(TypingPhone.fiveMinutes)
-    await phone.waitForConnections(.seconds(5))
-    #expect(phone.typing.endpoints.count == 1)
-    #expect(phone.biometrics.asked == 2)
-    #expect(phone.state.projects.macs[id: phone.studio.id].map(SessionContent.init)?.isLive == true)
-
-    await phone.unlock()
-    #expect(phone.content == TypingContent(lock: .unlocked, isReady: true, reason: nil))
-    #expect(phone.biometrics.asked == 3)
-    #expect(phone.problems == [])
-  }
-
-  @Test(arguments: [true, false])
-  func aDeviceThatMayOnlyViewIsToldThatTypingIsOffForItOnThatMac(isKeyKnown: Bool) async throws {
-    let phone = try TypingPhone()
-    await phone.arrive()
-    await phone.show(.mini)
-    await phone.type(.unlockTapped)
-    await phone.after { phone.biometrics.succeed() }
-    if isKeyKnown {
-      await phone.after { phone.typing.accept() }
-      await phone.after {
-        phone.typing.refuseAttach(
-          SessionWatchProblem.refused(exitStatus: 77, reason: DeviceGateRefusal.needsTypingKey.message))
-      }
-    } else {
-      await phone.after { phone.typing.refuse(KageSSHError.notAccepted) }
-    }
-    let reason =
-      "Typing is off for this device on mini. To allow it, open Kage on that Mac and choose Settings → iPhone & iPad."
-    #expect(phone.content == TypingContent(lock: .locked, isReady: false, reason: reason))
-    #expect(phone.typing.texts == [])
-    #expect(phone.view(phone.mini).channels.count == 1)
-    await phone.show(.first)
-    #expect(phone.content.reason == nil, "one Mac's reason is shown for another")
-  }
-
-  @Test
-  func onlyOneTypingConnectionExistsAndAnotherMacGetsItsOwnWithTheSameFaceID() async throws {
-    let phone = try TypingPhone()
-    await phone.arrive()
-    await phone.show(.first)
-    await phone.unlock()
-    await phone.show(.mini)
-    #expect(phone.typing.connection?.isToldToClose == true)
-    #expect(phone.typing.endpoints == [phone.studio.endpoint], "connects before the other connection is gone")
-    await phone.press("early")
-    await phone.after { phone.typing.end() }
-    #expect(phone.typing.endpoints == [phone.studio.endpoint, phone.mini.endpoint])
     await phone.openTyping()
     await phone.press("2")
-    #expect(phone.typing.written == [.init(session: phone.session(.mini), mac: phone.mini.endpoint, text: "2")])
-    #expect(phone.biometrics.asked == 2)
-    #expect(phone.passesUsed.suffix(2) == [phone.typingState.pass, phone.typingState.pass].compactMap(\.self)[...])
+    #expect(phone.typing.written == [.init(session: phone.session(next), mac: phone.mac(next).endpoint, text: "2")])
+    #expect(phone.biometrics.asked == 1)
+    #expect(Set(phone.passesUsed.map(ObjectIdentifier.init)).count == 1)
     #expect(phone.problems == [])
   }
 
   @Test
   func theListKeepsTypingUnlockedWithoutAnAttach() async throws {
     let phone = try TypingPhone()
-    await phone.arrive()
-    await phone.show(.first)
-    await phone.unlock()
+    await phone.arriveReady()
     await phone.show(.list)
     #expect(phone.typing.attach == nil)
     #expect(phone.typing.isInUse)
@@ -310,33 +271,32 @@ struct TypingLockFeatureTests {
   }
 
   @Test(arguments: [KageSSHError.notAccepted, .hostIdentityChanged])
-  func aMacThatStopsTheViewConnectionForGoodLocksTyping(error: KageSSHError) async throws {
+  func aMacThatStopsTheViewConnectionForGoodIsLeftAloneAndLocksNothing(error: KageSSHError) async throws {
     let phone = try TypingPhone()
-    await phone.arrive()
-    await phone.show(.first)
-    await phone.unlock()
+    await phone.arriveReady()
     let view = phone.view(phone.studio)
     await phone.after { view.end() }
     #expect(phone.content.lock == .unlocked)
     #expect(!phone.content.isReady)
     await phone.waitForConnections(.seconds(1))
     await phone.after { view.refuse(error) }
-    #expect(phone.content.lock == .locked)
+    #expect(phone.content.lock == .unlocked, "one Mac locks typing for the others")
     #expect(!phone.typing.isInUse)
-    await phone.type(.unlockTapped)
-    #expect(phone.biometrics.asked == 2, "asks for a Mac that refused this device")
+    await phone.after { phone.typing.end() }
+    await phone.type(.typeTapped)
+    #expect(phone.biometrics.asked == 1 && phone.typing.endpoints.count == 1, "asks a Mac that refused this device")
+    await phone.show(.mini)
+    await phone.openTyping()
+    #expect(phone.content.isReady && phone.biometrics.asked == 1)
   }
 
   @Test
-  func forgettingTheMacClosesItsTypingConnection() async throws {
+  func forgettingTheMacClosesItsTypingConnectionAndLocksNothing() async throws {
     let phone = try TypingPhone()
-    await phone.arrive()
-    await phone.show(.first)
-    await phone.unlock()
-    try #require(phone.content.isReady)
+    await phone.arriveReady()
     await phone.send(.projects(.forgetTapped(phone.studio.id)))
     await phone.send(.projects(.alert(.presented(.forgetConfirmed(phone.studio.id)))))
-    #expect(phone.content.lock == .locked)
+    #expect(phone.content.lock == .unlocked)
     #expect(!phone.typing.isInUse)
     #expect(phone.problems == [])
   }
@@ -344,9 +304,7 @@ struct TypingLockFeatureTests {
   @Test
   func typingGoesOnWhenTheViewConnectionComesBack() async throws {
     let phone = try TypingPhone()
-    await phone.arrive()
-    await phone.show(.first)
-    await phone.unlock()
+    await phone.arriveReady()
     await phone.after { phone.view(phone.studio).end() }
     await phone.press("unseen")
     await phone.waitForConnections(.seconds(1))
@@ -355,16 +313,14 @@ struct TypingLockFeatureTests {
     await phone.after { phone.view(phone.studio).send(.screen("new question")) }
     await phone.press("1")
     #expect(phone.typing.texts == ["1"])
-    #expect(phone.biometrics.asked == 2)
+    #expect(phone.biometrics.asked == 1)
     #expect(phone.typing.endpoints.count == 1)
   }
 
   @Test
   func aTabThatGetsAnotherSessionTakesInputOnlyOnceTheNewOneIsShown() async throws {
     let phone = try TypingPhone()
-    await phone.arrive()
-    await phone.show(.first)
-    await phone.unlock()
+    await phone.arriveReady()
     let replaced = "supa-3e9f6b3b-85e8-4e85-8b8a-3b909d5ecd44"
     var snapshot = MacSnapshot.studio()
     snapshot.repositories[0].worktrees[0].tabs[0].session = replaced
@@ -386,34 +342,21 @@ struct TypingLockFeatureTests {
   }
 
   @Test
-  func theSessionGetsTheSizeTheScreenHasAlsoWhenItChangesWhileItOpens() async throws {
+  func theLockButtonLocksAtOnceAndTheNextUseAsksForFaceID() async throws {
     let phone = try TypingPhone()
-    await phone.arrive()
-    await phone.show(.first)
-    let sizes = [40, 41, 42].map { TerminalSize(rows: $0, columns: 60) }
-    await phone.type(.sizeChanged(sizes[0]))
-    await phone.type(.unlockTapped)
-    await phone.after { phone.biometrics.succeed() }
-    await phone.after { phone.typing.accept() }
-    await phone.type(.sizeChanged(sizes[1]))
-    await phone.after { phone.typing.openAttach() }
-    #expect(phone.typing.attach?.sizes == Array(sizes[...1]))
-    await phone.type(.sizeChanged(sizes[2]))
-    await phone.type(.sizeChanged(sizes[2]))
-    #expect(phone.typing.attach?.sizes == sizes)
-  }
-
-  @Test
-  func theLockButtonLocksAtOnce() async throws {
-    let phone = try TypingPhone()
-    await phone.arrive()
-    await phone.show(.first)
-    await phone.unlock()
-    try #require(phone.content.isReady)
+    await phone.arriveReady()
     await phone.type(.lockTapped)
-    await phone.press("1")
-    #expect(phone.content == TypingContent(lock: .locked, isReady: false, reason: nil))
-    #expect(phone.typing.texts == [])
+    #expect(phone.content == TypingContent(lock: .locked))
     #expect(!phone.typing.isInUse)
+    #expect(phone.biometrics.asked == 1)
+    await phone.press("1")
+    #expect(phone.content.lock == .asking)
+    #expect(phone.biometrics.asked == 2)
+    await phone.after { phone.typing.end() }
+    await phone.after { phone.biometrics.succeed() }
+    await phone.openTyping()
+    #expect(phone.content == Self.ready)
+    #expect(phone.typing.texts == [])
+    #expect(phone.problems == [])
   }
 }

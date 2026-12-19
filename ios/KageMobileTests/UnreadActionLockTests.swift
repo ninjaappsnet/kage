@@ -57,6 +57,7 @@ struct UnreadActionLockTests {
     let phone = try NewsPhone()
     await phone.arrive(tap.news)
     await phone.send(.shownChanged(phone.studio))
+    await phone.phone.type(.lockTapped)
     await make(tap, phone)
     #expect(phone.phone.biometrics.isAsking)
     return phone
@@ -85,6 +86,18 @@ struct UnreadActionLockTests {
       await phone.giveFaceID()
       await whole.after { phone.typing.refuse(KageSSHError.unreachable) }
     }
+  }
+
+  @Test(arguments: Tap.allCases)
+  func itRunsOnceOnTheFaceIDThatOpenedTheApp(tap: Tap) async throws {
+    let phone = try NewsPhone()
+    await phone.arrive(tap.news)
+    await phone.send(.shownChanged(phone.studio))
+    await Self.make(tap, phone)
+    await phone.accept()
+    #expect(phone.typing.requests == [tap.request])
+    #expect(phone.phone.biometrics.asked == 1)
+    #expect(phone.phone.problems == [])
   }
 
   @Test(arguments: Tap.allCases)

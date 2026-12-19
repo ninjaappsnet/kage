@@ -8,8 +8,10 @@ struct KageMobileApp: App {
 
   var body: some Scene {
     WindowGroup {
-      Self.content(Self.store)
-        .task { await Self.deliverDebugInput() }
+      if !isTesting {
+        Self.content(Self.store)
+          .task { await Self.deliverDebugInput() }
+      }
     }
   }
 
@@ -25,7 +27,6 @@ struct KageMobileApp: App {
       await DebugOpenTab.deliver(to: store)
       await FilesDebugLaunch.deliver(to: store)
       await TabsDebugLaunch.deliver(to: store)
-      await DebugUnlockTyping.deliver(to: store)
       await NewsDebugLaunch.deliver(to: store)
       await ChatDebugLaunch.deliver(to: store)
     #endif
