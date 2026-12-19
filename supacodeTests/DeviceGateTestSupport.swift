@@ -240,6 +240,22 @@ final class DeviceGateHost {
     sessionProcesses.withValue { $0.append(contentsOf: processes) }
   }
 
+  /// Starts a raw program that prints without end and writes every byte it is given to `keys`.
+  func startFlood() async throws -> (keys: URL, printed: URL) {
+    let (keys, printed) = (root.appending(path: "keys"), root.appending(path: "printed"))
+    let (flood, program) = (root.appending(path: "flood"), root.appending(path: "program.sh"))
+    let line = Data("a line of the flood the session prints while a device types\r\n".utf8)
+    try Data(repeatElement(line, count: (1 << 20) / line.count).joined()).write(to: flood)
+    let script = """
+      cd '\(root.path(percentEncoded: false))' && stty raw -echo || exit 1
+      while cat flood && printf . >>printed; do :; done &
+      cat >keys
+      """
+    try Data((script + "\n").utf8).write(to: program)
+    try await startSession(running: "sh", program.path(percentEncoded: false))
+    return (keys, printed)
+  }
+
   func stopSession(_ name: String = DeviceGateHost.session) async {
     _ = try? await zmx("kill", name)
   }
@@ -351,6 +367,8 @@ nonisolated final class DeviceGateStream: Sendable {
   func holds(_ text: String) -> Bool { received.value.range(of: Data(text.utf8)) != nil }
 
   var bytes: Data { received.value }
+
+  var processID: pid_t { process.value.processIdentifier }
 
   func exit() async -> Exit? {
     for await exit in exits { return exit }
