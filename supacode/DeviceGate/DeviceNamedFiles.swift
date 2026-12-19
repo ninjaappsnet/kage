@@ -44,10 +44,7 @@ nonisolated struct DeviceNamedFiles: Sendable {
         let (file, named) = try open(request)
         let entries = try file.list(showHidden: request.showHidden ?? false) { isAllowed($0, in: named) }
         return DeviceGateFiles.success(request.id, entries)
-      case .stat:
-        let file = try open(request).file
-        guard !isKey(file, file.head(DeviceKeyFiles.headLength)) else { throw Self.closed }
-        return DeviceGateFiles.success(request.id, try file.stat())
+      case .stat: return DeviceGateFiles.success(request.id, try open(request).file.stat())
       case .read:
         let file = try open(request).file
         let contents = try file.read(maxBytes: min(request.maxBytes ?? 0, DeviceGateFiles.largestFile))
@@ -97,6 +94,7 @@ nonisolated struct DeviceNamedFiles: Sendable {
     guard try file.isFileOrFolder() else {
       throw RemoteFileError(code: .badRequest, message: "Not a file: \(file.place)")
     }
+    guard !isKey(file, file.head(DeviceKeyFiles.headLength)) else { throw Self.closed }
     return file
   }
 
