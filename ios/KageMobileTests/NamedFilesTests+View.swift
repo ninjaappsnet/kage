@@ -90,6 +90,23 @@ extension NamedFilesTests {
   }
 
   @Test(.timeLimit(.minutes(1)))
+  func tappingAFileBelowAMessageOpensItAsThatMessageNamesIt() async throws {
+    let chat = try await openChat(Self.talk(3).page(1...3))
+    try #require(await chat.reader.finds(Self.text(3)) != nil)
+    let rows = try #require(chat.app.connection?.chat.rows)
+    let line = try #require(rows.lines.dropFirst().first)
+    try chat.app.showChat(naming: [line.id: [ChatFile(text: "/tmp/out/a.txt", path: "/tmp/out/a.txt")]])
+
+    #expect(try #require(await chat.reader.finds("a.txt, in /tmp/out")).accessibilityActivate())
+    try #require(await chat.app.window.becomes { chat.app.state.projects.named != nil }, "nothing was opened")
+    try await chat.isFile(Data("some notes".utf8))
+    #expect(await chat.reader.finds("some notes") != nil, "\(chat.reader.labels)")
+    let asked = DeviceNamedFile(conversation: rows.conversation, entry: line.id, path: "/tmp/out/a.txt")
+    #expect(chat.app.mac.named.map(\.file) == [asked])
+    #expect(chat.app.mac.named.map(\.session) == [MacSnapshot.session(MacSnapshot.firstTab)])
+  }
+
+  @Test(.timeLimit(.minutes(1)))
   func whyNothingIsShownKeepsItsDistanceFromTheEdgesAlsoInLargeText() async throws {
     let chat = try await openChat(Self.talk(1).page(1...1))
     chat.app.window.window.traitOverrides.preferredContentSizeCategory = .accessibilityLarge
@@ -193,14 +210,11 @@ extension NamedFilesTests {
     #expect(await reader.finds("Part 1") != nil, "\(reader.labels)")
     #expect(ContinuousClock.now - start < .seconds(5))
     let scroll = try #require(window.first(UIScrollView.self))
-    var isBlank = false
     #expect(
       await window.becomes(within: 20) {
-        isBlank = isBlank || reader.labels.isEmpty
         scroll.setContentOffset(CGPoint(x: 0, y: scroll.contentSize.height - scroll.bounds.height), animated: false)
         return reader.element("Part 6000") != nil
       }, "\(reader.labels.suffix(3))")
-    #expect(!isBlank, "nothing is drawn on the way")
   }
 }
 

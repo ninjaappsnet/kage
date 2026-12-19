@@ -6,6 +6,8 @@ struct ChatView: View {
   let store: StoreOf<MacConnectionFeature>
   @Bindable var projects: StoreOf<ProjectsFeature>
   let tab: ProjectsFeature.OpenTab
+  /// What each line names.
+  var files: [ChatLine.ID: [ChatFile]] = [:]
 
   var body: some View {
     let content = ChatContent(store.state)
@@ -28,7 +30,7 @@ struct ChatView: View {
     case .lines:
       ChatLines(
         store: store.scope(state: \.chat, action: \.chat), lines: content.lines, hasOlder: content.hasOlder,
-        reachesUnder: content.status == nil ? .all : [.top, .horizontal])
+        reachesUnder: content.status == nil ? .all : [.top, .horizontal], files: files, onOpenFile: open)
     case .loading:
       ProgressView("Loading the chat…")
     case .empty:
@@ -46,6 +48,11 @@ struct ChatView: View {
   }
 
   private func openTerminal() { store.send(.faceChosen(.terminal)) }
+
+  private func open(_ line: ChatLine.ID, _ file: ChatFile) {
+    guard let named = projects.withState({ $0.file(file.path, namedBy: line) }) else { return }
+    projects.send(.namedFileTapped(named))
+  }
 }
 
 /// Switches the tab between its chat and its terminal.

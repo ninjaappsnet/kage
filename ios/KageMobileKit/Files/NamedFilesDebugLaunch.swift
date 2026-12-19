@@ -23,12 +23,9 @@
     }
 
     private static func file(_ path: String, in projects: ProjectsFeature.State) -> FilesFeature.NamedFile? {
-      guard let tab = projects.openTab, let mac = projects.macs[id: tab.mac], let rows = mac.chat.rows,
-        let session = mac.snapshot?.tab(tab.tab)?.claudeSession,
-        let entry = rows.entries.last(where: { names(path, $0) })
-      else { return nil }
-      let file = DeviceNamedFile(conversation: rows.conversation, entry: entry.id, path: path)
-      return FilesFeature.NamedFile(tab: tab, session: session, file: file)
+      let rows = projects.openTab.flatMap { projects.macs[id: $0.mac]?.chat.rows }
+      guard let entry = rows?.entries.last(where: { names(path, $0) }) else { return nil }
+      return projects.file(path, namedBy: entry.id)
     }
 
     private static func names(_ path: String, _ entry: DeviceChatEntry) -> Bool {
