@@ -14,4 +14,4 @@ supacode/Clients/Repositories/RepositoryPersistenceClient.swift	loadRoots: \{$	f
 supacode/Features/App/Reducer/AppFeature.swift	case \.refreshWorktreesRequested:	0fee7e56f0f3f16aa14610a51fdb436048c8c0a5ce34fbef588382d69cb1e87e
 supacode/Features/App/Reducer/AppFeature.swift	^    Scope\(state: .\.repositories, action: .\.repositories\)	58b35c5f35678c0e0a8a7eae7ba85738e1452388151a29ed1432f668b3b8f062
 supacode/Features/App/Reducer/AppFeature.swift	^    RemoteRepositoryOperationsWiring\(\)	fdddd431c2cb71a23ef74241cb4df0e3e9189bfdbae3936d6536864a9b1f5577
-supacode/App/supacodeApp.swift	func applicationDidFinishLaunching	0434ddcc64486be1cad5ee6dec4cab84fb12c9910f8f47be9ea02d41a5b042c5
+supacode/App/supacodeApp.swift	func applicationDidFinishLaunching	296c6decb29871bb3e9184410205c32e15f4ecd0e5e530fb57f80749c6537470
