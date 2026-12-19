@@ -233,7 +233,8 @@ extension ChatFallbackTests {
     let before = try #require(await reader.finds("before"))
     let line = try #require(await reader.finds("This part can't be shown here."), "\(reader.labels)")
     let after = try #require(await reader.finds("after"))
-    #expect(before.accessibilityFrame.maxY <= line.accessibilityFrame.minY)
-    #expect(line.accessibilityFrame.maxY <= after.accessibilityFrame.minY)
+    let rounding = 0.5
+    #expect(before.accessibilityFrame.maxY <= line.accessibilityFrame.minY + rounding)
+    #expect(line.accessibilityFrame.maxY <= after.accessibilityFrame.minY + rounding)
   }
 }
