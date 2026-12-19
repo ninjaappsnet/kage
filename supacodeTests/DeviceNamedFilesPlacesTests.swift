@@ -29,6 +29,9 @@ nonisolated struct DeviceNamedFilesPlacesTests {
     "/Users/ada/dotfiles/ssh", "/Volumes/Work/chats", "/private/tmp/claude-501",
     "/private/tmp/claude-501/-Users-ada-app/session/tasks", "/private/tmp/claude-501/scratchpads",
     "/private/tmp/claude-501/my-scratchpad", "/private/tmp/claude-501/Scratchpad",
+    "/Volumes/Backup/Users/ada/.claude/projects", "/Volumes/Backup/2026/claude-accounts/work/projects",
+    "/Users/ada/Developer/old/.claude/projects", "/Users/ada/.kage/repos/app/fix/.claude/projects",
+    "/private/tmp/claude-501/s/1/scratchpad/.claude/projects", "/Users/grace/.claude/projects",
   ]
 
   static let open = [
@@ -43,6 +46,9 @@ nonisolated struct DeviceNamedFilesPlacesTests {
     "/private/tmp/claude-501/s/12/scratchpad/.cache/a.txt", "/private/var/folders/gk/n_98/T/shots",
     "/private/var/folders/gk/n_98/T/shots/a.png", "/private/var/folders/gk/n_98/C/a/b.txt",
     "/private/var/tmp/a.txt", "/Volumes/Work/film/a.png", "/Volumes/Work/chats.md",
+    "/Users/ada/Developer/app/.claude/skills/a/SKILL.md", "/Volumes/Backup/.claude/projects.md",
+    "/Volumes/Backup/claude/projects/a.md", "/Volumes/Backup/claude-accounts/projects/a.md",
+    "/Volumes/Backup/claude-accounts/work/notes/projects/a.md",
   ]
 
   /// Open because the contract's list is closed and they lie below a place on it.
@@ -213,16 +219,19 @@ nonisolated extension DeviceNamedFilesPlacesTests {
     try disk.link("home/Library", to: library)
     try disk.link("home/.here", to: disk.home)
     try disk.link("home/.up", to: "..")
+    try disk.link("home/.disk", to: "/private/var/tmp")
+    try disk.link("home/shown", to: "/private/var/log")
     let places = disk.places(accounts: [disk.scratch.appending("account")])
     for place in [
       shared, shared + "/-a/b.jsonl", ssh, ssh + "/config", profile, library, library + "/a",
       disk.scratch.appending("account"), disk.scratch.appending("account/settings.json"), disk.home + "/.ssh/config",
+      "/private/var/tmp/a", "/private/var/tmp/a/b.txt",
     ] {
       #expect(!places.isOpen(place), "\(place)")
     }
     for place in [
       disk.scratch.appending("shared/notes.md"), disk.home + "/dotfiles/vimrc", disk.home + "/notes/a.md",
-      disk.home + "/.kage/repos/app/fix/a.md",
+      disk.home + "/.kage/repos/app/fix/a.md", "/private/var/log/a/b.txt",
     ] {
       #expect(places.isOpen(place), "\(place)")
     }

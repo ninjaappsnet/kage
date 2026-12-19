@@ -164,6 +164,23 @@ struct DeviceNamedFilesTests {
     #expect(gone.error?.code == .notFound && gone.isAllowed)
   }
 
+  @Test func whatWasOpenedIsWhatIsLookedAtWhenItsNameChangesHands() throws {
+    let setup = try NamedFilesSetup()
+    defer { setup.remove() }
+    let path = try setup.disk.scratch.makeFile("home/work/a.md", contents: "first")
+    try setup.disk.scratch.makeFile("home/work/in/one.md", contents: "1")
+    let file = try DeviceOpenFile(path)
+    let folder = try DeviceOpenFile(setup.work + "/in")
+    for name in ["a.md", "in"] {
+      try FileManager.default.moveItem(atPath: setup.work + "/" + name, toPath: setup.work + "/old-" + name)
+    }
+    try setup.disk.scratch.makeFile("home/work/a.md", contents: "another file")
+    try setup.disk.scratch.makeFile("home/work/in/two.md", contents: "2")
+    #expect(try file.stat().size == 5)
+    #expect(try file.read(maxBytes: 100).data == Data("first".utf8))
+    #expect(try folder.list(showHidden: true) { _ in true }.entries.map(\.name) == ["one.md"])
+  }
+
   @Test func aListedLinkThatLeadsOutSaysNothingAboutWhereItLeads() throws {
     let setup = try NamedFilesSetup()
     defer { setup.remove() }

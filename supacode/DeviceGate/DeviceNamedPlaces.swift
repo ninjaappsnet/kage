@@ -15,7 +15,7 @@ nonisolated struct DeviceNamedPlaces: Equatable, Sendable {
 
   /// Takes the real place of what was opened, never a path as somebody wrote it.
   func isOpen(_ place: String) -> Bool {
-    guard let place = DevicePlace(place), !place.isClosedByItself else { return false }
+    guard let place = DevicePlace(place), !place.isClosedByItself, !place.isInConversations else { return false }
     let homes = homes.compactMap(DevicePlace.init)
     if homes.contains(where: { $0.isAtOrBelow(place) }) { return false }
     if closed.compactMap(DevicePlace.init).contains(where: place.isAtOrBelow) { return false }
@@ -58,6 +58,15 @@ nonisolated struct DevicePlace: Equatable, Sendable {
     }
   }
 
+  /// Claude's conversations, also those of a copy or a backup and of another user.
+  var isInConversations: Bool {
+    folded.indices.contains { index in
+      let path = folded[index...]
+      return path.starts(with: [".claude", "projects"])
+        || path.first == "claude-accounts" && path.dropFirst(2).first == "projects"
+    }
+  }
+
   func isAtOrBelow(_ other: DevicePlace) -> Bool { folded.starts(with: other.folded) }
 
   func names(below other: DevicePlace) -> ArraySlice<String> { names.dropFirst(other.names.count) }
@@ -84,7 +93,7 @@ nonisolated extension DeviceNamedPlaces {
     }
     let linked = (hidden + accountFolders.flatMap(links)).compactMap(DeviceOpenFile.realPlace)
     let ownPlaces = linked.filter { target in
-      guard let place = DevicePlace(target), !place.isClosedByItself else { return false }
+      guard let place = DevicePlace(target) else { return false }
       return !homePlaces.contains { $0.isAtOrBelow(place) }
     }
     return DeviceNamedPlaces(

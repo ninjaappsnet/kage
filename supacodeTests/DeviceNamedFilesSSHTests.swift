@@ -104,6 +104,9 @@ struct DeviceNamedFilesSSHTests {
     let projects = phone.claude.folder.appending(path: "projects").path(percentEncoded: false)
     let work = phone.host.root.appending(path: "work").path(percentEncoded: false)
     let ordinary = try phone.host.makeFile("work/a.md", "ordinary")
+    let copies = try ["backup/.claude/projects/-a/b.jsonl", "backup/claude-accounts/w/projects/-a/b.jsonl"].map {
+      try phone.host.makeFile($0, "SECRET")
+    }
     for (link, target) in [("chat.txt", transcript), ("chats", projects), ("up", "..")] {
       try FileManager.default.createSymbolicLink(atPath: work + "/" + link, withDestinationPath: target)
     }
@@ -117,7 +120,7 @@ struct DeviceNamedFilesSSHTests {
       "/private" + transcript, "/System/Volumes/Data/private" + transcript, "/.nofollow/private" + transcript,
       transcript.replacing("projects", with: "PROJECTS"), transcript.replacing("jsonl", with: "JSONL"),
       phone.claude.conversation(FakeClaude.first).path(percentEncoded: false), config + "/sessions",
-    ] {
+    ] + copies {
       try phone.says(path)
       let row = ClaudeRow.says("`\(path)`").dropLast()
       let named = try #require(ClaudeConversation.names(in: row, at: 0, home: "/none")["0.0"]?.first?.path)
