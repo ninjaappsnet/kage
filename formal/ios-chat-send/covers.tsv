@@ -9,3 +9,11 @@ supacode/DeviceGate/DeviceSay.swift	^  private func readSession\(	^  }$
 supacode/DeviceGate/DeviceSayTurn.swift	^  func begin\(	^  }$
 supacode/DeviceGate/DeviceSayText.swift	^nonisolated extension DeviceSayText	^}$
 supacode/DeviceGate/SessionKeyboard.swift	^nonisolated struct SessionKeyboard	^}$
+ios/KageMobileKit/ChatSend/ChatSendPresenter.swift	^struct ChatSendPresenter	^}$
+ios/KageMobileKit/ChatSend/ChatSendPresenter.swift	^extension ProjectsFeature\.State	^}$
+ios/KageMobileKit/ChatSend/SentMessage+Rows.swift	^extension ChatSendState	^}$
+ios/KageMobileKit/ChatSend/SentMessage+Rows.swift	^extension SentMessage 	^}$
+ios/KageMobileKit/ChatSend/SentMessage+Rows.swift	^private struct SaidWords	^}$
+ios/KageMobileKit/ChatSend/ChatSendWords.swift	^enum SayAnswer	^}$
+ios/KageMobileKit/Connection/SessionSaying.swift	^enum SessionSaying	^}$
+ios/KageMobileKit/Connection/SessionSaying.swift	^private final class SessionSayingHandler	^}$

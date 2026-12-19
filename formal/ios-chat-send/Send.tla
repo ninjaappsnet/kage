@@ -1,11 +1,13 @@
 -------------------------------- MODULE Send --------------------------------
 (* Sending a message from the iOS app's chat to Claude (contract ios-chat-send).
-   The app sends a message over its one kage1 say channel. The gate types it: for each
+   The app sends each message over a kage1 say channel of its own, once typing is unlocked and its
+   connection is there; until then the message waits and can still be held back. The gate types it: for each
    part a look, then the write, then a wait until the terminal has taken it; after the
    last part one more look and the Return. Claude, the person at the Mac and the shell
    move at any moment, and what was written is taken by whatever has the terminal then.
-   Leaves stands for a dropped connection, another tab and a locked app: the app's end
-   of the channel is gone at once, the gate's loop goes on without knowing it.
+   Leaves stands for a dropped connection and a locked app: the app's end of the channel is
+   gone at once, the gate's loop goes on without knowing it. Another tab or the list on screen
+   changes nothing about a message that is on its way.
    A look is one step: first what the session printed until now (a tool that Kage's hook
    reports, a question that Claude reports itself), then the foreground process, the state
    file and the conversation, with nothing awaited in between. The look and the write after
@@ -42,6 +44,7 @@ VARIABLES
   answer,    \* per channel: the answer on its way to the app
   channel,   \* the app's channel, 0 for none
   opened,    \* channels opened so far
+  left,      \* a channel was lost, or a message held back
   state,     \* per message: what the app says about it
   text,      \* per message: its text
   home,      \* per message: the conversation it was written for
@@ -49,9 +52,9 @@ VARIABLES
   seen       \* per conversation: rows the app has
 
 vars == <<has, claude, current, moves, prompt, prompts, box, stash, line, ran, queued, rows, keys,
-          loop, written, asked, answer, channel, opened, state, text, home, viewed, seen>>
+          loop, written, asked, answer, channel, opened, left, state, text, home, viewed, seen>>
 Terminal == <<has, claude, current, moves, prompt, prompts, box, stash, line, ran, queued, rows>>
-App == <<channel, opened, state, text, home, viewed, seen>>
+App == <<channel, opened, left, state, text, home, viewed, seen>>
 
 Channels == 1..MaxChannels
 Conversations == {1, 2}
@@ -67,7 +70,7 @@ Init ==
   /\ queued = <<>> /\ rows = [c \in Conversations |-> <<>>] /\ keys = <<>>
   /\ loop = [c \in Channels |-> Idle] /\ written = [m \in Messages |-> 0]
   /\ asked = [c \in Channels |-> <<>>] /\ answer = [c \in Channels |-> "none"]
-  /\ channel = 1 /\ opened = 1
+  /\ channel = 0 /\ opened = 0 /\ left = FALSE
   /\ state = [m \in Messages |-> "none"] /\ text = [m \in Messages |-> m] /\ home = [m \in Messages |-> 0]
   /\ viewed = 1 /\ seen = [c \in Conversations |-> 0]
 
@@ -240,7 +243,7 @@ AllTaken(c) ==
   /\ Step(c, "look", loop[c].part)
   /\ UNCHANGED <<Terminal, keys, written, asked, answer, App>>
 
-Calm == opened = 1 /\ channel = 1 /\ prompts = 0 /\ moves = 0 /\ claude = 1 /\ has = "claude"
+Calm == ~left /\ prompts = 0 /\ moves = 0 /\ claude = 1 /\ has = "claude"
 
 \* Nobody takes the keys in time. They stay where they are and may be taken later.
 StopsWaiting(c) ==
@@ -252,40 +255,59 @@ Gate == \E c \in Channels : Begins(c) \/ Looks(c) \/ Writes(c) \/ AllTaken(c) \/
 
 (* The app *)
 
-Open == {"sending", "returned", "unknown", "stands"}
-OnTheWay == {m \in Messages : state[m] \in {"sending", "returned"}}
+Open == {"waiting", "sending", "returned", "unknown", "stands"}
+OnTheWay == {m \in Messages : state[m] \in {"waiting", "sending"}}
 Unsent == {m \in Messages : state[m] = "none"}
 Seen(c) == SubSeq(rows[c], 1, seen[c])
 Holds(c, t) == {i \in 1..Len(Seen(c)) : Seen(c)[i] # 0 /\ text[Seen(c)[i]] = t}
 
+\* A tap on Send, or on Send Again at a message that may have arrived or stands in the prompt: the new one takes
+\* the place of that one. The next tap on Send has to wait until the gate has answered this one.
 Sends ==
-  /\ channel # 0 /\ OnTheWay = {} /\ Unsent # {}
-  /\ LET m == CHOOSE m \in Unsent : \A n \in Unsent : m <= n IN
-     \E t \in {text[n] : n \in {n \in Messages : n <= m}} :
+  /\ OnTheWay = {} /\ Unsent # {}
+  /\ LET m == CHOOSE m \in Unsent : \A n \in Unsent : m <= n
+         again == {n \in Messages : state[n] \in {"unknown", "stands"}} IN
+     \E t \in {text[n] : n \in {n \in Messages : n <= m}} : \E old \in {0} \cup {n \in again : text[n] = t} :
        /\ text' = [text EXCEPT ![m] = t] /\ home' = [home EXCEPT ![m] = viewed]
-       /\ state' = [state EXCEPT ![m] = IF ~Has("newerOnly") /\ Holds(viewed, t) # {} THEN "shown" ELSE "sending"]
-       /\ asked' = [asked EXCEPT ![channel] = IF Has("sendsOnce") THEN Append(@, m) ELSE @ \o <<m, m>>]
-  /\ UNCHANGED <<Terminal, keys, loop, written, answer, channel, opened, viewed, seen>>
+       /\ state' = [n \in Messages |->
+            CASE n = m -> IF ~Has("newerOnly") /\ Holds(viewed, t) # {} THEN "shown" ELSE "waiting"
+              [] n = old -> "replaced"
+              [] OTHER -> state[n]]
+  /\ UNCHANGED <<Terminal, keys, loop, written, asked, answer, channel, opened, left, viewed, seen>>
 
+\* Typing is unlocked and its connection is there: the message goes out on a channel of its own.
+GoesOut ==
+  /\ channel = 0 /\ opened < MaxChannels /\ channel' = opened + 1 /\ opened' = opened + 1
+  /\ \E m \in Messages :
+       /\ state[m] = "waiting" /\ state' = [state EXCEPT ![m] = "sending"]
+       /\ asked' = [asked EXCEPT ![opened + 1] = IF Has("sendsOnce") THEN <<m>> ELSE <<m, m>>]
+  /\ UNCHANGED <<Terminal, keys, loop, written, answer, left, text, home, viewed, seen>>
+
+\* Face ID was refused, the app locked, the Mac can't be reached or takes no messages from this device; or the
+\* channel was refused or lost before the app handed it the message.
+HeldBack ==
+  /\ left' = TRUE
+  /\ \E m \in Messages :
+       /\ state' = [state EXCEPT ![m] = "back"]
+       /\ \/ state[m] = "waiting" /\ UNCHANGED <<channel, asked>>
+          \/ /\ state[m] = "sending" /\ channel # 0 /\ asked[channel] # <<>> /\ loop[channel].m = 0
+             /\ channel' = 0 /\ asked' = [asked EXCEPT ![channel] = <<>>]
+  /\ UNCHANGED <<Terminal, keys, loop, written, answer, opened, text, home, viewed, seen>>
+
+\* The answer ends the channel.
 Hears ==
-  /\ channel # 0 /\ answer[channel] # "none" /\ answer' = [answer EXCEPT ![channel] = "none"]
+  /\ channel # 0 /\ answer[channel] # "none"
+  /\ answer' = [answer EXCEPT ![channel] = "none"] /\ channel' = 0
   /\ LET m == loop[channel].m IN
        state' = [state EXCEPT ![m] =
          IF @ # "sending" /\ Has("firstOutcome") THEN @ ELSE IF answer[channel] = "notTyped" THEN "back" ELSE answer[channel]]
-  /\ UNCHANGED <<Terminal, keys, loop, written, asked, channel, opened, text, home, viewed, seen>>
+  /\ UNCHANGED <<Terminal, keys, loop, written, asked, opened, left, text, home, viewed, seen>>
 
 Leaves ==
-  /\ channel # 0 /\ channel' = 0 /\ answer' = [answer EXCEPT ![channel] = "none"]
-  /\ state' = [m \in Messages |-> IF state[m] = "sending" THEN "unknown" ELSE state[m]]
+  /\ channel # 0 /\ channel' = 0 /\ answer' = [answer EXCEPT ![channel] = "none"] /\ left' = TRUE
+  /\ state' = [m \in Messages |->
+       IF state[m] = "sending" THEN IF Has("noRetry") THEN "unknown" ELSE "waiting" ELSE state[m]]
   /\ UNCHANGED <<Terminal, keys, loop, written, asked, opened, text, home, viewed, seen>>
-
-ComesBack ==
-  /\ channel = 0 /\ opened < MaxChannels /\ channel' = opened + 1 /\ opened' = opened + 1
-  /\ LET again == {m \in Messages : state[m] = "unknown"} IN
-       IF Has("noRetry") \/ again = {} THEN UNCHANGED <<asked, state>>
-       ELSE LET m == CHOOSE m \in again : TRUE IN
-              asked' = [asked EXCEPT ![opened + 1] = <<m>>] /\ state' = [state EXCEPT ![m] = "sending"]
-  /\ UNCHANGED <<Terminal, keys, loop, written, answer, text, home, viewed, seen>>
 
 \* A row goes to the oldest message with its text that is still open, so an unknown one or one the person
 \* sent from the terminal becomes "shown" too.
@@ -295,21 +317,19 @@ SeesRow ==
          fits == {m \in Messages : row # 0 /\ state[m] \in Open /\ home[m] = viewed /\ text[m] = text[row]}
          takes == IF Has("onceEach") THEN {m \in fits : \A n \in fits : m <= n} ELSE fits IN
        state' = [m \in Messages |-> IF m \in takes THEN "shown" ELSE state[m]]
-  /\ UNCHANGED <<Terminal, keys, loop, written, asked, answer, channel, opened, text, home, viewed>>
+  /\ UNCHANGED <<Terminal, keys, loop, written, asked, answer, channel, opened, left, text, home, viewed>>
 
 Follows ==
   /\ viewed # current /\ viewed' = current
-  /\ UNCHANGED <<Terminal, keys, loop, written, asked, answer, channel, opened, state, text, home, seen>>
+  /\ UNCHANGED <<Terminal, keys, loop, written, asked, answer, channel, opened, left, state, text, home, seen>>
 
-\* The Return was written but no message shows: the conversation moved on, or Claude is idle without it.
+\* The Return was written but the conversation doesn't show the message: after a while the app says that it may have
+\* arrived. Nothing it can see rules a late row out, so this can come at any time; the row still counts then.
 GivesUp ==
-  /\ \E m \in Messages :
-       /\ state[m] = "returned" /\ keys = <<>> /\ queued = <<>>
-       /\ seen[home[m]] = Len(rows[home[m]]) \/ viewed # home[m]
-       /\ state' = [state EXCEPT ![m] = "unknown"]
-  /\ UNCHANGED <<Terminal, keys, loop, written, asked, answer, channel, opened, text, home, viewed, seen>>
+  /\ \E m \in Messages : state[m] = "returned" /\ state' = [state EXCEPT ![m] = "unknown"]
+  /\ UNCHANGED <<Terminal, keys, loop, written, asked, answer, channel, opened, left, text, home, viewed, seen>>
 
-Device == Sends \/ Hears \/ Leaves \/ ComesBack \/ SeesRow \/ Follows \/ GivesUp
+Device == Sends \/ GoesOut \/ HeldBack \/ Hears \/ Leaves \/ SeesRow \/ Follows \/ GivesUp
 
 Next == Environment \/ Takes \/ Gate \/ Device
 Spec == Init /\ [][Next]_vars
@@ -355,10 +375,10 @@ AnOutcomeStays ==
   [][\A m \in Messages : state[m] \in {"shown", "back"} => state'[m] = state[m]]_vars
 
 AtRest ==
-  /\ keys = <<>> /\ queued = <<>> /\ ~ENABLED Gate /\ answer[1] = "none"
+  /\ keys = <<>> /\ queued = <<>> /\ ~ENABLED Gate /\ channel = 0 /\ OnTheWay = {}
   /\ \A c \in Conversations : seen[c] = Len(rows[c])
 \* Harm: a message to a Claude that does nothing else never arrives, or never shows.
-ACalmClaudeGetsIt == Calm /\ AtRest => \A m \in Messages : state[m] \in {"none", "shown"}
+ACalmClaudeGetsIt == Calm /\ AtRest => \A m \in Messages : state[m] \in {"none", "shown", "replaced"}
 
 
 (* The windows that are left. Each of these is violated, which shows that the order exists;
