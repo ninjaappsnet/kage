@@ -122,6 +122,7 @@ private struct FilesNotice: View {
           .help("Ask the Mac again")
       }
     }
+    .padding(.horizontal)
   }
 }
 

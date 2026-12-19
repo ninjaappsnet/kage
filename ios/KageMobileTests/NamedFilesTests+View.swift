@@ -89,6 +89,19 @@ extension NamedFilesTests {
     #expect(await chat.reader.finds(Self.text(1)) != nil)
   }
 
+  @Test(.timeLimit(.minutes(1)))
+  func whyNothingIsShownKeepsItsDistanceFromTheEdgesAlsoInLargeText() async throws {
+    let chat = try await openChat(Self.talk(1).page(1...1))
+    chat.app.window.window.traitOverrides.preferredContentSizeCategory = .accessibilityLarge
+    chat.tap("/tmp/gone.txt")
+    try #require(await chat.app.window.becomes { chat.files.asks.count == 1 })
+    chat.files.answer(0, .failure(RemoteFileError(code: .notFound, message: "No such file")))
+    let words = try #require(await chat.reader.finds("There is nothing at this place on the Mac."))
+    let width = chat.app.window.window.bounds.width
+    #expect(words.accessibilityFrame.minX >= 16, "\(words.accessibilityFrame)")
+    #expect(words.accessibilityFrame.maxX <= width - 16, "\(words.accessibilityFrame) of \(width)")
+  }
+
   private static let markdown = """
     # The plan
 
