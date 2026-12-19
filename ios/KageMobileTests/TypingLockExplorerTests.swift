@@ -770,7 +770,7 @@ final class ExploredTyping: WalkedPhone {
       run: { _ in throw KageSSHError.closed }, watch: { _ in AsyncThrowingStream { $0.finish() } },
       chat: { _ in .none }, close: {}, closed: {}, files: { ScriptedFiles.none },
       type: { _ in throw KageSSHError.closed },
-      upload: { _, _ in throw KageSSHError.closed }, traffic: { 0 })
+      say: { _, _ in throw KageSSHError.closed }, upload: { _, _ in throw KageSSHError.closed }, traffic: { 0 })
     let attachment = MacAttachment(write: { _ in true }, close: {}, end: { .ended })
     var events: [TypingLockFeature.Action] = []
     let dialled = state.linksDialled

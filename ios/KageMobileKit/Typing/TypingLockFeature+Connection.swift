@@ -39,13 +39,16 @@ extension TypingLockFeature {
     state.running.append(action)
     return .run { send in
       let result = await Result { try await Self.carryOut(action, over: link) }
-      await send(.actionDone(action.id, result.mapError { _ in TypingActionProblem.interrupted }))
+      await send(.actionDone(action.id, result.mapError { $0 as? TypingActionProblem ?? .interrupted }))
     }
     .cancellable(id: CancelID.action(action.id))
   }
 
   /// The answer is the first refusal, if there is one.
   private static func carryOut(_ action: TypingAction, over link: MacLink) async throws -> KageSSHOutput {
+    if let message = action.message, case .say(let session) = action.request {
+      return try await link.say(session, message)
+    }
     var answer = try await link.run(action.request)
     for request in action.further {
       try Task.checkCancellation()
@@ -136,16 +139,17 @@ extension TypingLockFeature {
     return error is KeyUnusable
   }
 
+  static func viewOnly(on mac: String) -> String {
+    "Typing is off for this device on \(mac). To allow it, open Kage on that Mac and choose Settings → iPhone & iPad."
+  }
+
   private func rest(after error: any Error, on mac: PairedMac.ID, _ state: State) -> Rest {
     let name = state.surroundings.macs[mac]?.name ?? "this Mac"
     let said = (error as? any LocalizedError)?.errorDescription
     switch error {
     case KageSSHError.notAccepted,
       _ where said == DeviceGateRefusal.needsTypingKey.message:
-      return Rest(
-        kind: .refused,
-        reason: "Typing is off for this device on \(name). To allow it, open Kage on that Mac and choose "
-          + "Settings → iPhone & iPad.")
+      return Rest(kind: .refused, reason: Self.viewOnly(on: name))
     case _ where said == DeviceGateRefusal.unknownAction.message:
       return Rest(kind: .refused, reason: "Update Kage on \(name) to type from this device.")
     case _ where Self.cannotSign(error):

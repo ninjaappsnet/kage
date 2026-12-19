@@ -100,6 +100,7 @@ final class ChatCollectionView: UICollectionView {
     backgroundColor = .clear
     alwaysBounceVertical = true
     allowsSelection = false
+    keyboardDismissMode = .interactive
     contentInset = UIEdgeInsets(top: Self.margin, left: 0, bottom: Self.margin, right: 0)
     older.hidesWhenStopped = true
     addSubview(older)

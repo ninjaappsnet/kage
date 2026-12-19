@@ -65,6 +65,9 @@ extension MacLink {
       type: { session in
         MacAttachment(try await SessionTyping.open(session, over: held, unanswered: unanswered))
       },
+      say: { session, message in
+        try await SessionSaying.say(message, to: session, over: held, unanswered: unanswered)
+      },
       upload: { format, image in
         try await ImageUpload.send(image, as: format, over: held, unanswered: unanswered)
       },

@@ -26,6 +26,7 @@ public struct ProjectsFeature {
     var alertQueue = AlertQueue()
     var unread = UnreadState()
     var pullRequests = PullRequestsState()
+    var chatSend = ChatSendState()
 
     public init() {}
 
@@ -57,6 +58,7 @@ public struct ProjectsFeature {
     case alertQueue(AlertQueueAction)
     case unread(UnreadAction)
     case pullRequests(PullRequestsAction)
+    case chatSend(ChatSendAction)
 
     public enum Alert: Equatable, Sendable {
       case forgetConfirmed(PairedMac.ID)
@@ -134,7 +136,7 @@ public struct ProjectsFeature {
         else { return .none }
         return next.isHeldBack ? .send(.macs(.element(id: next.id, action: .earlierEntryGone))) : .none
 
-      case .tabs, .alertQueue, .unread, .pullRequests:
+      case .tabs, .alertQueue, .unread, .pullRequests, .chatSend:
         return .none
 
       case .alert, .macs, .filesTapped, .files, .typing:
@@ -147,6 +149,7 @@ public struct ProjectsFeature {
     TabsPresenter()
     UnreadPresenter()
     PullRequestsPresenter()
+    ChatSendPresenter()
     Scope(state: \.typing, action: \.typing) { TypingLockFeature() }
     Reduce { state, _ in
       let surroundings = TypingLockFeature.Surroundings(state)

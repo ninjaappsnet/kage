@@ -238,6 +238,10 @@ final class ScriptedMac: Sendable {
         self.script.withLock { $0.problems.append("attaches over the view connection") }
         throw KageSSHError.closed
       },
+      say: { _, _ in
+        self.script.withLock { $0.problems.append("sends a message over the view connection") }
+        throw KageSSHError.closed
+      },
       upload: { _, _ in
         self.script.withLock { $0.problems.append("sends an image over the view connection") }
         throw KageSSHError.closed

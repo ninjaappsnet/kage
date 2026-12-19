@@ -12,10 +12,13 @@ final class LivePhone {
   private(set) var sessionsSeen: [SessionContent] = []
   private var recording: AnyCancellable?
 
-  init(_ phone: PairedPhone, viewKey: EnclaveKey? = nil, screens: TerminalScreens = TerminalScreens()) throws {
+  init(
+    _ phone: PairedPhone, viewKey: EnclaveKey? = nil, typingKey: EnclaveKey? = nil,
+    screens: TerminalScreens = TerminalScreens()
+  ) throws {
     mac = phone.mac
     self.screens = screens
-    let keys = DeviceKeys(view: viewKey ?? phone.keys.view, typing: phone.keys.typing)
+    let keys = DeviceKeys(view: viewKey ?? phone.keys.view, typing: typingKey ?? phone.keys.typing)
     let list = PairedMacList(keychain: MemoryMacsKeychain().client, service: "test")
     _ = try list.add(phone.mac)
     store = AppFeature.store(deviceName: "Live iPhone") { [screens, keys] in

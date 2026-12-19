@@ -8,6 +8,7 @@ struct ChatLines: View {
   let hasOlder: Bool
   /// The edges of the screen without anything of the chat's between them and the messages.
   let reachesUnder: Edge.Set
+  let sent: SentMessageActions
 
   @State private var isAtEnd = true
   @State private var jumps = 0
@@ -17,7 +18,7 @@ struct ChatLines: View {
       lines: lines, hasOlder: hasOlder, jumps: jumps, isAtEnd: $isAtEnd,
       onNearStart: { store.send(.olderWanted) },
       row: { line, hold in
-        ChatLineView(line: line, store: store) { step in
+        ChatLineView(line: line, store: store, sent: sent) { step in
           hold()
           store.send(.stepTapped(step.toolUseID))
         }
@@ -26,9 +27,16 @@ struct ChatLines: View {
       }
     )
     .ignoresSafeArea(edges: reachesUnder)
+    .onChange(of: lastSent) { _, message in
+      if message != nil { jumps += 1 }
+    }
     .overlay(alignment: .bottomTrailing) {
       if !isAtEnd { jumpButton }
     }
+  }
+
+  private var lastSent: SentMessage.ID? {
+    if case .sent(let message, _) = lines.last?.kind { message.id } else { nil }
   }
 
   private var jumpButton: some View {

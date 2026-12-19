@@ -108,7 +108,7 @@ struct ChatWalk {
           frames: AsyncThrowingStream { $0.finish() }, ask: { ask in questions.asked.withLock { $0.append(ask) } })
       },
       close: {}, closed: {}, files: { ScriptedFiles.none }, type: { _ in throw KageSSHError.closed },
-      upload: { _, _ in throw KageSSHError.closed }, traffic: { 0 })
+      say: { _, _ in throw KageSSHError.closed }, upload: { _, _ in throw KageSSHError.closed }, traffic: { 0 })
   }
 
   var events: [Event] {

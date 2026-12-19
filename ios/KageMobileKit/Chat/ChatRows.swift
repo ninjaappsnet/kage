@@ -43,5 +43,5 @@ struct ChatRows: Equatable, Sendable {
 
 extension DeviceChatEntry {
   /// Where the entry's row begins in the conversation file.
-  fileprivate var row: Int64 { Int64(id.prefix { $0 != "." }) ?? 0 }
+  var row: Int64 { Int64(id.prefix { $0 != "." }) ?? 0 }
 }

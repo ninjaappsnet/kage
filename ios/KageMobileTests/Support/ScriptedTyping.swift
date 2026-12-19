@@ -31,6 +31,11 @@ final class ScriptedTyping: Sendable {
     var text: String
   }
 
+  struct Said: Equatable {
+    var session: String
+    var message: DeviceSayMessage
+  }
+
   struct Upload: Equatable {
     var number: Int
     var format: DeviceImageFormat
@@ -49,6 +54,7 @@ final class ScriptedTyping: Sendable {
     var written: [Written] = []
     var uploads: [(upload: Upload, answer: CheckedContinuation<String, any Error>)] = []
     var requests: [DeviceGateRequest] = []
+    var said: [Said] = []
     var runs: [(number: Int, answer: CheckedContinuation<KageSSHOutput, any Error>)] = []
     var numbers = 0
     var problems: [String] = []
@@ -76,6 +82,7 @@ final class ScriptedTyping: Sendable {
   var texts: [String] { written.map(\.text) }
   var uploads: [Upload] { script.withLock { $0.uploads.map(\.upload) } }
   var requests: [DeviceGateRequest] { script.withLock { $0.requests } }
+  var said: [Said] { script.withLock { $0.said } }
   var runsInFlight: Int { script.withLock { $0.runs.count } }
   var problems: [String] { script.withLock { $0.problems } }
   var calls: Int { script.withLock { $0.calls } }
@@ -186,6 +193,10 @@ final class ScriptedTyping: Sendable {
         return ScriptedFiles.none
       },
       type: { try await self.attach($0) },
+      say: { session, message in
+        self.script.withLock { $0.said.append(Said(session: session, message: message)) }
+        return try await self.run(.say(session: session))
+      },
       upload: { format, _ in try await self.upload(format) },
       traffic: { 0 })
   }

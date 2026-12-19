@@ -7,6 +7,8 @@ struct ChatLine: Equatable, Identifiable, Sendable {
     case compacted
     case problem(String)
     case notShown
+    /// Written here and not in the conversation yet.
+    case sent(SentMessage, mayGoAgain: Bool)
   }
 
   var id: DeviceChatEntry.ID
