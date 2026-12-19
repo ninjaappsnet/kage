@@ -1,0 +1,11 @@
+supacode/DeviceGate/DeviceSayTyping.swift	^nonisolated struct DeviceSayTyping	^}$
+supacode/DeviceGate/ClaudeLook.swift	^nonisolated struct ClaudeLook	^}$
+supacode/DeviceGate/ClaudeLook.swift	^nonisolated enum TerminalInput	^}$
+supacode/DeviceGate/ClaudeReports.swift	^nonisolated struct ClaudeReports	^}$
+supacode/DeviceGate/DeviceSay.swift	^  func run\(	^  }$
+supacode/DeviceGate/DeviceSay.swift	^  private func answer\(	^  }$
+supacode/DeviceGate/DeviceSay.swift	^  private func catchUp\(	^  }$
+supacode/DeviceGate/DeviceSay.swift	^  private func readSession\(	^  }$
+supacode/DeviceGate/DeviceSayTurn.swift	^  func begin\(	^  }$
+supacode/DeviceGate/DeviceSayText.swift	^nonisolated extension DeviceSayText	^}$
+supacode/DeviceGate/SessionKeyboard.swift	^nonisolated struct SessionKeyboard	^}$

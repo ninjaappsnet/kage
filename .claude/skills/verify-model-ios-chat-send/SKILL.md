@@ -5,15 +5,15 @@ description: Model-checks sending a message from the iOS app's chat to Claude (t
 
 # Verify the chat sending model
 
-The model was made before the code (contract ios-chat-send, 2026-12-19). `covers.tsv` is empty until that code exists, so the drift check passes whatever changes. Whoever confirms the finished code against the model lists its regions there, runs `drift.sh record` and removes this paragraph.
+`covers.tsv` lists the Mac's side. The app's side of the model (Sends, Hears, Leaves, ComesBack, SeesRow, Follows, GivesUp) has no code yet: whoever builds it compares it with the model, adds its regions and removes this paragraph.
 
 ## Properties
 
 - **AtMostOncePerTap.** Harm: Claude gets a message twice for one tap.
 - **NothingRunsInTheShell.** Harm: the phone's words run as a command, because Claude ended or was stopped and the shell took text and Return.
-- **ReturnOnlyMeetsWhatShowedAfterTheLastLook.** Harm: the Return answers a question or allows a tool though the Mac could have known of it. The one order left: the prompt opens after the whole text was taken, and the first sign a look can read (a tool reported to Kage, or the state file) comes after the last look.
+- **ReturnOnlyMeetsWhatShowedAfterTheLastLook.** Harm: the Return answers a question or allows a tool though the Mac could have known of it. The one order left: the prompt opens after the whole text was taken, and the first sign a look can read (a report in the session's output, or the state file) comes after the last look.
 - **NothingIsTypedAgainstASign.** Harm: words land in a shell, a prompt or another conversation though the look before could have known.
-- **NothingJoinsAMessage.** Harm: Claude reads two messages, or a draft from the Mac and a message, as one.
+- **NothingJoinsAMessage.** Harm: Claude reads two messages, or a draft from the Mac and a message, as one. A shell draft that joins would even run the message as a command.
 - **ShownIsInTheConversation.** Harm: the app says a message arrived that is not there. Two equal messages need two rows.
 - **BackMeansNothingWasTyped.** Harm: the text is offered again although Claude may have it.
 - **AnOutcomeStays** (an action property). Harm: "shown" or "back in the box" changes after the person has read it.
@@ -26,7 +26,7 @@ sh formal/ios-chat-send/tlc.sh formal/ios-chat-send/Send.tla formal/ios-chat-sen
   && sh formal/ios-chat-send/drift.sh check formal/ios-chat-send/covers.tsv
 ```
 
-Exit 0: the properties hold in the model and the covered code is unchanged since the model was last confirmed. TLC exit 1 prints a counterexample; drift exit 3 means covered code changed. On 2026-12-19 a run took three and a half minutes on 14 cores (40,869,026 distinct states), and four minutes on 7. `TLC_WORKERS=7` before the command leaves the other cores to other tests.
+Exit 0: the properties hold in the model and the covered code is unchanged since the model was last confirmed. TLC exit 1 prints a counterexample; drift exit 3 means covered code changed. On 2026-12-19 a run took five and a half to eight and a half minutes with 6 workers (43,748,484 distinct states). `TLC_WORKERS=6` before the command leaves the other cores to other tests.
 
 The windows that are left must stay visible. Each of these is violated on purpose, and "the order is gone" means the model no longer reaches it:
 
@@ -42,12 +42,14 @@ done
 
 Two messages with equal or different texts, two pieces each, two channels, two prompts or tools, two changes of conversation between two conversations, two Claude processes. Leaving out any constant in `Guards` breaks a property, with one exception: `ids` and `sendsOnce` guard the same thing, and only leaving out both does.
 
-- A tool reported to Kage counts as recent until its prompt shows in the state file or it runs without one. Measured, that takes at most 59 of the 250 ms. It needs Kage's hooks in Claude's settings; without them no tool is reported and only the state file warns. A slower hook beside Kage's, or a classifier after the hooks, breaks this assumption, and then only the state file warns.
+- A report counts as recent until its prompt shows in the state file or the tool runs without one. Measured, that takes at most 59 of the 250 ms. Two things report, both in the session's output, which the gate reads on the connection it types on: Kage's hooks (OSC 3008, only when they are in Claude's settings) and Claude itself (OSC 7501 `state=blocked`, 1 to 5 ms before the prompt, only when a terminal answered it as it started). Without both only the state file warns. A slower hook beside Kage's, or a classifier after the hooks, breaks this assumption for tools, and then Claude's own report and the state file warn.
+- What was printed before a look has been read by then: the gate asks zmx for an answer first, and zmx passes on the output before it answers (600 of 600). After connecting it waits 250 ms before its first look, because it can't know what was reported before.
 - Taken means that Claude has applied the keys. The gate can only see that they were read, so it pauses 30 ms before the next look. That this covers both the rest and the up to 6 ms by which the state file follows a prompt is an assumption: text was on the screen at most 13 ms after the gate saw it taken at a machine load of 80, but up to 106 ms at 110 to 140. It also assumes writes of at most 900 bytes; the terminal holds 1,022, and a larger write can look taken too early.
 - The write that sets a draft aside holds its keys and the first words together, as `oneWrite` says. Claude obeys the keys only while that write is under 64 bytes; above that the message joins the draft.
-- A look is one step, the write after it another. This holds only if nothing is awaited after Kage's answer.
+- A shell draft that was set aside does not come back after the Return, so the next message's Ctrl+S brings it into the prompt. The 31 Ctrl+U and the Backspace behind it delete it again (`deletes`), up to 16 lines as they stand on the screen; a pasted draft counts as one. A longer one typed line by line would join, in shell mode: the one way known in which the phone's words run as a command. It is not in the model.
+- A look is one step, the write after it another. This holds only if nothing is awaited after zmx's answer.
 - What takes a person longer than the gate needs between two looks (answering a prompt, starting or resuming Claude, typing at the Mac) happens only while no message is half typed.
-- Ctrl+S sets aside what stands in the prompt, and in an empty prompt brings back what was set aside. That /clear keeps the prompt's text and the queue is assumed, not measured.
+- Ctrl+S sets aside what stands in the prompt, and in an empty prompt brings back what was set aside, which the keys then delete (Ctrl+Y at the Mac brings it back). That /clear keeps the prompt's text and the queue is assumed, not measured.
 - Sending an unknown message again is a new message, and the model keeps the old one open too. The app has to replace it, or the new row is credited to the old one.
 - A dropped connection, another tab and a locked app are one step, `Leaves`. Left out: a leftover ! and commands, the length of a text, the same text typed at the Mac by hand, and the reasons the app shows.
 

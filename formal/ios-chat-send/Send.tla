@@ -6,16 +6,17 @@
    move at any moment, and what was written is taken by whatever has the terminal then.
    Leaves stands for a dropped connection, another tab and a locked app: the app's end
    of the channel is gone at once, the gate's loop goes on without knowing it.
-   A look is one step: first Kage's answer about reported tools, then the state file,
-   the foreground process and the conversation, with nothing awaited in between. The look
-   and the write after it are two steps, so anything can happen between them.
-   Time is not in the model. A tool reported to Kage counts as recent until its prompt
-   shows in the state file or it runs without one: measured, that takes at most 59 ms of
-   the 250. Taken means that the program has applied the keys. The state file follows a prompt
-   by a few milliseconds and the gate pauses longer than that before it looks again, so a
-   prompt that was open when the keys were taken shows by then. What takes a person longer than the Mac needs between two looks (answering a
-   prompt, starting or resuming Claude, typing at the Mac) happens only while no
-   message is half typed.
+   A look is one step: first what the session printed until now (a tool that Kage's hook
+   reports, a question that Claude reports itself), then the foreground process, the state
+   file and the conversation, with nothing awaited in between. The look and the write after
+   it are two steps, so anything can happen between them.
+   Time is not in the model. A report counts as recent until its prompt shows in the state
+   file or the tool runs without one: measured, that takes at most 59 ms of the 250. Taken
+   means that the program has applied the keys. The state file follows a prompt by a few
+   milliseconds and the gate pauses longer than that before it looks again, so a prompt that
+   was open when the keys were taken shows by then. What takes a person longer than the Mac
+   needs between two looks (answering a prompt, starting or resuming Claude, typing at the
+   Mac) happens only while no message is half typed.
    The constants in Guards name the checks the design rests on; Send.cfg has them all. *)
 EXTENDS Naturals, Sequences, FiniteSets
 
@@ -130,9 +131,14 @@ Stops ==
 Whole(m) == [p \in 1..Parts |-> <<m, p>>]
 Given(b) == IF \E m \in Messages : b = Whole(m) THEN b[1][1] ELSE 0
 
+\* What was set aside comes back into the prompt after a Return, a shell draft does not.
+Returns ==
+  \/ box' = stash /\ stash' = <<>>
+  \/ stash # <<>> /\ box' = <<>> /\ UNCHANGED stash
+
 PersonSends ==
   /\ has = "claude" /\ prompt = NoPrompt /\ NothingHalfTyped /\ Typing = {} /\ box # <<>>
-  /\ queued' = Append(queued, Given(box)) /\ box' = stash /\ stash' = <<>>
+  /\ queued' = Append(queued, Given(box)) /\ Returns
   /\ UNCHANGED <<has, claude, current, moves, prompt, prompts, line, ran, rows>>
 
 Environment ==
@@ -140,10 +146,11 @@ Environment ==
      \/ Moves \/ PutsIntoConversation \/ Ends \/ Starts \/ Stops \/ PersonSends
   /\ UNCHANGED <<keys, loop, written, asked, answer, App>>
 
-\* Ctrl+S sets aside what stands in the prompt; in an empty prompt it brings back what was set aside.
+\* Ctrl+S sets aside what stands in the prompt; in an empty prompt it brings back what was set aside, and
+\* the keys after it delete that.
 Cleared ==
   CASE box # <<>> -> [box |-> <<>>, stash |-> box]
-    [] box = <<>> -> [box |-> stash, stash |-> <<>>]
+    [] box = <<>> -> [box |-> IF Has("deletes") THEN <<>> ELSE stash, stash |-> <<>>]
 
 Takes ==
   /\ keys # <<>> /\ keys' = Tail(keys)
@@ -163,7 +170,7 @@ Takes ==
               /\ UNCHANGED <<prompt, line, ran, queued>>
          [] has = "claude" /\ prompt.stage \in {"none", "reported"} /\ key.part > Parts ->
               /\ IF box = <<>> THEN UNCHANGED <<box, stash, queued>>
-                 ELSE queued' = Append(queued, Given(box)) /\ box' = stash /\ stash' = <<>>
+                 ELSE queued' = Append(queued, Given(box)) /\ Returns
               /\ UNCHANGED <<prompt, line, ran>>
   /\ UNCHANGED <<has, claude, current, moves, prompts, rows, loop, written, asked, answer, App>>
 
