@@ -35,7 +35,7 @@ struct SentMessageView: View {
         .controlSize(.small)
       } else {
         HStack(spacing: 6) {
-          ProgressView().controlSize(.mini)
+          ProgressView().controlSize(.mini).accessibilityHidden(true)
           Text("Sending…")
         }
         .font(.footnote)

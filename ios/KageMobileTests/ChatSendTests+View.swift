@@ -82,7 +82,7 @@ extension ChatSendTests {
     #expect(await chat.reader.finds("Sending…") != nil)
     try chat.answer(.typedAndReturned)
     #expect(await chat.window.becomes(within: 1) { chat.reader.element("Sending…") == nil } == false)
-    chat.app.mac.sendChat(.added(ChatPages.talk(2).saying("hello").page(3...3)))
+    chat.app.mac.sendChat(.added(ChatPages.talk(2).saying(" hello ").page(3...3)))
     #expect(await chat.window.becomes { chat.reader.element("Sending…") == nil })
     #expect(chat.reader.all("hello").count == 1, "\(chat.reader.labels)")
   }

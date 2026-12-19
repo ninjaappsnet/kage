@@ -60,6 +60,7 @@ struct ChatSendTests {
     }
     let first = chat.messages.first?.id
     await chat.chat(.added(Self.talk.saying("continue").page(3...3)))
+    await chat.passes(10)
     #expect(chat.messages.count == 1 && chat.messages.first?.id != first)
     await chat.chat(.added(Self.talk.saying("continue", "continue").page(4...4)))
     #expect(chat.messages.isEmpty)
@@ -255,6 +256,22 @@ extension ChatSendTests {
     await chat.phone.after { chat.phone.biometrics.succeed() }
     await chat.acceptTyping()
     #expect(chat.said == ["hello"])
+  }
+
+  @Test
+  func whatIsWrittenStaysInMemory() throws {
+    let ios = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+    let storing = /UserDefaults|AppStorage|SceneStorage|fileStorage|createFile|FileHandle\(for|\.write\(to/
+    for folder in ["KageMobile", "KageMobileKit"] {
+      let files = try #require(
+        FileManager.default.enumerator(at: ios.appending(path: folder), includingPropertiesForKeys: nil))
+      let sources = files.compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }
+      #expect(!sources.isEmpty)
+      for source in sources {
+        #expect(
+          try String(contentsOf: source, encoding: .utf8).firstMatch(of: storing) == nil, "\(source.lastPathComponent)")
+      }
+    }
   }
 
   nonisolated static let sent = [

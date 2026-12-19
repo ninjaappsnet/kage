@@ -1,3 +1,5 @@
+import Foundation
+
 /// One line of the chat. A step of Claude's and its result are one line, whichever page each came with.
 struct ChatLine: Equatable, Identifiable, Sendable {
   enum Kind: Equatable, Sendable {
@@ -57,7 +59,7 @@ extension ChatLine {
 
   private static func kind(_ entry: DeviceChatEntry, _ results: [String: Result], isAnswered: Bool) -> Kind? {
     switch entry.kind {
-    case .user(let text, let images): .message(text, images: images)
+    case .user(let text, let images): .message(text.trimmingCharacters(in: .whitespacesAndNewlines), images: images)
     case .assistant(let text): text.allSatisfy(\.isWhitespace) ? nil : .reply(text)
     case .step(let id, let name, let summary):
       switch results[id] {
