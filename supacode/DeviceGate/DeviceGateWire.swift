@@ -54,7 +54,9 @@ nonisolated extension DeviceGateRequest {
   private var arguments: [String] {
     switch self {
     case .snapshot, .files: []
-    case .watch(let session), .chat(let session), .attach(let session): [session]
+    case .watch(let session), .attach(let session), .type(let session): [session]
+    case .chat(let session, let lastRow): [session] + (lastRow?.arguments ?? [])
+    case .fit(let session, let rows, let columns): [session, String(rows), String(columns)]
     case .image(let format): [format.rawValue]
     case .startTab(let worktreeID, let tabID), .closeTab(let worktreeID, let tabID): [worktreeID, tabID.uuidString]
     case .newTab(let worktreeID, let tabID, let kind):
@@ -67,6 +69,28 @@ nonisolated extension DeviceGateRequest {
       [worktreeID] + (notificationID.map { [$0.uuidString] } ?? [])
     case .pullRequest(let worktreeID, let number, let action): [worktreeID, String(number), action.rawValue]
     }
+  }
+}
+
+/// What the Mac writes back to `kage1 type`: one byte, once. Nothing follows it.
+nonisolated enum DeviceTypingSignal: UInt8, Sendable {
+  /// The session takes input from now on; no input has been read before.
+  case opened = 1
+}
+
+nonisolated extension DeviceChatLastRow {
+  fileprivate var arguments: [String] { [conversation, String(upTo), mark] }
+
+  init?(_ arguments: some Collection<String>) {
+    let arguments = Array(arguments)
+    guard arguments.count == 3, let upTo = Int64(arguments[1]), upTo > 0, String(upTo) == arguments[1],
+      arguments[2].utf8.count == 64, arguments[2].utf8.allSatisfy(Self.isLowercaseHexDigit)
+    else { return nil }
+    self.init(conversation: arguments[0], upTo: upTo, mark: arguments[2])
+  }
+
+  private static func isLowercaseHexDigit(_ byte: UInt8) -> Bool {
+    (UInt8(ascii: "0")...UInt8(ascii: "9")).contains(byte) || (UInt8(ascii: "a")...UInt8(ascii: "f")).contains(byte)
   }
 }
 

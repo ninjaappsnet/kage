@@ -6,12 +6,12 @@ import NIOSSH
 struct MacLink: Sendable {
   var run: @Sendable (DeviceGateRequest) async throws -> KageSSHOutput
   var watch: @Sendable (_ session: String) -> AsyncThrowingStream<SessionFrame, any Error>
-  var chat: @Sendable (_ session: String) -> MacChat
+  var chat: @Sendable (_ session: String, _ lastRow: DeviceChatLastRow?) -> MacChat
   var close: @Sendable () async -> Void
   var closed: @Sendable () async -> Void
   var files: @Sendable () -> MacFiles
-  /// Returns once the Mac runs the attach; throws KageSSHError, or SessionWatchProblem.refused with the gate's text.
-  var attach: @Sendable (_ session: String, _ size: TerminalSize) async throws -> MacAttachment
+  /// Returns once the session takes input; throws KageSSHError, or SessionWatchProblem.refused with the gate's text.
+  var type: @Sendable (_ session: String) async throws -> MacAttachment
   /// Sends an image with `kage1 image` and returns its path on the Mac.
   var upload: @Sendable (_ format: DeviceImageFormat, _ image: Data) async throws -> String
   /// How many times anything moved on a channel the app opened, never counting a reply to ``LinkHeartbeat``.

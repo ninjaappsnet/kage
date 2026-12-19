@@ -1,10 +1,13 @@
 import ComposableArchitecture
 import SwiftUI
 
-/// Puts the typing controls under the screen of an open tab, and has its session fit the room left above them.
+/// Puts the typing controls under the screen of an open tab, and tells what size its session would need to fill the
+/// room left above them.
 struct TypingPlace<Screen: View>: View {
   let store: StoreOf<ProjectsFeature>
   let tab: ProjectsFeature.OpenTab
+  /// The size that would fill the room the session's screen has.
+  @Binding var room: TerminalSize?
   @ViewBuilder let screen: () -> Screen
 
   @Environment(\.dynamicTypeSize) private var textSize
@@ -20,7 +23,7 @@ struct TypingPlace<Screen: View>: View {
         .onGeometryChange(for: CGSize.self, of: \.size) { area = $0 }
     }
     .onChange(of: size) { _, size in
-      if let size { typing.send(.sizeChanged(size)) }
+      if let size { room = size }
     }
   }
 

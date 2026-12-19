@@ -70,15 +70,17 @@ nonisolated struct DeviceGateSnapshot: Decodable, Equatable, Sendable {
 nonisolated enum DeviceGatePlan: Equatable, Sendable {
   case printSnapshot
   case watch(session: String)
-  case chat(session: String, processID: Int32?)
+  case chat(session: String, processID: Int32?, lastRow: DeviceChatLastRow? = nil)
   case serveFiles
   case attach(session: String)
+  case type(session: String)
+  case fit(session: String, DeviceTerminalSize)
   case saveImage(DeviceImageFormat)
   case runKage([String])
 
   var session: String? {
     switch self {
-    case .watch(let session), .attach(let session): session
+    case .watch(let session), .attach(let session), .type(let session), .fit(let session, _): session
     case .chat, .printSnapshot, .serveFiles, .saveImage, .runKage: nil
     }
   }
@@ -100,9 +102,12 @@ nonisolated enum DeviceGatePolicy {
       case .files: .serveFiles
       case .image(let format): .saveImage(format)
       case .watch(let session): snapshot.hasSession(session) ? .watch(session: session) : nil
-      case .chat(let session):
-        snapshot.claude(in: session).map { .chat(session: session, processID: $0.processID) }
+      case .chat(let session, let lastRow):
+        snapshot.claude(in: session).map { .chat(session: session, processID: $0.processID, lastRow: lastRow) }
       case .attach(let session): snapshot.hasSession(session) ? .attach(session: session) : nil
+      case .type(let session): snapshot.hasSession(session) ? .type(session: session) : nil
+      case .fit(let session, let rows, let columns):
+        snapshot.hasSession(session) ? .fit(session: session, DeviceTerminalSize(rows: rows, columns: columns)) : nil
       case .startTab(let worktreeID, let tabID): tab("start", worktreeID, tabID, snapshot)
       case .closeTab(let worktreeID, let tabID): tab("close", worktreeID, tabID, snapshot)
       case .newTab(let worktreeID, let tabID, let kind): newTab(worktreeID, tabID, kind, snapshot)

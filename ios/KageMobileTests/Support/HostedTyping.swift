@@ -5,7 +5,7 @@ import UIKit
 @testable import KageMobile
 @testable import KageMobileKit
 
-/// The app as the device shows it, over the whole screen, with the first session open and unlocked for typing.
+/// The app as the device shows it, over the whole screen, with the first session open and ready to be typed into.
 @MainActor
 final class HostedTyping {
   let phone: TypingPhone
@@ -15,7 +15,7 @@ final class HostedTyping {
 
   private let scene = AppWithMac.Scene(.active)
 
-  init(unlocked: Bool = true) async throws {
+  init(opened: Bool = true) async throws {
     Self.shown?.isHidden = true
     Self.shown?.rootViewController = nil
     let device = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
@@ -33,13 +33,14 @@ final class HostedTyping {
     if window.window.traitCollection.horizontalSizeClass == .regular {
       try #require(await window.becomes { self.focused != nil }, "The list beside the session never took the focus.")
     }
-    if unlocked { try await unlock() }
+    if opened { try await open() }
   }
 
-  func unlock() async throws {
-    await phone.unlock()
-    try #require(await window.becomes { self.window.first(TerminalTypingView.self)?.isUnlocked == true })
+  /// Both Macs' sides of typing open, so the next key is written.
+  func open() async throws {
+    await phone.openTyping()
     try #require(phone.content.isReady)
+    try #require(await window.becomes { self.window.first(ComposeTextView.self) != nil })
   }
 
   func enter(_ phase: ScenePhase) { scene.phase = phase }

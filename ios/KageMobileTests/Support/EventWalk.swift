@@ -59,6 +59,7 @@ final class EventWalk<Phone: WalkedPhone> {
         walked = []
         try await walk(path)
       } else {
+        print("WALKED \(worlds.count) worlds, \(steps) steps, \(lateActions) late")
         return
       }
     }
@@ -93,7 +94,9 @@ final class EventWalk<Phone: WalkedPhone> {
       steps += 1
       walked.append(event)
       if let promise = await phone.take(event) { throw problem(promise, event) }
-      guard index[phone.world] == world else { throw problem("the same events lead elsewhere", event) }
+      guard phone.world == worlds[world] else {
+        throw problem("the same events lead to \(phone.world), not to \(worlds[world]),", event)
+      }
       current = world
     }
   }

@@ -1,0 +1,51 @@
+diff --git a/src/loop.zig b/src/loop.zig
+index 5f95e96..2b8c066 100644
+--- a/src/loop.zig
++++ b/src/loop.zig
+@@ -905,7 +905,8 @@ pub const Daemon = struct {
+         }
+ 
+         // check if leader needs to be updated by detecting any user input
+-        if (util.isUserInput(payload)) {
++        const asks_for_lead = payload.len == 0;
++        if (asks_for_lead or util.isUserInput(payload)) {
+             try self.setLeader(gpa, client);
+             self.queuePtyInput(gpa, payload);
+         }
+@@ -1483,6 +1484,36 @@ test "send queues PTY input without changing leader" {
+     try std.testing.expectEqualStrings("hello", daemon.pty_write_buf.items);
+ }
+ 
++test "input with no bytes takes the lead and types nothing" {
++    const alloc = std.testing.allocator;
++    for ([_]?i32{ null, 42 }) |leader| {
++        var daemon = testDaemon();
++        daemon.leader_client_fd = leader;
++        defer daemon.pty_write_buf.deinit(alloc);
++        const fds = try lib_posix.pipe2(.{});
++        defer lib_posix.close(fds[1]);
++        const client = try testClient(alloc, fds[0], false);
++        defer {
++            client.deinit(alloc);
++            alloc.destroy(client);
++        }
++        var expected = std.ArrayList(u8).empty;
++        defer expected.deinit(alloc);
++        try ipc.appendMessage(alloc, &expected, .Resize, "");
++
++        try daemon.handleInput(alloc, client, "");
++
++        try std.testing.expectEqual(@as(?i32, fds[0]), daemon.leader_client_fd);
++        try std.testing.expectEqualSlices(u8, expected.items, client.write_buf.items);
++        try std.testing.expectEqual(@as(usize, 0), daemon.pty_write_buf.items.len);
++
++        try daemon.handleInput(alloc, client, "");
++
++        try std.testing.expectEqual(@as(?i32, fds[0]), daemon.leader_client_fd);
++        try std.testing.expectEqualSlices(u8, expected.items, client.write_buf.items);
++    }
++}
++
+ test "handleEnvGet returns leader client's environment variables including unsets" {
+     const alloc = std.testing.allocator;
+     var cfg = Cfg{

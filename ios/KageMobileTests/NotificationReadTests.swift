@@ -98,6 +98,7 @@ struct NotificationReadTests {
   func withTypingLockedItAsksForFaceIDFirstAndSendsNothingUntilThatSucceeds() async throws {
     let phone = try NewsPhone()
     await phone.arrive(Self.both)
+    await phone.phone.type(.lockTapped)
     await phone.markRead(Self.first)
     #expect(phone.phone.biometrics.isAsking)
     #expect(phone.ids == [Self.second])
@@ -108,6 +109,7 @@ struct NotificationReadTests {
 
     let other = try NewsPhone()
     await other.arrive(Self.both)
+    await other.phone.type(.lockTapped)
     await other.markRead(Self.first)
     await other.phone.after { other.phone.biometrics.fail(.cancelled) }
     #expect(other.ids == [Self.second, Self.first])
@@ -122,11 +124,10 @@ struct NotificationReadTests {
     let phone = try NewsPhone()
     await phone.arrive(Self.both)
     await phone.markRead(Self.first)
-    await phone.giveFaceID()
     await phone.phone.after { phone.typing.refuse(KageSSHError.notAccepted) }
     #expect(
       phone.unread.macs.first?.items.last?.problem
-        == "Nothing was done on the Mac: typing wasn't unlocked. Typing is off for this device on Studio. To allow it, "
+        == "Nothing was done on the Mac. Typing is off for this device on Studio. To allow it, "
         + "open Kage on that Mac and choose Settings → iPhone & iPad.")
   }
 
@@ -248,6 +249,7 @@ extension NotificationReadTests {
         MacNews.notification(Self.second, body: "Newer", at: 2),
         MacNews.notification(Self.first, title: "codex", body: "Older"),
       ]))
+    await app.phone.phone.type(.lockTapped)
     try await app.tap("2 unread notifications")
     #expect(await app.reader.choose("Mark as Read", inMenuOf: "Options for Codex"), "\(app.reader.labels)")
     await app.phone.phone.settle()

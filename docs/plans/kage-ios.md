@@ -9,10 +9,10 @@ Use Kage from an iPhone or iPad: connect to Macs running Kage, see their project
 ## Decisions (2026-12-11)
 
 - **Session view:** live screen, plus a native compose bar and quick keys (1/2/3, Esc, Enter, Ctrl+C). Tapping the screen or a hardware keyboard types directly.
-- **Access:** a device's key can use Kage only. Devices start view-only; typing needs Face ID.
-- **Face ID (until chat step 2, see 2026-12-18):** to open the app, and again to type. Typing locks after 5 idle minutes or when the app leaves the screen.
+- **Access:** a device's key can use Kage only. Devices start view-only; everything, typing included, needs Face ID.
+- **Face ID:** once, to open the app; that unlocks typing too (since 2026-12-19, chat step 2a; before, typing asked again). Typing locks 5 minutes after the last use, with Lock Typing or when the app leaves the screen, and the next key or action then asks for a Face ID of its own.
 - **Pairing:** a QR code shown by Kage on a Mac, valid once and for a few minutes, with a matching code confirmed on the Mac.
-- **Screen size (until chat step 2, see 2026-12-18):** typing from the phone fits the session to the phone; watching never resizes it.
+- **Screen size:** neither watching nor typing resizes a session; only Fit to This Screen in the tab's menu does, once (since 2026-12-19, chat step 2a; before, typing fitted the session to the phone).
 - **Alerts:** none in version 1. Reversed on 2026-12-18 (chat step 4).
 - **Who:** the maintainer only, through TestFlight.
 - **Version 1 extras:** new / start / close tabs, send images, unread list and pull requests, browse project files.
@@ -22,7 +22,7 @@ Use Kage from an iPhone or iPad: connect to Macs running Kage, see their project
 - **Two keys per device,** both made in the Secure Enclave and bound to the currently enrolled Face ID or Touch ID: a view key and a typing key. Each uses its own SSH connection, so locking typing means closing that connection. The Mac enforces the difference, not the app.
 - **Forced command:** each key's `authorized_keys` line is `restrict,pty,command="<kage cli> host gate …"`. The gate parses `SSH_ORIGINAL_COMMAND` as data against a list of actions and never passes it to a shell.
 - **View-only watching:** the gate speaks zmx's own protocol. It sends `Capture`, then relays `Output` on the same connection, and never sends `Init`, `Input` or `Resize`: zmx makes the first client that sends `Init` or `Resize` to a leaderless session its leader, which would resize the session.
-- **Typing** is a real `zmx attach` that only carries input and the screen size; what a tab shows always comes from the watch, and input is dropped while that screen isn't live, so nobody answers a question that is gone. A bracketed paste from the compose bar counts as input there, so the session fits the phone; `zmx send` would not resize it.
+- **Typing** (`kage1 type`, since 2026-12-19; a real `zmx attach` before) only carries input, which the gate hands to zmx the way `zmx send` does, so the session keeps its size and its leader. What a tab shows always comes from the watch, and input is dropped while that screen isn't live, so nobody answers a question that is gone. Fit to This Screen is an action of its own (`kage1 fit`).
 - **Files:** `host serve` accepts any absolute path and can write, so the gate must refuse `write` and confine paths to Kage's projects after resolving links.
 - **Host keys:** pinned at pairing; a changed key is refused, with no "trust anyway".
 - **Network:** no new listening port. The device reaches hosts over SSH, through Tailscale when away.
@@ -56,9 +56,9 @@ Use Kage from an iPhone or iPad: connect to Macs running Kage, see their project
 - On a slow connection the live screen lags behind by what is queued on the way, about 20 seconds at 100 KB/s, and a folder opened while a tab keeps printing takes about a minute.
 - If only the file browser's connection to the Mac hangs, "Loading…" lasts 3 minutes. Leaving the page ends it at once.
 - What is still on the way for something the user left counts as a working connection only in reads over 1,024 bytes, so a connection with very small packets can be dropped and opened again.
-- Typing from a device, from this Mac and from another Mac at the same moment: what one place sends can be dropped while another has just taken the session.
-- From a place that wasn't the last to type, zmx still drops Alt with [ ] O P X ^ _ as the first key, and F3 with Shift, Ctrl or Alt as xterm sends it (the same bytes as a terminal's cursor report).
-- Sessions started by an older Kage keep the old key rule until they end: Esc, Ctrl keys, arrows or text outside ASCII reach them from a second place only after another key was typed there.
+- Two Macs typing into one session at the same moment: what one sends can be dropped while the other has just taken the lead. Typing from a device isn't affected (since 2026-12-19): the gate hands it on as zmx's `Send`, which zmx queues whoever has the lead. Fit to This Screen still takes the lead, and so does typing with the app of build 1.0 (2), which attaches.
+- From a Mac that wasn't the last to type, zmx still drops Alt with [ ] O P X ^ _ as the first key, and F3 with Shift, Ctrl or Alt as xterm sends it (the same bytes as a terminal's cursor report).
+- Sessions started by an older Kage keep the old key rule until they end: Esc, Ctrl keys, arrows or text outside ASCII reach them from a second Mac only after another key was typed there. A device's keys reach them all, but Fit to This Screen can't change their size and says so.
 - A photo cut off midway stays incomplete on the Mac for up to 7 days; its path is never pasted.
 - A hardware keyboard on a layout other than U.S.: iOS doesn't say what Shift writes on a key, so Option-Shift on a key not yet pressed with Shift alone in that window sends the U.S. layout's shifted character (German Option-Shift-7 sends ESC & instead of ESC /), and so does Ctrl-Shift where iOS gives a control character. Dead keys with Ctrl or Option, and Ctrl-Option on the U.S. layout's § key, don't match the Mac either. With Option as Meta, a German keyboard can't type @ [ ] { } | \ ~.
 - Where Ghostty and xterm differ (Ctrl-Option with I, M or [, keypad Enter), the app sends what Ghostty sends on the Mac.
@@ -82,14 +82,14 @@ Decisions (2026-12-18):
 
 - **Chat in Kage,** not the Claude app's Remote Control, so projects, worktrees, accounts, pull requests and chat are in one place. The Mac reads the conversation file Claude Code writes and sends the device a small form of it. That format is internal to Claude Code and can change with any version, so the terminal is the fallback.
 - **Width:** the device never resizes a session when it types; input goes in the way `zmx send` does, which leaves the leader alone (`ThirdParty/zmx/src/loop.zig`, `handleSend`). Only a "Fit to this screen" button resizes.
-- **Face ID:** once, when the app opens. No separate unlock for typing.
+- **Face ID:** once, when the app opens. No separate unlock for typing; only after 5 minutes without use, after Lock Typing, or when the typing key can't sign any more, the next key or action asks again.
 - **Notifications:** questions, permissions, finished turns and errors, quiet only for the tab on the Mac's screen. The Mac sends them to Apple itself, with encrypted text; no server.
 - **Files outside projects:** only files and folders Claude named in that conversation (other worktrees and /tmp included), checked by the Mac. Keys and credential files stay blocked; naming the home folder or anything above it opens nothing.
 
 Steps, one accepted contract each. On 2026-12-18 the maintainer let the advisor approve the rules of steps 2 to 5, so the work goes on without waiting; a release, a TestFlight upload and the Apple push key stay with the maintainer:
 
-1. **Read-only chat** (contract ios-chat, branch feat/ios-chat): built and proved on 2026-12-19 (proof in the contract folder, 7e950f7f); how it looks waits for the maintainer's eyes. Left for later: rows Claude cuts from its file while the device is disconnected can stay on screen (own contract, ios-chat-cut-rows); a waiting question shows its text only when opened (step 5); to-do lists open as JSON; abandoned branches stay visible.
-2. **Sending and starting Claude,** no resizing, one Face ID; a folder without a session gets a message box and an account picker. Split in two: 2a, typing without resizing (contract ios-type-without-resizing, branch feat/ios-type-without-resizing, rules accepted 2026-12-19, in progress), and 2b, sending and starting (contract ios-chat-send, rules not accepted yet: what Return does when a permission prompt opens under a half-sent message is unknown).
+1. **Read-only chat** (contract ios-chat, branch feat/ios-chat): built and proved on 2026-12-19 (proof in the contract folder, 7e950f7f); how it looks waits for the maintainer's eyes. Rows Claude cut from its file while the device was disconnected could stay on screen: fixed on 2026-12-19 (contract ios-chat-cut-rows, PR #45, merged as af2d4b17). Left for later: a waiting question shows its text only when opened (step 5); to-do lists open as JSON; abandoned branches stay visible.
+2. **Sending and starting Claude,** no resizing, one Face ID; a folder without a session gets a message box and an account picker. Split in two: 2a, typing without resizing (contract ios-type-without-resizing, branch feat/ios-type-without-resizing, rules accepted 2026-12-19; built, its tests and model green on 2026-12-19, not proved or merged yet), and 2b, sending and starting (contract ios-chat-send, rules not accepted yet: what Return does when a permission prompt opens under a half-sent message is unknown).
 3. **Files Claude mentions:** images, video, formatted Markdown, text, folders; reply with the file open. Open.
 4. **Notifications.** Needs an Apple push key and the push capability on the App ID, both made by the maintainer. Open.
 5. **Answer buttons** for questions and permissions. Open. Tested on 2026-12-18 with throwaway sessions of Claude Code 2.1.353: a `PermissionRequest` hook runs while the terminal's own prompt is shown and usable, for questions (`AskUserQuestion`) and commands alike, and the first answer wins. The hook answered a question with `behavior: allow` plus `updatedInput.answers` and refused a command with `behavior: deny`. After a key in the terminal the late hook answer was ignored; Esc in the terminal ended the waiting hook with SIGTERM. The payload has no `tool_use_id`; `PreToolUse`, which runs right before, has it. Claude Code doesn't document this, so step 5 needs a check that notices when it changes. Allowing a command through the hook was not tried.

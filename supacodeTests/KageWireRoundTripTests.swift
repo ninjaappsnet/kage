@@ -25,7 +25,13 @@ nonisolated struct KageWireRoundTripTests {
     [
       .snapshot, .files, .watch(session: "supa-0b6c3f0e-52b5-4b52-9e57-0e6d6a2b9a11"),
       .chat(session: "supa-0b6c3f0e-52b5-4b52-9e57-0e6d6a2b9a11"),
+      .chat(
+        session: "supa-0b6c3f0e-52b5-4b52-9e57-0e6d6a2b9a11",
+        lastRow: DeviceChatLastRow(
+          conversation: "0b6c3f0e:12:34:9E3C1A2B", upTo: .max, mark: String(repeating: "0a", count: 32))),
       .attach(session: "supa-0b6c3f0e-52b5-4b52-9e57-0e6d6a2b9a11"),
+      .type(session: "supa-0b6c3f0e-52b5-4b52-9e57-0e6d6a2b9a11"),
+      .fit(session: "supa-0b6c3f0e-52b5-4b52-9e57-0e6d6a2b9a11", rows: 46, columns: 57),
     ]
     + DeviceImageFormat.allCases.map { .image($0) }
     + worktrees.flatMap { worktree in
@@ -213,7 +219,7 @@ nonisolated struct KageWireRoundTripTests {
       DeviceChatEntry(id: "1060.0", kind: .compacted, isCut: false),
       DeviceChatEntry(id: "1070.0", kind: .problem(text: "Overloaded"), isCut: false),
       DeviceChatEntry(id: "1080.0", kind: .notShown, isCut: false),
-    ])
+    ], mark: String(repeating: "0a", count: 32))
 
   static let chatFrames: [DeviceChatFrame] = [
     .opened(chatPage), .added(chatPage), .older(DeviceChatPage(conversation: "c", from: 0, upTo: 0, entries: [])),

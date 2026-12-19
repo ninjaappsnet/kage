@@ -14,8 +14,9 @@ nonisolated final class ClaudeConversationFile: Sendable {
 
   let identity: Identity
   private let descriptor: Int32
+  private let beforeEachCall: @Sendable () -> Void
 
-  init?(descriptor: Int32) {
+  init?(descriptor: Int32, beforeEachCall: @escaping @Sendable () -> Void = {}) {
     var info = stat()
     guard descriptor >= 0, fstat(descriptor, &info) == 0, info.st_mode & S_IFMT == S_IFREG else {
       if descriptor >= 0 { close(descriptor) }
@@ -23,11 +24,13 @@ nonisolated final class ClaudeConversationFile: Sendable {
     }
     identity = Identity(inode: info.st_ino, born: Self.nanoseconds(info.st_birthtimespec))
     self.descriptor = descriptor
+    self.beforeEachCall = beforeEachCall
   }
 
   deinit { close(descriptor) }
 
   var stamp: Stamp? {
+    beforeEachCall()
     var info = stat()
     guard fstat(descriptor, &info) == 0 else { return nil }
     return Stamp(size: info.st_size, modified: Self.nanoseconds(info.st_mtimespec))
@@ -38,6 +41,7 @@ nonisolated final class ClaudeConversationFile: Sendable {
     var filled = 0
     while filled < data.count {
       let (start, count) = (filled, data.count - filled)
+      beforeEachCall()
       let got = data.withUnsafeMutableBytes {
         pread(descriptor, $0.baseAddress?.advanced(by: start), count, range.lowerBound + Int64(start))
       }

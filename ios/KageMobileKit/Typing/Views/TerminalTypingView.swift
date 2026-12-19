@@ -1,26 +1,22 @@
 import UIKit
 
-/// Takes the keyboard for the terminal under it while typing is unlocked. Touches go through it.
+/// Takes the keyboard for the terminal under it. Touches go through it.
 final class TerminalTypingView: UIView {
-  /// Returns whether the input was taken.
-  typealias Input = (TypingInput) -> Bool
-
   static let repeatDelay = Duration.milliseconds(400)
   static let repeatInterval = Duration.milliseconds(40)
   static let longestWaitForText = Duration.milliseconds(100)
+  /// The keyboard on the screen repeats a held Delete faster than this, and doesn't say that it is held.
+  private static let longestPauseOfAHeldDelete: TimeInterval = 0.2
 
-  /// Writes to the session on screen. What was pressed keeps the one it was pressed for.
-  var input: Input = { _ in false }
+  /// Starts something typed into the session on screen. What was pressed keeps the one it was pressed for.
+  var press: () -> TypingPress = { .nowhere }
   var pasteboardText: () -> String? = { UIPasteboard.general.string }
   /// Called on every pass of the main run loop while the terminal is on screen.
   var mainLoopPassed: () -> Void = {}
   var clock: any Clock<Duration>
-  var isUnlocked = false {
-    didSet {
-      guard !isUnlocked, oldValue else { return }
-      stopTyping()
-      _ = resignFirstResponder()
-    }
+  /// While this is off, a key is still handed on, once: it may ask for Face ID. Nothing typed before comes after it.
+  var isTypingOn = false {
+    didSet { if !isTypingOn, oldValue { stopTyping() } }
   }
 
   let composing = UILabel()
@@ -50,17 +46,26 @@ final class TerminalTypingView: UIView {
     var key: HardwareKey
     /// Nil while the text system has still to write it.
     var typed: TypingInput?
-    var input: Input
+    var session: TypingPress
     /// Nothing waits for its text any more. The text system may still write it.
     var isLate = false
   }
 
+  /// What a text of the text system belongs to.
+  private struct Written {
+    var key: HardwareKey?
+    var session: TypingPress
+    /// The text system repeats a held key.
+    var isRepeat = false
+  }
+
   /// Presses not sent yet, in order: those that write, and the keys pressed after them.
   private var unsent: [Press] = []
-  private var composedFor: Input?
+  private var composedFor: TypingPress?
   /// The last key pressed in this view, until it is let go of for good: by a session that didn't take it, by a cover.
   private var lastPress: (number: Int, press: Press)?
   private var watch: KeyPressWatch?
+  private var lastDelete: (time: TimeInterval, presses: Int?)?
   private var textWaits: [UUID: Task<Void, Never>] = [:]
   private var repeating: (usage: UIKeyboardHIDUsage, task: Task<Void, Never>)?
 
@@ -81,7 +86,7 @@ final class TerminalTypingView: UIView {
 
   nonisolated deinit {}
 
-  override var canBecomeFirstResponder: Bool { isUnlocked }
+  override var canBecomeFirstResponder: Bool { true }
   /// On an iPad with a keyboard the focus system takes the keyboard back from a view that can't have the focus.
   override var canBecomeFocused: Bool { isFirstResponder }
 
@@ -124,12 +129,12 @@ final class TerminalTypingView: UIView {
   }
 
   override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
-    action == #selector(paste(_:)) ? isUnlocked : super.canPerformAction(action, withSender: sender)
+    action == #selector(paste(_:)) || super.canPerformAction(action, withSender: sender)
   }
 
   override func paste(_ sender: Any?) {
     guard let text = pasteboardText(), !text.isEmpty else { return }
-    send(.paste(text, pressesReturn: false), to: input)
+    send(.paste(text, pressesReturn: false), to: press())
   }
 
   /// Returns whether the key was sent, or what it writes; otherwise the text system has it. UIKit gives none to
@@ -139,16 +144,23 @@ final class TerminalTypingView: UIView {
     let terminalKey = TerminalKey(key)
     let written = hasTextSystem ? nil : TerminalKey(key, writing: key.characters)
     let typed = composed.isEmpty ? terminalKey ?? written : nil
-    let press = Press(key: key, typed: typed.map(TypingInput.key), input: input)
+    let press = Press(key: key, typed: typed.map(TypingInput.key), session: press())
     if key.repeats, let watch { lastPress = (watch.presses, press) }
-    guard isUnlocked, typed != nil || key.text != nil else { return false }
+    guard typed != nil || key.text != nil else { return false }
     unsent.append(press)
-    sendKeys()
+    let isTaken = sendKeys()
     waitForText(for: press)
     guard typed != nil else { return false }
     held.insert(key.usage)
-    if terminalKey != nil { repeating = (key.usage, repeatedly(press)) }
+    if terminalKey != nil, isTaken { repeating = (key.usage, repeatedly(press)) }
     return true
+  }
+
+  /// Its session is no longer on screen.
+  func leave() {
+    press = { .nowhere }
+    isTypingOn = false
+    _ = resignFirstResponder()
   }
 
   func released(_ key: HardwareKey) -> Bool {
@@ -158,27 +170,34 @@ final class TerminalTypingView: UIView {
 
   /// Called with what the text system has written. A text that completes an accent or an input method's is no key's.
   func write(_ text: String) {
-    let (press, composer) = (takePress(for: text), composedFor)
-    let key = composed.isEmpty ? press.key.flatMap { TerminalKey($0, writing: text) } : nil
+    let (pressed, composer) = (takePress(for: text), composedFor)
+    let key = composed.isEmpty ? pressed.key.flatMap { TerminalKey($0, writing: text) } : nil
     composed = ""
-    send(key.map(TypingInput.key) ?? .typed(text), to: composer ?? press.input)
+    send(
+      key.map(TypingInput.key) ?? .typed(text), to: composer ?? pressed.session,
+      isRepeat: composer == nil && pressed.isRepeat)
     sendKeys()
   }
 
   func compose(_ text: String) {
-    let session = text.isEmpty ? nil : takePress(for: text).input
+    let session = text.isEmpty ? nil : takePress(for: text).session
     composed = text
     composedFor = composedFor ?? session
     sendKeys()
   }
 
   func writeComposed() {
-    let (text, composer) = (composed, composedFor ?? input)
+    let (text, composer) = (composed, composedFor ?? press())
     composed = ""
     send(.typed(text), to: composer)
   }
 
-  func writeDelete() { send(.key(TerminalKey(.delete)), to: lastSession.input) }
+  func writeDelete() {
+    let (now, pressed) = (CACurrentMediaTime(), lastSession)
+    let isHeld = lastDelete.map { $0.presses == watch?.presses && now - $0.time < Self.longestPauseOfAHeldDelete }
+    lastDelete = (now, watch?.presses)
+    send(.key(TerminalKey(.delete)), to: pressed.session, isRepeat: pressed.isRepeat || isHeld == true)
+  }
 
   /// UIKit may still write a held key once when the next one is already pressed.
   func isLateRepeat(_ text: String) -> Bool {
@@ -189,40 +208,44 @@ final class TerminalTypingView: UIView {
 
   /// The press that the text system's text is for, taken from those that wait: the one that writes it, or else, with an
   /// input method, the next. The text system writes in order, so what it left out before it never comes.
-  private func takePress(for text: String) -> (key: HardwareKey?, input: Input) {
+  private func takePress(for text: String) -> Written {
     let place = unsent.firstIndex { $0.typed == nil && $0.key.text == text } ?? unsent.firstIndex { !$0.isLate }
     guard let place else { return lastSession }
     let press = unsent[place]
     let keysBefore = unsent[..<place].filter { $0.typed != nil }
     unsent.removeFirst(place + 1)
-    keysBefore.forEach(send)
-    return (press.key, press.input)
+    keysBefore.forEach { send($0.typed, to: $0.session) }
+    return Written(key: press.key, session: press.session)
   }
 
   /// Where a text goes that no press waits for: to what was on screen when the last key was pressed, or nowhere if that
   /// wasn't here.
-  private var lastSession: (key: HardwareKey?, input: Input) {
-    if let next = unsent.first(where: { !$0.isLate }) { return (nil, next.input) }
-    guard let watch, watch.lastMayWrite() else { return (nil, input) }
-    guard let lastPress, lastPress.number == watch.presses else { return (nil, { _ in false }) }
-    return (lastPress.press.key, lastPress.press.input)
+  private var lastSession: Written {
+    if let next = unsent.first(where: { !$0.isLate }) { return Written(session: next.session) }
+    guard let watch, watch.lastMayWrite() else { return Written(session: press()) }
+    guard let lastPress, lastPress.number == watch.presses else { return Written(session: .nowhere) }
+    return Written(key: lastPress.press.key, session: lastPress.press.session, isRepeat: true)
   }
 
-  private func send(_ typed: TypingInput?, to session: Input) {
-    guard isUnlocked, let typed, !session(typed) else { return }
+  /// Returns whether the session took it.
+  @discardableResult
+  private func send(_ typed: TypingInput?, to session: TypingPress, isRepeat: Bool = false) -> Bool {
+    guard let typed else { return true }
+    guard !session.write(typed, isRepeat) else { return true }
     stopRepeating()
     lastPress = nil
+    return false
   }
 
-  private func send(_ press: Press) {
-    send(press.typed, to: press.input)
-  }
-
-  /// Sends the keys that no text is missing before: Return must not overtake a "2".
-  private func sendKeys() {
+  /// Sends the keys that no text is missing before: Return must not overtake a "2". Returns whether each was taken.
+  @discardableResult
+  private func sendKeys() -> Bool {
+    var isTaken = true
     while let place = unsent.firstIndex(where: { !$0.isLate }), unsent[place].typed != nil {
-      send(unsent.remove(at: place))
+      let press = unsent.remove(at: place)
+      isTaken = send(press.typed, to: press.session) && isTaken
     }
+    return isTaken
   }
 
   var isWaitingForText: Bool { unsent.contains { !$0.isLate } }
@@ -258,7 +281,7 @@ final class TerminalTypingView: UIView {
     Task { [weak self, clock] in
       var pause = Self.repeatDelay
       while (try? await clock.sleep(for: pause)) != nil, let self {
-        send(press)
+        send(press.typed, to: press.session, isRepeat: true)
         pause = Self.repeatInterval
       }
     }

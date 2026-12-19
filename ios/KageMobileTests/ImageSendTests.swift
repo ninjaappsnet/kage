@@ -174,12 +174,11 @@ struct ImageSendTests {
     let link = try await gate.open(
       """
       case "$SSH_ORIGINAL_COMMAND" in
-      *attach*) stty raw -echo; printf '\\033[2J\\033[H'; exec cat >\(received.path) ;;
+      *type*) printf '\\001'; exec cat >\(received.path) ;;
       esac
       cat >/dev/null; echo /tmp/sent
       """, through: relay)
-    let attachment = try await link.attach(
-      "supa-2b6c3f0e-52b5-4b52-9e57-0e6d6a2b9a33", TerminalSize(rows: 24, columns: 80))
+    let attachment = try await link.type("supa-2b6c3f0e-52b5-4b52-9e57-0e6d6a2b9a33")
     relay.stall(after: 100_000)
     let sending = Task { try await link.upload(.png, Self.image(of: Self.largest)) }
     #expect(await relay.waitUntilStalled())
@@ -201,7 +200,7 @@ struct ImageSendTests {
     let session = try await LiveSession()
     defer { session.removeTab() }
     let link = try await PairedPhone.paired().typingLink()
-    let attachment = try await link.attach(session.name, TerminalSize(rows: 24, columns: 80))
+    let attachment = try await link.type(session.name)
     #expect(attachment.write(Data("<".utf8)))
     #expect(await session.hasReceived(Data("<".utf8)))
 

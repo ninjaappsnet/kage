@@ -216,4 +216,38 @@ struct DeviceGateSSHTests {
       Self.ssh, server.arguments(.view, ["-O", "check"], control: server.controlPath("c-busy")) + ["127.0.0.1"])
     #expect(check.status == 0)
   }
+
+  @Test(.timeLimit(.minutes(3)))
+  func typingEndsAloneAndTheConnectionGoesOn() async throws {
+    let server = try await DeviceGateSSHServer.start()
+    let host = server.host
+    let keys = try await host.startKeyRecorder()
+    let size = try await host.terminalSize()
+    let shared = try await server.sharedConnection(.typing, "c-type")
+    let over = server.arguments(.typing, ["-T"], control: server.controlPath("c-type")) + ["127.0.0.1"]
+    func open(_ command: String) throws -> DeviceGateStream {
+      try DeviceGateStream(Self.ssh, over + [command], environment: host.processEnvironment())
+    }
+    let watch = try open("kage1 watch \(DeviceGateHost.session)")
+    #expect(await watch.waits(for: "PROGRAM-READY"))
+    var typed = ""
+    for word in ["first", "\u{03}second"] {
+      let typing = try open("kage1 type \(DeviceGateHost.session)")
+      #expect(await typing.waits { typing.bytes == Data([DeviceTypingSignal.opened.rawValue]) })
+      try typing.send(Data(word.utf8))
+      typed += word
+      #expect(try await host.received(typed, in: keys))
+      try typing.closeInput()
+      #expect(await typing.exitStatus() == 0)
+    }
+    let snapshot = try await host.run(Self.ssh, over + ["kage1 snapshot"])
+    #expect(snapshot.status == 0, "\(snapshot.error)")
+    _ = try await host.zmx("print", DeviceGateHost.session, "STILL-WATCHED")
+    #expect(await watch.waits(for: "STILL-WATCHED"))
+    #expect(try await host.terminalSize() == size)
+    watch.stop()
+    shared.stop()
+    await host.stopSession()
+    server.stop()
+  }
 }

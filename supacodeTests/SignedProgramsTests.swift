@@ -32,14 +32,15 @@ struct SignedProgramsTests {
     #expect(FileManager.default.isExecutableFile(atPath: copy.path(percentEncoded: false)))
   }
 
-  @Test func noOtherTestSignsPrograms() throws {
+  @Test(arguments: ["bin/" + "codesign", ".copy" + "Item("])
+  func noOtherTestSignsOrCopiesPrograms(_ way: String) throws {
     let tests = URL(filePath: #filePath).deletingLastPathComponent()
     let files = try #require(FileManager.default.enumerator(at: tests, includingPropertiesForKeys: nil))
       .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }
     try #require(files.count > 100)
-    let signing = try files.filter { try String(contentsOf: $0, encoding: .utf8).contains("bin/" + "codesign") }
+    let making = try files.filter { try String(contentsOf: $0, encoding: .utf8).contains(way) }
     #expect(
-      signing.map(\.lastPathComponent) == ["SignedPrograms.swift"],
+      making.map(\.lastPathComponent) == ["SignedPrograms.swift"],
       "run a copy from SignedPrograms: a program that is deleted while macOS checks it crashes syspolicyd")
   }
 

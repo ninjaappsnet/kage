@@ -110,6 +110,7 @@ final class ExploredStart: WalkedPhone {
     case idle
     case bio(Bool)
     case connectionOpens
+    case lockTapped
     case connectionFails
     case connectionEnds
     case answer(Answer)
@@ -151,7 +152,8 @@ final class ExploredStart: WalkedPhone {
   var events: [Event] {
     guard isActive else { return [.comeBack] }
     var events: [Event] =
-      [.leave] + (lock == .open ? [.idle] : []) + [Shown.first, .second].filter { $0 != shown }.map(Event.show)
+      [.leave] + (lock == .open ? [.idle, .lockTapped] : [])
+      + [Shown.first, .second].filter { $0 != shown }.map(Event.show)
     if let phase = expectedContent?.phase, phase != .starting { events.append(.tap) }
     events += isViewUp ? [.viewDrops, .snapshot] : [.viewReturns]
     if isViewUp, phone.view(phone.studio).asksInFlight == 0 { events.append(.beat) }
@@ -170,7 +172,7 @@ final class ExploredStart: WalkedPhone {
     switch event {
     case .comeBack, .leave: await takeScene(event)
     case .show, .viewDrops, .viewReturns, .snapshot, .beat, .macStops: await takeView(event)
-    case .tap, .idle, .bio, .answer: await takeLock(event)
+    case .tap, .idle, .lockTapped, .bio, .answer: await takeLock(event)
     case .connectionOpens, .connectionFails, .connectionEnds: await takeConnection(event)
     }
     noteActions()
@@ -180,7 +182,7 @@ final class ExploredStart: WalkedPhone {
   private func takeScene(_ event: Event) async {
     switch event {
     case .comeBack:
-      isActive = true
+      (isActive, lock) = (true, .open)
       await phone.send(.scenePhaseChanged(.active))
       await phone.after { phone.biometrics.succeed() }
       await phone.viewReturns(studio: truth)
@@ -230,6 +232,9 @@ final class ExploredStart: WalkedPhone {
     case .idle:
       locks()
       await phone.wait(TypingPhone.fiveMinutes)
+    case .lockTapped:
+      locks()
+      await phone.type(.lockTapped)
     case .bio(let isGiven):
       if isGiven { lock = .open } else { locks() }
       await phone.after { isGiven ? phone.biometrics.succeed() : phone.biometrics.fail() }
@@ -245,10 +250,10 @@ final class ExploredStart: WalkedPhone {
       await phone.after { typing.accept() }
       startsIfConnected()
     case .connectionFails:
-      if typing.isInUse { locks() }
+      if typing.isInUse { losesTheConnection() }
       await phone.after { typing.refuse(KageSSHError.unreachable) }
     case .connectionEnds:
-      if typing.isInUse { locks() }
+      if typing.isInUse { losesTheConnection() }
       await phone.after { typing.end() }
     default: break
     }
@@ -292,11 +297,16 @@ final class ExploredStart: WalkedPhone {
   }
 
   private func locks() {
+    losesTheConnection()
+    lock = .locked
+  }
+
+  private func losesTheConnection() {
     if waiting || running, start == .sending {
       start = .failed(nil)
       hasFailed = true
     }
-    (lock, waiting, running) = (.locked, false, false)
+    (waiting, running) = (false, false)
   }
 
   private func delivered(isFresh: Bool) {

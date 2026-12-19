@@ -10,7 +10,8 @@ struct DeviceGateViewTests {
   private static let worktree = DeviceGateHost.encodedWorktreeID
 
   nonisolated static let changes = [
-    "attach \(DeviceGateHost.session)", "image png",
+    "attach \(DeviceGateHost.session)", "type \(DeviceGateHost.session)", "fit \(DeviceGateHost.session) 31 57",
+    "image png",
     "tab-start \(DeviceGateHost.encodedWorktreeID) \(DeviceGateHost.tabID)",
     "tab-close \(DeviceGateHost.encodedWorktreeID) \(DeviceGateHost.tabID)",
     "tab-new \(DeviceGateHost.encodedWorktreeID) \(DeviceGateHost.newTabID) claude",

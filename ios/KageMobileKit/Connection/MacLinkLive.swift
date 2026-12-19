@@ -53,8 +53,8 @@ extension MacLink {
         let feed = SessionFeed(.watch(session: session), over: held)
         return AsyncThrowingStream { try await feed.next() }
       },
-      chat: { session in
-        let feed = ChannelFeed<ChatFrameReader>(.chat(session: session), over: held)
+      chat: { session, lastRow in
+        let feed = ChannelFeed<ChatFrameReader>(.chat(session: session, lastRow: lastRow), over: held)
         return MacChat(
           frames: AsyncThrowingStream { try await feed.next() },
           ask: { ask in (try? DeviceChatWire.line(ask)).map(feed.send) })
@@ -62,8 +62,8 @@ extension MacLink {
       close: { await held.value.end() },
       closed: { await connection.ended() },
       files: { files.files() },
-      attach: { session, size in
-        MacAttachment(try await SessionAttach.open(session, size, over: held, unanswered: unanswered))
+      type: { session in
+        MacAttachment(try await SessionTyping.open(session, over: held, unanswered: unanswered))
       },
       upload: { format, image in
         try await ImageUpload.send(image, as: format, over: held, unanswered: unanswered)
@@ -73,10 +73,10 @@ extension MacLink {
 }
 
 extension MacAttachment {
-  fileprivate init(_ attach: SessionAttach) {
-    let ending = attach.ending
+  fileprivate init(_ typing: SessionTyping) {
+    let ending = typing.ending
     self.init(
-      write: { attach.write($0) }, resize: { attach.resize($0) }, close: { attach.close() },
+      write: { typing.write($0) }, close: { typing.close() },
       end: { (try? await ending.futureResult.get()) ?? .failed })
   }
 }

@@ -132,8 +132,9 @@ public struct AppFeature {
   private func allowWhatTheLockAllows(_ state: inout State) -> Effect<Action> {
     let isOpen = state.lock.isOpen
     guard state.projects.isAllowed != isOpen else { return .none }
+    state.projects.pass = state.lock.pass
     let projects = ProjectsFeature().reduce(into: &state.projects, action: .allowedChanged(isOpen))
-    return .concatenate(
+    return .merge(
       projects.map(Action.projects), state.pairing == nil ? .none : .send(.pairing(.allowedChanged(isOpen))))
   }
 

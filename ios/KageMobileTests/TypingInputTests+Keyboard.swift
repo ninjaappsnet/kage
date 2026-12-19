@@ -39,8 +39,8 @@ final class KeyboardedTerminal {
   func becomes(_ condition: () -> Bool) async -> Bool { await window.becomes(condition) }
 
   private func forgetKeys() {
-    typing.view.isUnlocked = false
-    typing.view.isUnlocked = true
+    typing.view.isTypingOn = false
+    typing.view.isTypingOn = true
     typing.view.becomeFirstResponder()
   }
 
