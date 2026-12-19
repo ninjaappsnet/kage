@@ -67,13 +67,8 @@ struct FakeClaude {
 
 extension DeviceGateHost {
   func program(_ name: String = "claude", copying original: String = "/bin/sleep") async throws -> URL {
-    let copy = root.appending(path: "bin-\(UUID().uuidString.prefix(8))/" + name)
-    try FileManager.default.createDirectory(at: copy.deletingLastPathComponent(), withIntermediateDirectories: true)
-    try FileManager.default.copyItem(at: URL(filePath: original), to: copy)
-    let signed = try await run(
-      URL(filePath: "/usr/bin/codesign"), ["--force", "--sign", "-", copy.path(percentEncoded: false)])
-    try #require(signed.status == 0, "\(signed.error)")
-    return copy
+    try await SignedPrograms.shared.link(
+      named: name, to: URL(filePath: original), in: root.appending(path: "bin-\(UUID().uuidString.prefix(8))"))
   }
 
   func lists(_ claude: pid_t?, kind: String = "claude", in session: String = DeviceGateHost.session) {
