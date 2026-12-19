@@ -15,7 +15,8 @@ nonisolated struct DeviceGateRequestTests {
     "kage1 `id`", "kage1 files /etc", "kage1 files x", "kage1 snapshot x", "kage1 watch", "kage1 watch ../../x",
     "kage1 watch supa-x", "kage1 chat", "kage1 chat ", "kage1 chat supa-x", "kage1 chat ../../x",
     "kage1 chat \(session) \(session)", "kage1 chat \(session) /etc/passwd", "kage1 chat \(session)%2F..",
-    "kage1 chat \(tab)", "kage1 chat \(session) 0", "kage1 chats \(session)",
+    "kage1 chat \(tab)", "kage1 chat \(session) 0", "kage1 chats \(session)", "kage1 named", "kage1 named supa-x",
+    "kage1 named \(tab)", "kage1 named \(session) /etc/passwd", "kage1 named \(session)%2F..", "kage1 named ../../x",
     "kage1 watch \(session) id", "kage1 watch \(session)%0Aid", "kage1 attach \(session) sh",
     "kage1 attach SUPA-x", "kage1 image exe", "kage1 image png png", "kage1 tab-start wt", "kage1 tab-start wt no",
     "kage1 tab-close wt \(tab) x", "kage1 tab-new wt \(tab) bash", "kage1 tab-new wt \(tab) claude a b",
@@ -37,7 +38,7 @@ nonisolated struct DeviceGateRequestTests {
       "tab-start \(worktree) \(Self.tab)", "tab-close \(worktree) \(Self.tab)",
       "tab-new \(worktree) \(Self.tab) claude work", "notifications-read \(worktree) \(Self.tab)",
       "pull-request \(worktree) 1 merge", "watch \(Self.session)", "chat \(Self.session)",
-      "attach \(Self.session)", "image png",
+      "named \(Self.session)", "attach \(Self.session)", "image png",
     ] {
       #expect((try? DeviceGateRequest.parse("kage1 " + command).get()) != nil, "\(command)")
       #expect(throws: DeviceGateRefusal.self, "\(command)") { try DeviceGateRequest.parse("kage1 \(command) x").get() }
@@ -58,6 +59,7 @@ nonisolated struct DeviceGateRequestTests {
     let expected: [(String, DeviceGateRequest)] = [
       ("snapshot", .snapshot), ("files", .files), ("watch \(Self.session)", .watch(session: Self.session)),
       ("chat \(Self.session)", .chat(session: Self.session)),
+      ("named \(Self.session)", .named(session: Self.session)),
       ("attach \(Self.session)", .attach(session: Self.session)), ("image png", .image(.png)),
       ("tab-start \(encoded) \(Self.tab)", .startTab(worktreeID: worktree, tabID: id)),
       ("tab-close \(encoded) \(Self.tab)", .closeTab(worktreeID: worktree, tabID: id)),
@@ -76,7 +78,7 @@ nonisolated struct DeviceGateRequestTests {
   @Test func theActionListIsExactlyTheAgreedOne() {
     let view = DeviceGateAction.allCases.filter { $0.neededAccess == .view }.map(\.rawValue)
     let typing = DeviceGateAction.allCases.filter { $0.neededAccess == .typing }.map(\.rawValue)
-    #expect(view == ["snapshot", "watch", "chat", "files"])
+    #expect(view == ["snapshot", "watch", "chat", "named", "files"])
     #expect(
       typing == ["attach", "image", "tab-start", "tab-close", "tab-new", "notifications-read", "pull-request"])
     #expect(DeviceGateRequest.parse("kage1 exec") == .failure(.unknownAction))

@@ -66,6 +66,7 @@ nonisolated enum DeviceGatePlan: Equatable, Sendable {
   case printSnapshot
   case watch(session: String)
   case chat(session: String, processID: Int32)
+  case serveNamedFiles(session: String, processID: Int32)
   case serveFiles
   case attach(session: String)
   case saveImage(DeviceImageFormat)
@@ -74,7 +75,7 @@ nonisolated enum DeviceGatePlan: Equatable, Sendable {
   var session: String? {
     switch self {
     case .watch(let session), .attach(let session): session
-    case .chat, .printSnapshot, .serveFiles, .saveImage, .runKage: nil
+    case .chat, .serveNamedFiles, .printSnapshot, .serveFiles, .saveImage, .runKage: nil
     }
   }
 }
@@ -97,6 +98,7 @@ nonisolated enum DeviceGatePolicy {
       case .watch(let session): snapshot.hasSession(session) ? .watch(session: session) : nil
       case .chat(let session):
         snapshot.claudeProcess(in: session).map { .chat(session: session, processID: $0) }
+      case .named: nil
       case .attach(let session): snapshot.hasSession(session) ? .attach(session: session) : nil
       case .startTab(let worktreeID, let tabID): tab("start", worktreeID, tabID, snapshot)
       case .closeTab(let worktreeID, let tabID): tab("close", worktreeID, tabID, snapshot)

@@ -25,6 +25,7 @@ nonisolated struct KageWireRoundTripTests {
     [
       .snapshot, .files, .watch(session: "supa-0b6c3f0e-52b5-4b52-9e57-0e6d6a2b9a11"),
       .chat(session: "supa-0b6c3f0e-52b5-4b52-9e57-0e6d6a2b9a11"),
+      .named(session: "supa-0b6c3f0e-52b5-4b52-9e57-0e6d6a2b9a11"),
       .attach(session: "supa-0b6c3f0e-52b5-4b52-9e57-0e6d6a2b9a11"),
     ]
     + DeviceImageFormat.allCases.map { .image($0) }

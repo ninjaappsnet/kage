@@ -156,6 +156,7 @@ nonisolated struct DeviceGate {
       watch.run()
       return 0
     case .chat(let session, let processID): return try chat(session, processID, log: log)
+    case .serveNamedFiles: throw DeviceGateRefusal.unknownTarget
     case .serveFiles: return try serveFiles(json: kage.snapshot, log: log)
     case .attach(let session): return try attach(session)
     case .saveImage(let format):
