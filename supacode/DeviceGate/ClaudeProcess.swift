@@ -7,8 +7,7 @@ nonisolated struct ClaudeProcess: Sendable {
 
   init?(_ pid: pid_t, session: String, home: URL) {
     guard let identity = ProcessIdentity.of(pid), ProcessIdentity.isOwn(pid), let launch = ProcessLaunch.of(pid),
-      launch.claudeArguments != nil,
-      let surface = launch.environment["SUPACODE_SURFACE_ID"], "supa-" + surface.lowercased() == session
+      launch.isClaudeCode(of: session), identity.isRunning
     else { return nil }
     self.identity = identity
     if let folder = launch.environment["CLAUDE_CONFIG_DIR"], !folder.isEmpty {
@@ -35,6 +34,12 @@ nonisolated struct ClaudeProcess: Sendable {
   private func isAfterStart(_ date: Date) -> Bool {
     let start = Date(timeIntervalSince1970: Double(identity.startedAt) / 1_000_000)
     return date > start.addingTimeInterval(-10)
+  }
+}
+
+nonisolated extension ProcessLaunch {
+  func isClaudeCode(of session: String) -> Bool {
+    isClaudeCode && environment["SUPACODE_SURFACE_ID"].map { "supa-" + $0.lowercased() } == session
   }
 }
 
