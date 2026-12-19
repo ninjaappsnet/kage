@@ -3,8 +3,9 @@ import Darwin
 import Foundation
 import Testing
 
-/// Copies of macOS's own programs, signed ad hoc: the kernel hides the environment of the originals. macOS checks a
-/// program when it starts, and syspolicyd crashes when the file is gone by then, so a copy is made once and stays.
+/// Copies of programs, signed ad hoc: the kernel hides the environment of macOS's own, and a copy of Kage's CLI has no
+/// zmx beside it. macOS checks a program when it starts, and syspolicyd crashes when the file is gone by then, so a
+/// copy is made once and stays.
 nonisolated struct SignedPrograms {
   static let shared = SignedPrograms(
     folder: FileManager.default.temporaryDirectory.appending(path: "kage-test-programs", directoryHint: .isDirectory))

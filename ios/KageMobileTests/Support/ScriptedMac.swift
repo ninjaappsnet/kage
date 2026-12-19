@@ -235,7 +235,7 @@ final class ScriptedMac: Sendable {
       },
       closed: { await self.untilEnded(id) },
       files: { self.files.client },
-      attach: { _, _ in
+      type: { _ in
         self.script.withLock { $0.problems.append("attaches over the view connection") }
         throw KageSSHError.closed
       },

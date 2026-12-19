@@ -1,11 +1,11 @@
 import Foundation
 
-struct TerminalSize: Hashable, Sendable {
+public struct TerminalSize: Hashable, Sendable {
   var rows: Int
   var columns: Int
 }
 
-/// One `kage1 attach`: input goes in, what the session prints is read and thrown away.
+/// One `kage1 type`: input goes into a session, which keeps its size. What it prints comes from the watch.
 struct MacAttachment: Sendable {
   enum End: Equatable, Sendable {
     case ended
@@ -15,8 +15,7 @@ struct MacAttachment: Sendable {
 
   /// Writes now or not at all; returns whether it was handed to the connection.
   var write: @Sendable (Data) -> Bool
-  var resize: @Sendable (TerminalSize) -> Void
   var close: @Sendable () -> Void
-  /// Returns when the attach is over, with why.
+  /// Returns when the session takes no more input, with why.
   var end: @Sendable () async -> End
 }

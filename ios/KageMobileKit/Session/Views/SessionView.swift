@@ -7,11 +7,13 @@ struct SessionView<Screen: View>: View {
   let tab: ProjectsFeature.OpenTab
   @ViewBuilder let screen: () -> Screen
 
+  @State private var room: TerminalSize?
+
   var body: some View {
     let content = SessionContent(store.state)
     ZStack {
       if content.hasScreen {
-        TypingPlace(store: projects, tab: tab) {
+        TypingPlace(store: projects, tab: tab, room: $room) {
           screen()
             .opacity(content.isLive ? 1 : 0.5)
         }
@@ -35,7 +37,15 @@ struct SessionView<Screen: View>: View {
     .navigationBarTitleDisplayMode(.inline)
     .toolbar {
       TabFaceSwitch(store: store)
-      SessionTabMenu(isListed: store.viewedTab != nil) { projects.send(.tabs(.closeTapped(tab))) }
+      SessionTabMenu(isListed: store.viewedTab != nil, fit: fit) { projects.send(.tabs(.closeTapped(tab))) }
+    }
+  }
+
+  private var fit: SessionTabMenu.Fit {
+    let typing = TypingContent(projects.typing)
+    let mayAsk = projects.typing.surroundings.shown != nil && typing.lock != .asking && typing.rest != .refused
+    return SessionTabMenu.Fit(isPossible: mayAsk && room != nil) {
+      if let room { projects.send(.tabs(.fitTapped(tab, room))) }
     }
   }
 }

@@ -1,21 +1,22 @@
 import PhotosUI
 import SwiftUI
 
-/// Under the session: whether typing is unlocked, quick keys, photos, and text that is composed before it is sent.
+/// Under the session: why typing is off with the way back, or quick keys, photos, and text that is composed before it
+/// is sent.
 struct TypingBar: View {
   let content: TypingContent
   @Binding var draft: String
   let actions: TypingActions
   let keyboard: TypingKeyboard
-  let lockedTaps: Int
+  let tapsWhileOff: Int
 
   @State private var isKeyboardUp = false
 
   var body: some View {
     VStack(spacing: 8) {
-      if content.lock == .unlocked {
+      if content.isOn {
         if let reason = content.reason { TypingReason(text: reason, systemImage: "exclamationmark.triangle") }
-        HStack(spacing: 8) {
+        HStack(spacing: 6) {
           QuickKeys(isEnabled: content.isReady, press: press) {
             if isKeyboardUp { hideKeyboard }
           }
@@ -23,9 +24,12 @@ struct TypingBar: View {
         }
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
       } else {
-        LockedTyping(content: content, lockedTaps: lockedTaps, unlock: actions.unlock)
+        TypingOff(content: content, taps: tapsWhileOff, begin: actions.begin) {
+          if isKeyboardUp { hideKeyboard }
+          if content.lock == .unlocked { lock }
+        }
       }
-      if content.lock == .unlocked || !draft.isEmpty {
+      if content.isOn || !draft.isEmpty {
         ComposeBar(content: content, draft: $draft, actions: actions, keyboard: keyboard)
       }
     }
@@ -57,17 +61,31 @@ struct TypingBar: View {
   private func press(_ key: TerminalKey) { _ = actions.input(.key(key)) }
 }
 
-private struct LockedTyping: View {
+private struct TypingOff<Trailing: View>: View {
+  private struct Says {
+    var title: String
+    var detail: String?
+    var systemImage: String
+  }
+
+  private struct Offer {
+    var title: String
+    var name: String
+    var help: String
+  }
+
   let content: TypingContent
-  let lockedTaps: Int
-  let unlock: () -> Void
+  let taps: Int
+  let begin: () -> Void
+  @ViewBuilder let trailing: () -> Trailing
 
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.dynamicTypeSize) private var textSize
+  @Environment(\.horizontalSizeClass) private var width
 
   var body: some View {
     let layout =
-      textSize.isAccessibilitySize
+      textSize.isAccessibilitySize || (content.rest == .refused && width == .compact)
       ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
     layout {
       if content.lock == .asking {
@@ -75,35 +93,69 @@ private struct LockedTyping: View {
         ProgressView()
           .accessibilityLabel("Unlocking typing")
       } else {
-        TypingReason(text: content.reason ?? "View only. Unlock to type.", systemImage: "lock.fill")
-        button
+        TypingReason(text: says.title, detail: says.detail, systemImage: says.systemImage)
+        HStack(spacing: 8) {
+          button
+          trailing()
+        }
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
       }
     }
     .frame(minHeight: 34)
   }
 
+  private var says: Says {
+    switch content.rest {
+    case nil: Says(title: "Typing is locked.", detail: content.reason, systemImage: "lock.fill")
+    case .paused: Says(title: "Typing is paused.", detail: content.reason, systemImage: "pause.circle")
+    case .refused:
+      Says(title: content.reason ?? "Typing is off for this device.", systemImage: "exclamationmark.triangle")
+    }
+  }
+
+  private var offer: Offer {
+    switch content.rest {
+    case nil: Offer(title: "Unlock", name: "Unlock Typing", help: "Unlock typing with Face ID or Touch ID")
+    case .paused: Offer(title: "Resume", name: "Resume Typing", help: "Connect to the Mac for typing again")
+    case .refused: Offer(title: "Try Again", name: "Try Again", help: "Ask the Mac again whether this device may type")
+    }
+  }
+
   private var button: some View {
-    Button("Unlock", action: unlock)
+    Button(offer.title, action: begin)
       .buttonStyle(.borderedProminent)
-      .accessibilityLabel("Unlock Typing")
-      .help("Unlock typing with Face ID or Touch ID")
-      .phaseAnimator([1, 1.2, 1], trigger: lockedTaps) { button, scale in
+      .accessibilityLabel(offer.name)
+      .help(offer.help)
+      .phaseAnimator([1, 1.2, 1], trigger: taps) { button, scale in
         button.scaleEffect(reduceMotion ? 1 : scale)
       }
-      .sensoryFeedback(.warning, trigger: lockedTaps)
+      .sensoryFeedback(.warning, trigger: taps)
       .fixedSize()
   }
 }
 
 private struct TypingReason: View {
   let text: String
+  var detail: String?
   let systemImage: String
 
   var body: some View {
-    Label(text, systemImage: systemImage)
-      .font(.callout)
-      .foregroundStyle(.secondary)
-      .frame(maxWidth: .infinity, alignment: .leading)
+    Label {
+      VStack(alignment: .leading, spacing: 2) {
+        Text(text)
+          .font(.callout)
+        if let detail {
+          Text(detail)
+            .font(.footnote)
+        }
+      }
+      .fixedSize(horizontal: false, vertical: true)
+    } icon: {
+      Image(systemName: systemImage)
+        .font(.callout)
+    }
+    .foregroundStyle(.secondary)
+    .frame(maxWidth: .infinity, alignment: .leading)
   }
 }
 
@@ -131,7 +183,7 @@ private struct QuickKeys<Trailing: View>: View {
 
   var body: some View {
     ScrollView(.horizontal) {
-      HStack(spacing: 6) {
+      HStack(spacing: 4) {
         ForEach(QuickKey.all) { key in
           Button {
             press(key.key)
@@ -220,7 +272,7 @@ private struct ComposeBar: View {
     .help("Send the text and press Return (⌘Return). Touch and hold to insert it without Return.")
   }
 
-  private var canSend: Bool { content.lock == .unlocked && content.isReady }
+  private var canSend: Bool { content.isReady }
 
   private func send(pressesReturn: Bool) { actions.send(&draft, pressesReturn: pressesReturn) }
 }

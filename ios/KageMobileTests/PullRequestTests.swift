@@ -153,6 +153,7 @@ struct PullRequestTests {
       action == .merge
         ? [:] : ["isDraft": action == .markReady, "checks": action == .rerunFailedJobs ? Self.failing : []])
     let phone = try await Self.showing(news)
+    await phone.phone.type(.lockTapped)
     await phone.tap(action)
     if action.needsConfirmation {
       #expect(!phone.phone.biometrics.isAsking, "asks for Face ID before the confirmation")
@@ -301,6 +302,7 @@ extension PullRequestTests {
   @Test(.timeLimit(.minutes(2)))
   func theRowOpensThePullRequestMergingItTakesTwoTapsAndAFailureIsMarkedAtTheRow() async throws {
     let app = try await HostedNewsPhone(.pullRequest(["checks": [Self.failing[0]]]))
+    await app.phone.phone.type(.lockTapped)
     try await app.tap("Pull request #12 of main: Open")
     #expect(await app.reader.finds("Greet people by name") != nil, "\(app.reader.labels)")
     #expect(await app.reader.finds("#12 · Open") != nil)

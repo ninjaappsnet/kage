@@ -3,8 +3,8 @@ import NIOCore
 import NIOSSH
 import Synchronization
 
-/// One `kage1 attach` on a typing connection. It closes when nothing holds it any more.
-final class SessionAttach: Sendable {
+/// One `kage1 type` on a typing connection. It closes when nothing holds it any more.
+final class SessionTyping: Sendable {
   private struct State {
     var channel: (any Channel)?
     var isClosed = false
@@ -19,25 +19,25 @@ final class SessionAttach: Sendable {
 
   deinit { close() }
 
-  /// Returns once the Mac shows the session, and throws what the Mac says when it doesn't, or that it said nothing
-  /// for `unanswered`. A session that is open has no limit.
+  /// Returns once the Mac says that the session takes input, and throws what the Mac says when it doesn't, or that it
+  /// said nothing for `unanswered`. A session that is open has no limit.
   static func open(
-    _ session: String, _ size: TerminalSize, over connection: HeldConnection, unanswered: TimeAmount
-  ) async throws -> SessionAttach {
-    let attach = SessionAttach(over: connection)
-    attach.ask(DeviceGateRequest.attach(session: session).command, size, unanswered)
+    _ session: String, over connection: HeldConnection, unanswered: TimeAmount
+  ) async throws -> SessionTyping {
+    let typing = SessionTyping(over: connection)
+    typing.ask(DeviceGateRequest.type(session: session).command, unanswered)
     do {
       try await withTaskCancellationHandler {
-        try await attach.opening.futureResult.get()
+        try await typing.opening.futureResult.get()
         try Task.checkCancellation()
       } onCancel: {
-        attach.opening.fail(CancellationError())
+        typing.opening.fail(CancellationError())
       }
     } catch {
-      attach.close()
+      typing.close()
       throw error
     }
-    return attach
+    return typing
   }
 
   func write(_ input: Data) -> Bool {
@@ -49,13 +49,6 @@ final class SessionAttach: Sendable {
     }
   }
 
-  func resize(_ size: TerminalSize) {
-    let change = SSHChannelRequestEvent.WindowChangeRequest(
-      terminalCharacterWidth: size.columns, terminalRowHeight: size.rows, terminalPixelWidth: 0,
-      terminalPixelHeight: 0)
-    state.withLock { $0.channel }?.triggerUserOutboundEvent(change, promise: nil)
-  }
-
   func close() {
     let channel = state.withLock { state in
       defer { state = State(isClosed: true) }
@@ -65,7 +58,7 @@ final class SessionAttach: Sendable {
     channel?.close(promise: nil)
   }
 
-  private func ask(_ command: String, _ size: TerminalSize, _ unanswered: TimeAmount) {
+  private func ask(_ command: String, _ unanswered: TimeAmount) {
     let ownTraffic = LinkTraffic()
     let limits = connection.value.silenceLimits(unanswered, on: ownTraffic) { [opening] in
       opening.fail(KageSSHError.noAnswer)
@@ -77,7 +70,7 @@ final class SessionAttach: Sendable {
       ownTraffic.listen(on: channel).flatMapThrowing {
         guard let self, self.accepts(channel) else { throw CancellationError() }
         try channel.pipeline.syncOperations.addHandler(
-          SessionAttachHandler(command: command, size: size, opening: opening, ending: ending))
+          SessionTypingHandler(command: command, opening: opening, ending: ending))
       }
     }.whenFailure { [opening, ending] _ in
       opening.fail(KageSSHError.closed)
@@ -94,24 +87,19 @@ final class SessionAttach: Sendable {
   }
 }
 
-private final class SessionAttachHandler: ChannelInboundHandler {
+/// The Mac answers on the standard output and refuses on the standard error, where a login shell may write too.
+private final class SessionTypingHandler: ChannelInboundHandler {
   typealias InboundIn = SSHChannelData
 
-  /// zmx clears the screen before it shows a session, and prints anything else only when it shows none.
-  private static let shown = Data("\u{1B}[2J\u{1B}[H".utf8)
-
   private let command: String
-  private let size: TerminalSize
   private let opening: FirstAnswer<Void>
   private let ending: FirstAnswer<MacAttachment.End>
-  private var answer: Data? = Data()
+  private var isAnswered = false
+  private var errors = Data()
   private var exitStatus: Int?
 
-  init(
-    command: String, size: TerminalSize, opening: FirstAnswer<Void>, ending: FirstAnswer<MacAttachment.End>
-  ) {
+  init(command: String, opening: FirstAnswer<Void>, ending: FirstAnswer<MacAttachment.End>) {
     self.command = command
-    self.size = size
     self.opening = opening
     self.ending = ending
   }
@@ -124,23 +112,20 @@ private final class SessionAttachHandler: ChannelInboundHandler {
 
   func channelActive(context: ChannelHandlerContext) {
     context.triggerUserOutboundEvent(
-      SSHChannelRequestEvent.PseudoTerminalRequest(
-        wantReply: false, term: "xterm-256color", terminalCharacterWidth: size.columns,
-        terminalRowHeight: size.rows, terminalPixelWidth: 0, terminalPixelHeight: 0,
-        terminalModes: SSHTerminalModes([:])),
-      promise: nil)
-    context.triggerUserOutboundEvent(
       SSHChannelRequestEvent.ExecRequest(command: command, wantReply: true), promise: nil)
     context.fireChannelActive()
   }
 
   func channelRead(context: ChannelHandlerContext, data: NIOAny) {
-    guard var answer, case .byteBuffer(let bytes) = unwrapInboundIn(data).data else { return }
-    answer.append(contentsOf: bytes.readableBytesView.prefix(SessionWatchProblem.longestReason - answer.count))
-    self.answer = answer
-    guard let shown = answer.range(of: Self.shown) else { return }
-    self.answer = nil
-    if shown.lowerBound == answer.startIndex {
+    let message = unwrapInboundIn(data)
+    guard !isAnswered, case .byteBuffer(let bytes) = message.data else { return }
+    guard message.type == .channel else {
+      errors.append(contentsOf: bytes.readableBytesView.prefix(SessionWatchProblem.longestReason - errors.count))
+      return
+    }
+    guard let first = bytes.readableBytesView.first else { return }
+    isAnswered = true
+    if DeviceTypingSignal(rawValue: first) == .opened {
       opening.succeed(())
     } else {
       opening.fail(SessionWatchProblem.unreadable)
@@ -157,7 +142,7 @@ private final class SessionAttachHandler: ChannelInboundHandler {
 
   func channelInactive(context: ChannelHandlerContext) {
     if let exitStatus {
-      opening.fail(SessionWatchProblem.refused(exitStatus: exitStatus, saying: answer ?? Data()))
+      opening.fail(SessionWatchProblem.refused(exitStatus: exitStatus, saying: errors))
     } else {
       opening.fail(KageSSHError.closed)
     }

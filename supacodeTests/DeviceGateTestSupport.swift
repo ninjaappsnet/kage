@@ -195,6 +195,39 @@ final class DeviceGateHost {
     return try await run(zmx, arguments)
   }
 
+  /// Starts a raw program that writes every byte it is given to the file it returns.
+  func startKeyRecorder(readingOnceThereIs start: URL? = nil) async throws -> URL {
+    let keys = root.appending(path: "keys")
+    let program = root.appending(path: "program.sh")
+    let wait = start.map { "while [ ! -e '\($0.path(percentEncoded: false))' ]; do /bin/sleep 0.05; done; " } ?? ""
+    let script = "stty raw -echo; printf 'PROGRAM-%s' READY; \(wait)cat >'\(keys.path(percentEncoded: false))'\n"
+    try Data(script.utf8).write(to: program)
+    try await startSession(running: "sh", program.path(percentEncoded: false))
+    try #require(try await eventually { try await screen().contains("PROGRAM-READY") })
+    return keys
+  }
+
+  func received(_ typed: String, in keys: URL) async throws -> Bool { try await received(Data(typed.utf8), in: keys) }
+
+  func received(_ typed: Data, in keys: URL) async throws -> Bool {
+    try await eventually { (FileManager.default.contents(atPath: keys.path(percentEncoded: false)) ?? Data()) == typed }
+  }
+
+  func openGate(
+    _ command: String, as device: PairedDevice, _ access: DeviceAccess, lifetime: Double = 60
+  ) throws -> DeviceGateStream {
+    let cli = try #require(Bundle.main.resourceURL?.appending(path: "bin/supacode"))
+    return try DeviceGateStream(
+      cli, ["host", "gate", "--device", device.id.uuidString, "--access", access.rawValue],
+      environment: processEnvironment(["SSH_ORIGINAL_COMMAND": command]), lifetime: lifetime)
+  }
+
+  func openOnTheMac(_ window: TerminalWindow) throws -> DeviceGateTerminal {
+    let zmx = try #require(Bundle.main.resourceURL?.appending(path: "zmx/zmx"))
+    return try DeviceGateTerminal(
+      zmx, ["attach", DeviceGateHost.session], window: window, environment: processEnvironment())
+  }
+
   func startSession(_ name: String = DeviceGateHost.session, running program: String...) async throws {
     let zmx = try #require(Bundle.main.resourceURL?.appending(path: "zmx/zmx"))
     let started = try await run(zmx, ["run", name, "-d"] + (program.isEmpty ? ["cat"] : program))
@@ -205,6 +238,22 @@ final class DeviceGateHost {
       $0.flatMap(ProcessIdentity.of)
     }
     sessionProcesses.withValue { $0.append(contentsOf: processes) }
+  }
+
+  /// Starts a raw program that prints without end and writes every byte it is given to `keys`.
+  func startFlood() async throws -> (keys: URL, printed: URL) {
+    let (keys, printed) = (root.appending(path: "keys"), root.appending(path: "printed"))
+    let (flood, program) = (root.appending(path: "flood"), root.appending(path: "program.sh"))
+    let line = Data("a line of the flood the session prints while a device types\r\n".utf8)
+    try Data(repeatElement(line, count: (1 << 20) / line.count).joined()).write(to: flood)
+    let script = """
+      cd '\(root.path(percentEncoded: false))' && stty raw -echo || exit 1
+      while cat flood && printf . >>printed; do :; done &
+      cat >keys
+      """
+    try Data((script + "\n").utf8).write(to: program)
+    try await startSession(running: "sh", program.path(percentEncoded: false))
+    return (keys, printed)
   }
 
   func stopSession(_ name: String = DeviceGateHost.session) async {
@@ -319,6 +368,8 @@ nonisolated final class DeviceGateStream: Sendable {
 
   var bytes: Data { received.value }
 
+  var processID: pid_t { process.value.processIdentifier }
+
   func exit() async -> Exit? {
     for await exit in exits { return exit }
     return nil
@@ -331,11 +382,12 @@ nonisolated final class DeviceGateStream: Sendable {
 
 nonisolated final class RecordingZmxServer: Sendable {
   let tags = LockIsolated<[UInt8]>([])
+  let messages = LockIsolated<[ZmxMessage]>([])
   let wasReached = LockIsolated(false)
   private let listener: Int32
   private let finished = DispatchSemaphore(value: 0)
 
-  init(path: String) throws {
+  init(path: String, printing printed: Data = Data()) throws {
     listener = socket(AF_UNIX, SOCK_STREAM, 0)
     var address = sockaddr_un()
     address.sun_family = sa_family_t(AF_UNIX)
@@ -349,14 +401,23 @@ nonisolated final class RecordingZmxServer: Sendable {
     try #require(bound == 0 && listen(listener, 1) == 0)
     let listener = listener
     let tags = tags
+    let messages = messages
     let finished = finished
     let wasReached = wasReached
     Thread.detachNewThread {
       defer { finished.signal() }
       let client = accept(listener, nil, nil)
       guard client >= 0 else { return }
+      var noSignal: Int32 = 1
+      setsockopt(client, SOL_SOCKET, SO_NOSIGPIPE, &noSignal, socklen_t(MemoryLayout<Int32>.size))
       wasReached.setValue(true)
       defer { close(client) }
+      var unsent = printed[...]
+      while !unsent.isEmpty {
+        let count = unsent.withUnsafeBytes { Darwin.write(client, $0.baseAddress, $0.count) }
+        guard count > 0 else { return }
+        unsent = unsent.dropFirst(count)
+      }
       var buffer = Data()
       var chunk = [UInt8](repeating: 0, count: 1 << 16)
       while true {
@@ -365,6 +426,7 @@ nonisolated final class RecordingZmxServer: Sendable {
         buffer.append(contentsOf: chunk.prefix(count))
         while let message = ZmxMessage.next(&buffer) {
           tags.withValue { $0.append(message.tag) }
+          messages.withValue { $0.append(message) }
           let reply: ZmxMessage? =
             switch message.tag {
             case ZmxMessage.Tag.info: ZmxMessage(tag: ZmxMessage.Tag.info, payload: Data(count: 12))

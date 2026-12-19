@@ -1,24 +1,29 @@
 ---
 name: verify-model-ios-typing-lock
-description: Model-checks typing from the iOS app (Face ID for the app and for typing, the one typing connection, the attach to the session on screen, photos, actions such as Close Tab, locking) with TLA+, and checks the model still matches the code. Run it after changing TypingLockFeature, AppLockFeature, how AppFeature locks, or what ProjectsFeature tells typing, such as why a pull request action may no longer be sent.
+description: Model-checks typing from the iOS app (the app's Face ID and the one typing asks for later, the one typing connection, the attach to the session on screen, photos, actions such as Close Tab and Fit to This Screen, locking) with TLA+, and checks the model still matches the code. Run it after changing TypingLockFeature, AppLockFeature, how AppFeature locks, or what ProjectsFeature tells typing, such as why a pull request action may no longer be sent.
 ---
 
 # Verify the typing lock model
 
 ## Properties
 
-- **NoStrayInput.** Harm: a key, a paste or a photo's path reaches an agent while typing looks locked, the screen is an old one or (a key or a paste) something is presented over the session, or reaches a session other than the one on screen when it was made or the photo was picked. A key may wait up to 100 ms for the character pressed before it, and a held key repeats, also one pressed in a cover that is gone by then. "1" approves something.
+- **TypingFollowsTheApp** (an action property). Harm: whoever picks up the phone after 5 minutes types without Face ID, because the app is still open. Typing unlocks only in the step that opens the app, or with a Face ID of its own asked for since; 5 minutes without use end that, whatever is touched afterwards.
+- **NoStrayInput.** Harm: a key, a paste or a photo's path reaches an agent while typing looks locked or after 5 minutes without use, the screen is an old one or (a key or a paste) something is presented over the session, or reaches a session other than the one on screen when it was made or the photo was picked. A key may wait up to 100 ms for the character pressed before it, and a held key repeats, also one pressed in a cover that is gone by then. "1" approves something.
 - **NoKeyWaitsUnderACover.** Harm: Return pressed for a session waits under what covers it, and answers what the agent asks once that is gone.
-- **LockedMeansNoConnection, LeftMeansNoConnection.** Harm: the Mac keeps a typing connection the phone shows as locked. One stays only for actions already sent whose session ended, and never after the app is left.
+- **NoKeyOutlivesItsTurn.** Harm: a key pressed before typing locked is written once the next Face ID unlocks it, or asks for that Face ID.
+- **LockedMeansNoConnection, LeftMeansNoConnection.** Harm: the Mac keeps a typing connection the phone shows as locked, or one the app left behind.
+- **LocksOnlyForAReason** (an action property). Harm: the user is asked for Face ID again although they used the app a moment ago, because a connection dropped, a session ended or a Mac was forgotten. Only the 5 minutes, Lock Typing, a refused signature and leaving the app lock typing.
+- **PromptsAreForTheUser** (an action property). Harm: Face ID comes up for nothing the user did, again and again for one action, or while something else covers the session.
+- **OnlyTheUserTriesAgain** (an action property), **RestingMacsAreLeftAlone.** Harm: a Mac that won't let this device type is dialled over and over, or a session that ended is opened again and again, by the app itself.
 - **SentActionsOutliveTheirSession** (an action property). Harm: a Close Tab that worked is reported as one nobody knows the end of, because closing ended the attached session first.
 - **OneConnectionAtATime.** Harm: typing connections pile up on the Macs, or one lives on that nothing closes.
 - **AttachedToWhatIsShown.** Harm: typing goes to a session the user isn't looking at.
 - **OpenMeansOpened.** Harm: input is written before the Mac opened the session, and gets lost.
 - **AppOpenOnlyOnScreen, UnlockedOnlyOnScreen, UnlockedOnlyByThisFaceID.** Harm: a late or earlier Face ID opens the app or unlocks typing without the user.
-- **OnePromptAtATime.** Harm: the user answers a Face ID prompt they didn't ask for.
+- **OnePromptAtATime.** Harm: the user answers a Face ID prompt they didn't ask for, or one that typing no longer waits for.
 - **StoppedMacsAreLeftAlone.** Harm: a Mac that refused this device or changed its identity is asked again by typing.
-- **ActionsRunOnlyOnTheirOwnFaceID, WaitingOnlyForItsOwnTurn, RunningOnItsOwnMac.** Harm: a Close or Merge the user gave up on runs after a later unlock, or on another Mac.
-- **NothingOutdatedRuns.** Harm: a Merge or Close confirmed for one pull request is sent after a snapshot showed another one, or the same one merged, closed or unable to take it.
+- **ActionsRunOnlyInTheirOwnTurn, WaitingOnlyForItsOwnTurn, RunningOnItsOwnMac.** Harm: a Close or Merge the user gave up on runs after a later unlock, after 5 minutes without use, or on another Mac.
+- **NothingOutdatedRuns.** Harm: a Merge or Close confirmed for one pull request is sent after a snapshot showed another one, or the same one merged, closed or unable to take it; or Fit to This Screen resizes a session that is no longer on screen.
 
 ## Run
 
@@ -27,7 +32,7 @@ sh formal/ios-typing-lock/tlc.sh formal/ios-typing-lock/TypingLock.tla formal/io
   && sh formal/ios-typing-lock/drift.sh check formal/ios-typing-lock/covers.tsv
 ```
 
-Exit 0: the properties hold in the model and the covered code is unchanged since the model was last confirmed. TLC exit 1 prints a counterexample; drift exit 3 means covered code changed. A run takes one to four minutes (11,852,082 distinct states).
+Exit 0: the properties hold in the model and the covered code is unchanged since the model was last confirmed. TLC exit 1 prints a counterexample; drift exit 3 means covered code changed. On 2026-12-19 a run took six and a half minutes while other tests ran (33,154,840 distinct states).
 
 ## What it covers
 
@@ -35,7 +40,7 @@ Exit 0: the properties hold in the model and the covered code is unchanged since
 
 ## Bounds and assumptions
 
-Three sessions on two Macs, two Face ID prompts for the app and two for typing, two typing connections, two attaches, and two inputs, photos or actions. An inactive scene (Face ID's own prompt, the app switcher) counts as on screen; `AppLockTests` checks the cover that goes up then. Anything presented over a session, the photo picker too, is the one variable `covered`: that the view notices it is checked with real key events in `TypingLockFeatureTests+Covers.swift`, on an iPhone and an iPad. What waits in the terminal's view, and that each key, its repeats and its text keep the session it was pressed for, is checked with real key events in `TypingLockFeatureTests+Keyboard.swift`. Several actions running on one Mac count as one; the explorer runs two. An action that sends several requests one after the other (Mark All as Read) counts as one that runs longer. A snapshot may make a waiting action outdated, or right again, at any step; which changes do that is `ProjectsFeature.State.objection(to:)`, and `UnreadActionLockTests` walks them on the real app. The 5 minutes are not modelled as time: the model lets typing lock at any moment, and `TypingLockFeatureTests` checks the limit with a test clock and a date. The model trusts the link: `closed()` returns only once the connection is gone, and a cancelled `open` ends too. Reasons shown to the user, sizes and drafts are left to the tests.
+Three sessions on two Macs, two Face ID prompts for the app and two for typing, two typing connections, two attaches, and any number of keys, photos and actions. On 2026-12-19 the model was also checked once with three typing connections (50,193,184 distinct states), before Lock Typing was added to it. An inactive scene (Face ID's own prompt, the app switcher) counts as on screen; `AppLockTests` checks the cover that goes up then. Anything presented over a session, the photo picker too, is the one variable `covered`: that the view notices it is checked with real key events in `TypingLockFeatureTests+Covers.swift`, on an iPhone and an iPad. What waits in the terminal's view, and that each key, its repeats and its text keep the session it was pressed for, is checked with real key events in `TypingLockFeatureTests+Keyboard.swift`. Several actions running on one Mac count as one; the explorer runs two. An action that sends several requests one after the other (Mark All as Read) counts as one that runs longer. A snapshot may make a waiting action outdated, or right again, at any step; which changes do that is `ProjectsFeature.State.objection(to:)`, and `UnreadActionLockTests` walks them on the real app. The 5 minutes are not modelled as time: they can be over at any moment while typing is unlocked (`overdue`), before the timer says so, and any step may come in between; `TypingLockFeatureTests` checks the limit with a test clock and a date. A use that comes in time changes nothing in the model. What counts as a use is left to the tests: touches, scrolls and keys in the app's window (`UseWatchTests`), and a changed draft, because the on-screen keyboard has a window of its own (`writingAMessageIsUseThoughNothingIsSentYet`). The typing key may fail to sign with any Face ID at any time. A tab that gets another session counts as the user opening one. The model trusts the link: `closed()` returns only once the connection is gone, and a cancelled `open` ends too. Reasons shown to the user, sizes and drafts are left to the tests.
 
 ## Real bug or modelling error
 

@@ -133,7 +133,7 @@ struct ChatWalk {
         return MacChat(
           frames: AsyncThrowingStream { $0.finish() }, ask: { ask in questions.asked.withLock { $0.append(ask) } })
       },
-      close: {}, closed: {}, files: { ScriptedFiles.none }, attach: { _, _ in throw KageSSHError.closed },
+      close: {}, closed: {}, files: { ScriptedFiles.none }, type: { _ in throw KageSSHError.closed },
       upload: { _, _ in throw KageSSHError.closed }, traffic: { 0 })
   }
 

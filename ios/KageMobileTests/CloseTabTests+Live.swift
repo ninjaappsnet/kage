@@ -54,7 +54,7 @@ extension CloseTabTests {
     let phone = try LivePhone(paired)
     phone.open(session.tab)
     #expect(try await phone.shows(await session.lines()))
-    try #require(await phone.unlocksTyping())
+    try #require(await phone.isReadyToType())
     let tab = ProjectsFeature.OpenTab(mac: paired.mac.id, tab: session.tab)
     phone.send(.closeTapped(tab))
     #expect(phone.alertTitle == "Close live?")
