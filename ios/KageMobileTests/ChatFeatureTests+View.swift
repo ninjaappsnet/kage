@@ -232,6 +232,55 @@ extension ChatFeatureTests {
   }
 }
 
+extension ChatFeatureTests {
+  private func dropsAndComesBack(_ screen: Screen) async throws {
+    let chats = screen.app.mac.allChats.count
+    screen.app.mac.end()
+    try #require(await screen.reader.finds { $0.hasPrefix("Not live.") } != nil)
+    let generation = try #require(screen.app.connection?.generation)
+    screen.app.send(.projects(.macs(.element(id: screen.app.paired.id, action: .retryDue(generation)))))
+    try #require(await screen.app.connects(answering: .withClaude()))
+    try #require(await screen.app.window.becomes { screen.app.mac.allChats.count == chats + 1 })
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func afterACutTheScreenShowsTheMessagesWrittenInThePlacesOfTheOldOnes() async throws {
+    let before = ChatPages(conversation: "first", rows: (1...4).map { .assistant(text: "early \($0)") })
+    let after = ChatPages(
+      conversation: "rewound", rows: [before.rows[0]] + (2...4).map { .assistant(text: "later \($0)") })
+    let screen = try await open(before.page(1...4))
+    #expect(await screen.reader.finds("early 4") != nil)
+    try await dropsAndComesBack(screen)
+    screen.app.mac.sendChat(.opened(after.page(1...4)))
+    for text in ["early 1", "later 2", "later 3", "later 4"] {
+      #expect(await screen.reader.finds(text) != nil, "\(text) is missing: \(screen.reader.labels)")
+    }
+    for text in ["early 2", "early 3", "early 4"] {
+      #expect(screen.reader.element(text) == nil, "\(text) is still on screen: \(screen.reader.labels)")
+    }
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func whatIsReadStaysInPlaceThroughADropWhenTheNewMessagesJoinTheShownOnes() async throws {
+    let talk = Self.talk(42)
+    let screen = try await open(talk.page(1...40))
+    #expect(await screen.app.window.becomes { screen.isAtEnd })
+    let scroll = try #require(screen.scroll)
+    scroll.drag(to: scroll.contentOffset.y - 2_000)
+    #expect(await screen.reader.finds("Jump to Newest") != nil)
+    _ = await screen.app.window.becomes(within: 0.5) { false }
+    let read = try #require(screen.reader.labels.first { $0.hasPrefix("Number") && (screen.top(of: $0) ?? 0) > 200 })
+    let before = try #require(screen.top(of: read))
+    try await dropsAndComesBack(screen)
+    screen.app.mac.sendChat(.opened(talk.page(30...42)))
+    #expect(await screen.app.window.becomes { screen.app.connection?.chat.rows?.upTo == 420 })
+    _ = await screen.app.window.becomes(within: 1) { false }
+    #expect(screen.app.connection?.chat.rows?.from == 0)
+    let after = try #require(screen.top(of: read), "what was read went off the screen: \(screen.reader.labels)")
+    #expect(abs(after - before) < 8, "jumped by \(after - before)")
+  }
+}
+
 extension UIScrollView {
   fileprivate func drag(to offset: CGFloat) { setContentOffset(CGPoint(x: 0, y: offset), animated: false) }
 }

@@ -369,6 +369,9 @@ struct ChatWalk {
       let places = shown.from < shown.upTo ? (shown.from + 1...shown.upTo).map { "\(conversation).\($0)." } : []
       let isInOrder = places.count == shown.texts.count && zip(places, shown.texts).allSatisfy { $1.hasPrefix($0) }
       if !isInOrder { return "OnceAndInOrder: shows \(shown.texts), not \(places)" }
+      if bounds.cuts == 0, shown.texts != inFile(conversation, shown.from, shown.upTo) {
+        return "OnlyWholeRows: shows \(shown.texts), not what is in the file"
+      }
       if world.viewed == 0 || conversation == 0 || world.owners[conversation - 1] != world.viewed {
         return "OnlyTheTabOnScreen: shows conversation \(shown.conversation) in tab \(world.viewed)"
       }
