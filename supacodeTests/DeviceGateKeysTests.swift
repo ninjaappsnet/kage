@@ -140,6 +140,83 @@ struct DeviceGateKeysTests {
     await session.stop()
   }
 
+  @Test(.timeLimit(.minutes(3)))
+  func anAttachGivesItsSizeToASessionOpenNowhereAndTypesIntoIt() async throws {
+    let host = try DeviceGateHost()
+    defer { host.shutdown() }
+    let paired = try host.addDevice()
+    let keys = try await host.startKeyRecorder()
+    #expect(try await host.terminalSize() != Self.deviceSize.description)
+    let cli = try #require(Bundle.main.resourceURL?.appending(path: "bin/supacode"))
+    let device = try DeviceGateTerminal(
+      cli, ["host", "gate", "--device", paired.id.uuidString, "--access", DeviceAccess.typing.rawValue],
+      window: Self.deviceSize,
+      environment: host.processEnvironment([
+        "SSH_ORIGINAL_COMMAND": "kage1 attach \(DeviceGateHost.session)", "TERM": "xterm-256color",
+      ]))
+    defer { device.stop() }
+    #expect(await device.waits(for: "PROGRAM-READY"))
+    let hasTheDevicesSize = try await host.eventually {
+      try await host.terminalSize() == Self.deviceSize.description
+    }
+    #expect(hasTheDevicesSize, "the session did not take the device's size")
+    var typed = ""
+    for key in ["l", "\u{1B}", "\u{1B}[A", "\r"] {
+      try device.send(key)
+      typed += key
+      #expect(try await host.received(typed, in: keys), "\(key.debugDescription) did not reach the program")
+    }
+    #expect(try await host.terminalSize() == Self.deviceSize.description)
+    await host.stopSession()
+  }
+
+  @Test(.timeLimit(.minutes(5)))
+  func aFloodPrintedWhileADeviceTypesPilesUpNowhereOnTheMac() async throws {
+    let host = try DeviceGateHost()
+    defer { host.shutdown() }
+    let device = try host.addDevice()
+    let (keys, printed) = try await host.startFlood()
+    #expect(host.sessionProcesses.value.count == 2)
+    let daemon = try #require(host.sessionProcesses.value.last).pid
+    func megabytesPrinted() -> Int {
+      FileManager.default.contents(atPath: printed.path(percentEncoded: false))?.count ?? 0
+    }
+    #expect(try await host.eventually { megabytesPrinted() >= Self.megabytesThatFillTheScrollback })
+
+    let typing = try host.openGate("kage1 type \(DeviceGateHost.session)", as: device, .typing, lifetime: 240)
+    defer { typing.stop() }
+    #expect(await typing.waits { typing.bytes == Self.opened })
+    let before = (daemon: try Self.memory(of: daemon), gate: try Self.memory(of: typing.processID))
+    var typed = ""
+    for round in 1...8 {
+      let start = megabytesPrinted()
+      #expect(try await host.eventually { megabytesPrinted() >= start + 8 }, "the session stalled")
+      try typing.send(Data("\(round)".utf8))
+      typed += "\(round)"
+      #expect(try await host.received(typed, in: keys), "input \(round) was held up by the output")
+      let daemonGrew = try Self.memory(of: daemon) - before.daemon
+      let gateGrew = try Self.memory(of: typing.processID) - before.gate
+      #expect(daemonGrew < Self.mostThatMayPileUp, "zmx holds \(daemonGrew >> 20) MB more after round \(round)")
+      #expect(gateGrew < Self.mostThatMayPileUp, "the gate holds \(gateGrew >> 20) MB more after round \(round)")
+    }
+    try typing.closeInput()
+    #expect(await typing.exitStatus() == 0)
+    #expect(typing.bytes == Self.opened)
+    await host.stopSession()
+  }
+
+  private static let megabytesThatFillTheScrollback = 8
+  private static let mostThatMayPileUp = 16 << 20
+
+  private static func memory(of process: pid_t) throws -> Int {
+    var usage = rusage_info_v4()
+    let status = withUnsafeMutablePointer(to: &usage) {
+      $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(process, RUSAGE_INFO_V4, $0) }
+    }
+    try #require(status == 0)
+    return Int(usage.ri_phys_footprint)
+  }
+
   @Test(.timeLimit(.minutes(3)), arguments: [true, false])
   func typingLeavesTheSizeAndTheLeadWhereTheyAre(_ isOpenOnTheMac: Bool) async throws {
     let host = try DeviceGateHost()
