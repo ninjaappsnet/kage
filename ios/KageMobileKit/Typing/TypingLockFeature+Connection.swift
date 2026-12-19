@@ -6,14 +6,16 @@ extension TypingLockFeature {
   /// Brings the one connection and its attach to what is wanted now.
   func settle(_ state: inout State) -> Effect<Action> {
     guard state.lock == .unlocked else { return .none }
+    if let locking = lockIfOverdue(&state) { return locking }
     return .merge(holdBack(&state), move(&state), dial(&state), startWaiting(&state), reattach(&state))
   }
 
   /// The last look before an action is sent, after Face ID and the connection it waited for.
   private func holdBack(_ state: inout State) -> Effect<Action> {
-    guard let action = state.waiting, let reason = state.surroundings.objections[action.id] else { return .none }
-    state.waiting = nil
-    return answer(action.id, .failure(TypingActionProblem.outdated(reason)))
+    guard let action = state.waiting else { return .none }
+    if let reason = state.surroundings.objections[action.id] { return answerWaiting(.outdated(reason), &state) }
+    guard let target = action.fits, target != state.surroundings.shown else { return .none }
+    return answerWaiting(.outdated("This tab runs another session now, so its size wasn't changed."), &state)
   }
 
   private func move(_ state: inout State) -> Effect<Action> {
@@ -22,7 +24,7 @@ extension TypingLockFeature {
   }
 
   private func dial(_ state: inout State) -> Effect<Action> {
-    guard state.link == nil, state.linkAlive == nil, let pass = state.pass, let wanted = state.wantedMac,
+    guard state.link == nil, state.linkAlive == nil, let pass = state.pass?.signs, let wanted = state.wantedMac,
       let mac = state.surroundings.macs[wanted]
     else { return .none }
     state.linksDialled += 1
@@ -54,14 +56,14 @@ extension TypingLockFeature {
   }
 
   private func reattach(_ state: inout State) -> Effect<Action> {
-    let shown = state.surroundings.shown
-    let target = state.link?.open != nil && shown?.mac == state.link?.mac ? shown : nil
+    let served = state.served
+    let target = state.link?.open != nil && served?.mac == state.link?.mac ? served : nil
     guard state.attach?.target != target else { return .none }
     let leaving = leaveAttach(&state, photosLost: Self.sessionLeft)
     guard let target, let link = state.link?.open?.link else { return leaving }
     state.attachesStarted += 1
-    state.attach = Attach(number: state.attachesStarted, target: target, size: state.size)
-    return .merge(leaving, keepAttach(state.attachesStarted, to: target.session, state.size, over: link))
+    state.attach = Attach(number: state.attachesStarted, target: target)
+    return .merge(leaving, keepAttach(state.attachesStarted, to: target.session, over: link))
   }
 
   static let sessionLeft = "its session was left first"
@@ -88,14 +90,20 @@ extension TypingLockFeature {
     guard state.linkAlive == number else { return .none }
     state.linkAlive = nil
     guard let link = state.link, link.number == number else { return settle(&state) }
-    guard state.lock == .unlocked else { return hangUp(&state) }
-    return lock(&state, because: reason(error ?? KageSSHError.closed, on: link.mac, state))
+    let error = error ?? KageSSHError.closed
+    let rest = rest(after: error, on: link.mac, state)
+    if link.open == nil, Self.cannotSign(error) { return signatureRefused(because: rest.reason, &state) }
+    let losing: Effect<Action> = .merge(
+      leaveAttach(&state, photosLost: "the connection closed first"), answerWaiting(.notReached(rest.reason), &state),
+      cutOff(&state), leaveLink(&state))
+    state.resting[link.mac] = state.resting[link.mac] ?? rest
+    return .merge(losing, settle(&state))
   }
 
   func take(_ open: OpenAttach, _ state: inout State) -> Effect<Action> {
     guard let attach = state.attach, attach.number == open.number, attach.open == nil else { return .none }
     state.attach?.open = open
-    return fit(state.size, &state)
+    return .none
   }
 
   func take(_ over: AttachOver, _ state: inout State) -> Effect<Action> {
@@ -107,8 +115,8 @@ extension TypingLockFeature {
       case .ended(.failed): KageSSHError.closed
       case .ended(.refused(let reason)): AttachEnded(errorDescription: reason)
       }
-    let problem = reason(error, on: attach.target.mac, state)
-    return state.running.isEmpty ? lock(&state, because: problem) : lockInput(&state, because: problem)
+    state.resting[attach.target.mac] = rest(after: error, on: attach.target.mac, state)
+    return leaveAttach(&state, photosLost: "typing into its session ended first")
   }
 
   func finish(
@@ -116,34 +124,37 @@ extension TypingLockFeature {
   ) -> Effect<Action> {
     guard state.running.contains(where: { $0.id == action }) else { return .none }
     state.running.removeAll { $0.id == action }
-    let isOver = state.lock != .unlocked && state.running.isEmpty
-    return .merge(answer(action, result), isOver ? hangUp(&state) : settle(&state))
-  }
-
-  func fit(_ size: TerminalSize, _ state: inout State) -> Effect<Action> {
-    state.size = size
-    guard let attach = state.attach, let open = attach.open, attach.size != size else { return .none }
-    open.attachment.resize(size)
-    state.attach?.size = size
-    return .none
+    return .merge(answer(action, result), settle(&state))
   }
 
   private struct AttachEnded: LocalizedError {
     var errorDescription: String?
   }
 
-  private func reason(_ error: any Error, on mac: PairedMac.ID, _ state: State) -> String {
+  private static func cannotSign(_ error: any Error) -> Bool {
+    if case KageSSHError.keyUnusable = error { return true }
+    return error is KeyUnusable
+  }
+
+  private func rest(after error: any Error, on mac: PairedMac.ID, _ state: State) -> Rest {
+    let name = state.surroundings.macs[mac]?.name ?? "this Mac"
     let said = (error as? any LocalizedError)?.errorDescription
     switch error {
     case KageSSHError.notAccepted,
       _ where said == DeviceGateRefusal.needsTypingKey.message:
-      return "Typing is off for this device on \(state.surroundings.macs[mac]?.name ?? "this Mac"). To allow it, open "
-        + "Kage on that Mac and choose Settings → iPhone & iPad."
-    case KageSSHError.keyUnusable, is KeyUnusable:
-      return "This device couldn't use its typing key. If Face ID or Touch ID was set up again since pairing, forget "
-        + "every Mac on this device and pair again."
-    case KageSSHError.closed: return "The Mac closed the typing connection."
-    default: return said ?? "The Mac closed the typing connection."
+      return Rest(
+        kind: .refused,
+        reason: "Typing is off for this device on \(name). To allow it, open Kage on that Mac and choose "
+          + "Settings → iPhone & iPad.")
+    case _ where said == DeviceGateRefusal.unknownAction.message:
+      return Rest(kind: .refused, reason: "Update Kage on \(name) to type from this device.")
+    case _ where Self.cannotSign(error):
+      return Rest(
+        kind: .paused,
+        reason: "This device couldn't use its typing key. If Face ID or Touch ID was set up again since pairing, "
+          + "forget every Mac on this device and pair again.")
+    case KageSSHError.closed: return Rest(kind: .paused, reason: "The Mac closed the typing connection.")
+    default: return Rest(kind: .paused, reason: said ?? "The Mac closed the typing connection.")
     }
   }
 
@@ -166,11 +177,9 @@ extension TypingLockFeature {
     .cancellable(id: CancelID.link(number))
   }
 
-  private func keepAttach(
-    _ number: Int, to session: String, _ size: TerminalSize, over link: MacLink
-  ) -> Effect<Action> {
+  private func keepAttach(_ number: Int, to session: String, over link: MacLink) -> Effect<Action> {
     .run { send in
-      let attachment = try await link.attach(session, size)
+      let attachment = try await link.type(session)
       await send(.attachOpened(OpenAttach(number: number, attachment: attachment)))
       let end = await withTaskCancellationHandler {
         await attachment.end()

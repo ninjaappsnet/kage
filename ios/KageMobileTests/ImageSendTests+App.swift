@@ -11,7 +11,7 @@ extension ImageSendTests {
     let phone = try LivePhone(try await PairedPhone.paired())
     phone.open(session.tab)
     #expect(try await phone.shows(await session.lines()))
-    try #require(await phone.unlocksTyping())
+    try #require(await phone.isReadyToType())
 
     let picture = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]) + Data((0..<200_000).map { UInt8($0 % 251) })
     phone.choosePhotos([ChosenImage { picture }])

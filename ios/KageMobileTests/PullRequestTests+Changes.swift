@@ -55,6 +55,7 @@ extension PullRequestTests {
   static func goOn(
     with action: DevicePullRequestAction, _ phone: NewsPhone, reporting news: MacNews, at moment: Moment
   ) async {
+    await phone.phone.type(.lockTapped)
     await phone.tap(action)
     if moment == .whileAsked { await phone.reports(news) }
     if action.needsConfirmation { await phone.confirm(action) }
@@ -226,6 +227,7 @@ extension PullRequestTests {
   func everyCheckIsListedAndAFailureOnTheScreenCanBeDismissed() async throws {
     let checks = Self.failing + (0..<6).map { ["name": "more \($0)", "status": "IN_PROGRESS"] as [String: Any] }
     let app = try await HostedNewsPhone(.pullRequest(["checks": checks]))
+    await app.phone.phone.type(.lockTapped)
     try await app.tap("Pull request #12 of main: Open")
     _ = await app.reader.finds("tests, Failed")
     let rows = ["tests, Failed", "build, In progress", "docs, Skipped", "more 5, In progress", "lint, Successful"]
@@ -272,6 +274,7 @@ extension PullRequestTests {
     _ = await app.reader.finds("Merge Pull Request")
     let root = try #require(app.window.window.rootViewController)
     try #require(await app.window.becomes { root.presentedViewController?.isBeingPresented == false })
+    await app.phone.phone.type(.lockTapped)
     await app.phone.tap(.merge)
     await app.phone.confirm(.merge)
     await app.phone.phone.waitForAlerts()

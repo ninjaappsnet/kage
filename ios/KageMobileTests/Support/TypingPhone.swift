@@ -115,7 +115,16 @@ final class TypingPhone {
 
   func press(_ text: String) async { await type(made(.paste(text, pressesReturn: false))) }
 
-  func made(_ input: TypingInput) -> TypingLockFeature.Action { .input(input, for: typingState.surroundings.shown) }
+  func made(
+    _ input: TypingInput, for session: TypingLockFeature.Target? = nil, isRepeat: Bool = false
+  ) -> TypingLockFeature.Action {
+    .inputMade(
+      TypingLockFeature.Made(
+        input: input, session: session ?? typingState.surroundings.shown, turn: typingState.turn, isRepeat: isRepeat))
+  }
+
+  /// A key that is still held writes once more.
+  func holdOn(_ text: String) async { await type(made(.paste(text, pressesReturn: false), isRepeat: true)) }
 
   func after(_ step: () -> Void) async {
     step()
@@ -160,10 +169,21 @@ final class TypingPhone {
 
   func session(_ shown: Shown) -> String { tab(shown).map { MacSnapshot.session($0.tab) } ?? "" }
 
-  /// Unlocks typing and lets the Mac open the session on screen.
+  /// Lets the Mac open the session on screen for typing, after a Face ID of its own when typing is locked.
   func unlock() async {
-    await type(.unlockTapped)
+    if typingState.lock != .unlocked { await giveTypingItsOwnFaceID() }
+    await openTyping()
+  }
+
+  func giveTypingItsOwnFaceID() async {
+    await type(.typeTapped)
     await after { biometrics.succeed() }
+  }
+
+  /// Opens the app with the first tab on screen, ready to be typed into.
+  func arriveReady(on shown: Shown = .first) async {
+    await arrive()
+    await show(shown)
     await openTyping()
   }
 

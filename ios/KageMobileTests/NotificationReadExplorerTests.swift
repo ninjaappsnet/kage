@@ -251,7 +251,7 @@ final class ExploredReads: WalkedPhone {
       await phone.send(.scenePhaseChanged(.background))
       for view in phone.views.values { await phone.after { view.end() } }
     case .comeBack:
-      isActive = true
+      (isActive, lock) = (true, .open)
       await phone.send(.scenePhaseChanged(.active))
       await phone.after { phone.biometrics.succeed() }
       await openView()
@@ -328,10 +328,10 @@ final class ExploredReads: WalkedPhone {
         if isInUse { sendsIfConnected() }
       }
     case .connectionFails:
-      if isInUse { locks() }
+      if isInUse { losesTheConnection() }
       await phone.after { typing.refuse(KageSSHError.unreachable) }
     case .connectionEnds:
-      if isInUse { locks() }
+      if isInUse { losesTheConnection() }
       onTheLine = []
       await phone.after { typing.end() }
     case .macDoes(let sent):
@@ -375,6 +375,10 @@ final class ExploredReads: WalkedPhone {
 
   private func locks() {
     lock = .locked
+    losesTheConnection()
+  }
+
+  private func losesTheConnection() {
     for (scope, claim) in record.claims {
       if claim.stage == .waits { record.fail(scope) }
       if claim.stage == .sent { record.settle(scope, isLost: true) }
@@ -383,6 +387,7 @@ final class ExploredReads: WalkedPhone {
 
   private func brokenPromise(since before: Set<Item>) -> String? {
     if let problem = phone.problems.first { return problem }
+    if phone.biometrics.isAsking != (lock == .asking) { return "Face ID \(lock == .asking ? "isn't" : "is") asked" }
     let again = record.shown.subtracting(before).subtracting(record.unread).subtracting(refused).subtracting(readLate)
     if !again.isEmpty { return "what the Mac marked read shows as unread again: \(again)" }
     if typing.requests != requests { return "sent \(typing.requests), not one for each tap: \(requests)" }

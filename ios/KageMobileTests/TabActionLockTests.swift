@@ -20,6 +20,11 @@ struct TabActionLockTests {
       if self == .start { await phone.show(.first, live: false) }
     }
 
+    func prepareLocked(_ phone: TypingPhone) async {
+      await prepare(phone)
+      await phone.type(.lockTapped)
+    }
+
     func tap(_ phone: TypingPhone) async {
       switch self {
       case .new: await phone.tapNewTab(.shell)
@@ -41,9 +46,20 @@ struct TabActionLockTests {
   private static let notUnlocked = TypingActionProblem.notConfirmed.errorDescription ?? ""
 
   @Test(.timeLimit(.minutes(2)), arguments: Action.allCases)
-  func withTypingLockedEveryTabActionAsksFaceIDFirstAndSendsNothingUntilItSucceeds(action: Action) async throws {
+  func everyTabActionRunsWithTheFaceIDThatOpenedTheApp(action: Action) async throws {
     let phone = try TypingPhone()
     await action.prepare(phone)
+    await action.tap(phone)
+    await phone.after { phone.typing.accept() }
+    #expect(phone.requests.count == 1)
+    #expect(phone.biometrics.asked == 1)
+    #expect(phone.problems == [])
+  }
+
+  @Test(.timeLimit(.minutes(2)), arguments: Action.allCases)
+  func withTypingLockedEveryTabActionAsksFaceIDFirstAndSendsNothingUntilItSucceeds(action: Action) async throws {
+    let phone = try TypingPhone()
+    await action.prepareLocked(phone)
     #expect(phone.typingState.lock == .locked)
     await action.tap(phone)
     #expect(phone.content.lock == .asking)
@@ -60,7 +76,7 @@ struct TabActionLockTests {
   @Test(.timeLimit(.minutes(2)), arguments: Action.allCases)
   func aTabActionWhoseFaceIDFailsIsDroppedSaysSoAndIsNotSentByALaterUnlock(action: Action) async throws {
     let phone = try TypingPhone()
-    await action.prepare(phone)
+    await action.prepareLocked(phone)
     await action.tap(phone)
     await phone.after { phone.biometrics.fail(.cancelled) }
     await phone.waitForAlerts()
@@ -69,7 +85,7 @@ struct TabActionLockTests {
     #expect(phone.typing.connection == nil)
     await phone.dismissAlert()
     await phone.show(.second, live: false)
-    await phone.type(.unlockTapped)
+    await phone.type(.typeTapped)
     await phone.after { phone.biometrics.succeed() }
     await phone.after { phone.typing.accept() }
     await phone.waitForConnections(.seconds(60))
@@ -79,7 +95,7 @@ struct TabActionLockTests {
   @Test(.timeLimit(.minutes(2)), arguments: Action.allCases)
   func aTabActionTheAppIsLeftWhileItWaitsIsDroppedAndNeverSentOnReturn(action: Action) async throws {
     let phone = try TypingPhone()
-    await action.prepare(phone)
+    await action.prepareLocked(phone)
     await action.tap(phone)
     await phone.send(.scenePhaseChanged(.inactive))
     await phone.send(.scenePhaseChanged(.background))
@@ -90,8 +106,7 @@ struct TabActionLockTests {
     await phone.send(.scenePhaseChanged(.active))
     await phone.after { phone.biometrics.succeed() }
     await phone.connectViews()
-    await phone.type(.unlockTapped)
-    await phone.after { phone.biometrics.succeed() }
+    await phone.show(.second)
     await phone.after { phone.typing.accept() }
     #expect(phone.requests == [])
     #expect(phone.state.projects.alert == nil, "an answer after leaving is shown")
@@ -100,7 +115,7 @@ struct TabActionLockTests {
   @Test(.timeLimit(.minutes(2)), arguments: Action.allCases)
   func aFaceIDAnswerOfAnEarlierAttemptRunsNothing(action: Action) async throws {
     let phone = try TypingPhone()
-    await action.prepare(phone)
+    await action.prepareLocked(phone)
     await action.tap(phone)
     let earlier = phone.typingState.attempt
     await phone.type(.lockTapped)

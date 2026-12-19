@@ -24,8 +24,8 @@ public struct TypingLockFeature {
 
   /// What typing has to know about the rest of the app.
   public struct Surroundings: Equatable, Sendable {
-    /// The app is on screen and Face ID has opened it.
-    var isOpen = false
+    /// The Face ID that opened the app, while the app is on screen. It is the app's: typing never drops it.
+    var pass: BiometricPass?
     /// The session of the tab on screen, when it can be attached to.
     var shown: Target?
     /// The screen shown is that session's current one.
@@ -34,6 +34,28 @@ public struct TypingLockFeature {
     var macs: [PairedMac.ID: Mac] = [:]
     /// Why an action may no longer be sent, for those that became pointless or wrong while they waited.
     var objections: [TypingAction.ID: String] = [:]
+
+    var isOpen: Bool { pass != nil }
+  }
+
+  /// The Face ID typing signs with.
+  enum Pass: Equatable {
+    /// The one that opened the app, which drops it itself.
+    case app(BiometricPass)
+    /// One asked for typing alone.
+    case own(BiometricPass)
+
+    var signs: BiometricPass {
+      switch self {
+      case .app(let pass), .own(let pass): pass
+      }
+    }
+  }
+
+  /// Why typing leaves a Mac alone until the user does something.
+  struct Rest: Equatable {
+    var kind: TypingContent.Rest
+    var reason: String
   }
 
   struct Link: Equatable {
@@ -52,7 +74,6 @@ public struct TypingLockFeature {
   struct Attach: Equatable {
     var number: Int
     var target: Target
-    var size: TerminalSize
     var open: OpenAttach?
     var photosOnTheirWay = 0
     var endsWithAPhoto = false
@@ -63,7 +84,7 @@ public struct TypingLockFeature {
     var surroundings = Surroundings()
     var lock = Lock.locked
     var attempt = 0
-    var pass: BiometricPass?
+    var pass: Pass?
     var link: Link?
     var linksDialled = 0
     /// The connection that exists or is being made, also after it was told to close.
@@ -73,8 +94,11 @@ public struct TypingLockFeature {
     /// Waits for Face ID or for its connection.
     var waiting: TypingAction?
     var running: [TypingAction] = []
-    var size = TerminalSize(rows: 24, columns: 80)
-    var lastInput: Date?
+    /// The Macs whose typing connection or session ended by itself.
+    var resting: [PairedMac.ID: Rest] = [:]
+    /// Counts how often typing was locked or unlocked: a key pressed before that is written nowhere.
+    var turn = 0
+    var lastUse: Date?
     var problem: String?
     var photoProblem: String?
     var inputsWritten = 0
@@ -84,9 +108,12 @@ public struct TypingLockFeature {
     /// What is typed now reaches the session on screen.
     var isReady: Bool { lock == .unlocked && attach?.open != nil && surroundings.isLive }
 
+    /// The session typing is for: the one on screen, unless typing rests on its Mac.
+    var served: Target? { surroundings.shown.flatMap { resting[$0.mac] == nil ? $0 : nil } }
+
     /// The Mac the one connection belongs to: an action's, else that of the session on screen.
     var wantedMac: PairedMac.ID? {
-      running.first?.mac ?? waiting?.mac ?? surroundings.shown?.mac ?? link?.mac
+      running.first?.mac ?? waiting?.mac ?? served?.mac ?? link?.mac
     }
   }
 
@@ -105,17 +132,19 @@ public struct TypingLockFeature {
     var reason: Reason
   }
 
-  /// Input, with the session that was on screen when it was made.
+  /// Input, with the session that was on screen and the turn it was in when it was made.
   public struct Made: Equatable, Sendable {
     var input: TypingInput
     var session: Target?
+    var turn: Int
+    /// From a key that is still held.
+    var isRepeat = false
   }
   /// Photos, with the session that was on screen when the picker opened.
   public struct Chosen: Equatable, Sendable {
     var photos: [ChosenImage]
     var session: Target
   }
-  public struct Fitted: Equatable, Sendable { var size: TerminalSize }
 
   public struct PhotoAnswer: Sendable {
     var attach: Int
@@ -126,7 +155,10 @@ public struct TypingLockFeature {
   public enum Action: Sendable {
     case surroundingsChanged(Surroundings)
     case cameBack
-    case unlockTapped
+    /// The user touched the screen or pressed a key, whatever it was for.
+    case used
+    /// Unlock, Resume or Try Again.
+    case typeTapped
     case lockTapped
     case run(TypingAction)
     case faceIDAnswered(FaceIDAnswer)
@@ -139,17 +171,12 @@ public struct TypingLockFeature {
     case photosPicked(Chosen)
     case photoAnswered(PhotoAnswer)
     case actionDone(TypingAction.ID, Result<KageSSHOutput, any Error>)
-    case sizeFitted(Fitted)
     case idleLimitReached
     case delegate(Delegate)
 
-    static func input(_ input: TypingInput, for session: Target?) -> Action {
-      .inputMade(Made(input: input, session: session))
-    }
     static func photosChosen(_ photos: [ChosenImage], for session: Target) -> Action {
       .photosPicked(Chosen(photos: photos, session: session))
     }
-    static func sizeChanged(_ size: TerminalSize) -> Action { .sizeFitted(Fitted(size: size)) }
 
     @CasePathable
     public enum Delegate: Sendable {
@@ -180,7 +207,8 @@ public struct TypingLockFeature {
       switch action {
       case .surroundingsChanged(let surroundings): return take(surroundings, &state)
       case .cameBack: return lockIfOverdue(&state) ?? .none
-      case .unlockTapped: return unlock(&state)
+      case .used: return noteTouch(&state)
+      case .typeTapped: return use(&state)
       case .lockTapped: return lock(&state, because: nil)
       case .run(let action): return run(action, &state)
       case .faceIDAnswered(let answer): return take(answer, &state)
@@ -195,8 +223,7 @@ public struct TypingLockFeature {
       case .photosPicked(let chosen): return send(chosen, &state)
       case .photoAnswered(let answer): return take(answer, &state)
       case .actionDone(let id, let result): return finish(id, result, &state)
-      case .sizeFitted(let fitted): return fit(fitted.size, &state)
-      case .idleLimitReached: return idleTooLong(&state)
+      case .idleLimitReached: return state.lock == .unlocked ? lock(&state, because: Self.idle) : .none
       case .delegate: return .none
       }
     }

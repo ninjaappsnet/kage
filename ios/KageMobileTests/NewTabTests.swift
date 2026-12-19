@@ -18,16 +18,13 @@ struct NewTabTests {
   }
 
   @Test(.timeLimit(.minutes(2)), arguments: [NewTabKind.shell, .claude, .claudeAccount("personal")])
-  func eachKindOfNewTabAsksFaceIDFirstThenOpensThatTabInThatWorktreeOverTheTypingConnection(
+  func eachKindOfNewTabOpensThatTabInThatWorktreeOverTheTypingConnection(
     kind: NewTabKind
   ) async throws {
     let phone = try TypingPhone()
     await phone.arrive(studio: MacSnapshot.studio().with(accounts: Self.accounts))
-    #expect(phone.biometrics.asked == 1)
     await phone.tapNewTab(kind)
-    #expect(phone.biometrics.asked == 2)
-    #expect(phone.requests == [], "sent before Face ID")
-    await phone.after { phone.biometrics.succeed() }
+    #expect(phone.biometrics.asked == 1)
     #expect(phone.requests == [])
     await phone.after { phone.typing.accept() }
     let request = try #require(phone.requests.first)
@@ -48,7 +45,6 @@ struct NewTabTests {
     let phone = try TypingPhone()
     await phone.arrive(studio: MacSnapshot.studio().adding(worktree: "/app-feature", name: "feature"))
     await phone.tap(.newTapped(phone.studio.id, worktree: chosen, .shell))
-    await phone.after { phone.biometrics.succeed() }
     await phone.after { phone.typing.accept() }
     guard case .newTab(let worktree, _, _)? = phone.requests.first else {
       Issue.record("sent \(phone.requests)")
@@ -62,7 +58,6 @@ struct NewTabTests {
     let phone = try TypingPhone()
     await phone.arrive(studio: MacSnapshot.studio())
     await phone.tapNewTab(.shell)
-    await phone.after { phone.biometrics.succeed() }
     await phone.after { phone.typing.accept() }
     guard case .newTab(_, let tab, _)? = phone.requests.first else {
       Issue.record("nothing was sent")
@@ -85,7 +80,6 @@ struct NewTabTests {
     let phone = try TypingPhone()
     await phone.arrive(studio: MacSnapshot.studio())
     await phone.tapNewTab(.claude)
-    await phone.after { phone.biometrics.succeed() }
     await phone.after { phone.typing.accept() }
     await phone.after {
       phone.typing.answerRun(.success(.failed("Kage has no such session, tab or pull request.", status: 77)))
@@ -101,7 +95,6 @@ struct NewTabTests {
     let phone = try TypingPhone()
     await phone.arrive(studio: MacSnapshot.studio())
     await phone.tapNewTab(.shell)
-    await phone.after { phone.biometrics.succeed() }
     await phone.after { phone.typing.accept() }
     await phone.after { phone.typing.end() }
     #expect(phone.alertTitle == "Couldn't Open a New Tab")
