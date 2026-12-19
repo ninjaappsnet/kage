@@ -35,11 +35,11 @@ The model was made before the code, so `covers.tsv` is empty and `drift.sh check
 
 One tab; a question, a permission and a finished turn, two events; two devices; two events to one device or one event to two; three mishaps in all (a request or answer lost, late or refused, a device registered, turned off or removed, Kage quitting once). `Guards` names the checks the design rests on. Assumed:
 
-- Judging a report, reading the devices and writing the outbox file are one main-actor step. So are reading a registration under devices.lock and handing the request to the system.
-- Claude reports a state once; the same report comes again only where a tab changes between its live terminal and the watcher of a sleeping one. zmx replays no reports.
+- Judging a report, reading the devices, sealing the message for each and writing the outbox file are one main-actor step. So are reading a registration under devices.lock, sealing again when its key is new, and handing the request to the system.
+- Claude reports a state once, and a different one as soon as a prompt is answered (measured with 2.1.353 on 2026-12-19); the same report comes again only where a tab changes between its live terminal and the watcher of a sleeping one. zmx replays no reports.
 - Apple merges notifications with equal collapse ids on the device.
 
-Not in the model: a question answered while Kage isn't running (it is still sent after Kage starts), reports made while Kage isn't running or during that change of a tab, two identical reports with nothing between them, the order in which Apple delivers, which notification an offline device keeps, how long anything takes, texts, encryption and the key. An error behaves like a finished turn.
+Not in the model: a question answered while Kage isn't running (it is still sent after Kage starts), reports made while Kage isn't running or during that change of a tab, two identical reports with nothing between them (Claude asking for the same permission twice in one answer), the order in which Apple delivers, which notification an offline device keeps, how long anything takes, texts, encryption and the key. An error behaves like a finished turn.
 
 ## Real bug or modelling error
 
