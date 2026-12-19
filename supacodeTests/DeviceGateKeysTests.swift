@@ -203,6 +203,46 @@ struct DeviceGateKeysTests {
     host.shutdown()
   }
 
+  private static let everyKindOfInput: [Data] = [
+    Data(0...0x1F) + Data([0x7F]),
+    Data(
+      "\u{1B}\u{1B}[A\u{1B}OB\u{1B}[1;5C\u{1B}[3~\u{1B}[97;5u\u{1B}[<0;3;4M\u{1B}]11;?\u{1B}\\\u{1B}P>|x\u{1B}\\".utf8),
+    Data("\u{1B}[200~two\r\nlines\tand a \u{1B}[92;5u\n\u{1B}[201~".utf8),
+    Data("é £ 日本語 👩‍👩‍👧 e\u{301}".utf8),
+    Data(0x80...0xFF),
+    Data("a line of its own\n".utf8),
+  ]
+
+  @Test(.timeLimit(.minutes(3)), arguments: [true, false])
+  func whatIsTypedReachesTheProgramByteForByteWhetherItReadsYetOrNot(_ isReading: Bool) async throws {
+    let host = try DeviceGateHost()
+    let device = try host.addDevice()
+    let start = host.root.appending(path: "start")
+    let keys = try await host.startKeyRecorder(readingOnceThereIs: start)
+    if isReading { try Data().write(to: start) }
+    let paste = Data(("\u{1B}[200~" + (0..<15_000).map { "\($0) ü\n" }.joined() + "\u{1B}[201~").utf8)
+    #expect(paste.count > 100_000)
+    var typed = Data()
+    for input in Self.everyKindOfInput + [paste] + Self.everyKindOfInput {
+      let run = try await host.gate("kage1 type \(DeviceGateHost.session)", as: device, .typing, input: input)
+      #expect(run.status == 0, "\(run.error)")
+      typed += input
+      if isReading {
+        let hasArrived = try await host.received(typed, in: keys)
+        #expect(hasArrived, "\(input.prefix(40) as NSData)")
+      }
+    }
+    if !isReading {
+      #expect(!FileManager.default.fileExists(atPath: keys.path(percentEncoded: false)))
+      try Data().write(to: start)
+    }
+    #expect(try await host.received(typed, in: keys))
+    _ = try await host.gate("kage1 type \(DeviceGateHost.session)", as: device, .typing, input: Data("END".utf8))
+    #expect(try await host.received(typed + Data("END".utf8), in: keys), "something came after what was typed")
+    await host.stopSession()
+    host.shutdown()
+  }
+
   @Test(.timeLimit(.minutes(3)))
   func whatWasTypedRightBeforeHangingUpStillArrives() async throws {
     let host = try DeviceGateHost()

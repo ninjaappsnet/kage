@@ -196,20 +196,21 @@ final class DeviceGateHost {
   }
 
   /// Starts a raw program that writes every byte it is given to the file it returns.
-  func startKeyRecorder() async throws -> URL {
+  func startKeyRecorder(readingOnceThereIs start: URL? = nil) async throws -> URL {
     let keys = root.appending(path: "keys")
     let program = root.appending(path: "program.sh")
-    let script = "stty raw -echo; printf 'PROGRAM-%s' READY; cat >'\(keys.path(percentEncoded: false))'\n"
+    let wait = start.map { "while [ ! -e '\($0.path(percentEncoded: false))' ]; do /bin/sleep 0.05; done; " } ?? ""
+    let script = "stty raw -echo; printf 'PROGRAM-%s' READY; \(wait)cat >'\(keys.path(percentEncoded: false))'\n"
     try Data(script.utf8).write(to: program)
     try await startSession(running: "sh", program.path(percentEncoded: false))
     try #require(try await eventually { try await screen().contains("PROGRAM-READY") })
     return keys
   }
 
-  func received(_ typed: String, in keys: URL) async throws -> Bool {
-    try await eventually {
-      (FileManager.default.contents(atPath: keys.path(percentEncoded: false)) ?? Data()) == Data(typed.utf8)
-    }
+  func received(_ typed: String, in keys: URL) async throws -> Bool { try await received(Data(typed.utf8), in: keys) }
+
+  func received(_ typed: Data, in keys: URL) async throws -> Bool {
+    try await eventually { (FileManager.default.contents(atPath: keys.path(percentEncoded: false)) ?? Data()) == typed }
   }
 
   func openGate(
