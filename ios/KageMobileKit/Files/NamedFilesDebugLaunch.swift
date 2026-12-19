@@ -24,16 +24,8 @@
 
     private static func file(_ path: String, in projects: ProjectsFeature.State) -> FilesFeature.NamedFile? {
       let rows = projects.openTab.flatMap { projects.macs[id: $0.mac]?.chat.rows }
-      guard let entry = rows?.entries.last(where: { names(path, $0) }) else { return nil }
-      return projects.file(path, namedBy: entry.id)
-    }
-
-    private static func names(_ path: String, _ entry: DeviceChatEntry) -> Bool {
-      switch entry.kind {
-      case .assistant(let text): text.contains("`\(path)`") || text.contains("`\(path)/`")
-      case .step(_, _, let summary): summary.contains(path)
-      default: false
-      }
+      guard let line = rows?.lines.last(where: { $0.files.contains { $0.path == path } }) else { return nil }
+      return projects.file(path, namedBy: line.id)
     }
 
     private static func places(_ below: String, in path: String) -> [FilesFeature.Place] {

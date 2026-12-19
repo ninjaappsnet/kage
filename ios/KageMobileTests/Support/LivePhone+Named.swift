@@ -9,15 +9,18 @@ extension LivePhone {
     named.flatMap { named in named.pages.last.map { FilePageContent($0, in: named) } }
   }
 
-  /// Opens a path as a tap below the message does that says `words`.
-  func tap(_ path: String, in claude: FakeClaude, saying words: String, within seconds: Double = 20) async throws {
+  /// Opens a path as a tap below the message does that says `words`. The Mac has to have sent it with that message,
+  /// unless the test asks for one it didn't.
+  func tap(
+    _ path: String, in claude: FakeClaude, saying words: String, isSent: Bool = true, within seconds: Double = 20
+  ) async throws {
     let arrived = await becomes { self.chatTexts.contains { $0.contains(words) } }
     try #require(arrived, "the message isn't there: \(chatTexts)")
     let line = try #require(chat?.lines.last { $0.text.contains(words) })
-    let conversation = try #require(connection?.chat.rows?.conversation)
-    let file = DeviceNamedFile(conversation: conversation, entry: line.id, path: path)
-    let tab = ProjectsFeature.OpenTab(mac: mac.id, tab: claude.session.tab)
-    store.send(.projects(.namedFileTapped(.init(tab: tab, session: claude.session.name, file: file))))
+    try #require(line.files.contains { $0.path == path } == isSent, "the Mac sent \(line.files.map(\.path))")
+    let named = try #require(store.withState { $0.projects.file(path, namedBy: line.id) })
+    #expect(named.session == claude.session.name)
+    store.send(.projects(.namedFileTapped(named)))
     try await namedSettles(within: seconds)
   }
 

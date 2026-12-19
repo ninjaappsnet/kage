@@ -8,6 +8,10 @@ struct ChatFile: Hashable, Identifiable, Sendable {
   /// Where it is on the Mac.
   var path: String
 
+  static func named(by entry: DeviceChatEntry) -> [ChatFile] {
+    (entry.names ?? []).map { ChatFile(text: $0.text, path: $0.path) }
+  }
+
   var id: String { path }
 
   var name: String { (path as NSString).lastPathComponent.fileNameOnOneLine }

@@ -6,8 +6,6 @@ struct ChatView: View {
   let store: StoreOf<MacConnectionFeature>
   @Bindable var projects: StoreOf<ProjectsFeature>
   let tab: ProjectsFeature.OpenTab
-  /// What each line names.
-  var files: [ChatLine.ID: [ChatFile]] = [:]
 
   var body: some View {
     let content = ChatContent(store.state)
@@ -30,7 +28,7 @@ struct ChatView: View {
     case .lines:
       ChatLines(
         store: store.scope(state: \.chat, action: \.chat), lines: content.lines, hasOlder: content.hasOlder,
-        reachesUnder: content.status == nil ? .all : [.top, .horizontal], files: files, onOpenFile: open)
+        reachesUnder: content.status == nil ? .all : [.top, .horizontal], onOpenFile: open)
     case .loading:
       ProgressView("Loading the chat…")
     case .empty:

@@ -91,19 +91,31 @@ extension NamedFilesTests {
 
   @Test(.timeLimit(.minutes(1)))
   func tappingAFileBelowAMessageOpensItAsThatMessageNamesIt() async throws {
-    let chat = try await openChat(Self.talk(3).page(1...3))
+    var talk = Self.talk(3)
+    talk.names = [2: ["/tmp/out/a.txt"]]
+    let chat = try await openChat(talk.page(1...3))
     try #require(await chat.reader.finds(Self.text(3)) != nil)
     let rows = try #require(chat.app.connection?.chat.rows)
-    let line = try #require(rows.lines.dropFirst().first)
-    try chat.app.showChat(naming: [line.id: [ChatFile(text: "/tmp/out/a.txt", path: "/tmp/out/a.txt")]])
 
     #expect(try #require(await chat.reader.finds("a.txt, in /tmp/out")).accessibilityActivate())
     try #require(await chat.app.window.becomes { chat.app.state.projects.named != nil }, "nothing was opened")
     try await chat.isFile(Data("some notes".utf8))
     #expect(await chat.reader.finds("some notes") != nil, "\(chat.reader.labels)")
-    let asked = DeviceNamedFile(conversation: rows.conversation, entry: line.id, path: "/tmp/out/a.txt")
+    let asked = DeviceNamedFile(conversation: rows.conversation, entry: ChatPages.id(row: 2), path: "/tmp/out/a.txt")
     #expect(chat.app.mac.named.map(\.file) == [asked])
     #expect(chat.app.mac.named.map(\.session) == [MacSnapshot.session(MacSnapshot.firstTab)])
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func aMessageWrittenInThePlaceOfACutOneShowsItsOwnFiles() async throws {
+    var (talk, after) = (Self.talk(2), Self.talk(2))
+    (talk.names, after.names) = ([2: ["/tmp/out/early.txt"]], [2: ["/tmp/out/later.txt"]])
+    after.conversation = "rewound"
+    let chat = try await openChat(talk.page(1...2))
+    #expect(await chat.reader.finds("early.txt, in /tmp/out") != nil, "\(chat.reader.labels)")
+    chat.app.mac.sendChat(.opened(after.page(1...2)))
+    #expect(await chat.reader.finds("later.txt, in /tmp/out") != nil, "\(chat.reader.labels)")
+    #expect(chat.reader.element("early.txt, in /tmp/out") == nil)
   }
 
   @Test(.timeLimit(.minutes(1)))
@@ -230,12 +242,12 @@ extension NamedFilesTests {
   }
 
   private func showChat(
-    _ lines: [ChatLine], _ files: [ChatLine.ID: [ChatFile]], _ opened: Opened
+    _ lines: [ChatLine], _ opened: Opened
   ) throws -> (ShownWindow, AccessibilityClient) {
     let store = Store(initialState: ChatFeature.State()) { ChatFeature() }
     let window = try ShownWindow(
       ChatLines(
-        store: store, lines: lines, hasOlder: false, reachesUnder: .all, files: files,
+        store: store, lines: lines, hasOlder: false, reachesUnder: .all,
         onOpenFile: { opened.files.append(($0, $1)) }))
     return (window, AccessibilityClient(window))
   }
@@ -243,8 +255,9 @@ extension NamedFilesTests {
   @Test(.timeLimit(.minutes(1)))
   func aMessageShowsAtMostFiveFilesBelowItsTextAndAllOfThemOnRequestWithoutJumping() async throws {
     let opened = Opened()
-    let lines = (1...12).map { ChatLine(id: "\($0)", kind: .reply(Self.text($0))) }
-    let (window, reader) = try showChat(lines, ["12": Self.files(7), "3": Self.files(5)], opened)
+    let files = ["12": Self.files(7), "3": Self.files(5)]
+    let lines = (1...12).map { ChatLine(id: "\($0)", kind: .reply(Self.text($0)), files: files["\($0)"] ?? []) }
+    let (window, reader) = try showChat(lines, opened)
     let first = try #require(await reader.finds("file1.txt, in docs"), "\(reader.labels)")
     let text = try #require(reader.element(Self.text(12)))
     #expect(first.accessibilityFrame.minY >= text.accessibilityFrame.maxY - 1, "the files aren't below the text")
@@ -265,7 +278,7 @@ extension NamedFilesTests {
   func aStepShowsTheFileItWroteWithoutBeingOpened() async throws {
     let opened = Opened()
     let step = ChatStep(toolUseID: "t1", name: "Write", summary: "/app/docs/file1.txt", outcome: .done, stepAt: "0.0")
-    let (_, reader) = try showChat([ChatLine(id: "0.0", kind: .step(step))], ["0.0": Self.files(1)], opened)
+    let (_, reader) = try showChat([ChatLine(id: "0.0", kind: .step(step), files: Self.files(1))], opened)
     let file = try #require(await reader.finds("file1.txt, in docs"), "\(reader.labels)")
     #expect(file.accessibilityActivate())
     #expect(opened.files.map(\.0) == ["0.0"])
@@ -273,7 +286,7 @@ extension NamedFilesTests {
 
   @Test(.timeLimit(.minutes(1)))
   func aMessageThatNamesNothingShowsNoRows() async throws {
-    let (_, reader) = try showChat([ChatLine(id: "1", kind: .reply("Nothing."))], [:], Opened())
+    let (_, reader) = try showChat([ChatLine(id: "1", kind: .reply("Nothing."))], Opened())
     #expect(await reader.finds("Nothing.") != nil)
     #expect(reader.labels == ["Nothing."])
   }

@@ -94,6 +94,23 @@ struct NamedFilesTests {
   }
 
   @Test
+  func everyLineCarriesWhatTheMacSaysItNamesAndAStepKeepsItWhenItsResultComes() {
+    var talk = ChatPages(rows: [
+      .assistant(text: "Look"), .step(toolUseID: "t1", name: "Write", summary: "/tmp/out/b.md"),
+      .assistant(text: "Nothing"), .result(toolUseID: "t1", isError: false, isHidden: false),
+      .assistant(text: "/tmp/out/not-sent.md"),
+    ])
+    talk.names = [1: ["/tmp/out", "/tmp/out/a.png"], 2: ["/tmp/out/b.md"]]
+    var rows = ChatRows(talk.page(1...3))
+    let expected = [["/tmp/out", "/tmp/out/a.png"], ["/tmp/out/b.md"], []]
+    #expect(rows.lines.map { $0.files.map(\.path) } == expected)
+    let isJoined = rows.added(talk.page(4...5))
+    #expect(isJoined)
+    #expect(rows.lines.map { $0.files.map(\.path) } == expected + [[]])
+    #expect(rows.lines[0].files.map(\.text) == expected[0])
+  }
+
+  @Test
   func tappingANameOpensItOverTheChatOfItsTabAndAsksThatSession() async {
     let phone = await NamedPhone("/tmp/out")
     #expect(phone.named != nil)

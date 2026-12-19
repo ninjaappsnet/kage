@@ -102,7 +102,7 @@ struct NamedFilesFlowTests {
     try await phone.tap(closed, in: claude, saying: "See")
     #expect(phone.namedContent?.notice?.text == "The Mac doesn't show this to this device.")
     phone.goBack()
-    try await phone.tap(outside.path("never-named.txt"), in: claude, saying: "See")
+    try await phone.tap(outside.path("never-named.txt"), in: claude, saying: "See", isSent: false)
     #expect(phone.namedContent?.notice?.text == "The Mac doesn't show this to this device.")
     phone.goBack()
     try await finish(phone, claude)

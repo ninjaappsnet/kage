@@ -62,17 +62,6 @@ final class AppWithMac {
     store.send(.projects(.tabOpened(ProjectsFeature.OpenTab(mac: paired.id, tab: tab))))
   }
 
-  /// Puts the chat of the open tab on screen with files its lines don't name themselves.
-  func showChat(naming files: [ChatLine.ID: [ChatFile]]) throws {
-    let projects = store.scope(state: \.projects, action: \.projects)
-    let tab = try #require(projects.openTab)
-    let found: StoreOf<MacConnectionFeature>? = projects.scope(
-      state: \.macs[id: tab.mac], action: \.macs[id: tab.mac])
-    let connection = try #require(found)
-    window.window.rootViewController = UIHostingController(
-      rootView: NavigationStack { ChatView(store: connection, projects: projects, tab: tab, files: files) })
-  }
-
   func browseFiles() {
     send(.projects(.filesTapped(FilesFeature.Worktree(mac: paired.id, name: "main", path: "/app"))))
   }

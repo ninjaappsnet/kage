@@ -8,9 +8,7 @@ struct ChatLines: View {
   let hasOlder: Bool
   /// The edges of the screen without anything of the chat's between them and the messages.
   let reachesUnder: Edge.Set
-  /// What each line names.
-  var files: [ChatLine.ID: [ChatFile]] = [:]
-  var onOpenFile: (ChatLine.ID, ChatFile) -> Void = { _, _ in }
+  let onOpenFile: (ChatLine.ID, ChatFile) -> Void
 
   @State private var isAtEnd = true
   @State private var jumps = 0
@@ -26,8 +24,10 @@ struct ChatLines: View {
             hold()
             store.send(.stepTapped(step.toolUseID))
           }
-          if let named = files[line.id], !named.isEmpty {
-            ChatLineFiles(line: line.id, files: named, shown: filesShown, onHold: hold) { onOpenFile(line.id, $0) }
+          if !line.files.isEmpty {
+            ChatLineFiles(line: line.id, files: line.files, shown: filesShown, onHold: hold) {
+              onOpenFile(line.id, $0)
+            }
           }
         }
         .chatWidth()
