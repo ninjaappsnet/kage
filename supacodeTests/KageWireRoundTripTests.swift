@@ -26,6 +26,8 @@ nonisolated struct KageWireRoundTripTests {
       .snapshot, .files, .watch(session: "supa-0b6c3f0e-52b5-4b52-9e57-0e6d6a2b9a11"),
       .chat(session: "supa-0b6c3f0e-52b5-4b52-9e57-0e6d6a2b9a11"),
       .attach(session: "supa-0b6c3f0e-52b5-4b52-9e57-0e6d6a2b9a11"),
+      .type(session: "supa-0b6c3f0e-52b5-4b52-9e57-0e6d6a2b9a11"),
+      .fit(session: "supa-0b6c3f0e-52b5-4b52-9e57-0e6d6a2b9a11", rows: 46, columns: 57),
     ]
     + DeviceImageFormat.allCases.map { .image($0) }
     + worktrees.flatMap { worktree in

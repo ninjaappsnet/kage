@@ -10,6 +10,7 @@ import Testing
 struct DeviceGateKeysTests {
   private static let macSize = TerminalWindow(rows: 24, columns: 80)
   private static let deviceSize = TerminalWindow(rows: 31, columns: 57)
+  private static let opened = Data([DeviceTypingSignal.opened.rawValue])
   private static let queries = [#"\033[c"#, #"\033[6n"#, #"\033]11;?\033\\"#, #"\033[>q"#, #"\033[?u"#, #"\033END"#]
   private static let replies = [
     "\u{1B}[?62;22;52c", "\u{1B}[12;40R", "\u{1B}]11;rgb:1c1c/1c1c/1c1c\u{1B}\\", "\u{1B}P>|ghostty 1.3.2\u{1B}\\",
@@ -137,5 +138,207 @@ struct DeviceGateKeysTests {
     #expect(try await session.program(received: "md"), "an answer reached the program")
     #expect(try await session.takes(Self.deviceSize))
     await session.stop()
+  }
+
+  @Test(.timeLimit(.minutes(3)), arguments: [true, false])
+  func typingLeavesTheSizeAndTheLeadWhereTheyAre(_ isOpenOnTheMac: Bool) async throws {
+    let host = try DeviceGateHost()
+    let device = try host.addDevice()
+    let keys = try await host.startKeyRecorder()
+    let mac = isOpenOnTheMac ? try host.openOnTheMac(Self.macSize) : nil
+    if let mac {
+      #expect(await mac.waits(for: "PROGRAM-READY"))
+      #expect(try await host.eventually { try await host.terminalSize() == Self.macSize.description })
+    }
+    let size = try await host.terminalSize()
+
+    let typing = try host.openGate("kage1 type \(DeviceGateHost.session)", as: device, .typing)
+    #expect(await typing.waits { typing.bytes == Self.opened })
+    #expect(try await host.terminalSize() == size)
+    var typed = ""
+    for input in ["l", "\u{1B}", "\u{03}", "\u{1B}[A", "é", "\u{1B}[200~two\nlines\u{1B}[201~", "\r"] {
+      try typing.send(Data(input.utf8))
+      typed += input
+      #expect(try await host.received(typed, in: keys), "\(input.debugDescription)")
+      #expect(try await host.terminalSize() == size, "\(input.debugDescription)")
+    }
+    if let mac {
+      let onlyPassedOnFromTheLeader = "\u{1B}[?62;22c"
+      try mac.send(onlyPassedOnFromTheLeader)
+      typed += onlyPassedOnFromTheLeader
+      #expect(try await host.received(typed, in: keys), "the Mac lost the lead")
+    }
+    try typing.closeInput()
+    #expect(await typing.exitStatus() == 0)
+    #expect(typing.bytes == Self.opened)
+    #expect(try await host.terminalSize() == size)
+    #expect(try await host.received(typed, in: keys))
+    mac?.stop()
+    await host.stopSession()
+    host.shutdown()
+  }
+
+  @Test(.timeLimit(.minutes(3)))
+  func hangingUpRightAfterTypingLosesNothingHoweverOftenItHappens() async throws {
+    let host = try DeviceGateHost()
+    let keys = try await host.startKeyRecorder()
+    let socket = host.root.appending(path: "z/" + DeviceGateHost.session).path(percentEncoded: false)
+    var typed = ""
+    for round in 0..<60 {
+      let input = String(repeating: "\(round) ", count: 2300).prefix(7000)
+      typed += input
+      let (reading, writing) = (Pipe(), Pipe())
+      try reading.fileHandleForWriting.write(contentsOf: Data(input.utf8))
+      try reading.fileHandleForWriting.close()
+      try await Task.detached {
+        var typing = try DeviceSessionTyping(
+          socketPath: socket, input: reading.fileHandleForReading.fileDescriptor,
+          output: writing.fileHandleForWriting.fileDescriptor)
+        typing.run()
+      }.value
+    }
+    let hasAll = try await host.received(typed, in: keys)
+    #expect(hasAll, "some of what was typed got lost")
+    await host.stopSession()
+    host.shutdown()
+  }
+
+  @Test(.timeLimit(.minutes(3)))
+  func whatWasTypedRightBeforeHangingUpStillArrives() async throws {
+    let host = try DeviceGateHost()
+    let device = try host.addDevice()
+    let keys = try await host.startKeyRecorder()
+    let typed = (0..<20_000).map { String($0) + " " }.joined()
+    let run = try await host.gate(
+      "kage1 type \(DeviceGateHost.session)", as: device, .typing, input: Data(typed.utf8))
+    #expect(run.status == 0, "\(run.error)")
+    #expect(Data(run.output.utf8) == Self.opened)
+    #expect(try await host.received(typed, in: keys))
+    await host.stopSession()
+    host.shutdown()
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func whatOneReadGivesGoesOnAsOneMessageAndNothingElseIsAsked() throws {
+    let paste = Data(("\u{1B}[200~" + String(repeating: "pasted é ", count: 4000) + "\u{1B}[201~").utf8)
+    let bench = try TypingBench(input: paste)
+    defer { bench.stop() }
+    bench.hangUp()
+    #expect(bench.typing.wait(timeout: .now() + 10) == .success)
+    #expect(bench.zmx.waitUntilClientLeaves())
+    #expect(bench.zmx.messages.value.filter { $0.tag == ZmxMessage.Tag.send }.map(\.payload) == [paste])
+    #expect(Set(bench.zmx.tags.value) == [ZmxMessage.Tag.send, ZmxMessage.Tag.info])
+    #expect(bench.shown() == Self.opened)
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func noMessageIsLongerThan64KB() throws {
+    let bench = try TypingBench()
+    defer { bench.stop() }
+    let long = Data((0..<300_000).map { UInt8(truncatingIfNeeded: $0 &* 31) })
+    bench.sendAndHangUp(long)
+    #expect(bench.typing.wait(timeout: .now() + 10) == .success)
+    #expect(bench.zmx.waitUntilClientLeaves())
+    let sent = bench.zmx.messages.value.filter { $0.tag == ZmxMessage.Tag.send }.map(\.payload)
+    #expect(sent.allSatisfy { (1...65_536).contains($0.count) }, "\(sent.map(\.count))")
+    #expect(sent.reduce(Data(), +) == long)
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func whatTheSessionPrintsIsTakenAndThrownAway() throws {
+    let printed = ZmxMessage(tag: ZmxMessage.Tag.output, payload: Data(repeating: 0x41, count: 99_999)).encoded()
+    let bench = try TypingBench(
+      input: Data("x".utf8), printing: (0..<40).reduce(Data()) { all, _ in all + printed })
+    defer { bench.stop() }
+    bench.hangUp()
+    #expect(bench.typing.wait(timeout: .now() + 20) == .success)
+    #expect(bench.zmx.messages.value.first == ZmxMessage(tag: ZmxMessage.Tag.send, payload: Data("x".utf8)))
+    #expect(bench.shown() == Self.opened)
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func nothingIsReadFromADeviceThatCannotBeToldTheSessionIsOpen() throws {
+    let bench = try TypingBench(input: Data("x".utf8), isListening: false)
+    defer { bench.stop() }
+    #expect(bench.typing.wait(timeout: .now() + 10) == .success)
+    #expect(bench.zmx.waitUntilClientLeaves())
+    #expect(bench.zmx.wasReached.value)
+    #expect(bench.zmx.tags.value.isEmpty)
+    #expect(bench.unread() == Data("x".utf8))
+  }
+}
+
+/// A typing session between two pipes and a zmx that only records.
+nonisolated private final class TypingBench {
+  let zmx: RecordingZmxServer
+  let typing = DispatchSemaphore(value: 0)
+  private let folder: String
+  private var input: [Int32] = [0, 0]
+  private var output: [Int32] = [0, 0]
+
+  init(input typed: Data = Data(), printing printed: Data = Data(), isListening: Bool = true) throws {
+    folder = "/tmp/kgt-\(UUID().uuidString.prefix(8))"
+    try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+    zmx = try RecordingZmxServer(path: folder + "/s", printing: printed)
+    try #require(pipe(&input) == 0 && pipe(&output) == 0)
+    _ = fcntl(output[1], F_SETNOSIGPIPE, 1)
+    _ = fcntl(input[1], F_SETNOSIGPIPE, 1)
+    if !isListening {
+      close(output[0])
+      output[0] = -1
+    }
+    Self.write(typed, to: input[1])
+    let (socketPath, reading, writing, typing) = (folder + "/s", input[0], output[1], typing)
+    Thread.detachNewThread {
+      var session = try? DeviceSessionTyping(socketPath: socketPath, input: reading, output: writing)
+      session?.run()
+      close(writing)
+      typing.signal()
+    }
+  }
+
+  func sendAndHangUp(_ data: Data) {
+    let keyboard = input[1]
+    input[1] = -1
+    Thread.detachNewThread {
+      Self.write(data, to: keyboard)
+      close(keyboard)
+    }
+  }
+
+  func hangUp() {
+    close(input[1])
+    input[1] = -1
+  }
+
+  func shown() -> Data { everything(in: output[0]) }
+
+  func unread() -> Data {
+    hangUp()
+    return everything(in: input[0])
+  }
+
+  func stop() {
+    for descriptor in [input[0], input[1], output[0]] where descriptor >= 0 { close(descriptor) }
+    try? FileManager.default.removeItem(atPath: folder)
+  }
+
+  private static func write(_ data: Data, to descriptor: Int32) {
+    var rest = data[...]
+    while !rest.isEmpty {
+      let count = rest.withUnsafeBytes { Darwin.write(descriptor, $0.baseAddress, $0.count) }
+      guard count > 0 else { return }
+      rest = rest.dropFirst(count)
+    }
+  }
+
+  private func everything(in descriptor: Int32) -> Data {
+    var all = Data()
+    var chunk = [UInt8](repeating: 0, count: 4096)
+    while true {
+      let count = chunk.withUnsafeMutableBytes { Darwin.read(descriptor, $0.baseAddress, $0.count) }
+      guard count > 0 else { return all }
+      all.append(contentsOf: chunk.prefix(count))
+    }
   }
 }

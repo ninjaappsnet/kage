@@ -54,7 +54,8 @@ nonisolated extension DeviceGateRequest {
   private var arguments: [String] {
     switch self {
     case .snapshot, .files: []
-    case .watch(let session), .chat(let session), .attach(let session): [session]
+    case .watch(let session), .chat(let session), .attach(let session), .type(let session): [session]
+    case .fit(let session, let rows, let columns): [session, String(rows), String(columns)]
     case .image(let format): [format.rawValue]
     case .startTab(let worktreeID, let tabID), .closeTab(let worktreeID, let tabID): [worktreeID, tabID.uuidString]
     case .newTab(let worktreeID, let tabID, let kind):
@@ -68,6 +69,12 @@ nonisolated extension DeviceGateRequest {
     case .pullRequest(let worktreeID, let number, let action): [worktreeID, String(number), action.rawValue]
     }
   }
+}
+
+/// What the Mac writes back to `kage1 type`: one byte, once. Nothing follows it.
+nonisolated enum DeviceTypingSignal: UInt8, Sendable {
+  /// The session takes input from now on; no input has been read before.
+  case opened = 1
 }
 
 nonisolated extension DeviceKey {

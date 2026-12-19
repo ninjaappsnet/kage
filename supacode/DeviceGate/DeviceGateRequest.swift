@@ -21,6 +21,7 @@ nonisolated enum DeviceGateRefusal: String, Error, Equatable, Sendable {
   case connectionNotRecorded
   case kageUnreadable
   case imageTooLarge
+  case sessionTooOld
   case failed
 
   var message: String {
@@ -38,6 +39,9 @@ nonisolated enum DeviceGateRefusal: String, Error, Equatable, Sendable {
     case .connectionNotRecorded: "This Mac couldn't record the connection, so it was refused."
     case .kageUnreadable: "Kage on this Mac couldn't answer the request."
     case .imageTooLarge: "The image is over 25 MB."
+    case .sessionTooOld:
+      "This session was started by an older Kage, so its size can't be changed from here. "
+        + "Close and open the tab again on the Mac."
     case .failed: "This Mac couldn't carry out the request."
     }
   }
@@ -70,6 +74,10 @@ nonisolated enum DeviceGateRequest: Equatable, Sendable {
   case chat(session: String)
   case files
   case attach(session: String)
+  /// Carries what is typed to the session and never changes its size. See ``DeviceTypingSignal``.
+  case type(session: String)
+  /// Gives the session this size, once. Rows and columns must lie in ``fittingSides``.
+  case fit(session: String, rows: Int, columns: Int)
   case image(DeviceImageFormat)
   case startTab(worktreeID: String, tabID: UUID)
   case closeTab(worktreeID: String, tabID: UUID)
@@ -80,6 +88,7 @@ nonisolated enum DeviceGateRequest: Equatable, Sendable {
 
   static let protocolWord = "kage1"
   static let longestCommand = 4096
+  static let fittingSides = 2...1000
 
   static func parse(_ command: String?) -> Result<DeviceGateRequest, DeviceGateRefusal> {
     guard let command, !command.isEmpty else { return .failure(.noCommand) }
@@ -105,6 +114,8 @@ nonisolated enum DeviceGateAction: String, Sendable, CaseIterable {
   case chat
   case files
   case attach
+  case type
+  case fit
   case image
   case startTab = "tab-start"
   case closeTab = "tab-close"
@@ -115,7 +126,7 @@ nonisolated enum DeviceGateAction: String, Sendable, CaseIterable {
   var neededAccess: DeviceAccess {
     switch self {
     case .snapshot, .watch, .chat, .files: .view
-    case .attach, .image, .startTab, .closeTab, .newTab, .readNotifications, .pullRequest: .typing
+    case .attach, .type, .fit, .image, .startTab, .closeTab, .newTab, .readNotifications, .pullRequest: .typing
     }
   }
 
@@ -126,6 +137,8 @@ nonisolated enum DeviceGateAction: String, Sendable, CaseIterable {
     case .watch: Self.session(arguments).map { .watch(session: $0) }
     case .chat: Self.session(arguments).map { .chat(session: $0) }
     case .attach: Self.session(arguments).map { .attach(session: $0) }
+    case .type: Self.session(arguments).map { .type(session: $0) }
+    case .fit: Self.fit(arguments)
     case .image: arguments.count == 1 ? DeviceImageFormat(rawValue: arguments[0]).map { .image($0) } : nil
     case .startTab: arguments.count == 2 ? Self.tab(arguments).map { .startTab(worktreeID: $0, tabID: $1) } : nil
     case .closeTab: arguments.count == 2 ? Self.tab(arguments).map { .closeTab(worktreeID: $0, tabID: $1) } : nil
@@ -142,6 +155,17 @@ nonisolated enum DeviceGateAction: String, Sendable, CaseIterable {
     let id = String(name.dropFirst(sessionPrefix.count))
     guard UUID(uuidString: id) != nil, id == id.lowercased() else { return nil }
     return name
+  }
+
+  private static func fit(_ arguments: [String]) -> DeviceGateRequest? {
+    let sides = arguments.dropFirst().compactMap(side)
+    guard arguments.count == 3, sides.count == 2 else { return nil }
+    return session([arguments[0]]).map { .fit(session: $0, rows: sides[0], columns: sides[1]) }
+  }
+
+  private static func side(_ word: String) -> Int? {
+    guard let side = Int(word), String(side) == word, DeviceGateRequest.fittingSides.contains(side) else { return nil }
+    return side
   }
 
   private static func tab(_ arguments: [String]) -> (String, UUID)? {
@@ -187,6 +211,8 @@ nonisolated extension DeviceGateRequest {
     case .chat: .chat
     case .files: .files
     case .attach: .attach
+    case .type: .type
+    case .fit: .fit
     case .image: .image
     case .startTab: .startTab
     case .closeTab: .closeTab
@@ -199,7 +225,9 @@ nonisolated extension DeviceGateRequest {
   var target: String? {
     switch self {
     case .snapshot, .files, .image: nil
-    case .watch(let session), .chat(let session), .attach(let session): session
+    case .watch(let session), .chat(let session), .attach(let session), .type(let session),
+      .fit(let session, _, _):
+      session
     case .startTab(let worktreeID, _), .closeTab(let worktreeID, _), .newTab(let worktreeID, _, _),
       .readNotifications(let worktreeID, _), .pullRequest(let worktreeID, _, _):
       worktreeID

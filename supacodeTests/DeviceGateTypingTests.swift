@@ -151,7 +151,7 @@ struct DeviceGateTypingTests {
     DeviceGateHost.session + "/", DeviceGateHost.session.uppercased(), "x" + DeviceGateHost.session,
     String(DeviceGateHost.session.dropFirst()),
   ])
-  func aNameLikeAListedSessionsCannotBeAttached(_ name: String) {
+  func aNameLikeAListedSessionsCannotBeAttachedTypedIntoOrFitted(_ name: String) {
     let snapshot = DeviceGateSnapshot(repositories: [
       DeviceGateSnapshot.Repository(
         rootPath: "/p",
@@ -160,11 +160,17 @@ struct DeviceGateTypingTests {
             id: "/p", path: "/p", tabs: [DeviceGateSnapshot.Tab(id: "1", zmxSession: DeviceGateHost.session)])
         ])
     ])
-    func plan(_ session: String) -> Result<DeviceGatePlan, DeviceGateRefusal> {
-      DeviceGatePolicy.plan(for: .attach(session: session), access: .typing, snapshot: snapshot)
+    func plan(_ request: DeviceGateRequest) -> Result<DeviceGatePlan, DeviceGateRefusal> {
+      DeviceGatePolicy.plan(for: request, access: .typing, snapshot: snapshot)
     }
-    #expect(plan(DeviceGateHost.session) == .success(.attach(session: DeviceGateHost.session)))
-    #expect(plan(name) == .failure(.unknownTarget))
+    let listed = DeviceGateHost.session
+    let size = DeviceTerminalSize(rows: 31, columns: 57)
+    #expect(plan(.attach(session: listed)) == .success(.attach(session: listed)))
+    #expect(plan(.type(session: listed)) == .success(.type(session: listed)))
+    #expect(plan(.fit(session: listed, rows: 31, columns: 57)) == .success(.fit(session: listed, size)))
+    #expect(plan(.attach(session: name)) == .failure(.unknownTarget))
+    #expect(plan(.type(session: name)) == .failure(.unknownTarget))
+    #expect(plan(.fit(session: name, rows: 31, columns: 57)) == .failure(.unknownTarget))
   }
 
   @Test(.timeLimit(.minutes(2)))
@@ -186,6 +192,55 @@ struct DeviceGateTypingTests {
     #expect(await attach.waits(for: DeviceGateRefusal.unknownTarget.message))
     #expect(await attach.exitStatus() == 77)
     #expect(try await host.sessionExists(DeviceGateHost.unlistedSession))
+  }
+
+  @Test(.timeLimit(.minutes(2)), arguments: ["type", "fit"])
+  func aRunningSessionKageDoesNotListCannotBeTypedIntoOrFitted(_ verb: String) async throws {
+    let host = try DeviceGateHost()
+    defer { host.shutdown() }
+    let device = try host.addDevice()
+    try await host.startSession(DeviceGateHost.unlistedSession)
+    let size = try await host.terminalSize(DeviceGateHost.unlistedSession)
+    let command = "kage1 \(verb) \(DeviceGateHost.unlistedSession)" + (verb == "fit" ? " 31 57" : "")
+    let run = try await host.gate(command, as: device, .typing, input: Data("INTRUDER\r".utf8))
+    #expect(run.status == 77 && run.output.isEmpty)
+    #expect(run.error.contains(DeviceGateRefusal.unknownTarget.message), "\(run.error)")
+    #expect(try host.logEntries().last?.action == verb)
+    #expect(try await host.terminalSize(DeviceGateHost.unlistedSession) == size)
+    #expect(try await !host.screen(DeviceGateHost.unlistedSession).contains("INTRUDER"))
+  }
+
+  @Test(.timeLimit(.minutes(2)))
+  func typingThroughATerminalIsRefusedBecauseItWouldChangeTheKeys() async throws {
+    let host = try DeviceGateHost()
+    let device = try host.addDevice()
+    let keys = try await host.startKeyRecorder()
+    let cli = try #require(Bundle.main.resourceURL?.appending(path: "bin/supacode"))
+    let typing = try DeviceGateTerminal(
+      cli, ["host", "gate", "--device", device.id.uuidString, "--access", "typing"],
+      window: TerminalWindow(rows: 31, columns: 57),
+      environment: host.processEnvironment(["SSH_ORIGINAL_COMMAND": "kage1 type \(DeviceGateHost.session)"]))
+    #expect(await typing.waits(for: DeviceGateRefusal.malformed.message))
+    #expect(await typing.exitStatus() == 77)
+    #expect(try await host.received("", in: keys))
+    await host.stopSession()
+    host.shutdown()
+  }
+
+  @Test(.timeLimit(.minutes(2)))
+  func typingIsLoggedWithoutWhatWasTyped() async throws {
+    let host = try DeviceGateHost()
+    let device = try host.addDevice()
+    let keys = try await host.startKeyRecorder()
+    let run = try await host.gate(
+      "kage1 type \(DeviceGateHost.session)", as: device, .typing, input: Data("TYPED-SECRET".utf8))
+    #expect(run.status == 0, "\(run.error)")
+    #expect(try await host.received("TYPED-SECRET", in: keys))
+    let last = try host.logEntries().last
+    #expect(last?.event == .action && last?.action == "type" && last?.target == DeviceGateHost.session)
+    #expect(try !host.logText().contains("SECRET"))
+    await host.stopSession()
+    host.shutdown()
   }
 
   @Test(.timeLimit(.minutes(2)))
