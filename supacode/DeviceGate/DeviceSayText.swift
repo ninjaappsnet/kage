@@ -75,10 +75,10 @@ nonisolated extension DeviceSayText {
     var units: Int
   }
 
-  /// The space in front keeps ! from starting a shell command, the one at the end keeps a backslash from turning
-  /// the Return into a line end.
+  /// The space in front keeps ! from starting a shell command. Without the one at the end a backslash turns the
+  /// Return into a line end, and after @ and a path the Return only closes Claude's list of files.
   var writes: [Data] {
-    var rest = Substring(" " + words + (words.hasSuffix("\\") ? " " : ""))
+    var rest = Substring(" " + words + " ")
     var writes = [Self.settingAside + Self.pasted(Self.piece(of: &rest, within: Self.first))]
     while !rest.isEmpty { writes.append(Self.pasted(Self.piece(of: &rest, within: Self.others))) }
     return writes
@@ -101,7 +101,14 @@ nonisolated extension DeviceSayText {
       let scalars = rest.unicodeScalars
       while end < rest.endIndex, fits(String(scalars[end])) { end = scalars.index(after: end) }
     }
+    if let image = rest[..<end].firstMatch(of: pathOfAnImage) { end = rest.index(before: image.range.upperBound) }
     defer { rest = rest[end...] }
     return rest[..<end]
+  }
+
+  /// Claude takes a pasted line of nothing but such paths out of the text and reads the images, so a piece ends
+  /// before the last letter of one.
+  private static var pathOfAnImage: Regex<Substring> {
+    /(?:^|[\s"'])\/[^\n]*?\.(?:png|jpe?g|gif|webp)(?=["'\s]*(?:$|\n|\s\/))/.ignoresCase()
   }
 }

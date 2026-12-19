@@ -52,6 +52,41 @@ struct DeviceGateSayTests {
     }
   }
 
+  @Test(.timeLimit(.minutes(2)), arguments: ["@FILE", "look at @FILE", "two\nlines @\"FILE\""])
+  func aMessageThatEndsInAFileIsSentByItsReturn(_ text: String) async throws {
+    try await talk { (claude, channel) async throws in
+      let name = text.contains("\"") ? "a file.txt" : "file.txt"
+      let message = text.replacing("FILE", with: try Self.picture(name, in: claude.host))
+      #expect(try await channel.say(message) == "typedAndReturned")
+      #expect(try await arrived([message], at: claude), "\(claude.draft)")
+    }
+  }
+
+  @Test(
+    .timeLimit(.minutes(2)),
+    arguments: [
+      "IMAGE", "Look:\nIMAGE\nthanks", "\"IMAGE\" 'IMAGE'", "IMAGE IMAGE", "IMAGE\nIMAGE\n\nIMAGE and more",
+      "Look: IMAGE",
+      "fourteen byte\n  IMAGE  \nok",
+    ])
+  func thePathOfAnImageStaysAmongTheWords(_ text: String) async throws {
+    try await talk { (claude, channel) async throws in
+      for name in ["a.png", "my picture.PNG", "wört.JpEg"] {
+        let message = text.replacing("IMAGE", with: try Self.picture(name, in: claude.host))
+        #expect(try await channel.say(message) == "typedAndReturned")
+        #expect(try await claude.host.eventually { claude.messages.count == 1 })
+        #expect(try await arrived([message], at: claude), "\(claude.messages)")
+        claude.forgetMessages()
+      }
+    }
+  }
+
+  private static func picture(_ name: String, in host: DeviceGateHost) throws -> String {
+    let file = host.root.appending(path: name)
+    try Data([0x89, 0x50, 0x4E, 0x47]).write(to: file)
+    return file.path(percentEncoded: false)
+  }
+
   @Test(.timeLimit(.minutes(2)))
   func aClaudeKageKnowsNothingOfGetsItsMessageToo() async throws {
     try await talk(isListed: false) { (claude, channel) async throws in
@@ -74,7 +109,9 @@ struct DeviceGateSayTests {
       #expect(try await arrived(["hello from the phone", "and again"], at: claude), "\(claude.messages)")
       #expect(claude.commands.isEmpty)
       if !draft.hasPrefix("!") {
-        #expect(claude.draft.trimmingCharacters(in: .whitespaces) == draft)
+        #expect(
+          try await claude.host.eventually { claude.draft.trimmingCharacters(in: .whitespaces) == draft },
+          "\(claude.draft)")
       }
     }
   }

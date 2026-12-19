@@ -7,5 +7,5 @@ supacode/DeviceGate/DeviceSay.swift	^  private func answer\(	114140901db4f954598
 supacode/DeviceGate/DeviceSay.swift	^  private func catchUp\(	90fd115a7ee6cc59ac41f8457954409a19da5b845e94e0837510507c5b29a3cb
 supacode/DeviceGate/DeviceSay.swift	^  private func readSession\(	19e938a58646ab5ba3d0f6824e52b29354c3938a9ea8d40ee4314fa4459f1f08
 supacode/DeviceGate/DeviceSayTurn.swift	^  func begin\(	febef56c976cc93865890aac9017ba90b8a379be18bb6d74a48d8eab39f4eaf5
-supacode/DeviceGate/DeviceSayText.swift	^nonisolated extension DeviceSayText	d8da9f35da422bca90d9041844d4ff682db833dde4e1eb6dd8ca897b634bbbba
+supacode/DeviceGate/DeviceSayText.swift	^nonisolated extension DeviceSayText	2f8008ec1cfbffe70250c00a60dcd6207aa953bb0fecaa91719837dab579f70f
 supacode/DeviceGate/SessionKeyboard.swift	^nonisolated struct SessionKeyboard	7009e1eacb4c53912e34dc6f9b989ec181b6197a1beede08841bd64d54ca001a

@@ -62,6 +62,7 @@ struct TalkingClaude {
   }
 
   var messages: [String] { kept("messages") }
+  func forgetMessages() { try? Data().write(to: folder.appending(path: "messages")) }
   var commands: [String] { kept("commands") }
   var answers: [String] { kept("answers") }
   var draft: String { kept("draft").last ?? "" }
@@ -82,6 +83,7 @@ struct TalkingClaude {
     $| = 1;
     my ($folder, $session, $other, @told) = @ARGV;
     my ($box, $bang, $stash, $pieces, $paste, $status, $pause, %at) = ('', 0, undef, 0, undef, 'idle', 0);
+    my ($images, $closed) = (0, 0);
     for (@told) {
       my ($name, $value) = split /=/, $_, 2;
       $box = pack 'H*', $value if $name eq 'draft';
@@ -126,14 +128,30 @@ struct TalkingClaude {
     );
     sub happens { my $event = delete $at{shift()}; $events{$event}->() if $event }
 
+    sub is_image {
+      my $path = shift; $path =~ s/^["'\s]+|["'\s]+$//g;
+      return 0 if $path !~ m{^/.*\.(png|jpe?g|gif)$}i;
+      open my $file, '<', $path or return 0; read $file, my $start, 4; return $start eq "\x89PNG";
+    }
+    sub with_images_read {
+      my ($names, @lines) = ('');
+      for my $line (split /\n/, shift, -1) {
+        my @paths = grep { /\S/ } split m{ (?=/)}, $line;
+        if (@paths and !grep { !is_image($_) } @paths) { $names .= '[Image #' . ++$images . '] ' for @paths }
+        else { push @lines, $line }
+      }
+      return $names . join "\n", @lines;
+    }
+    sub suggests_a_file { return $box =~ m{(?:^|\s)@(?:"(/.+)"|(/\S+))\z} && -e ($1 // $2) }
     sub pasted {
-      my $text = shift; $text =~ s/\r\n?/\n/g;
+      my $text = shift; $text =~ s/\r\n?/\n/g; $text = with_images_read($text); $closed = 0;
       my $length = length(decode('UTF-8', $text));
       $text = "<pasted_content>$text</pasted_content>" if $length > 800 or ($text =~ tr/\n//) > 2;
       if ($status eq 'waiting') { keep('answers', $text) } else { $box .= $text }
       $pieces++; keep('draft', $box);
     }
     sub submit {
+      if (suggests_a_file() and !$closed) { $closed = 1; return }
       if ($bang) { keep('commands', $box) }
       elsif ($box !~ /\S/) { return }
       elsif ($box =~ s/\\$/\n/) { return }

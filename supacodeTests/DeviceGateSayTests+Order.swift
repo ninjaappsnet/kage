@@ -121,6 +121,7 @@ extension DeviceGateSayTests {
       "x", "👩‍👩‍👧‍👦 first", String(repeating: "漢", count: 4000), String(repeating: "a\u{301}", count: 3000),
       "e" + String(repeating: "\u{301}", count: 2000), String(repeating: "\n", count: 98) + "x",
       "a" + String(repeating: "\n", count: 98) + "b", "\\", String(repeating: "word ", count: 2999),
+      "/a.png", "/tmp/a.png /b.jpeg\n\"/c c.GIF\"\n\nx /d.webp", String(repeating: "/a/b c.png\n", count: 99) + "z",
     ]
 
   @Test(arguments: anyTexts)
@@ -139,7 +140,7 @@ extension DeviceGateSayTests {
       #expect(pasted.unicodeScalars.count { $0 == "\n" } <= 2)
       typed.unicodeScalars.append(contentsOf: pasted.unicodeScalars)
     }
-    #expect(Array(typed.utf8) == Array((" " + words + (words.hasSuffix("\\") ? " " : "")).utf8))
+    #expect(Array(typed.utf8) == Array((" " + words + " ").utf8))
   }
 
   @Test func reportsAreFoundHoweverTheOutputIsCut() {
