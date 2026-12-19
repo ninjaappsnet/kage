@@ -46,4 +46,30 @@ extension ChatFeatureTests {
     #expect(ChatTool("SomethingNew").title == "SomethingNew")
     #expect(ChatTool("mcp__").title == "mcp__")
   }
+
+  @Test
+  func whatClaudeAsksIsReadFromTheStepsInput() {
+    let input = """
+      {"questions": [{"header": "Date", "question": "Today or Monday?", "multiSelect": false,
+        "options": [{"label": "Today", "description": "Ships before the weekend"}, {"label": "Monday"}]},
+        {"question": "Which name?"}]}
+      """
+    #expect(
+      ChatAsk(tool: "AskUserQuestion", input: input)
+        == .questions([
+          .init(
+            question: "Today or Monday?",
+            options: [.init(label: "Today", description: "Ships before the weekend"), .init(label: "Monday")]),
+          .init(question: "Which name?"),
+        ]))
+    #expect(ChatAsk(tool: "ExitPlanMode", input: #"{"plan": "**Plan**\n1. Tag"}"#) == .plan("**Plan**\n1. Tag"))
+  }
+
+  @Test(arguments: [
+    ("AskUserQuestion", #"{"questions": [{"question": "Today or"#), ("AskUserQuestion", #"{"questions": []}"#),
+    ("AskUserQuestion", "{}"), ("ExitPlanMode", "{}"), ("Bash", #"{"plan": "x"}"#),
+  ])
+  func anInputThatAsksNothingReadableIsLeftAsItIs(tool: String, input: String) {
+    #expect(ChatAsk(tool: tool, input: input) == nil)
+  }
 }

@@ -91,6 +91,8 @@ private struct ChatStepDetails: View {
         }
         if let diff = details.diff {
           ChatDiff(lines: diff)
+        } else if let ask = ChatAsk(tool: step.name, input: details.input) {
+          ChatAskView(ask: ask)
         } else if !details.input.isEmpty {
           ChatCode(code: details.input)
         }
