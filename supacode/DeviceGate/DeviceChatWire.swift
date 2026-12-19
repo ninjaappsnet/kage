@@ -21,6 +21,15 @@ nonisolated struct DeviceChatPage: Codable, Equatable, Sendable {
   var from: Int64
   var upTo: Int64
   var entries: [DeviceChatEntry]
+  /// Tells the row that ends at ``upTo`` from any other; nil in older pages and while the file holds no row.
+  var mark: String?
+}
+
+/// The last row a device has of a conversation. Where it still stands, so does every row before it.
+nonisolated struct DeviceChatLastRow: Hashable, Sendable {
+  var conversation: String
+  var upTo: Int64
+  var mark: String
 }
 
 nonisolated struct DeviceChatDetails: Codable, Equatable, Sendable {
