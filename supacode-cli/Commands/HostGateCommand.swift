@@ -192,11 +192,12 @@ nonisolated struct DeviceGate {
   }
 
   private func chat(
-    _ session: String, _ processID: pid_t, _ lastRow: DeviceChatLastRow?, log: DeviceGateLog
+    _ session: String, _ processID: pid_t?, _ lastRow: DeviceChatLastRow?, log: DeviceGateLog
   ) throws -> Int32 {
-    guard let claude = ClaudeProcess(processID, session: session, home: paths.home) else {
-      throw DeviceGateRefusal.unknownTarget
-    }
+    guard
+      let claude = ClaudeProcess.running(
+        in: session, reported: processID, socket: sessionPath(session), home: paths.home)
+    else { throw DeviceGateRefusal.unknownTarget }
     let action = DeviceGateAction.chat.rawValue
     var chat = DeviceChat(
       isRunning: { claude.identity.isRunning }, lookup: ClaudeConversationLookup(claude), lastRow: lastRow,

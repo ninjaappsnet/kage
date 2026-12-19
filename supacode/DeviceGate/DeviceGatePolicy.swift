@@ -32,6 +32,10 @@ nonisolated struct DeviceGateSnapshot: Decodable, Equatable, Sendable {
     var processID: Int32?
   }
 
+  nonisolated struct Claude: Equatable, Sendable {
+    var processID: Int32?
+  }
+
   nonisolated struct Identified: Decodable, Equatable, Sendable {
     var id: String
   }
@@ -52,9 +56,10 @@ nonisolated struct DeviceGateSnapshot: Decodable, Equatable, Sendable {
     repositories.lazy.flatMap(\.worktrees).first { $0.id == id }
   }
 
-  func claudeProcess(in session: String) -> Int32? {
-    repositories.lazy.flatMap(\.worktrees).flatMap(\.tabs).first { $0.zmxSession == session }?
-      .agents?.lazy.filter { $0.kind == "claude" }.compactMap(\.processID).first { $0 > 1 }
+  func claude(in session: String) -> Claude? {
+    let tab = repositories.lazy.flatMap(\.worktrees).flatMap(\.tabs).first { $0.zmxSession == session }
+    guard let claudes = tab?.agents?.filter({ $0.kind == "claude" }), !claudes.isEmpty else { return nil }
+    return Claude(processID: claudes.compactMap(\.processID).first { $0 > 1 })
   }
 
   func hasSession(_ name: String) -> Bool {
@@ -65,7 +70,7 @@ nonisolated struct DeviceGateSnapshot: Decodable, Equatable, Sendable {
 nonisolated enum DeviceGatePlan: Equatable, Sendable {
   case printSnapshot
   case watch(session: String)
-  case chat(session: String, processID: Int32, lastRow: DeviceChatLastRow? = nil)
+  case chat(session: String, processID: Int32?, lastRow: DeviceChatLastRow? = nil)
   case serveFiles
   case attach(session: String)
   case saveImage(DeviceImageFormat)
@@ -96,7 +101,7 @@ nonisolated enum DeviceGatePolicy {
       case .image(let format): .saveImage(format)
       case .watch(let session): snapshot.hasSession(session) ? .watch(session: session) : nil
       case .chat(let session, let lastRow):
-        snapshot.claudeProcess(in: session).map { .chat(session: session, processID: $0, lastRow: lastRow) }
+        snapshot.claude(in: session).map { .chat(session: session, processID: $0.processID, lastRow: lastRow) }
       case .attach(let session): snapshot.hasSession(session) ? .attach(session: session) : nil
       case .startTab(let worktreeID, let tabID): tab("start", worktreeID, tabID, snapshot)
       case .closeTab(let worktreeID, let tabID): tab("close", worktreeID, tabID, snapshot)
