@@ -71,8 +71,7 @@ struct ClaudeProcessTests {
   @Test func everyInstallationOfClaudeCodeIsClaude() {
     for (arguments, executable) in [
       (["/Users/a/.local/bin/claude", "--resume"], "/Users/a/.local/bin/claude"),
-      (["claude", ""], "/opt/homebrew/bin/node"),
-      (["node", "/opt/lib/node_modules/@anthropic-ai/claude-code/cli.js"], "/opt/homebrew/bin/node"),
+      (["claude"], "/opt/homebrew/bin/claude"),
     ] {
       #expect(Self.find(Row(pid: 20, arguments: arguments, executable: executable)) == 20, "\(arguments)")
     }
@@ -83,6 +82,10 @@ struct ClaudeProcessTests {
       (["claude"], "/usr/bin/python3"), (["claude"], "/Users/a/bin/claudette"), (["claude"], ""),
       (["vim", "claude"], "/Users/a/.local/bin/claude"), (["/Users/a/claude/vim"], "/Users/a/claude/vim"),
       (["node", "/Users/a/claude-code/cli.js"], "/Users/a/bin/other"),
+      (["claude", "/Users/a/claude-code-router/cli.js"], "/opt/homebrew/bin/node"),
+      (["claude", ""], "/opt/homebrew/bin/node"), (["claude"], "/Users/a/.bun/bin/bun"),
+      (["node", "/opt/lib/node_modules/@anthropic-ai/claude-code/cli.js"], "/opt/homebrew/bin/node"),
+      (["claude", "", "/Users/a/server.js"], "/Users/a/.bun/bin/bun"),
     ] {
       #expect(Self.find(Row(pid: 20, arguments: arguments, executable: executable)) == nil, "\(arguments)")
     }
