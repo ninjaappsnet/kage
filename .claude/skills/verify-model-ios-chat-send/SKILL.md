@@ -1,0 +1,59 @@
+---
+name: verify-model-ios-chat-send
+description: Model-checks sending a message from the iOS app's chat to Claude (the looks before each write, the pieces and the Return, dropped channels, prompts, /clear, Claude ending, what the app says about a message) with TLA+, and checks the model still matches the code. Run it after changing the gate's kage1 say loop, its look, how keys reach the session, or how the app follows a sent message.
+---
+
+# Verify the chat sending model
+
+The model was made before the code (contract ios-chat-send, 2026-12-19). `covers.tsv` is empty until that code exists, so the drift check passes whatever changes. Whoever confirms the finished code against the model lists its regions there, runs `drift.sh record` and removes this paragraph.
+
+## Properties
+
+- **AtMostOncePerTap.** Harm: Claude gets a message twice for one tap.
+- **NothingRunsInTheShell.** Harm: the phone's words run as a command, because Claude ended or was stopped and the shell took text and Return.
+- **ReturnOnlyMeetsWhatShowedAfterTheLastLook.** Harm: the Return answers a question or allows a tool though the Mac could have known of it. The one order left: the prompt opens after the whole text was taken, and the first sign a look can read (a tool reported to Kage, or the state file) comes after the last look.
+- **NothingIsTypedAgainstASign.** Harm: words land in a shell, a prompt or another conversation though the look before could have known.
+- **NothingJoinsAMessage.** Harm: Claude reads two messages, or a draft from the Mac and a message, as one.
+- **ShownIsInTheConversation.** Harm: the app says a message arrived that is not there. Two equal messages need two rows.
+- **BackMeansNothingWasTyped.** Harm: the text is offered again although Claude may have it.
+- **AnOutcomeStays** (an action property). Harm: "shown" or "back in the box" changes after the person has read it.
+- **ACalmClaudeGetsIt.** Harm: a message to a Claude that does nothing else never arrives, or never shows. Once nothing can move any more, every message is shown.
+
+## Run
+
+```sh
+sh formal/ios-chat-send/tlc.sh formal/ios-chat-send/Send.tla formal/ios-chat-send/Send.cfg \
+  && sh formal/ios-chat-send/drift.sh check formal/ios-chat-send/covers.tsv
+```
+
+Exit 0: the properties hold in the model and the covered code is unchanged since the model was last confirmed. TLC exit 1 prints a counterexample; drift exit 3 means covered code changed. On 2026-12-19 a run took three and a half minutes on 14 cores (40,869,026 distinct states).
+
+The windows that are left must stay visible. Each of these is violated on purpose, and "the order is gone" means the model no longer reaches it:
+
+```sh
+t="$(mktemp -d)"
+for w in NoPromptTakesTheReturn NoPromptIsOpenAtTheLastLook NoReturnIsTakenInAnotherConversation NoMessageWaitsIntoAnotherConversation; do
+  { cat formal/ios-chat-send/Windows.cfg; echo "INVARIANT $w"; } > "$t/$w.cfg"
+  sh formal/ios-chat-send/tlc.sh formal/ios-chat-send/Send.tla "$t/$w.cfg" | grep -o "Invariant $w is violated" || echo "$w: the order is gone"
+done
+```
+
+## Bounds and assumptions
+
+Two messages with equal or different texts, two pieces each, two channels, two prompts or tools, two changes of conversation between two conversations, two Claude processes. Leaving out any constant in `Guards` breaks a property, with one exception: `ids` and `sendsOnce` guard the same thing, and only leaving out both does.
+
+- A tool reported to Kage counts as recent until its prompt shows in the state file or it runs without one. Measured, that takes at most 59 of the 250 ms. A slower hook beside Kage's, or a classifier after the hooks, breaks this assumption, and then only the state file warns.
+- Taken means that Claude has applied the keys. The gate can only see that they were read, so its pause before the next look must cover the rest (a write took effect within 22 ms) and the 4 ms by which the state file follows a prompt. The pause itself is not measured.
+- A look is one step, the write after it another. This holds only if nothing is awaited after Kage's answer.
+- What takes a person longer than the gate needs between two looks (answering a prompt, starting or resuming Claude, typing at the Mac) happens only while no message is half typed.
+- Ctrl+S sets aside what stands in the prompt, and in an empty prompt brings back what was set aside. That /clear keeps the prompt's text and the queue is assumed, not measured.
+- Sending an unknown message again is a new message, and the model keeps the old one open too. The app has to replace it, or the new row is credited to the old one.
+- A dropped connection, another tab and a locked app are one step, `Leaves`. Left out: a leftover ! and commands, the length of a text, the same text typed at the Mac by hand, and the reasons the app shows.
+
+## When the drift check fails
+
+Read the changed regions, update the model if the behaviour changed (formal-verify skill, maintain branch), run TLC, and only then run `drift.sh record` on the same file from the repository root. Never record to make the check pass without reading the change.
+
+## Real bug or modelling error
+
+Replay the counterexample step by step against the gate's loop and the app's reducer. An order they, Claude or a person can't produce is a model error: fix the model. Otherwise it is a real bug: report the steps and the harm; don't change product code unless asked.
