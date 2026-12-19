@@ -54,6 +54,14 @@ struct ClaudeProcessTests {
     #expect(Self.find(Row(pid: 20, parent: Self.daemon), foreground: 20) == 20, "the session runs nothing but Claude")
   }
 
+  @Test(arguments: ["/Users/a/claude-code-router/cli.js", "/Users/a/my-claude-code-app/server.js"])
+  func aNodeProgramWithClaudeCodeInItsPathIsNotClaude(_ script: String) {
+    let node = Row(pid: 19, arguments: ["node", script], executable: "/opt/homebrew/bin/node")
+    #expect(Self.find(node, foreground: 19) == nil)
+    #expect(Self.find(node, Row(pid: 20, parent: 19), foreground: 19) == 20, "the program started Claude")
+    #expect(Self.find(node, Self.found, foreground: 19) == 20, "the program is in front of Claude")
+  }
+
   @Test func theTabsShellCanBelongToMacOSsLogin() {
     let login = Row(pid: 12, parent: Self.daemon, user: 0, arguments: ["login"], executable: "/usr/bin/login")
     let zsh = Row(pid: 13, parent: 12, arguments: ["-/bin/zsh"], executable: "/bin/zsh", surface: nil)

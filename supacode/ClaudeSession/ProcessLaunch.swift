@@ -54,11 +54,13 @@ nonisolated struct ProcessLaunch: Equatable, Sendable {
   }
 
   /// The arguments after the program when this runs Claude Code (the native
-  /// `claude` binary, or `node …/claude-code/cli.js`); nil for any other process.
+  /// `claude` binary, or `node …/@anthropic-ai/claude-code/cli.js`); nil for any other process.
   var claudeArguments: [String]? {
     guard let program = arguments.first else { return nil }
     if Self.basename(program) == "claude" { return Array(arguments.dropFirst()) }
-    if ["node", "bun"].contains(Self.basename(program)), arguments.count > 1, arguments[1].contains("claude-code") {
+    if ["node", "bun"].contains(Self.basename(program)), arguments.count > 1,
+      arguments[1].contains("/@anthropic-ai/claude-code/")
+    {
       return Array(arguments.dropFirst(2))
     }
     return nil
