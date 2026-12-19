@@ -450,7 +450,7 @@ extension DeviceNamedFilesTests {
     host.lists(nil)
     #expect(try await named.read(asked)?.error?.code == .permission)
     host.lists(claude.pid)
-    claude.process.terminate()
+    claude.end()
     #expect(try await host.eventually { ProcessIdentity.of(claude.pid) == nil })
     #expect(try await named.read(asked)?.error?.code == .permission)
     host.answersSnapshot.setValue(false)

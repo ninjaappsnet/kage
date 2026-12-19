@@ -11,10 +11,8 @@ struct FakeClaude {
   nonisolated static let first = "AAAAAAAA-0000-4000-8000-000000000001"
   nonisolated static let second = "AAAAAAAA-0000-4000-8000-000000000002"
 
-  let process: Process
+  let pid: pid_t
   let folder: URL
-
-  var pid: pid_t { process.processIdentifier }
 
   static func start(
     in host: DeviceGateHost, session: String = DeviceGateHost.session, program: String = "claude",
@@ -25,14 +23,8 @@ struct FakeClaude {
     for name in ["sessions", "projects/-tmp-project", "projects/-tmp-other"] {
       try FileManager.default.createDirectory(at: config.appending(path: name), withIntermediateDirectories: true)
     }
-    let copy = host.root.appending(path: "bin-\(UUID().uuidString.prefix(8))/" + program)
-    try FileManager.default.createDirectory(at: copy.deletingLastPathComponent(), withIntermediateDirectories: true)
-    try FileManager.default.copyItem(at: URL(filePath: "/bin/sleep"), to: copy)
-    let signed = try await host.run(
-      URL(filePath: "/usr/bin/codesign"), ["--force", "--sign", "-", copy.path(percentEncoded: false)])
-    try #require(signed.status == 0, "\(signed.error)")
     let process = Process()
-    process.executableURL = copy
+    process.executableURL = try await host.program(program)
     process.arguments = ["600"]
     var variables = ["SUPACODE_SURFACE_ID": String(session.dropFirst("supa-".count)).uppercased()]
     if folder != nil { variables["CLAUDE_CONFIG_DIR"] = config.path(percentEncoded: false) }
@@ -42,8 +34,10 @@ struct FakeClaude {
     process.standardError = FileHandle.nullDevice
     try process.run()
     host.sessionProcesses.withValue { $0 += [ProcessIdentity.of(process.processIdentifier)].compactMap { $0 } }
-    return FakeClaude(process: process, folder: config)
+    return FakeClaude(pid: process.processIdentifier, folder: config)
   }
+
+  func end() { kill(pid, SIGTERM) }
 
   func isIn(_ sessionID: String, startedAt: Date = .now) throws {
     let json: [String: Any] = [
@@ -72,6 +66,11 @@ struct FakeClaude {
 }
 
 extension DeviceGateHost {
+  func program(_ name: String = "claude", copying original: String = "/bin/sleep") async throws -> URL {
+    try await SignedPrograms.shared.link(
+      named: name, to: URL(filePath: original), in: root.appending(path: "bin-\(UUID().uuidString.prefix(8))"))
+  }
+
   func lists(_ claude: pid_t?, kind: String = "claude", in session: String = DeviceGateHost.session) {
     listed.withValue { snapshot in
       for index in snapshot.repositories[0].worktrees[0].tabs.indices
@@ -83,13 +82,16 @@ extension DeviceGateHost {
     }
   }
 
-  func chat(_ device: PairedDevice, _ access: DeviceAccess = .view, in session: String = DeviceGateHost.session) throws
-    -> DeviceGateStream
-  {
+  func chat(
+    _ device: PairedDevice, _ access: DeviceAccess = .view, in session: String = DeviceGateHost.session,
+    lastRow: DeviceChatLastRow? = nil
+  ) throws -> DeviceGateStream {
     let cli = try #require(Bundle.main.resourceURL?.appending(path: "bin/supacode"))
     return try DeviceGateStream(
       cli, ["host", "gate", "--device", device.id.uuidString, "--access", access.rawValue],
-      environment: processEnvironment(["SSH_ORIGINAL_COMMAND": "kage1 chat \(session)"]))
+      environment: processEnvironment([
+        "SSH_ORIGINAL_COMMAND": DeviceGateRequest.chat(session: session, lastRow: lastRow).command
+      ]))
   }
 }
 

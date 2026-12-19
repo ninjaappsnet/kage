@@ -112,6 +112,60 @@ struct ChatFeatureTests {
   }
 
   @Test
+  func theMacIsToldWhichMessageTheChatHasLast() async {
+    let talk = ChatPages.talk(8)
+    let phone = PhoneWithMac()
+    await phone.openChat(showing: talk.page(3...4))
+    #expect(phone.mac.allChats.map(\.lastRow) == [nil])
+    await phone.theMac { $0.sendChat(.added(talk.page(5...6))) }
+    await phone.send(.chat(.olderWanted))
+    await phone.theMac { $0.sendChat(.older(talk.page(1...2))) }
+    #expect(phone.chatTexts.count == 6)
+    await phone.dropAndClose()
+    await phone.reconnect()
+    let last = DeviceChatLastRow(conversation: "first", upTo: 60, mark: talk.mark(6))
+    #expect(phone.mac.allChats.map(\.lastRow) == [nil, last])
+
+    await phone.theMac { $0.endChats(throwing: KageSSHError.closed) }
+    await phone.nextSnapshot(.withClaude())
+    #expect(phone.mac.allChats.map(\.lastRow) == [nil, last, last], "forgot it on a channel that brought nothing")
+    await phone.theMac { $0.sendChat(.opened(talk.page(6...8))) }
+    #expect(phone.chatTexts == (1...8).map { "first \($0)" })
+    await phone.send(.viewed(.tab(MacSnapshot.secondTab)))
+    #expect(phone.mac.allChats.last?.lastRow == nil, "names a message of another tab")
+  }
+
+  @Test
+  func messagesClaudeCutWhileTheAppWasAwayAreGoneAndOlderOnesStillLoad() async {
+    let next = ChatPages.talk(7, conversation: "first, cut")
+    let phone = PhoneWithMac()
+    await phone.openChat(showing: ChatPages.talk(5).page(2...5))
+    await phone.dropAndClose()
+    await phone.reconnect()
+    await phone.theMac { $0.sendChat(.opened(next.page(6...7))) }
+    #expect(phone.chatTexts == ["first, cut 6", "first, cut 7"], "messages that were cut stay")
+    #expect(phone.chat.hasOlder)
+    await phone.send(.chat(.olderWanted))
+    #expect(phone.chatAsks == [.older(conversation: "first, cut", before: 50)])
+    await phone.theMac { $0.sendChat(.older(next.page(1...5))) }
+    #expect(phone.chatTexts == (1...7).map { "first, cut \($0)" })
+  }
+
+  @Test(arguments: [
+    (from: 1, shows: 1...8), (from: 3, shows: 2...8), (from: 5, shows: 2...8), (from: 6, shows: 6...8),
+  ])
+  func afterADropTheShownMessagesStayUnlessOneIsMissingBeforeTheNewOnes(from: Int, shows: ClosedRange<Int>) async {
+    let talk = ChatPages.talk(8)
+    let phone = PhoneWithMac()
+    await phone.openChat(showing: talk.page(2...4))
+    await phone.dropAndClose()
+    await phone.reconnect()
+    await phone.theMac { $0.sendChat(.opened(talk.page(from...8))) }
+    #expect(phone.chatTexts == shows.map { "first \($0)" })
+    #expect(phone.state.chat.rows?.from == Int64(shows.lowerBound - 1) * ChatPages.rowLength)
+  }
+
+  @Test
   func afterADropMessagesThatLeaveAGapReplaceTheShownOnes() async {
     let talk = ChatPages.talk(8)
     let phone = PhoneWithMac()

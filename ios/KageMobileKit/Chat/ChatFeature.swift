@@ -142,7 +142,7 @@ public struct ChatFeature {
     else { return .none }
     state.channelsOpened += 1
     state.endedAfterSnapshot = nil
-    let channel = Channel(number: state.channelsOpened, session: session, chat: link.chat(session))
+    let channel = Channel(number: state.channelsOpened, session: session, chat: link.chat(session, state.rows?.lastRow))
     state.channel = channel
     return .run { send in
       for try await frame in channel.chat.frames {

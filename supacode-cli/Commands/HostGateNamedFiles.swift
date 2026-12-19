@@ -2,8 +2,8 @@ import Darwin
 import Foundation
 
 nonisolated extension DeviceGate {
-  func serveNamedFiles(_ session: String, _ processID: pid_t, log: DeviceGateLog) throws -> Int32 {
-    guard ClaudeProcess(processID, session: session, home: paths.home) != nil else {
+  func serveNamedFiles(_ session: String, _ processID: pid_t?, log: DeviceGateLog) throws -> Int32 {
+    guard processID.flatMap({ ClaudeProcess($0, session: session, home: paths.home) }) != nil else {
       throw DeviceGateRefusal.unknownTarget
     }
     var lines = DeviceRequestLines(input: STDIN_FILENO, longest: DeviceNamedFilesRequest.longestLine)
@@ -44,7 +44,8 @@ nonisolated extension DeviceGate {
     guard
       case .success(.serveNamedFiles(_, let processID)) = DeviceGatePolicy.plan(
         for: .named(session: session), access: access, snapshot: snapshot),
-      let claude = ClaudeProcess(processID, session: session, home: paths.home), let sessionID = claude.sessionID
+      let claude = processID.flatMap({ ClaudeProcess($0, session: session, home: paths.home) }),
+      let sessionID = claude.sessionID
     else { throw DeviceGateRefusal.unknownTarget }
     let file: ClaudeConversationFile?
     switch ClaudeConversationFolder(projects: claude.folder + "/projects").conversation(sessionID) {

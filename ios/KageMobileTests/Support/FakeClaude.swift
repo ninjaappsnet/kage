@@ -61,6 +61,16 @@ final class FakeClaude {
     return { try self.append(line.suffix(line.count - line.count / 2)) }
   }
 
+  /// A rewind: cuts the end of the file off, after the rows given.
+  func cut(keeping rows: Int) throws {
+    let handle = try FileHandle(forUpdating: file)
+    defer { try? handle.close() }
+    let data = try handle.readToEnd() ?? Data()
+    let ends = data.indices.filter { data[$0] == UInt8(ascii: "\n") }.map { UInt64($0 + 1) }
+    try #require(rows > 0 && rows < ends.count)
+    try handle.truncate(atOffset: ends[rows - 1])
+  }
+
   func startConversation() throws {
     conversation = UUID()
     try tellSession()
@@ -96,8 +106,9 @@ final class FakeClaude {
     return try JSONSerialization.data(withJSONObject: fields, options: .withoutEscapingSlashes) + Data("\n".utf8)
   }
 
+  private var file: URL { config.appending(path: "projects/-app/\(conversation.uuidString.lowercased()).jsonl") }
+
   private func append(_ bytes: Data) throws {
-    let file = config.appending(path: "projects/-app/\(conversation.uuidString.lowercased()).jsonl")
     if !FileManager.default.fileExists(atPath: file.path) { try Data().write(to: file) }
     let handle = try FileHandle(forWritingTo: file)
     defer { try? handle.close() }

@@ -101,6 +101,28 @@ extension ClaudeConversationTests {
     #expect(rows.entries.map(\.kind) == [.assistant(text: "second")])
   }
 
+  @Test func aMarkTellsTheRowThatEndsAtAPlaceFromAnyOther() throws {
+    let filler = String(repeating: "x", count: 3000)
+    let rows = [ClaudeRow.says("one"), ClaudeRow.says("two"), ClaudeRow.says(filler), ClaudeRow.says("last")]
+    let fixture = try ConversationFixture(rows[0], rows[1], rows[2], rows[3])
+    let reader = try fixture.reader(chunk: 100)
+    let ends = rows.indices.map { Int64(rows[...$0].map(\.count).reduce(0, +)) }
+    let marks = try ends.map { try #require(reader.mark(at: $0)) }
+    #expect(Set(marks).count == 4)
+    #expect(marks.allSatisfy { $0.count == 64 && $0.allSatisfy { $0.isHexDigit && !$0.isUppercase } })
+    #expect(try ends.map { try fixture.reader(chunk: 1 << 20).mark(at: $0) } == marks)
+    for end in [0, -1, 1, ends[0] - 1, ends[0] + 1, ends[3] + 1, .max, .min] { #expect(reader.mark(at: end) == nil) }
+
+    func mark(_ rows: Data...) throws -> String? {
+      let data = rows.reduce(Data(), +)
+      return try ConversationFixture(data).reader().mark(at: Int64(data.count))
+    }
+    #expect(try mark(rows[0], rows[1]) == marks[1])
+    #expect(try mark(ClaudeRow.says("ONE"), rows[1]) != marks[1], "a short row alone says too little")
+    #expect(try mark(ClaudeRow.says("ONE"), rows[1], rows[2]) == marks[2], "a long row says enough")
+    #expect(try mark(rows[0], rows[1], ClaudeRow.says("y" + filler.dropFirst())) != marks[2])
+  }
+
   @Test func newRowsComeInPiecesWithoutAGap() throws {
     var random = SeededGenerator(state: 7)
     let data = Self.conversation(90, &random)

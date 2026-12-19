@@ -23,6 +23,7 @@ final class ScriptedMac: Sendable {
   struct Chat {
     var number: Int
     var session: String
+    var lastRow: DeviceChatLastRow?
     var frames: AsyncThrowingStream<DeviceChatFrame, any Error>.Continuation
     var asks: [DeviceChatAsk] = []
     var isOver = false
@@ -235,7 +236,7 @@ final class ScriptedMac: Sendable {
     MacLink(
       run: { request in try await self.run(request, on: id) },
       watch: { session in self.watch(session, on: id) },
-      chat: { session in self.chat(session, on: id) },
+      chat: { session, lastRow in self.chat(session, lastRow, on: id) },
       close: {
         self.script.withLock { script in
           script.calls += 1
@@ -293,14 +294,15 @@ final class ScriptedMac: Sendable {
     }
   }
 
-  private func chat(_ session: String, on id: Int) -> MacChat {
+  private func chat(_ session: String, _ lastRow: DeviceChatLastRow?, on id: Int) -> MacChat {
     let (stream, frames) = AsyncThrowingStream.makeStream(of: DeviceChatFrame.self)
     let index = script.withLock { script in
       script.calls += 1
       if script.link != id || script.stage != .open {
         script.problems.append("opens a chat on a connection that is over")
       }
-      script.chats.append(Chat(number: script.chats.count + 1, session: session, frames: frames))
+      script.chats.append(
+        Chat(number: script.chats.count + 1, session: session, lastRow: lastRow, frames: frames))
       return script.chats.count - 1
     }
     frames.onTermination = { _ in
