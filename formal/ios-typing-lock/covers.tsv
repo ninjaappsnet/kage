@@ -19,3 +19,6 @@ ios/KageMobileKit/Typing/Views/Presentations.swift	^enum Presentations \{	^}$
 ios/KageMobileKit/Typing/Views/TerminalTypingView.swift	^final class TerminalTypingView: UIView \{	^}$
 ios/KageMobileKit/Typing/Views/TerminalTypingView+TextInput.swift	^extension TerminalTypingView: UITextInput \{	^}$
 ios/KageMobileKit/Typing/Views/KeyPressWatch.swift	^final class KeyPressWatch: UIGestureRecognizer \{	^}$
+ios/KageMobileKit/Typing/Views/UseWatch.swift	^final class UseWatch: UIGestureRecognizer \{	^}$
+ios/KageMobileKit/Projects/ProjectsFeature.swift	^      case \.draftChanged\(	^$
+ios/KageMobileKit/Tabs/TabsPresenter.swift	^  private func fit\(	^  }$
