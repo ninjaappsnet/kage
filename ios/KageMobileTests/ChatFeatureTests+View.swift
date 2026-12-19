@@ -73,6 +73,39 @@ extension ChatFeatureTests {
     #expect(await screen.reader.finds { $0.contains("12 tests passed") } != nil)
   }
 
+  private func openStep(_ name: String, _ summary: String, titled title: String, _ details: DeviceChatDetails)
+    async throws -> Screen
+  {
+    let screen = try await open(
+      ChatPages(rows: [.step(toolUseID: details.toolUseID, name: name, summary: summary)]).page(1...1))
+    let step = try #require(await screen.reader.finds { $0.contains(title) }, "\(screen.reader.labels)")
+    #expect(step.accessibilityActivate())
+    #expect(await screen.app.window.becomes { screen.app.mac.chats.first?.asks.count == 1 })
+    screen.app.mac.sendChat(.details(details))
+    return screen
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func anOpenedQuestionReadsAsAQuestion() async throws {
+    let input = #"{"questions": [{"question": "Today or Monday?", "options": [{"label": "Today"}]}]}"#
+    let details = DeviceChatDetails(
+      conversation: "first", toolUseID: "t1", path: nil, input: input, diff: nil, output: nil, isCut: false)
+    let screen = try await openStep("AskUserQuestion", "", titled: "Question", details)
+    #expect(await screen.reader.finds("Today or Monday?") != nil, "\(screen.reader.labels)")
+    #expect(screen.reader.labels.contains { $0.contains("Today") && !$0.contains("Monday") })
+    #expect(!screen.reader.labels.contains { $0.contains("{") })
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func aFileNamedInTheStepsLineIsNotNamedAgainBelowIt() async throws {
+    let details = DeviceChatDetails(
+      conversation: "first", toolUseID: "t1", path: "/app/A.swift", input: "", diff: [.added("new line")], output: nil,
+      isCut: false)
+    let screen = try await openStep("Edit", "/app/A.swift", titled: "Edit", details)
+    #expect(await screen.reader.finds { $0.contains("new line") } != nil, "\(screen.reader.labels)")
+    #expect(screen.reader.element("/app/A.swift") == nil)
+  }
+
   @Test(.timeLimit(.minutes(1)))
   func theChatOpensAtTheNewestMessageAndStaysThereWhileTheReaderIsAtTheEnd() async throws {
     let talk = Self.talk(42)
