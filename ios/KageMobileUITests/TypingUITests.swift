@@ -85,12 +85,21 @@ final class TypingUITests: XCTestCase {
   /// The session's own size on the Mac.
   private func size() throws -> String { try String(contentsOf: bench.appendingPathComponent("size"), encoding: .utf8) }
 
-  /// The Simulator has a hardware keyboard and still shows the one on the screen, which covers half of it.
+  /// The Simulator has a hardware keyboard and still shows the one on the screen, which covers half of it. At large
+  /// text the button that hides it is at the end of the row of keys.
+  private func hideKeyboard() {
+    let hide = app.buttons["Hide Keyboard"].firstMatch
+    guard hide.waitForExistence(timeout: 4) else { return }
+    let keys = app.buttons["Escape"].firstMatch
+    if !hide.isHittable, keys.exists { keys.swipeLeft() }
+    tap(hide)
+    XCTAssertTrue(waitUntil(10) { !hide.exists }, "the keyboard stays")
+    if keys.exists { app.buttons["Return"].firstMatch.swipeRight() }
+  }
+
   private func picture(_ name: String) {
     guard let folder = environment["KAGE_UI_SHOTS"] else { return }
-    let hide = app.buttons["Hide Keyboard"].firstMatch
-    if hide.exists, hide.isHittable { hide.tap() }
-    sleep(1)
+    hideKeyboard()
     let device = UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
     let look = environment["KAGE_UI_LOOK"] ?? "light"
     let url = URL(fileURLWithPath: folder).appendingPathComponent("\(device)-\(name)-\(look).png")
