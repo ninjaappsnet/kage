@@ -76,6 +76,66 @@ struct DeviceGateChatSSHTests {
     #expect(allowed.output.contains("made-up question") && !allowed.output.contains("SECRET"))
   }
 
+  nonisolated enum Elsewhere: CaseIterable, Sendable {
+    case inAnotherTab
+    case inATerminalOfItsOwn
+    case withoutATerminal
+    case onlyCallingItselfClaude
+  }
+
+  @Test(.timeLimit(.minutes(3)), arguments: Elsewhere.allCases)
+  func aTabWithoutAProcessNumberReachesNoOtherConversation(_ place: Elsewhere) async throws {
+    let server = try await DeviceGateSSHServer.start()
+    defer { server.stop() }
+    let host = server.host
+    let claudes = SessionClaudes(host: host)
+    let line = try await claudes.claude(
+      place == .onlyCallingItselfClaude ? "other" : "claude", calledClaude: place == .onlyCallingItselfClaude)
+    let pid: pid_t
+    switch place {
+    case .inAnotherTab:
+      try await host.startSession()
+      try await claudes.run(line.text, in: DeviceGateHost.stoppedSession)
+      pid = try await claudes.pid(line.started)
+    case .inATerminalOfItsOwn:
+      let script = host.root.appending(path: "elsewhere")
+      try Data(line.text.utf8).write(to: script)
+      try await claudes.run("script -q /dev/null /bin/bash " + script.path(percentEncoded: false))
+      pid = try await claudes.pid(line.started)
+    case .withoutATerminal:
+      try await host.startSession()
+      pid = try await FakeClaude.start(in: host).pid
+    case .onlyCallingItselfClaude:
+      try await claudes.run(line.text)
+      pid = try await claudes.pid(line.started)
+    }
+    _ = try claudes.talks(pid, ClaudeRow.user("SECRET"))
+    host.lists(nil)
+    for access in DeviceAccess.allCases {
+      let run = try await server.ssh(access, [], Self.command)
+      #expect(run.status == 77 && run.output.isEmpty, "\(place) \(run)")
+      #expect(!run.error.contains("SECRET"))
+    }
+    let refusals = try host.logEntries().filter { $0.event == .refused }
+    #expect(refusals.map(\.reason) == ["unknownTarget", "unknownTarget"])
+    #expect(refusals.allSatisfy { $0.action == "chat" })
+  }
+
+  @Test(.timeLimit(.minutes(3)))
+  func thePhoneReadsTheTabsOwnClaudeBesideAnothersWithoutAProcessNumber() async throws {
+    let server = try await DeviceGateSSHServer.start()
+    defer { server.stop() }
+    let claudes = SessionClaudes(host: server.host)
+    let line = try await claudes.claude()
+    try await claudes.run(line.text)
+    _ = try claudes.talks(try await claudes.pid(line.started), ClaudeRow.user("made-up question"))
+    _ = try claudes.talks(
+      try await FakeClaude.start(in: server.host).pid, in: FakeClaude.second, ClaudeRow.user("SECRET"))
+    server.host.lists(nil)
+    let run = try await server.ssh(.view, [], Self.command)
+    #expect(run.status == 0 && run.output.contains("made-up question") && !run.output.contains("SECRET"), "\(run)")
+  }
+
   @Test(.timeLimit(.minutes(3)))
   func aRemovedDevicesChatStopsAndStaysClosed() async throws {
     let server = try await DeviceGateSSHServer.start()

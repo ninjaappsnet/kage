@@ -26,12 +26,7 @@ struct DeviceGateChatTests {
     let session = DeviceGateHost.session
     #expect(Self.plan(session, Self.listedTab) == .success(.chat(session: session, processID: 42)))
     #expect(Self.plan(name, Self.listedTab) == .failure(.unknownTarget))
-    for agents in [
-      nil, [], [DeviceGateSnapshot.Agent(kind: "codex", processID: 42)],
-      [DeviceGateSnapshot.Agent(kind: "claude", processID: nil)],
-      [DeviceGateSnapshot.Agent(kind: "claude", processID: 0)],
-      [DeviceGateSnapshot.Agent(kind: "claude", processID: -1)],
-    ] {
+    for agents in [nil, [], [DeviceGateSnapshot.Agent(kind: "codex", processID: 42)]] {
       let tab = DeviceGateSnapshot.Tab(id: "1", zmxSession: session, agents: agents)
       #expect(Self.plan(session, tab) == .failure(.unknownTarget))
     }
@@ -106,7 +101,7 @@ struct DeviceGateChatTests {
     #expect(
       chat.frames == [.opened(DeviceChatPage(conversation: FakeClaude.first, from: 0, upTo: 0, entries: []))])
     try claude.write(ClaudeRow.says("the last words"), to: FakeClaude.first)
-    claude.process.terminate()
+    claude.end()
     #expect(await chat.waits(for: "ended"))
     #expect(chat.frames.last == .ended)
     #expect(chat.holds("the last words"))
