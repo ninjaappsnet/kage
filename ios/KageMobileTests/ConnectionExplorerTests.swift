@@ -389,6 +389,6 @@ final class ExploredPhone: WalkedPhone {
   private static let lateLink = MacLink(
     run: { _ in throw KageSSHError.closed }, watch: { _ in AsyncThrowingStream { $0.finish() } },
     chat: { _, _ in .none }, close: {}, closed: {}, files: { ScriptedFiles.none },
-    attach: { _, _ in throw KageSSHError.closed },
+    type: { _ in throw KageSSHError.closed },
     upload: { _, _ in throw KageSSHError.closed }, traffic: { 0 })
 }

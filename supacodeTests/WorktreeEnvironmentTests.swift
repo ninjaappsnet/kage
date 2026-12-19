@@ -467,7 +467,7 @@ struct WorktreeEnvironmentTests {
     process.terminationHandler = { _ in exitContinuation.finish() }
     try process.run()
     // A cancelled wait must not orphan the runner blocked in `exec tail`.
-    defer { if process.isRunning { process.terminate() } }
+    defer { if process.isRunning { kill(process.processIdentifier, SIGKILL) } }
 
     // Wait for the runner to emit 133;C, execute `true`, and emit 133;D
     // before it blocks on `exec tail`; the deadline only guards a regression.
@@ -477,7 +477,7 @@ struct WorktreeEnvironmentTests {
       if text.contains("\u{1B}]133;C\u{07}"), text.contains("\u{1B}]133;D;0\u{07}") { break }
       try await Task.sleep(for: .milliseconds(25))
     }
-    process.terminate()
+    kill(process.processIdentifier, SIGKILL)
     for await _ in exited {}
     stdoutPipe.fileHandleForReading.readabilityHandler = nil
 

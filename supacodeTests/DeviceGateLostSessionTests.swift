@@ -50,6 +50,58 @@ struct DeviceGateLostSessionTests {
     host.shutdown()
   }
 
+  @Test(.timeLimit(.minutes(2)), arguments: ["type \(DeviceGateHost.session)", "fit \(DeviceGateHost.session) 31 57"])
+  func typingIntoOrFittingASessionWhoseDaemonDiedIsRefused(_ command: String) async throws {
+    let host = try DeviceGateHost()
+    let device = try host.addDevice()
+    try await host.startSession()
+    let daemon = try #require(host.sessionProcesses.value.last)
+    #expect(host.sessionProcesses.value.count == 2)
+    kill(daemon.pid, SIGKILL)
+    #expect(try await host.eventually { !daemon.isRunning })
+    let socket = host.root.appending(path: Self.socketName).path(percentEncoded: false)
+    try #require(FileManager.default.fileExists(atPath: socket))
+    let run = try await host.gate("kage1 " + command, as: device, .typing, input: Data("x".utf8))
+    #expect(run.status == 77 && run.output.isEmpty)
+    #expect(run.error.contains(DeviceGateRefusal.unknownTarget.message), "\(run.error)")
+    #expect(try host.logEntries().last?.reason == DeviceGateRefusal.unknownTarget.rawValue)
+    #expect(!DeviceSessionWatch.isServed(socket), "a new session took the old one's place")
+    await host.stopSession()
+    host.shutdown()
+  }
+
+  @Test(.timeLimit(.minutes(2)), arguments: ["type \(DeviceGateHost.session)", "fit \(DeviceGateHost.session) 31 57"])
+  func aSessionThatDiesJustAfterTheGateLookedIsNeverSaidToBeOpen(_ command: String) async throws {
+    let host = try DeviceGateHost()
+    defer { host.shutdown() }
+    let device = try host.addDevice()
+    let dying = try DyingZmxServer(path: host.root.appending(path: Self.socketName).path(percentEncoded: false))
+    let run = try await host.gate("kage1 " + command, as: device, .typing, input: Data("x".utf8))
+    #expect(run.status == 77 && run.output.isEmpty)
+    #expect(run.error.contains(DeviceGateRefusal.unknownTarget.message), "\(run.error)")
+    #expect(dying.hasAnswered.value)
+  }
+
+  @Test(.timeLimit(.minutes(2)), arguments: [true, false])
+  func typingEndsWithTheSession(_ isKilled: Bool) async throws {
+    let host = try DeviceGateHost()
+    let device = try host.addDevice()
+    let keys = try await host.startKeyRecorder()
+    let typing = try host.openGate("kage1 type \(DeviceGateHost.session)", as: device, .typing)
+    #expect(await typing.waits { !typing.bytes.isEmpty })
+    try typing.send(Data("x".utf8))
+    #expect(try await host.received("x", in: keys))
+    if isKilled {
+      kill(try #require(host.sessionProcesses.value.last).pid, SIGKILL)
+    } else {
+      await host.stopSession()
+    }
+    #expect(await typing.exitStatus() == 0)
+    #expect(typing.bytes == Data([DeviceTypingSignal.opened.rawValue]))
+    await host.stopSession()
+    host.shutdown()
+  }
+
   @Test(.timeLimit(.minutes(2)), arguments: [true, false])
   func aRefusalToADeviceThatIsGoneEndsTheGateQuietly(_ isPairing: Bool) async throws {
     let host = try DeviceGateHost()

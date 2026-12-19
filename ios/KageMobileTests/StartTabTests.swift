@@ -21,7 +21,6 @@ struct StartTabTests {
 
   static func starting(_ phone: TypingPhone) async {
     await phone.tap(.startTapped(phone.firstTab))
-    await phone.after { phone.biometrics.succeed() }
     await phone.after { phone.typing.accept() }
   }
 
@@ -38,14 +37,12 @@ struct StartTabTests {
   }
 
   @Test(.timeLimit(.minutes(2)))
-  func startAsksFaceIDStartsTheTabOnTheMacAndWatchesItOnlyOnceASnapshotAfterTheAnswerSaysItRuns() async throws {
+  func startStartsTheTabOnTheMacAndWatchesItOnlyOnceASnapshotAfterTheAnswerSaysItRuns() async throws {
     let phone = try await Self.opened()
     await phone.tap(.startTapped(phone.firstTab))
-    #expect(phone.biometrics.asked == 2)
+    #expect(phone.biometrics.asked == 1)
     #expect(phone.requests == [])
     #expect(phone.startContent()?.phase == .starting)
-    await phone.after { phone.biometrics.succeed() }
-    #expect(phone.requests == [])
     await phone.after { phone.typing.accept() }
     #expect(phone.requests == [Self.startRequest])
     #expect(phone.startContent()?.phase == .starting)
@@ -85,7 +82,7 @@ struct StartTabTests {
     #expect(phone.startContent()?.phase == .failed("The tab didn't start on Studio."))
 
     await phone.tap(.startTapped(phone.firstTab))
-    #expect(phone.biometrics.asked == 2, "Face ID was asked again while typing was unlocked")
+    #expect(phone.biometrics.asked == 1, "Face ID was asked again while typing was unlocked")
     #expect(phone.requests == [Self.startRequest, Self.startRequest])
     #expect(phone.startContent()?.phase == .starting)
     await phone.after { phone.typing.answerRun(.success(.carriedOut)) }
@@ -221,7 +218,6 @@ struct StartTabTests {
   ) async throws {
     let phone = try await Self.opened()
     await phone.tap(.startTapped(phone.firstTab))
-    await phone.after { phone.biometrics.succeed() }
     if wasSent { await phone.after { phone.typing.accept() } }
     #expect(phone.requests.count == (wasSent ? 1 : 0))
     await phone.send(.scenePhaseChanged(.inactive))

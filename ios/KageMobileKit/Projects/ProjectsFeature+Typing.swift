@@ -2,7 +2,7 @@ import Foundation
 
 extension TypingLockFeature.Surroundings {
   init(_ projects: ProjectsFeature.State) {
-    isOpen = projects.isOnScreen && projects.isAllowed
+    pass = projects.isOnScreen && projects.isAllowed ? projects.pass : nil
     macs = Dictionary(
       uniqueKeysWithValues: projects.macs.lazy.filter(\.mayBeTypedInto).map {
         ($0.id, TypingLockFeature.Mac(name: $0.mac.macName, endpoint: $0.mac.endpoint))

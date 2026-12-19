@@ -60,13 +60,13 @@ nonisolated struct DeviceSessionWatch {
     }
   }
 
-  private static func read(_ descriptor: Int32) -> Data? {
+  static func read(_ descriptor: Int32) -> Data? {
     var chunk = [UInt8](repeating: 0, count: 1 << 16)
     let count = chunk.withUnsafeMutableBytes { Darwin.read(descriptor, $0.baseAddress, $0.count) }
     return count < 0 ? nil : Data(chunk.prefix(count))
   }
 
-  private static func write(_ data: Data, to descriptor: Int32) -> Bool {
+  static func write(_ data: Data, to descriptor: Int32) -> Bool {
     var rest = data[...]
     while !rest.isEmpty {
       let count = rest.withUnsafeBytes { Darwin.write(descriptor, $0.baseAddress, $0.count) }
@@ -77,7 +77,7 @@ nonisolated struct DeviceSessionWatch {
     return true
   }
 
-  private static func connect(_ path: String) -> Int32? {
+  static func connect(_ path: String) -> Int32? {
     var address = sockaddr_un()
     address.sun_family = sa_family_t(AF_UNIX)
     let bytes = path.utf8CString

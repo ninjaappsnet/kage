@@ -4,8 +4,7 @@ import Testing
 @testable import KageMobileKit
 
 extension TypingSizeTests {
-  private static let size = TerminalSize(rows: 24, columns: 80)
-  private static let attached = "stty raw -echo; printf '\\033[2J\\033[H'"
+  private static let attached = "printf '\\001'"
   private static let session = "supa-2b6c3f0e-52b5-4b52-9e57-0e6d6a2b9a33"
 
   @Test(.timeLimit(.minutes(2)), arguments: ["\u{1B}", "\u{03}", "\u{1B}[A", "\u{1B}OA", "\u{7F}", "\u{1C}"])
@@ -13,12 +12,11 @@ extension TypingSizeTests {
     let session = try await LiveSession(columns: 100, rows: 40)
     defer { session.removeTab() }
     let link = try await PairedPhone.paired().typingLink()
-    let attachment = try await link.attach(session.name, Self.size)
+    let attachment = try await link.type(session.name)
     #expect(attachment.write(Data(key.utf8)))
     #expect(await session.hasReceived(Data(key.utf8)))
-    #expect(await session.hasSize(Self.size))
     await link.close()
-    try await session.end()
+    #expect(try await session.end().sizes == [], "the key resized the session")
   }
 
   @Test(.timeLimit(.minutes(2)))
@@ -26,14 +24,14 @@ extension TypingSizeTests {
     let session = try await LiveSession()
     defer { session.removeTab() }
     let link = try await PairedPhone.paired().typingLink()
-    let attachment = try await link.attach(session.name, Self.size)
+    let attachment = try await link.type(session.name)
     #expect(attachment.write(Data("a".utf8)))
     #expect(await session.hasReceived(Data("a".utf8)))
     attachment.close()
     #expect(!attachment.write(Data("b".utf8)), "input was taken after closing")
     #expect(await attachment.end() == .ended)
 
-    let next = try await link.attach(session.name, Self.size)
+    let next = try await link.type(session.name)
     #expect(next.write(Data("c".utf8)))
     #expect(await session.hasReceived(Data("ac".utf8)))
     await link.close()
@@ -47,7 +45,7 @@ extension TypingSizeTests {
     let session = try await LiveSession(writing: [Data("bye".utf8)])
     defer { session.removeTab() }
     let link = try await PairedPhone.paired().typingLink()
-    let attachment = try await link.attach(session.name, Self.size)
+    let attachment = try await link.type(session.name)
     #expect(attachment.write(Data("x".utf8)))
     #expect(await session.hasReceived(Data("x".utf8)))
     try await session.end()
@@ -62,7 +60,7 @@ extension TypingSizeTests {
     let session = try await LiveSession()
     defer { session.removeTab() }
     let link = try await PairedPhone.paired().typingLink()
-    let attachment = try await link.attach(session.name, Self.size)
+    let attachment = try await link.type(session.name)
     #expect(attachment.write(Data("x".utf8)))
     try await KageE2E().dropConnections()
     #expect(await attachment.end() == .failed)
@@ -76,7 +74,7 @@ extension TypingSizeTests {
     let gate = try ScriptedTypingGate()
     let left = gate.marker()
     let link = try await gate.open("trap '' HUP; \(Self.attached); cat >/dev/null; : >\(left.path)")
-    do { _ = try await link.attach(Self.session, Self.size) }
+    do { _ = try await link.type(Self.session) }
     #expect(await gate.exists(left), "the Mac still runs an attach the app forgot")
     await link.close()
   }
@@ -88,7 +86,7 @@ extension TypingSizeTests {
     let received = gate.marker()
     let link = try await gate.open(
       "\(Self.attached); until [ -e \(reads.path) ]; do sleep 0.1; done; exec cat >\(received.path)")
-    let attachment = try await link.attach(Self.session, Self.size)
+    let attachment = try await link.type(Self.session)
 
     let paste = 65_536
     var taken = 0
