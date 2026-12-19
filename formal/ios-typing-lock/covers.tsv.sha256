@@ -1,6 +1,6 @@
 ios/KageMobileKit/Typing/TypingLockFeature.swift	^public struct TypingLockFeature \{	1a5f03d2ac8ee6fba4faf7d010757659e478419a61f465cf59dc0343c97d5d40
 ios/KageMobileKit/Typing/TypingLockFeature+Lock.swift	^extension TypingLockFeature \{	f7a4ba69435a77e56ff239635cff9cf49becf7c9055b1bb9dd2456ecca9050ed
-ios/KageMobileKit/Typing/TypingLockFeature+Connection.swift	^extension TypingLockFeature \{	db0107a831f3faf46632a736d272f5f1b4c922e712a317d71027f47a06dc25d8
+ios/KageMobileKit/Typing/TypingLockFeature+Connection.swift	^extension TypingLockFeature \{	99688dbc8eacad721be949b990d20b9fc3f1d54f9faac19c471ba8fc7d9129d9
 ios/KageMobileKit/Typing/TypingLockFeature+Input.swift	^extension TypingLockFeature \{	468bea9819ccc39bebfcef92fa6cc64aff2abd9c693e70057f1ef6140ea4b041
 ios/KageMobileKit/Typing/TypingLockFeature+Content.swift	^extension TypingContent \{	dda3b7a0d12081a645fa5d5b9fa2f26a2aff24252363b8dca9fbc026b4ec88e0
 ios/KageMobileKit/Typing/TypingLockFeature+Content.swift	^extension Store where State == TypingLockFeature\.State	49a4aadba54fa89d195256ea167e75ab96368337943845e9fe01560968af8642
@@ -10,7 +10,7 @@ ios/KageMobileKit/App/AppFeature.swift	^      case \.scenePhaseChanged\(\.backgr
 ios/KageMobileKit/App/AppFeature.swift	^      case \.lock\(\.answered\):	0b9729ff0d6bbfcdbf42a346fd696c0799857793a8a967536ac5b24fe5667791
 ios/KageMobileKit/App/AppFeature.swift	^  private func allowWhatTheLockAllows\(	e75563090ed0d6f7653159dc8d85d59064bf3a8e64bb9996ed744f444a67e2f7
 ios/KageMobileKit/Projects/ProjectsFeature.swift	^    Scope\(state: \\\.typing	e75d918578f61a6216ab4dcfbf3f701a4d7c62d043fad1b1e645e90f0e5288b2
-ios/KageMobileKit/Projects/ProjectsFeature+Typing.swift	^extension TypingLockFeature\.Surroundings	a59a5abbb578e864b9b9712a99ab2034c7f60824cfa803d788c6f79ca04ce1f9
+ios/KageMobileKit/Projects/ProjectsFeature+Typing.swift	^extension TypingLockFeature\.Surroundings	a6751093739fd3bb56dd8e1a798b94b33e6b2e2a6b645d47d3dd8b610eb00eae
 ios/KageMobileKit/Projects/ProjectsFeature+Typing.swift	^extension ProjectsFeature\.State	08195b5a4d910e4e942ef48c65b74e41ab5858d64cfa7f88d9197c13701a6930
 ios/KageMobileKit/PullRequests/PullRequestsFeature.swift	^  func objection\(	b77e2e57140b145c93f9cde1bd15121ada5be583cd096c1a4933926233695efa
 ios/KageMobileKit/Projects/ProjectsFeature+Typing.swift	^extension MacConnectionFeature\.State	d0cc5c1fc35e6ce6fee9a25a32c9cb4ec8573644053a72dcbc13f167e626837b
