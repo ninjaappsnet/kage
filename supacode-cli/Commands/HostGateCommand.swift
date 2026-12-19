@@ -156,7 +156,7 @@ nonisolated struct DeviceGate {
       watch.run()
       return 0
     case .chat(let session, let processID): return try chat(session, processID, log: log)
-    case .serveNamedFiles: throw DeviceGateRefusal.unknownTarget
+    case .serveNamedFiles(let session, let processID): return try serveNamedFiles(session, processID, log: log)
     case .serveFiles: return try serveFiles(json: kage.snapshot, log: log)
     case .attach(let session): return try attach(session)
     case .saveImage(let format):
@@ -166,7 +166,7 @@ nonisolated struct DeviceGate {
     }
   }
 
-  private func runningKage() throws -> RunningKage? {
+  func runningKage() throws -> RunningKage? {
     guard let socket = try kageSocket() else { return nil }
     let request = try JSONSerialization.data(withJSONObject: ["query": "host-snapshot"])
     let response: Data

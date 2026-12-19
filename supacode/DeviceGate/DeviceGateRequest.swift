@@ -116,8 +116,8 @@ nonisolated enum DeviceGateAction: String, Sendable, CaseIterable {
 
   var neededAccess: DeviceAccess {
     switch self {
-    case .snapshot, .watch, .chat, .files: .view
-    case .named, .attach, .image, .startTab, .closeTab, .newTab, .readNotifications, .pullRequest: .typing
+    case .snapshot, .watch, .chat, .named, .files: .view
+    case .attach, .image, .startTab, .closeTab, .newTab, .readNotifications, .pullRequest: .typing
     }
   }
 
@@ -127,7 +127,7 @@ nonisolated enum DeviceGateAction: String, Sendable, CaseIterable {
     case .files: arguments.isEmpty ? .files : nil
     case .watch: Self.session(arguments).map { .watch(session: $0) }
     case .chat: Self.session(arguments).map { .chat(session: $0) }
-    case .named: nil
+    case .named: Self.session(arguments).map { .named(session: $0) }
     case .attach: Self.session(arguments).map { .attach(session: $0) }
     case .image: arguments.count == 1 ? DeviceImageFormat(rawValue: arguments[0]).map { .image($0) } : nil
     case .startTab: arguments.count == 2 ? Self.tab(arguments).map { .startTab(worktreeID: $0, tabID: $1) } : nil

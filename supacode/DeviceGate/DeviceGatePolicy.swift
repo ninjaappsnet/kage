@@ -57,6 +57,11 @@ nonisolated struct DeviceGateSnapshot: Decodable, Equatable, Sendable {
       .agents?.lazy.filter { $0.kind == "claude" }.compactMap(\.processID).first { $0 > 1 }
   }
 
+  var claudeProcesses: [Int32] {
+    repositories.flatMap(\.worktrees).flatMap(\.tabs).flatMap { $0.agents ?? [] }
+      .filter { $0.kind == "claude" }.compactMap(\.processID)
+  }
+
   func hasSession(_ name: String) -> Bool {
     repositories.contains { $0.worktrees.contains { $0.tabs.contains { $0.zmxSession == name } } }
   }
@@ -98,7 +103,8 @@ nonisolated enum DeviceGatePolicy {
       case .watch(let session): snapshot.hasSession(session) ? .watch(session: session) : nil
       case .chat(let session):
         snapshot.claudeProcess(in: session).map { .chat(session: session, processID: $0) }
-      case .named: nil
+      case .named(let session):
+        snapshot.claudeProcess(in: session).map { .serveNamedFiles(session: session, processID: $0) }
       case .attach(let session): snapshot.hasSession(session) ? .attach(session: session) : nil
       case .startTab(let worktreeID, let tabID): tab("start", worktreeID, tabID, snapshot)
       case .closeTab(let worktreeID, let tabID): tab("close", worktreeID, tabID, snapshot)

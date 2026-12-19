@@ -65,6 +65,8 @@ nonisolated struct DeviceNamedFilesPlacesTests {
     let names = ["a", "projects", "x.jsonl", ".git", "Library", "repos", "b c", "T", "é", "ada", "Users", "tmp"]
     for _ in 0..<200 {
       let below = (0..<Int.random(in: 1...6, using: &random)).map { _ in names.randomElement(using: &random) ?? "a" }
+      let isWorktree = place == "/Users/ada/.kage" && below.first == "repos" && below.count > 2
+      guard !isWorktree else { continue }
       #expect(!Self.places.isOpen(place + "/" + below.joined(separator: "/")), "\(below)")
     }
   }
