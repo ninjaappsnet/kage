@@ -22,23 +22,24 @@ private struct ChatQuestionView: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
       Text(verbatim: question.question)
-        .textSelection(.enabled)
       ForEach(Array((question.options ?? []).enumerated()), id: \.offset) { _, option in
-        VStack(alignment: .leading, spacing: 2) {
-          Text(verbatim: option.label)
-            .fontWeight(.medium)
-          if let description = option.description, !description.isEmpty {
-            Text(verbatim: description)
-              .foregroundStyle(.secondary)
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+          Text(verbatim: "•")
+            .accessibilityHidden(true)
+          VStack(alignment: .leading, spacing: 2) {
+            Text(verbatim: option.label)
+              .fontWeight(.medium)
+            if let description = option.description, !description.isEmpty {
+              Text(verbatim: description)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            }
           }
         }
-        .font(.subheadline)
-        .textSelection(.enabled)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: 10))
+        .padding(.leading, 8)
       }
     }
+    .fixedSize(horizontal: false, vertical: true)
+    .textSelection(.enabled)
   }
 }
