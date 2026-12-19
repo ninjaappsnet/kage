@@ -5,11 +5,13 @@ VERSION="v1.7.4"
 SHA256="936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88"
 CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/formal-verify"
 JAR="$CACHE/tla2tools-$VERSION.jar"
+WORKERS="${TLC_WORKERS:-auto}"
 
 usage() {
   cat <<'EOF'
 usage: tlc.sh <Spec.tla> [Spec.cfg] [extra TLC flags]
        tlc.sh --version
+  TLC_WORKERS=<number> limits the cores it uses (default: all of them)
 Runs the TLC model checker pinned to tla2tools v1.7.4 (downloaded once, sha256-checked).
 Exit 0: every property holds in the model. Exit 1: a property is violated or the model
 deadlocks; the counterexample is in the output. Exit 2: the spec or config is broken,
@@ -30,6 +32,7 @@ ensure_jar() {
 }
 
 [[ $# -gt 0 ]] || { usage >&2; exit 2; }
+[[ "$WORKERS" =~ ^(auto|[1-9][0-9]*)$ ]] || die "TLC_WORKERS must be a number, not $WORKERS"
 case "$1" in
   -h|--help) usage; exit 0 ;;
   --version) ensure_jar; java -cp "$JAR" tlc2.TLC -version 2>&1 | grep -m1 'TLC2 Version' || true; exit 0 ;;
@@ -47,7 +50,7 @@ ensure_jar
 meta="$(mktemp -d)"
 trap 'rm -rf "$meta"' EXIT
 set +e
-(cd "$dir" && java -XX:+UseParallelGC -cp "$JAR" tlc2.TLC -workers auto -metadir "$meta" -config "$cfg" "$@" "$name.tla")
+(cd "$dir" && java -XX:+UseParallelGC -cp "$JAR" tlc2.TLC -workers "$WORKERS" -metadir "$meta" -config "$cfg" "$@" "$name.tla")
 code=$?
 set -e
 case "$code" in
