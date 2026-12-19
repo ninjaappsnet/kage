@@ -19,15 +19,16 @@ nonisolated struct DeviceChat {
   private let input: Int32
   private let output: FileHandle
   private var buffer = Data()
-  private var follower = DeviceChatFollower()
+  private var follower: DeviceChatFollower
 
   init(
-    isRunning: @escaping () -> Bool, lookup: ClaudeConversationLookup, input: Int32, output: Int32,
-    refused: @escaping () throws -> Void
+    isRunning: @escaping () -> Bool, lookup: ClaudeConversationLookup, lastRow: DeviceChatLastRow? = nil,
+    input: Int32, output: Int32, refused: @escaping () throws -> Void
   ) {
     self.isRunning = isRunning
     self.lookup = lookup
     self.refused = refused
+    follower = DeviceChatFollower(lastRow: lastRow)
     self.input = input
     self.output = FileHandle(fileDescriptor: output, closeOnDealloc: false)
   }

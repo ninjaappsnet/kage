@@ -1,3 +1,4 @@
+import CryptoKit
 import Darwin
 import Foundation
 
@@ -32,6 +33,8 @@ nonisolated struct ClaudeConversationReader: Sendable {
   var limits = Limits()
   var chunk: Int64 = 256 << 10
 
+  private static let leastMarked: Int64 = 1024
+
   func end(of size: Int64) -> Int64 {
     var upper = size
     while upper > 0 {
@@ -44,6 +47,21 @@ nonisolated struct ClaudeConversationReader: Sendable {
 
   func isRowStart(_ offset: Int64) -> Bool {
     offset == 0 || offset > 0 && file.read(offset - 1..<offset) == Data([Self.newline])
+  }
+
+  /// A digest of the row that ends here, and of rows before it when it is short. Nil where no row ends.
+  func mark(at end: Int64) -> String? {
+    guard end > 0, isRowStart(end) else { return nil }
+    var backwards = BackwardRows(file: file, end: end, chunk: chunk, longest: 0)
+    guard let start = backwards.next()?.offset else { return nil }
+    var digest = SHA256()
+    var lower = min(start, max(0, end - Self.leastMarked))
+    while lower < end {
+      let upper = min(end, lower + chunk)
+      digest.update(data: file.read(lower..<upper))
+      lower = upper
+    }
+    return digest.finalize().map { String(format: "%02x", $0) }.joined()
   }
 
   func rows(before end: Int64, isFirstPage: Bool = false) -> Rows {

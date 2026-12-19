@@ -3,6 +3,7 @@ struct ChatRows: Equatable, Sendable {
   private(set) var conversation: String
   private(set) var from: Int64
   private(set) var upTo: Int64
+  private var mark: String?
   private(set) var lines: [ChatLine] = []
   private(set) var entries: [DeviceChatEntry] {
     didSet { lines = ChatLine.lines(entries) }
@@ -10,10 +11,15 @@ struct ChatRows: Equatable, Sendable {
 
   init(_ page: DeviceChatPage) {
     (conversation, from, upTo, entries) = (page.conversation, page.from, page.upTo, page.entries)
+    mark = page.mark
     lines = ChatLine.lines(entries)
   }
 
   var hasOlder: Bool { from > 0 }
+
+  var lastRow: DeviceChatLastRow? {
+    mark.map { DeviceChatLastRow(conversation: conversation, upTo: upTo, mark: $0) }
+  }
 
   /// The newest rows, which a channel starts with. Rows shown before stay only when the new ones reach them.
   mutating func opened(_ page: DeviceChatPage) {
@@ -22,14 +28,14 @@ struct ChatRows: Equatable, Sendable {
       return
     }
     entries = entries.filter { $0.row < page.from } + page.entries
-    upTo = page.upTo
+    (upTo, mark) = (page.upTo, page.mark)
   }
 
   /// Returns whether the page goes on where the shown rows end.
   mutating func added(_ page: DeviceChatPage) -> Bool {
     guard page.conversation == conversation, page.from == upTo else { return false }
     entries += page.entries
-    upTo = page.upTo
+    (upTo, mark) = (page.upTo, page.mark)
     return true
   }
 

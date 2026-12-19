@@ -83,13 +83,16 @@ extension DeviceGateHost {
     }
   }
 
-  func chat(_ device: PairedDevice, _ access: DeviceAccess = .view, in session: String = DeviceGateHost.session) throws
-    -> DeviceGateStream
-  {
+  func chat(
+    _ device: PairedDevice, _ access: DeviceAccess = .view, in session: String = DeviceGateHost.session,
+    lastRow: DeviceChatLastRow? = nil
+  ) throws -> DeviceGateStream {
     let cli = try #require(Bundle.main.resourceURL?.appending(path: "bin/supacode"))
     return try DeviceGateStream(
       cli, ["host", "gate", "--device", device.id.uuidString, "--access", access.rawValue],
-      environment: processEnvironment(["SSH_ORIGINAL_COMMAND": "kage1 chat \(session)"]))
+      environment: processEnvironment([
+        "SSH_ORIGINAL_COMMAND": DeviceGateRequest.chat(session: session, lastRow: lastRow).command
+      ]))
   }
 }
 

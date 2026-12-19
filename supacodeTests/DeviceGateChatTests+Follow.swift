@@ -3,14 +3,20 @@ import Testing
 
 @testable import supacode
 
-nonisolated private struct ChatViewer {
+nonisolated struct ChatViewer {
   var conversation: String?
+  var mark: String?
   var from: Int64 = 0
   var upTo: Int64 = 0
   var entries: [DeviceChatEntry] = []
   var isAsking = false
   var isUnreadable = false
   var problems: [String] = []
+
+  var lastRow: DeviceChatLastRow? {
+    guard let conversation, let mark else { return nil }
+    return DeviceChatLastRow(conversation: conversation, upTo: upTo, mark: mark)
+  }
 
   mutating func receive(_ frame: DeviceChatFrame) {
     switch frame {
@@ -23,11 +29,12 @@ nonisolated private struct ChatViewer {
         (from, entries) = (page.from, page.entries)
       }
       (conversation, upTo, isAsking, isUnreadable) = (page.conversation, page.upTo, false, false)
+      mark = page.mark
     case .added(let page):
       if page.conversation != conversation || page.from != upTo || page.upTo <= page.from {
         problems.append("added \(page.from)..\(page.upTo) after \(from)..\(upTo)")
       }
-      upTo = page.upTo
+      (upTo, mark) = (page.upTo, page.mark)
       entries += page.entries
     case .older(let page):
       isAsking = false
@@ -45,7 +52,7 @@ nonisolated private struct ChatViewer {
   }
 }
 
-nonisolated private final class FollowedWorld {
+nonisolated final class FollowedWorld {
   struct Conversation {
     var session: String
     var fixture: ConversationFixture
@@ -61,6 +68,9 @@ nonisolated private final class FollowedWorld {
   var frames: [DeviceChatFrame] = []
   var random: SeededGenerator
   var written = 0
+  var shownFile: ClaudeConversationFile.Identity?
+  var shownBytes = Data()
+  var timesGoneOn = 0
 
   init(seed: UInt64) throws {
     random = SeededGenerator(state: seed)
@@ -104,7 +114,7 @@ nonisolated private final class FollowedWorld {
     let ends = [0] + WholeConversation.rows(fixture.data).map(\.upTo)
     try fixture.truncate(to: Int(ends.randomElement(using: &random) ?? 0))
     conversations[current].unwritten = Data()
-    if Bool.random(using: &random) { try fixture.append(row()) }
+    for _ in 0..<Int.random(in: 0...3, using: &random) { try fixture.append(row()) }
   }
 
   func replacesTheFile() throws {
@@ -131,16 +141,37 @@ nonisolated private final class FollowedWorld {
   }
 
   func reconnects() {
-    follower = DeviceChatFollower(limits: limits)
+    follower = DeviceChatFollower(limits: limits, lastRow: viewer.lastRow)
     frames = []
     viewer.isAsking = false
+  }
+
+  /// Returns whether the rows shown before stayed, as they must when none of them was cut and the page reaches them.
+  func comesBack() -> Bool {
+    let before = viewer
+    reconnects()
+    _ = gateTurns()
+    let page = frames.first?.page
+    while !frames.isEmpty { delivers() }
+    guard before.mark != nil, let page else { return true }
+    let now = conversations[current]
+    guard shownFile == now.file.identity, shownBytes == now.fixture.data.prefix(Int(before.upTo)) else {
+      return page.conversation != before.conversation
+    }
+    guard page.from <= before.upTo else { return page.conversation == before.conversation }
+    timesGoneOn += 1
+    return viewer.conversation == before.conversation && viewer.from <= before.from
   }
 
   func settles() -> Bool {
     for _ in 0..<10_000 {
       let turn = gateTurns()
       while !frames.isEmpty { delivers() }
-      if turn == .idle { return true }
+      if turn == .idle {
+        shownFile = conversations[current].file.identity
+        shownBytes = conversations[current].fixture.data.prefix(Int(viewer.upTo))
+        return true
+      }
     }
     return false
   }
@@ -210,21 +241,28 @@ extension DeviceGateChatTests {
 
   @Test(.timeLimit(.minutes(3)))
   func aFileThatIsCutOrReplacedIsShownAnew() throws {
+    var timesGoneOn = 0
     for seed in 0..<600 as Range<UInt64> {
       let world = try FollowedWorld(seed: seed)
       for _ in 0..<40 {
-        switch Int.random(in: 0..<12, using: &world.random) {
+        switch Int.random(in: 0..<16, using: &world.random) {
         case 0..<5: try world.writesSomeBytes()
         case 5..<9: _ = world.settles()
         case 9: world.asks()
-        case 10: try world.cutsTheEndOff()
+        case 10..<12: try world.cutsTheEndOff()
+        case 12..<15:
+          let keeps = world.comesBack()
+          try #require(keeps, "seed \(seed): \(world.viewer)")
+          _ = world.settles()
         default: try world.replacesTheFile()
         }
         try #require(world.viewer.problems.isEmpty, "seed \(seed): \(world.viewer)")
       }
       let hasSettled = world.settles()
       try #require(hasSettled && world.isCaughtUp, "seed \(seed): \(world.viewer)")
+      timesGoneOn += world.timesGoneOn
     }
+    #expect(timesGoneOn > 600, "\(timesGoneOn)")
   }
 
   @Test func aSessionWithoutAFileIsAnEmptyChatUntilItHasOne() throws {

@@ -17,8 +17,12 @@ nonisolated struct DeviceChatFollower {
   var limits = ClaudeConversationReader.Limits()
   private(set) var asks: [DeviceChatAsk] = []
   private var followed: Followed?
+  private let lastRow: DeviceChatLastRow?
 
-  init(limits: ClaudeConversationReader.Limits = .init()) { self.limits = limits }
+  init(limits: ClaudeConversationReader.Limits = .init(), lastRow: DeviceChatLastRow? = nil) {
+    self.limits = limits
+    self.lastRow = lastRow
+  }
 
   mutating func receive(_ ask: DeviceChatAsk) { asks.append(ask) }
 
@@ -31,10 +35,8 @@ nonisolated struct DeviceChatFollower {
       return .send(.unreadable)
     case .session(let session, let file):
       let key = Key(session: session, file: file?.identity)
-      guard let followed, followed.key == key, !followed.wasRewritten else {
-        let rewrites = followed.map { $0.key == key ? $0.rewrites + 1 : 0 } ?? 0
-        return open(key, file, rewrites: rewrites)
-      }
+      guard let followed else { return open(key, file, version: standingVersion(of: key, file) ?? UUID()) }
+      guard followed.key == key, !followed.wasCut else { return open(key, file, version: UUID()) }
       return asks.isEmpty ? add() : answer(asks.removeFirst())
     }
   }
@@ -45,8 +47,16 @@ nonisolated struct DeviceChatFollower {
     return .ignored
   }
 
-  private mutating func open(_ key: Key, _ file: ClaudeConversationFile?, rewrites: Int) -> Turn {
-    var next = Followed(key: key, rewrites: rewrites)
+  /// The version the device knows, as long as the last row it has is still where it was.
+  private func standingVersion(of key: Key, _ file: ClaudeConversationFile?) -> UUID? {
+    guard let file, let lastRow, let version = key.version(of: lastRow.conversation),
+      ClaudeConversationReader(file: file).mark(at: lastRow.upTo) == lastRow.mark
+    else { return nil }
+    return version
+  }
+
+  private mutating func open(_ key: Key, _ file: ClaudeConversationFile?, version: UUID) -> Turn {
+    var next = Followed(key: key, version: version)
     guard let file, let stamp = file.stamp else {
       followed = next
       return .send(.opened(next.page(.init(from: 0, upTo: 0))))
@@ -70,7 +80,7 @@ nonisolated struct DeviceChatFollower {
       return .idle
     }
     switch (next.contents, rows.contents) {
-    case (.unreadable, .readable), (.empty, .unreadable): return open(next.key, reader.file, rewrites: next.rewrites)
+    case (.unreadable, .readable), (.empty, .unreadable): return open(next.key, reader.file, version: next.version)
     case (.empty, let contents): next.contents = contents
     case (.readable, _), (.unreadable, _): break
     }
@@ -90,50 +100,59 @@ nonisolated struct DeviceChatFollower {
 nonisolated private struct Key: Equatable {
   var session: String
   var file: ClaudeConversationFile.Identity?
+
+  /// Names the file as long as nothing is cut off its end, also to other gates.
+  func conversation(_ version: UUID) -> String {
+    file.map { "\(session):\($0.inode):\($0.born):\(version.uuidString)" } ?? session
+  }
+
+  func version(of conversation: String) -> UUID? {
+    guard let name = conversation.split(separator: ":").last, let version = UUID(uuidString: String(name)),
+      self.conversation(version) == conversation
+    else { return nil }
+    return version
+  }
 }
 
 nonisolated private struct Followed {
-  static let longestMark: Int64 = 1024
-
   var key: Key
-  var rewrites = 0
+  var version: UUID
   var reader: ClaudeConversationReader?
   var contents = ClaudeConversationReader.Contents.empty
   var isLost = false
   private(set) var upTo: Int64 = 0
   var seen: ClaudeConversationFile.Stamp?
-  private var mark = Data()
+  private var mark: String?
 
   static let lost: Followed = {
-    var lost = Followed(key: Key(session: ""))
+    var lost = Followed(key: Key(session: ""), version: UUID())
     lost.contents = .unreadable
     lost.isLost = true
     return lost
   }()
 
-  init(key: Key, rewrites: Int = 0) {
+  init(key: Key, version: UUID) {
     self.key = key
-    self.rewrites = rewrites
+    self.version = version
   }
 
-  var conversation: String {
-    guard let file = key.file else { return key.session }
-    return "\(key.session):\(file.inode):\(file.born)" + (rewrites > 0 ? ":\(rewrites)" : "")
-  }
+  var conversation: String { key.conversation(version) }
 
   /// Claude can cut the end off its file and write on from there.
-  var wasRewritten: Bool {
+  var wasCut: Bool {
     guard let reader, reader.file.stamp != seen else { return false }
-    return tail(reader) != mark
+    return reader.mark(at: upTo) != mark
   }
 
   mutating func reached(_ offset: Int64) {
     upTo = offset
-    mark = reader.map(tail) ?? Data()
+    mark = reader?.mark(at: offset)
   }
 
   func page(_ rows: ClaudeConversationReader.Rows) -> DeviceChatPage {
-    DeviceChatPage(conversation: conversation, from: rows.from, upTo: rows.upTo, entries: rows.entries)
+    DeviceChatPage(
+      conversation: conversation, from: rows.from, upTo: rows.upTo, entries: rows.entries,
+      mark: rows.upTo == upTo ? mark : nil)
   }
 
   func row(_ entryID: String) -> ClaudeConversation.Found? {
@@ -156,10 +175,6 @@ nonisolated private struct Followed {
       return ClaudeConversation.details(of: toolUseID, step: step, result: result, in: conversation)
         .map(DeviceChatFrame.details)
     }
-  }
-
-  private func tail(_ reader: ClaudeConversationReader) -> Data {
-    reader.file.read(max(0, upTo - Self.longestMark)..<upTo)
   }
 }
 

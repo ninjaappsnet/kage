@@ -6,7 +6,7 @@ import NIOSSH
 struct MacLink: Sendable {
   var run: @Sendable (DeviceGateRequest) async throws -> KageSSHOutput
   var watch: @Sendable (_ session: String) -> AsyncThrowingStream<SessionFrame, any Error>
-  var chat: @Sendable (_ session: String) -> MacChat
+  var chat: @Sendable (_ session: String, _ lastRow: DeviceChatLastRow?) -> MacChat
   var close: @Sendable () async -> Void
   var closed: @Sendable () async -> Void
   var files: @Sendable () -> MacFiles
