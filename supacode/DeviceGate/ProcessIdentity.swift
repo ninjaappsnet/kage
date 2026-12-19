@@ -40,7 +40,7 @@ nonisolated struct ProcessIdentity: Codable, Hashable, Sendable {
     return info
   }
 
-  private static func startTime(_ info: kinfo_proc) -> Int64 {
+  static func startTime(_ info: kinfo_proc) -> Int64 {
     let time = info.kp_proc.p_un.__p_starttime
     return Int64(time.tv_sec) * 1_000_000 + Int64(time.tv_usec)
   }

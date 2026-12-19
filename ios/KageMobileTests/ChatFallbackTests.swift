@@ -35,6 +35,22 @@ struct ChatFallbackTests {
   }
 
   @Test
+  func anEmptyChatThatCannotBeReadOpensAgainOnTheSameConnection() async {
+    let talk = ChatPages(rows: [.notShown, .assistant(text: "now")])
+    let phone = PhoneWithMac()
+    await phone.openChat(showing: ChatPages.empty("first"))
+    await phone.theMac { $0.sendChat(.unreadable) }
+    #expect(phone.chat.place == .unavailable(Self.changedFormat))
+    await phone.theMac { $0.sendChat(.opened(talk.page(1...2))) }
+    #expect(phone.chatTexts == ["not shown", "now"] && phone.chat.status == nil)
+    await phone.theMac { $0.sendChat(.unreadable) }
+    #expect(phone.chat.place == .unavailable(Self.changedFormat) && phone.chatTexts.isEmpty)
+    await phone.theMac { $0.sendChat(.opened(talk.page(1...2))) }
+    #expect(phone.chatTexts == ["not shown", "now"] && phone.chat.status == nil)
+    #expect(phone.mac.allChats.count == 1)
+  }
+
+  @Test
   func afterClaudeEndedTheChatStaysAndSaysSoUntilANewClaudeRuns() async {
     let phone = PhoneWithMac()
     await phone.openChat(showing: ChatPages.talk(2).page(1...2))
