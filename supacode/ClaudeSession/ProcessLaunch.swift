@@ -54,28 +54,18 @@ nonisolated struct ProcessLaunch: Equatable, Sendable {
   }
 
   /// The arguments after the program when this runs Claude Code (the native
-  /// `claude` binary, or `node …/@anthropic-ai/claude-code/cli.js`); nil for any other process.
+  /// `claude` binary, or `node …/claude-code/cli.js`); nil for any other process.
   var claudeArguments: [String]? {
     guard let program = arguments.first else { return nil }
     if Self.basename(program) == "claude" { return Array(arguments.dropFirst()) }
-    return runsClaudePackage ? Array(arguments.dropFirst(2)) : nil
-  }
-
-  /// A program chooses argv[0] itself, so this asks what the kernel started too. Claude Code under Node.js names
-  /// itself claude there, which empties the arguments behind it.
-  var isClaudeCode: Bool {
-    switch Self.basename(executable) {
-    case "claude": claudeArguments != nil
-    case "node", "bun":
-      runsClaudePackage || (claudeArguments != nil && arguments.dropFirst().allSatisfy(\.isEmpty))
-    default: false
+    if ["node", "bun"].contains(Self.basename(program)), arguments.count > 1, arguments[1].contains("claude-code") {
+      return Array(arguments.dropFirst(2))
     }
+    return nil
   }
 
-  private var runsClaudePackage: Bool {
-    guard let program = arguments.first, arguments.count > 1 else { return false }
-    return ["node", "bun"].contains(Self.basename(program)) && arguments[1].contains("/@anthropic-ai/claude-code/")
-  }
+  /// A program chooses argv[0] itself, so this asks what the kernel started too.
+  var isClaudeCode: Bool { claudeArguments != nil && Self.basename(executable) == "claude" }
 
   private static func basename(_ path: String) -> String {
     path.split(separator: "/").last.map(String.init) ?? path
