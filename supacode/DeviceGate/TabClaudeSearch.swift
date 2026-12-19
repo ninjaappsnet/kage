@@ -12,7 +12,6 @@ nonisolated struct RunningProcess: Equatable, Sendable {
   var isInForeground: Bool { group == foregroundGroup }
 }
 
-/// Finds the Claude Code that was started in a tab's session, for a tab whose Claude reports no process number.
 nonisolated struct TabClaudeSearch {
   var processes: [RunningProcess]
   var launch: (pid_t) -> ProcessLaunch?
@@ -22,7 +21,8 @@ nonisolated struct TabClaudeSearch {
   func claude(in session: String) -> ProcessIdentity? {
     let known = Dictionary(processes.map { ($0.identity.pid, $0) }, uniquingKeysWith: { first, _ in first })
     let outermost = processes.filter { process in
-      process.user == user && launch(process.identity.pid)?.isClaudeCode(of: session) == true
+      process.user == user && process.terminal != nil
+        && launch(process.identity.pid)?.isClaudeCode(of: session) == true
         && isStartedBySession(process, among: known)
     }
     guard outermost.count > 1 else { return outermost.first?.identity }
@@ -33,11 +33,10 @@ nonisolated struct TabClaudeSearch {
   /// A session's daemon has no terminal and starts the one program its terminal belongs to, so the way up from a
   /// process of the tab stays in one terminal until it ends at that daemon.
   private func isStartedBySession(_ process: RunningProcess, among known: [pid_t: RunningProcess]) -> Bool {
-    guard let terminal = process.terminal else { return false }
     var passed: Set<pid_t> = [process.identity.pid]
     var current = process
     while let parent = known[current.parent], passed.insert(parent.identity.pid).inserted {
-      guard parent.terminal == terminal else { return servesSession(parent.identity.pid) }
+      guard parent.terminal == process.terminal else { return servesSession(parent.identity.pid) }
       if launch(parent.identity.pid)?.isClaudeCode == true { return false }
       current = parent
     }
@@ -86,7 +85,6 @@ nonisolated extension RunningProcess {
 }
 
 nonisolated enum UnixSocket {
-  /// Whether this process made the socket at this path. Nothing connects to it.
   static func isBound(by pid: pid_t, to path: String) -> Bool {
     guard let wanted = place(of: path) else { return false }
     return descriptors(of: pid).contains { descriptor in

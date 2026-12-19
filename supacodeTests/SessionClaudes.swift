@@ -5,7 +5,6 @@ import Testing
 
 @testable import supacode
 
-/// Made-up Claudes in the terminals of real zmx sessions, as a tab's shell starts them.
 @MainActor
 struct SessionClaudes {
   struct Line {

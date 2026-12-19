@@ -32,7 +32,6 @@ nonisolated struct DeviceGateSnapshot: Decodable, Equatable, Sendable {
     var processID: Int32?
   }
 
-  /// The Claude Kage sees in a tab. Only Kage's Claude hooks tell its process number.
   nonisolated struct Claude: Equatable, Sendable {
     var processID: Int32?
   }

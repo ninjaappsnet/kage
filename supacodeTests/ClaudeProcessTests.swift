@@ -63,7 +63,7 @@ struct ClaudeProcessTests {
   @Test func everyInstallationOfClaudeCodeIsClaude() {
     for (arguments, executable) in [
       (["/Users/a/.local/bin/claude", "--resume"], "/Users/a/.local/bin/claude"),
-      (["claude"], "/Users/a/.local/share/claude/versions/2.1.353"),
+      (["claude", ""], "/opt/homebrew/bin/node"),
       (["node", "/opt/lib/node_modules/@anthropic-ai/claude-code/cli.js"], "/opt/homebrew/bin/node"),
     ] {
       #expect(Self.find(Row(pid: 20, arguments: arguments, executable: executable)) == 20, "\(arguments)")

@@ -1,3 +1,4 @@
+import ComposableArchitecture
 import Foundation
 import IdentifiedCollections
 import OrderedCollections
@@ -365,6 +366,21 @@ struct HostSnapshotBuilderTests {
     #expect(HostSnapshotBuilder.claudeProcess(.claude, pids: [20, 30], parent: { parents[$0] }) == 20)
     #expect(HostSnapshotBuilder.claudeProcess(.claude, pids: [], parent: { parents[$0] }) == nil)
     #expect(HostSnapshotBuilder.claudeProcess(.codex, pids: [20], parent: { parents[$0] }) == nil)
+  }
+
+  @Test func aClaudeThatOnlyReportsItsOwnStatusIsListedWithoutAProcessNumber() throws {
+    let surface = UUID()
+    var presence = AgentPresenceFeature.State()
+    let report = try #require(ProgramStatusReport.parse(body: "state=working:app=claude-code"))
+    _ = AgentPresenceFeature().reduce(
+      into: &presence, action: .programStatusReceived(surfaceID: surface, report: report))
+    var state = AppFeature.State()
+    state.agentPresence = presence
+    let inputs = HostSnapshotRuntime.inputs(state: state, runtime: ContentRuntime())
+    let tabs = [WorktreeID("/tmp/r"): [tab(surface: surface)]]
+    let result = try firstTabs(build(repositories: [makeRepository("/tmp/r")], tabs: tabs, agents: inputs.agents))
+    #expect(result.first?.agents == [HostSnapshot.Agent(kind: "claude", activity: "busy")])
+    #expect(result.first?.agents.first?.processID == nil)
   }
 
   @Test func theRunningAppReportsTheProcessOfAClaudeTab() {

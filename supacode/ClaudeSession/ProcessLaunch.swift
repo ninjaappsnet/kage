@@ -5,7 +5,6 @@ import Foundation
 nonisolated struct ProcessLaunch: Equatable, Sendable {
   var arguments: [String]
   var environment: [String: String]
-  /// The path the kernel started, which the program can't choose the way it chooses argv[0].
   var executable = ""
 
   /// Nil when the process is gone or belongs to another user.
@@ -65,11 +64,9 @@ nonisolated struct ProcessLaunch: Equatable, Sendable {
     return nil
   }
 
-  /// Whether this runs Claude Code rather than a program that only calls itself claude.
-  var isClaudeCode: Bool {
-    guard claudeArguments != nil, let program = arguments.first else { return false }
-    return Self.basename(executable) == Self.basename(program) || executable.contains("/claude/versions/")
-  }
+  /// A program chooses argv[0] itself, so this asks what the kernel started too. Claude Code under Node.js names
+  /// itself claude there.
+  var isClaudeCode: Bool { claudeArguments != nil && ["claude", "node", "bun"].contains(Self.basename(executable)) }
 
   private static func basename(_ path: String) -> String {
     path.split(separator: "/").last.map(String.init) ?? path
