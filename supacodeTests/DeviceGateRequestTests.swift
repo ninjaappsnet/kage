@@ -18,7 +18,9 @@ nonisolated struct DeviceGateRequestTests {
     "kage1 chat \(tab)", "kage1 chat \(session) 0", "kage1 chats \(session)",
     "kage1 watch \(session) id", "kage1 watch \(session)%0Aid", "kage1 attach \(session) sh",
     "kage1 type", "kage1 type supa-x", "kage1 type \(session) sh", "kage1 type \(session)%0Aid",
-    "kage1 type \(tab)", "kage1 types \(session)", "kage1 fit", "kage1 fit \(session)", "kage1 fit \(session) 24",
+    "kage1 type \(tab)", "kage1 types \(session)", "kage1 say",
+    "kage1 say supa-x", "kage1 say \(session) hello", "kage1 say \(tab)", "kage1 fit", "kage1 fit \(session)",
+    "kage1 fit \(session) 24",
     "kage1 fit 24 80", "kage1 fit 24 80 \(session)", "kage1 fit supa-x 24 80", "kage1 fit \(session) 24x80",
     "kage1 fit \(session) 1 80", "kage1 fit \(session) 24 1", "kage1 fit \(session) 1001 80",
     "kage1 fit \(session) 24 1001", "kage1 fit \(session) 0 0", "kage1 fit \(session) -24 80",
@@ -45,7 +47,7 @@ nonisolated struct DeviceGateRequestTests {
       "tab-start \(worktree) \(Self.tab)", "tab-close \(worktree) \(Self.tab)",
       "tab-new \(worktree) \(Self.tab) claude work", "notifications-read \(worktree) \(Self.tab)",
       "pull-request \(worktree) 1 merge", "watch \(Self.session)", "chat \(Self.session)",
-      "attach \(Self.session)", "type \(Self.session)", "fit \(Self.session) 24 80", "image png",
+      "attach \(Self.session)", "type \(Self.session)", "fit \(Self.session) 24 80", "say \(Self.session)", "image png",
     ] {
       #expect((try? DeviceGateRequest.parse("kage1 " + command).get()) != nil, "\(command)")
       #expect(throws: DeviceGateRefusal.self, "\(command)") { try DeviceGateRequest.parse("kage1 \(command) x").get() }
@@ -68,6 +70,7 @@ nonisolated struct DeviceGateRequestTests {
       ("chat \(Self.session)", .chat(session: Self.session)),
       ("attach \(Self.session)", .attach(session: Self.session)), ("image png", .image(.png)),
       ("type \(Self.session)", .type(session: Self.session)),
+      ("say \(Self.session)", .say(session: Self.session)),
       ("fit \(Self.session) 2 1000", .fit(session: Self.session, rows: 2, columns: 1000)),
       ("fit \(Self.session) 1000 2", .fit(session: Self.session, rows: 1000, columns: 2)),
       ("tab-start \(encoded) \(Self.tab)", .startTab(worktreeID: worktree, tabID: id)),
@@ -90,7 +93,8 @@ nonisolated struct DeviceGateRequestTests {
     #expect(view == ["snapshot", "watch", "chat", "files"])
     #expect(
       typing == [
-        "attach", "type", "fit", "image", "tab-start", "tab-close", "tab-new", "notifications-read", "pull-request",
+        "attach", "type", "fit", "say", "image", "tab-start", "tab-close", "tab-new", "notifications-read",
+        "pull-request",
       ])
     #expect(DeviceGateRequest.parse("kage1 exec") == .failure(.unknownAction))
   }

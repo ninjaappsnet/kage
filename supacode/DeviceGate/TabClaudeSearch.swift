@@ -58,6 +58,8 @@ nonisolated extension ClaudeProcess {
 }
 
 nonisolated extension RunningProcess {
+  static func of(_ pid: pid_t) -> RunningProcess? { ProcessIdentity.info(pid).map(RunningProcess.init) }
+
   static func all() -> [RunningProcess] {
     var query = [CTL_KERN, KERN_PROC, KERN_PROC_ALL]
     let stride = MemoryLayout<kinfo_proc>.stride
