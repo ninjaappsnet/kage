@@ -54,7 +54,7 @@ nonisolated struct DeviceChatFollower {
     let reader = ClaudeConversationReader(file: file, limits: limits)
     let rows = reader.rows(before: reader.end(of: stamp.size), isFirstPage: true)
     next.reader = reader
-    next.isReadable = !rows.isUnreadable
+    next.isReadable = !rows.isUnreadable || reader.holdsMessage(before: rows.from)
     next.reached(rows.upTo)
     followed = next
     return .send(next.isReadable ? .opened(next.page(rows)) : .unreadable)

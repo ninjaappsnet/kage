@@ -9,7 +9,7 @@ ios/KageMobileKit/Chat/ChatFeature.swift	^  private func open\(	02c1f8b3d88206da
 ios/KageMobileKit/Chat/ChatFeature.swift	^  private func askForOlder\(	8a7e0183ceab36fea69b97df9ca0a4ac31e64a4c1b322b225ea46c1aeddd080c
 ios/KageMobileKit/Chat/TabFace.swift	^struct ChatPresenter	bf389d9eb78cbbb01a5f6f2c4e3c03d614bf887566b567d82a11e9dd8f3b3f96
 ios/KageMobileKit/Chat/TabFace.swift	^extension ChatFeature\.Surroundings	9b618da9d76a6da6acbf3dd03a048d079354ea6635705c70ddf3bafed2fed6e5
-supacode/DeviceGate/DeviceChatFollower.swift	^nonisolated struct DeviceChatFollower	5fef575b85445a7cbc796c460b5b547613556855b3b00b11ad46936e13f2209f
+supacode/DeviceGate/DeviceChatFollower.swift	^nonisolated struct DeviceChatFollower	50c367a5cc2b359bd0631f8e7762351f4bcdede6e43a56d64846feda8107859f
 supacode/DeviceGate/DeviceChatFollower.swift	struct Followed	abdb425e025afc8ec00eeea2940b64a3d8482d61b81867eaef163a1dea476068
 supacode/DeviceGate/DeviceChat.swift	^  mutating func run\(	d68457b2609db8de48fea9d8be0fba88283a5ed921bd7c76161f8020ba2b96bf
 supacode/DeviceGate/DeviceChat.swift	^  private mutating func listen\(	3bb15df190a6953c44446650696de8f0cc674c99f4d7293a065c46d0956ef4af

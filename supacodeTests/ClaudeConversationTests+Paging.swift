@@ -152,6 +152,24 @@ extension ClaudeConversationTests {
     #expect(kinds == [.notShown, .assistant(text: "next")])
   }
 
+  @Test(arguments: [59, 60, 61, 200])
+  func messagesKageCannotReadDoNotHideTheOnesItCan(_ count: Int) throws {
+    let strange = (0..<count).map { _ in ClaudeRow.assistant(5) }.reduce(Data(), +)
+    let turn = try Self.firstTurn(ClaudeRow.user("question") + ClaudeRow.says("answer") + strange)
+    guard case .send(.opened(let page)) = turn else {
+      Issue.record("\(count) of them: \(turn)")
+      return
+    }
+    #expect(page.entries.suffix(min(count, 60)).allSatisfy { $0.kind == .notShown })
+    #expect(page.from > 0 || page.entries.first?.kind == .user(text: "question", images: 0))
+    #expect(try Self.firstTurn(strange) == .send(.unreadable))
+  }
+
+  private nonisolated static func firstTurn(_ data: Data) throws -> DeviceChatFollower.Turn {
+    var follower = DeviceChatFollower()
+    return follower.turn(at: .session("a", try ConversationFixture(data).open()))
+  }
+
   @Test func aFileWithNothingButRowsFromALaterVersionIsUnreadable() throws {
     func first(_ rows: Data...) throws -> ClaudeConversationReader.Rows {
       let fixture = try ConversationFixture(rows.reduce(Data(), +))

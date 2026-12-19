@@ -46,6 +46,9 @@ nonisolated enum ClaudeRow {
 
   static let bookkeeping = json(["type": "permission-mode", "permissionMode": "default"])
   static let future = json(["type": "row-of-a-later-version", "body": "x"])
+  static func futureMessage(_ more: [String: Any] = [:]) -> Data {
+    json(["type": "assistant-of-a-later-version", "message": ["content": "x"]].merging(more) { $1 })
+  }
 
   static func entries(_ row: Data, at offset: Int64 = 0) -> [DeviceChatEntry] {
     ClaudeConversation.row(row.dropLast(), at: offset).entries

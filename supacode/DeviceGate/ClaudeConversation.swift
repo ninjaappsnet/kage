@@ -32,8 +32,8 @@ nonisolated enum ClaudeConversation {
     case "system":
       let isCompacted = json["subtype"] as? String == "compact_boundary"
       return Row(reading: .bookkeeping, entries: isCompacted ? [entry(offset, 0, .compacted)] : [])
-    case let type?: return Row(reading: bookkeeping.contains(type) ? .bookkeeping : .unknown)
-    case nil: return Row(reading: .unknown)
+    case let type? where bookkeeping.contains(type): return Row(reading: .bookkeeping)
+    default: return json["message"] == nil || isOutOfView(json) ? Row(reading: .unknown) : notShown(at: offset)
     }
   }
 
@@ -48,10 +48,14 @@ nonisolated enum ClaudeConversation {
 
   private static let outOfView = ["isSidechain", "isMeta", "isVisibleInTranscriptOnly", "isCompactSummary"]
 
+  private static func isOutOfView(_ json: [String: Any]) -> Bool {
+    outOfView.contains { json[$0] as? Bool == true }
+  }
+
   private static func message(
     _ json: [String: Any], at offset: Int64, _ read: ([String: Any], [Any], Int64) -> [DeviceChatEntry]
   ) -> Row {
-    let isOutOfView = outOfView.contains { json[$0] as? Bool == true }
+    let isOutOfView = isOutOfView(json)
     guard let blocks = blocks((json["message"] as? [String: Any])?["content"]) else {
       return isOutOfView ? Row(reading: .brokenMessage) : notShown(at: offset)
     }
@@ -99,7 +103,7 @@ nonisolated extension ClaudeConversation {
   }
 
   private static func queued(_ json: [String: Any], at offset: Int64) -> [DeviceChatEntry] {
-    guard !outOfView.contains(where: { json[$0] as? Bool == true }),
+    guard !isOutOfView(json),
       let attachment = json["attachment"] as? [String: Any], attachment["type"] as? String == "queued_command",
       attachment["isMeta"] as? Bool != true,
       (attachment["origin"] as? [String: Any])?["kind"] as? String == "human"

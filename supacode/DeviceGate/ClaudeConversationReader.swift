@@ -56,6 +56,15 @@ nonisolated struct ClaudeConversationReader: Sendable {
     return page
   }
 
+  func holdsMessage(before end: Int64) -> Bool {
+    var backwards = BackwardRows(file: file, end: end, chunk: chunk, longest: limits.row)
+    while let (offset, data) = backwards.next() {
+      if let data, ClaudeConversation.row(data, at: offset).reading == .message { return true }
+      if end - offset >= limits.farthest { return false }
+    }
+    return false
+  }
+
   func rows(after start: Int64, size: Int64) -> Rows? {
     var page = Rows(from: start, upTo: start)
     var budget = Budget(limits)

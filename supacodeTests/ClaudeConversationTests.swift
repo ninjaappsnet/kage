@@ -41,7 +41,7 @@ nonisolated struct ClaudeConversationTests {
     ClaudeRow.json(["type": "attachment", "attachment": ["type": "hook_success", "stdout": "x"]]),
     ClaudeRow.user("x", ["isSidechain": true]), ClaudeRow.user("x", ["isMeta": true]),
     ClaudeRow.user("x", ["isVisibleInTranscriptOnly": true]), ClaudeRow.user("x", ["isCompactSummary": true]),
-    ClaudeRow.user(5, ["isMeta": true]),
+    ClaudeRow.user(5, ["isMeta": true]), ClaudeRow.futureMessage(["isSidechain": true]),
     ClaudeRow.assistant([["type": "text", "text": "x"]], ["isSidechain": true]),
     ClaudeRow.assistant([["type": "thinking", "thinking": "secret"], ["type": "redacted_thinking", "data": "x"]]),
     ClaudeRow.user("x", ["origin": ["kind": "task-notification"]]), ClaudeRow.user("x", ["origin": ["kind": "peer"]]),
@@ -131,6 +131,7 @@ nonisolated struct ClaudeConversationTests {
     ClaudeRow.assistant([["text": "no type"]]), ClaudeRow.assistant([7]),
     ClaudeRow.assistant([["type": "tool_use", "name": "Bash"]]), ClaudeRow.assistant([["type": "text", "text": 5]]),
     ClaudeRow.user([["type": "tool_result", "content": "x"]]), ClaudeRow.user([["type": "text"]]),
+    ClaudeRow.futureMessage(), ClaudeRow.json(["message": ["content": "no type"]]),
   ])
   func whatKageDoesNotUnderstandIsOneLine(_ row: Data) {
     #expect(ClaudeRow.kinds(row) == [.notShown])
