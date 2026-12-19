@@ -20,7 +20,16 @@
    then on is left out, because the app can't tell it from what was on its way.
    The app drops such frames (ownChannel), so with the guard they end with the
    channel here, which only saves states.
-   Each gate action is one turn of its loop; each app action is one main-actor step.
+   The gate reads a row, or the bytes it marks one by, with calls of their own, and Claude
+   can write or cut between any two of them. A turn of its loop begins with the last row
+   of the file, the turn's end, and reads nothing after it. Claude cuts only the end of its
+   file, so as long as that row stands, so does every row before it: the gate looks at it
+   once more when it has read all, and throws the turn away when it is gone (endStands).
+   Only a cut can change what a turn reads, so a turn without one is a single step
+   (WholeTurn). A cut finds the gate anywhere in a turn (Cuts), and the rest of that turn
+   then takes the steps one by one. All other events change nothing the turn reads, so they
+   come before it or after it.
+   Each app action is one main-actor step.
    The constants in Guards name the checks the design rests on; Chat.cfg has them
    all, and leaving one out must break a property. *)
 EXTENDS Naturals, Sequences, FiniteSets
@@ -38,6 +47,7 @@ VARIABLES
   started,   \* channels opened so far
   had,       \* until the gate first opens: the last row the app had when it opened the channel
   gate,      \* the conversation, its version, and the last row the gate has sent on the channel
+  turn,      \* what the gate has read so far in a turn that a cut came into
   frames,    \* per channel: frames on the way to the app, in order
   asks,      \* requests for older rows on the way to the gate, in order
   asked,     \* requests made so far
@@ -46,18 +56,20 @@ VARIABLES
   broken,    \* new rows came that don't follow the shown ones
   startedOver \* rows that could have stayed on screen were dropped
 
-vars == <<rows, cuts, half, owner, current, viewed, watch, started, had, gate, frames, asks, asked, asking, shown, broken, startedOver>>
+vars == <<rows, cuts, half, owner, current, viewed, watch, started, had, gate, turn, frames, asks, asked, asking, shown, broken, startedOver>>
 
 Conversations == 1..MaxConversations
 Watches == 1..MaxWatch
-Nothing == [conversation |-> 0, version |-> 0, from |-> 0, rows |-> <<>>]
-NotStarted == [conversation |-> 0, version |-> 0, to |-> 0, last |-> 0]
+Nothing == [conversation |-> 0, version |-> 0, from |-> 0, rows |-> <<>>, last |-> 0]
+NoRow == [conversation |-> 0, version |-> 0, to |-> 0, last |-> 0]
+NotStarted == NoRow
+NotReading == [kind |-> "none", step |-> "none", conversation |-> 0, version |-> 0, end |-> 0, last |-> 0, from |-> 0,
+               to |-> 0, rows |-> <<>>]
 Unused == {c \in Conversations : owner[c] = 0}
 Has(guard) == guard \in Guards
 
 HalfWritten == MaxCuts + 1
 Written(c, place) == IF place = 0 THEN 0 ELSE IF place <= Len(rows[c]) THEN rows[c][place] ELSE HalfWritten
-RowsOf(c, from, to) == [i \in 1..(to - from) |-> <<from + i, Written(c, from + i)>>]
 IsInFile(c, row) == row[1] <= Len(rows[c]) /\ rows[c][row[1]] = row[2]
 End(page) == IF page.rows = <<>> THEN page.from ELSE page.rows[Len(page.rows)][1]
 
@@ -66,19 +78,81 @@ Init ==
   /\ owner = [c \in Conversations |-> IF c \in Tabs THEN c ELSE 0]
   /\ current = [t \in Tabs |-> t]
   /\ viewed = 0 /\ watch = 0 /\ started = 0
-  /\ had = NotStarted /\ gate = NotStarted
+  /\ had = NoRow /\ gate = NotStarted /\ turn = NotReading
   /\ frames = [w \in Watches |-> <<>>] /\ asks = <<>>
   /\ asked = 0 /\ asking = FALSE /\ shown = Nothing /\ broken = FALSE /\ startedOver = FALSE
 
 File == <<rows, cuts, half, owner, current>>
 Harm == <<broken, startedOver>>
-Gate == <<had, gate, frames, asks>>
+Gate == <<had, gate, turn, frames, asks>>
 App == <<viewed, watch, started, asked, asking, shown, Harm>>
+
+(* The gate's turn: what it reads, without sending anything *)
+
+\* Without the guard the gate reads a row before its end was written.
+Readable(c) == Len(rows[c]) + (IF ~Has("wholeRows") /\ c \in half THEN 1 ELSE 0)
+
+Begun(kind, c) ==
+  [NotReading EXCEPT !.kind = kind, !.step = "check", !.conversation = c, !.end = Readable(c),
+   !.last = Written(c, Readable(c)), !.to = Readable(c)]
+
+\* The last row the gate has sent is gone, or another one is in its place.
+SeesCut == Has("seesCuts") /\ Written(gate.conversation, gate.to) # gate.last
+
+IsCaughtUp ==
+  gate.conversation = current[viewed] /\ asks = <<>> /\ ~SeesCut /\ Readable(gate.conversation) <= gate.to
+
+\* A look at a file that holds nothing new reads nothing either.
+TurnsToTake ==
+  IF watch = 0 \/ turn # NotReading \/ IsCaughtUp THEN {}
+  ELSE {Begun(IF gate.conversation # current[viewed] THEN "opened" ELSE IF asks # <<>> THEN "older" ELSE "added",
+              current[viewed])}
+
+Stands(row, c) == row.conversation = c /\ (Written(c, row.to) = row.last \/ ~Has("lastRowStands"))
+
+\* A request about another conversation or version than the gate's gets no answer: an "opened" is already on its way.
+\* Rows the gate can't read are answered with an empty page, where from is before.
+AfterTheCheck(t) ==
+  CASE t.kind = "opened" ->
+         {[t EXCEPT !.step = "rows", !.version = IF Stands(had, t.conversation) /\ Has("goesOn") THEN had.version
+                                                ELSE watch * (MaxCuts + 1) + cuts]}
+    [] t.kind # "opened" /\ SeesCut -> {Begun("opened", t.conversation)}
+    [] t.kind = "added" /\ ~SeesCut -> {[t EXCEPT !.step = "rows", !.version = gate.version, !.from = gate.to]}
+    [] t.kind = "older" /\ ~SeesCut ->
+         LET ask == Head(asks) IN
+         IF ask.conversation = gate.conversation /\ ask.version = gate.version
+         THEN {[t EXCEPT !.step = step, !.version = ask.version, !.to = ask.before] :
+                 step \in IF ask.before <= gate.to THEN {"rows", "end"} ELSE {"end"}}
+         ELSE {[t EXCEPT !.kind = "ignored", !.step = "end"]}
+
+\* New rows are read onwards from the last one sent, all others backwards from the end of the page.
+NextPlace(t) == IF t.kind = "added" THEN t.from + Len(t.rows) + 1 ELSE t.to - Len(t.rows)
+HasNext(t) == NextPlace(t) > 0 /\ NextPlace(t) <= t.to
+
+\* Without endStands a row can be gone, which ends the page.
+AfterARow(t) ==
+  LET row == <<NextPlace(t), Written(t.conversation, NextPlace(t))>> IN
+  IF row[1] > Readable(t.conversation) THEN [t EXCEPT !.step = "end"]
+  ELSE [t EXCEPT !.rows = IF t.kind = "added" THEN Append(@, row) ELSE <<row>> \o @]
+
+AfterOneStep(t) ==
+  CASE t.step = "check" -> AfterTheCheck(t)
+    [] t.step = "rows" /\ HasNext(t) -> {AfterARow(t)}
+    [] OTHER -> {}
+
+RECURSIVE Onwards(_)
+Onwards(turns) == turns \cup UNION {Onwards(AfterOneStep(t)) : t \in turns}
+
+\* A page ends after any number of rows.
+CanEnd(t) == t.step = "end" \/ (t.step = "rows" /\ (t.rows # <<>> \/ ~HasNext(t)))
 
 (* Claude *)
 
+\* Nobody reads the file of a tab that is not on screen, so what happens in it could as well happen once it is.
+IsOnScreen(c) == viewed # 0 /\ current[viewed] = c
+
 StartsRow(c) ==
-  /\ owner[c] # 0 /\ current[owner[c]] = c /\ c \notin half /\ Len(rows[c]) < MaxRows
+  /\ IsOnScreen(c) /\ c \notin half /\ Len(rows[c]) < MaxRows
   /\ half' = half \cup {c}
   /\ UNCHANGED <<rows, cuts, owner, current, App, Gate>>
 
@@ -87,94 +161,82 @@ EndsRow(c) ==
   /\ half' = half \ {c} /\ rows' = [rows EXCEPT ![c] = Append(@, cuts)]
   /\ UNCHANGED <<cuts, owner, current, App, Gate>>
 
-\* A rewind.
+\* Bounds the search: no other file has a bearing on what a turn reads.
+IsAlone(c) == \A d \in Conversations \ {c} : rows[d] = <<>>
+
+\* A rewind. The gate can be anywhere in a turn.
 Cuts(c) ==
-  /\ owner[c] # 0 /\ current[owner[c]] = c /\ cuts < MaxCuts /\ rows[c] # <<>>
+  /\ IsOnScreen(c) /\ cuts < MaxCuts /\ rows[c] # <<>>
+  /\ turn' \in {turn} \cup IF IsAlone(c) THEN Onwards(TurnsToTake) ELSE {}
   /\ \E left \in 0..(Len(rows[c]) - 1) : rows' = [rows EXCEPT ![c] = SubSeq(@, 1, left)]
   /\ cuts' = cuts + 1 /\ half' = half \ {c}
-  /\ UNCHANGED <<owner, current, App, Gate>>
+  /\ UNCHANGED <<owner, current, App, had, gate, frames, asks>>
 
 \* /clear, or a file that was replaced.
-NewConversation(t) ==
-  /\ Unused # {}
+BeginsConversation ==
+  /\ viewed # 0 /\ Unused # {}
   /\ LET c == CHOOSE c \in Unused : \A d \in Unused : c <= d IN
-       /\ owner' = [owner EXCEPT ![c] = t] /\ current' = [current EXCEPT ![t] = c]
+       /\ owner' = [owner EXCEPT ![c] = viewed] /\ current' = [current EXCEPT ![viewed] = c]
   /\ UNCHANGED <<rows, cuts, half, App, Gate>>
 
 \* /resume
-Resume(t, c) ==
-  /\ owner[c] = t /\ current[t] # c
-  /\ current' = [current EXCEPT ![t] = c]
+Resumes(c) ==
+  /\ viewed # 0 /\ owner[c] = viewed /\ current[viewed] # c
+  /\ current' = [current EXCEPT ![viewed] = c]
   /\ UNCHANGED <<rows, cuts, half, owner, App, Gate>>
 
 (* The gate *)
 
-Send(frame) == frames' = [frames EXCEPT ![watch] = Append(@, frame)]
+\* The page's last row is marked here, after the rows were read.
+Sends(t) ==
+  LET from == IF t.kind = "added" THEN t.from ELSE t.to - Len(t.rows)
+      to == from + Len(t.rows)
+      last == IF t.kind = "older" THEN 0 ELSE Written(t.conversation, to) IN
+  /\ frames' = [frames EXCEPT ![watch] = Append(@, [kind |-> t.kind, conversation |-> t.conversation,
+                 version |-> t.version, from |-> from, rows |-> t.rows, last |-> last])]
+  /\ IF t.kind = "older"
+     THEN asks' = Tail(asks) /\ UNCHANGED <<had, gate>>
+     ELSE /\ gate' = [conversation |-> t.conversation, version |-> t.version, to |-> to, last |-> last]
+          /\ had' = NoRow /\ UNCHANGED asks
 
-\* Without the guard the gate reads a row before its end was written.
-Readable(c) == Len(rows[c]) + (IF ~Has("wholeRows") /\ c \in half THEN 1 ELSE 0)
+Ends(t) ==
+  /\ turn' = NotReading
+  /\ IF Has("endStands") /\ Written(t.conversation, t.end) # t.last THEN UNCHANGED <<had, gate, frames, asks>>
+     ELSE IF t.kind = "added" /\ t.rows = <<>> THEN UNCHANGED <<had, gate, frames, asks>>
+     ELSE IF t.kind = "ignored" THEN asks' = Tail(asks) /\ UNCHANGED <<had, gate, frames>>
+     ELSE Sends(t)
 
-\* The last row the gate has sent is gone, or another one is in its place.
-SeesCut == Has("seesCuts") /\ gate # NotStarted /\ Written(gate.conversation, gate.to) # gate.last
+WholeTurn == \E t \in Onwards(TurnsToTake) : CanEnd(t) /\ Ends(t) /\ UNCHANGED <<File, App>>
 
-MustOpen == watch # 0 /\ (gate.conversation # current[viewed] \/ SeesCut)
-MayAdd == watch # 0 /\ ~MustOpen /\ Readable(gate.conversation) > gate.to
-
-Stands(row, c) == row.conversation = c /\ (Written(c, row.to) = row.last \/ ~Has("lastRowStands"))
-
-GateOpens ==
-  LET c == current[viewed]
-      goesOn == Stands(had, c) /\ Has("goesOn")
-      version == IF goesOn THEN had.version ELSE watch * (MaxCuts + 1) + cuts IN
-  /\ MustOpen
-  /\ \E from \in 0..Readable(c) :
-       /\ (Readable(c) > 0) => from < Readable(c)
-       /\ Send([kind |-> "opened", conversation |-> c, version |-> version, from |-> from,
-                rows |-> RowsOf(c, from, Readable(c))])
-  /\ gate' = [conversation |-> c, version |-> version, to |-> Readable(c), last |-> Written(c, Readable(c))]
-  /\ had' = NotStarted
-  /\ UNCHANGED <<File, App, asks>>
-
-GateAdds ==
-  LET c == gate.conversation IN
-  /\ MayAdd
-  /\ Send([kind |-> "added", conversation |-> c, version |-> gate.version, from |-> gate.to,
-           rows |-> RowsOf(c, gate.to, Readable(c))])
-  /\ gate' = [gate EXCEPT !.to = Readable(c), !.last = Written(c, Readable(c))]
-  /\ UNCHANGED <<File, App, had, asks>>
-
-\* A request about another conversation or version than the gate's gets no answer: an "opened" is already on its way.
-\* Rows the gate can't read are answered with an empty page, where from is before.
-GateAnswers ==
-  /\ watch # 0 /\ ~MustOpen /\ asks # <<>>
-  /\ LET ask == Head(asks) IN
-       IF ask.conversation = gate.conversation /\ ask.version = gate.version
-       THEN \E from \in IF ask.before <= gate.to THEN 0..ask.before ELSE {ask.before} :
-              Send([kind |-> "older", conversation |-> ask.conversation, version |-> ask.version, from |-> from,
-                    rows |-> RowsOf(ask.conversation, from, ask.before)])
-       ELSE UNCHANGED frames
-  /\ asks' = Tail(asks)
-  /\ UNCHANGED <<File, App, had, gate>>
+RestOfATurn ==
+  /\ turn # NotReading
+  /\ \/ turn' \in AfterOneStep(turn) /\ UNCHANGED <<had, gate, frames, asks>>
+     \/ CanEnd(turn) /\ Ends(turn)
+  /\ UNCHANGED <<File, App>>
 
 (* The app *)
 
 LastRow == [conversation |-> shown.conversation, version |-> shown.version, to |-> End(shown),
-            last |-> shown.rows[Len(shown.rows)][2]]
+            last |-> shown.last]
+
+\* Without endStands the last row of a page can be gone before it is marked.
+HasMark == End(shown) > 0 /\ shown.last # HalfWritten
 
 EndsChannel ==
-  /\ gate' = NotStarted /\ asks' = <<>>
+  /\ gate' = NotStarted /\ asks' = <<>> /\ UNCHANGED turn
   /\ frames' = IF Has("ownChannel") THEN [w \in Watches |-> <<>>] ELSE frames
 
-Opens(row) ==
+OpensChannel(row) ==
   /\ started < MaxWatch
   /\ watch' = started + 1 /\ started' = started + 1 /\ had' = row /\ EndsChannel
 
-Leaves == watch' = 0 /\ had' = NotStarted /\ EndsChannel /\ UNCHANGED started
+Leaves == watch' = 0 /\ had' = NoRow /\ EndsChannel /\ UNCHANGED started
 
+\* The tabs differ in nothing but their number, so the first one on screen is called tab 1.
 View(t) ==
-  /\ t # viewed
+  /\ t # viewed /\ (started > 0 \/ t \in {0, 1})
   /\ viewed' = t /\ shown' = Nothing /\ asking' = FALSE
-  /\ IF t = 0 THEN Leaves ELSE Opens(NotStarted) \/ Leaves
+  /\ IF t = 0 THEN Leaves ELSE OpensChannel(NoRow) \/ Leaves
   /\ UNCHANGED <<File, asked, Harm>>
 
 \* The connection drops or the app leaves the screen; what is shown stays.
@@ -183,32 +245,35 @@ Disconnect ==
   /\ UNCHANGED <<File, viewed, asked, shown, Harm>>
 
 Reconnect ==
-  /\ viewed # 0 /\ watch = 0 /\ Opens(IF shown.rows = <<>> THEN NotStarted ELSE LastRow)
+  /\ viewed # 0 /\ watch = 0 /\ OpensChannel(IF HasMark THEN LastRow ELSE NoRow)
   /\ UNCHANGED <<File, viewed, asked, asking, shown, Harm>>
 
 AsksForOlder ==
   /\ watch # 0 /\ ~asking /\ asked < MaxAsks /\ shown.from > 0
   /\ asks' = Append(asks, [conversation |-> shown.conversation, version |-> shown.version, before |-> shown.from])
   /\ asking' = TRUE /\ asked' = asked + 1
-  /\ UNCHANGED <<File, viewed, watch, started, had, gate, frames, shown, Harm>>
+  /\ UNCHANGED <<File, viewed, watch, started, had, gate, turn, frames, shown, Harm>>
 
 IsSame(f) == f.conversation = shown.conversation /\ f.version = shown.version
 
+\* The page begins no later than the end of the last shown row, so no row between them is missing.
+Reaches(f) == f.from <= End(shown)
+
 \* Rows the app has from before are kept when the new ones reach them.
 Opened(f) ==
-  LET keeps == IsSame(f) /\ shown.from <= f.from /\ (f.from <= End(shown) \/ ~Has("reach"))
+  LET keeps == IsSame(f) /\ (Reaches(f) \/ ~Has("reach"))
       before == SelectSeq(shown.rows, LAMBDA row : row[1] <= f.from)
-      couldStay == /\ f.conversation = shown.conversation /\ shown.rows # <<>>
-                   /\ shown.from <= f.from /\ f.from <= End(shown)
+      from == IF keeps /\ shown.from < f.from THEN shown.from ELSE f.from
+      couldStay == /\ f.conversation = shown.conversation /\ shown.rows # <<>> /\ Reaches(f)
                    /\ \A i \in DOMAIN shown.rows : IsInFile(shown.conversation, shown.rows[i]) IN
-  /\ shown' = [conversation |-> f.conversation, version |-> f.version,
-               from |-> IF keeps THEN shown.from ELSE f.from, rows |-> IF keeps THEN before \o f.rows ELSE f.rows]
-  /\ startedOver' = (startedOver \/ (couldStay /\ ~keeps /\ shown.from < f.from))
+  /\ shown' = [conversation |-> f.conversation, version |-> f.version, from |-> from,
+               rows |-> IF keeps THEN before \o f.rows ELSE f.rows, last |-> f.last]
+  /\ startedOver' = (startedOver \/ (couldStay /\ shown.from < from))
   /\ asking' = (asking /\ ~Has("openedEndsAsking"))
   /\ UNCHANGED broken
 
 Added(f) ==
-  /\ shown' = [shown EXCEPT !.rows = @ \o f.rows]
+  /\ shown' = [shown EXCEPT !.rows = @ \o f.rows, !.last = f.last]
   /\ broken' = (broken \/ ~IsSame(f) \/ f.from # End(shown))
   /\ UNCHANGED <<asking, startedOver>>
 
@@ -228,13 +293,16 @@ Delivers(w) ==
               [] f.kind = "added" -> Added(f)
               [] f.kind = "older" -> Older(f)
   /\ frames' = [frames EXCEPT ![w] = Tail(@)]
-  /\ UNCHANGED <<File, viewed, watch, started, had, gate, asks, asked>>
+  /\ UNCHANGED <<File, viewed, watch, started, had, gate, turn, asks, asked>>
 
 Next ==
   \/ \E c \in Conversations : StartsRow(c) \/ EndsRow(c) \/ Cuts(c)
-  \/ \E t \in Tabs : NewConversation(t) \/ View(t) \/ \E c \in Conversations : Resume(t, c)
-  \/ GateOpens \/ GateAdds \/ GateAnswers \/ \E w \in Watches : Delivers(w)
-  \/ View(0) \/ Disconnect \/ Reconnect \/ AsksForOlder
+  \/ WholeTurn \/ RestOfATurn
+  \/ /\ turn = NotReading
+     /\ \/ BeginsConversation \/ \E c \in Conversations : Resumes(c)
+        \/ \E w \in Watches : Delivers(w)
+        \/ \E t \in {0} \cup Tabs : View(t)
+        \/ Disconnect \/ Reconnect \/ AsksForOlder
 
 Spec == Init /\ [][Next]_vars
 
@@ -249,7 +317,8 @@ OnlyTheTabOnScreen == shown.conversation # 0 => viewed # 0 /\ owner[shown.conver
 \* Harm: half a message shows, or a row is misread.
 OnlyWholeRows == \A i \in DOMAIN shown.rows : shown.rows[i][2] # HalfWritten
 
-AtRest == watch # 0 /\ frames[watch] = <<>> /\ asks = <<>> /\ ~MustOpen /\ ~MayAdd
+\* The gate has nothing left to do until a file changes or the tab moves to another conversation.
+AtRest == watch # 0 /\ frames[watch] = <<>> /\ turn = NotReading /\ IsCaughtUp
 
 \* Harm: a message Claude has taken back stays in the chat.
 NoCutRowStays == AtRest => \A i \in DOMAIN shown.rows : IsInFile(current[viewed], shown.rows[i])
@@ -258,7 +327,7 @@ NoCutRowStays == AtRest => \A i \in DOMAIN shown.rows : IsInFile(current[viewed]
 CatchesUp ==
   AtRest => /\ shown.conversation = current[viewed] /\ End(shown) = Len(rows[shown.conversation]) /\ ~asking
 
-\* Harm: the chat jumps and loads again what it already showed, though nothing was cut.
+\* Harm: the chat jumps and loads again what it already showed, though nothing was cut and the new page reaches it.
 KeepsWhatItHas == ~startedOver
 
 RECURSIVE Total(_)

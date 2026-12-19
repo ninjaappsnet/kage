@@ -151,6 +151,20 @@ struct ChatFeatureTests {
     #expect(phone.chatTexts == (1...7).map { "first, cut \($0)" })
   }
 
+  @Test(arguments: [
+    (from: 1, shows: 1...8), (from: 3, shows: 2...8), (from: 5, shows: 2...8), (from: 6, shows: 6...8),
+  ])
+  func afterADropTheShownMessagesStayUnlessOneIsMissingBeforeTheNewOnes(from: Int, shows: ClosedRange<Int>) async {
+    let talk = ChatPages.talk(8)
+    let phone = PhoneWithMac()
+    await phone.openChat(showing: talk.page(2...4))
+    await phone.dropAndClose()
+    await phone.reconnect()
+    await phone.theMac { $0.sendChat(.opened(talk.page(from...8))) }
+    #expect(phone.chatTexts == shows.map { "first \($0)" })
+    #expect(phone.state.chat.rows?.from == Int64(shows.lowerBound - 1) * ChatPages.rowLength)
+  }
+
   @Test
   func afterADropMessagesThatLeaveAGapReplaceTheShownOnes() async {
     let talk = ChatPages.talk(8)

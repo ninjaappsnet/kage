@@ -47,7 +47,7 @@ nonisolated struct DeviceChat {
       case .refused(let nothing):
         try refused()
         guard send(nothing) else { return .left }
-      case .ignored: break
+      case .ignored, .disturbed: break
       case .idle where isEnding:
         _ = send(.ended)
         return .ended

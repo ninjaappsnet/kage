@@ -23,13 +23,16 @@ struct ChatRows: Equatable, Sendable {
 
   /// The newest rows, which a channel starts with. Rows shown before stay only when the new ones reach them.
   mutating func opened(_ page: DeviceChatPage) {
-    guard page.conversation == conversation, from <= page.from, page.from <= upTo else {
+    guard page.conversation == conversation, isReached(by: page) else {
       self = ChatRows(page)
       return
     }
     entries = entries.filter { $0.row < page.from } + page.entries
-    (upTo, mark) = (page.upTo, page.mark)
+    (from, upTo, mark) = (min(from, page.from), page.upTo, page.mark)
   }
+
+  /// Whether the page begins no later than the end of the last shown row, so that no row between them is missing.
+  private func isReached(by page: DeviceChatPage) -> Bool { page.from <= upTo }
 
   /// Returns whether the page goes on where the shown rows end.
   mutating func added(_ page: DeviceChatPage) -> Bool {

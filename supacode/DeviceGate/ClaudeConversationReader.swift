@@ -10,6 +10,7 @@ nonisolated struct ClaudeConversationReader: Sendable {
     var farthest: Int64 = 32 << 20
     var row = 32 << 20
     var encodedRow = 1 << 20
+    var chunk: Int64 = 256 << 10
   }
 
   nonisolated struct Rows: Equatable, Sendable {
@@ -23,6 +24,11 @@ nonisolated struct ClaudeConversationReader: Sendable {
     }
   }
 
+  nonisolated struct End: Sendable {
+    var offset: Int64
+    var mark: String?
+  }
+
   nonisolated enum Contents: Equatable, Sendable {
     case empty
     case readable
@@ -31,14 +37,13 @@ nonisolated struct ClaudeConversationReader: Sendable {
 
   var file: ClaudeConversationFile
   var limits = Limits()
-  var chunk: Int64 = 256 << 10
 
   private static let leastMarked: Int64 = 1024
 
   func end(of size: Int64) -> Int64 {
     var upper = size
     while upper > 0 {
-      let lower = max(0, upper - chunk)
+      let lower = max(0, upper - limits.chunk)
       if let last = Self.newlines(in: file.read(lower..<upper)).last { return lower + Int64(last) + 1 }
       upper = lower
     }
@@ -52,21 +57,31 @@ nonisolated struct ClaudeConversationReader: Sendable {
   /// A digest of the row that ends here, and of rows before it when it is short. Nil where no row ends.
   func mark(at end: Int64) -> String? {
     guard end > 0, isRowStart(end) else { return nil }
-    var backwards = BackwardRows(file: file, end: end, chunk: chunk, longest: 0)
+    var backwards = BackwardRows(file: file, end: end, chunk: limits.chunk, longest: 0)
     guard let start = backwards.next()?.offset else { return nil }
     var digest = SHA256()
     var lower = min(start, max(0, end - Self.leastMarked))
     while lower < end {
-      let upper = min(end, lower + chunk)
+      let upper = min(end, lower + limits.chunk)
       digest.update(data: file.read(lower..<upper))
       lower = upper
     }
     return digest.finalize().map { String(format: "%02x", $0) }.joined()
   }
 
+  /// What `read` finds up to the end of the file's last row, or nil when that row is gone by then: Claude cuts only the
+  /// end off its file, so as long as the last row stands, so does every row before it.
+  func whileUncut<Found>(_ size: Int64, _ read: (End) -> Found) -> Found? {
+    let offset = end(of: size)
+    let end = End(offset: offset, mark: mark(at: offset))
+    guard offset == 0 || end.mark != nil else { return nil }
+    let found = read(end)
+    return mark(at: offset) == end.mark ? found : nil
+  }
+
   func rows(before end: Int64, isFirstPage: Bool = false) -> Rows {
     var page = Rows(from: end, upTo: end)
-    var backwards = BackwardRows(file: file, end: end, chunk: chunk, longest: limits.row)
+    var backwards = BackwardRows(file: file, end: end, chunk: limits.chunk, longest: limits.row)
     var budget = Budget(limits)
     var older: [[DeviceChatEntry]] = []
     var isEmpty = true
@@ -88,7 +103,7 @@ nonisolated struct ClaudeConversationReader: Sendable {
   }
 
   private func isReadable(before end: Int64) -> Bool {
-    var backwards = BackwardRows(file: file, end: end, chunk: chunk, longest: limits.row)
+    var backwards = BackwardRows(file: file, end: end, chunk: limits.chunk, longest: limits.row)
     while let (offset, data) = backwards.next() {
       if entries(of: data, at: offset).entries.contains(where: \.isReadable) { return true }
     }
@@ -111,7 +126,7 @@ nonisolated struct ClaudeConversationReader: Sendable {
     var held = Data()
     var lower = start
     while lower < size {
-      let data = file.read(lower..<min(size, lower + chunk))
+      let data = file.read(lower..<min(size, lower + limits.chunk))
       guard !data.isEmpty else { return nil }
       if let newline = data.firstIndex(of: Self.newline) {
         let length = data.distance(from: data.startIndex, to: newline)

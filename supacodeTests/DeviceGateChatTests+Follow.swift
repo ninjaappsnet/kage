@@ -22,9 +22,9 @@ nonisolated struct ChatViewer {
     switch frame {
     case .opened(let page):
       if page.conversation == conversation, page.upTo < upTo { problems.append("\(conversation ?? "") shrank") }
-      let keeps = page.conversation == conversation && from <= page.from && page.from <= upTo
-      if keeps {
+      if page.conversation == conversation, page.from <= upTo {
         entries = entries.filter { Self.offset($0) < page.from } + page.entries
+        from = min(from, page.from)
       } else {
         (from, entries) = (page.from, page.entries)
       }

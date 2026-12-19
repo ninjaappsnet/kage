@@ -12,12 +12,14 @@ ios/KageMobileKit/Chat/TabFace.swift	^struct ChatPresenter	^}$
 ios/KageMobileKit/Chat/TabFace.swift	^extension ChatFeature\.Surroundings	^}$
 supacode/DeviceGate/DeviceChatFollower.swift	^nonisolated struct DeviceChatFollower	^}$
 supacode/DeviceGate/DeviceChatFollower.swift	struct Key	^}$
+supacode/DeviceGate/DeviceChatFollower.swift	struct LastRow	^}$
 supacode/DeviceGate/DeviceChatFollower.swift	struct Followed	^}$
 supacode/DeviceGate/DeviceChat.swift	^  mutating func run\(	^  }$
 supacode/DeviceGate/DeviceChat.swift	^  private mutating func listen\(	^  }$
 supacode/DeviceGate/ClaudeConversationReader.swift	^  func end\(of	^  }$
 supacode/DeviceGate/ClaudeConversationReader.swift	^  func isRowStart\(	^  }$
 supacode/DeviceGate/ClaudeConversationReader.swift	^  func mark\(at	^  }$
+supacode/DeviceGate/ClaudeConversationReader.swift	^  func whileUncut	^  }$
 supacode/DeviceGate/ClaudeConversationReader.swift	^  func rows\(before	^  }$
 supacode/DeviceGate/ClaudeConversationReader.swift	^  func rows\(after	^  }$
 supacode/DeviceGate/ClaudeConversationReader.swift	^  func row\(at	^  }$

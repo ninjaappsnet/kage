@@ -38,6 +38,20 @@ extension DeviceGateChatTests {
     #expect(try fixture.opened(second.lastRow).conversation == first.conversation)
   }
 
+  @Test(arguments: [(new: 59, from: 1), (new: 60, from: 2), (new: 61, from: 3)])
+  func aPageOfNewMessagesReachesTheDevicesLastRowAndOneMoreDoesNot(new: Int, from: Int) throws {
+    let fixture = try ConversationFixture(ClaudeRow.says("one"), ClaudeRow.says("two"))
+    let first = try fixture.opened()
+    for number in 1...new { try fixture.append(ClaudeRow.says("new \(number)")) }
+    let page = try fixture.opened(first.lastRow)
+    #expect(page.conversation == first.conversation && page.entries.count == 60)
+    #expect(page.from == WholeConversation.rows(fixture.data)[from].from)
+    #expect((page.from <= first.upTo) == (new <= 60))
+    var viewer = ChatViewer()
+    for opened in [first, page] { viewer.receive(.opened(opened)) }
+    #expect(viewer.entries.count == (new <= 60 ? 2 + new : 60))
+  }
+
   @Test func aDeviceThatWasSentNewRowsGoesOnAfterTheLastOfThem() throws {
     let fixture = try ConversationFixture(ClaudeRow.says("one"))
     let place = ClaudeConversationPlace.session("s", try fixture.open())

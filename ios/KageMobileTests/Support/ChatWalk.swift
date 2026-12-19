@@ -291,10 +291,10 @@ struct ChatWalk {
   }
 
   private func startsOverForNothing(_ page: Page, _ before: Shown?) -> Bool {
-    guard page.kind == .opened, let before, !before.texts.isEmpty, before.from < page.from, page.from <= before.upTo,
+    guard page.kind == .opened, let before, !before.texts.isEmpty, page.from <= before.upTo,
       before.texts == inFile(page.version.conversation, before.from, before.upTo)
     else { return false }
-    return world.shown?.from != before.from
+    return world.shown?.from != min(before.from, page.from)
   }
 
   private func inFile(_ conversation: Int, _ from: Int, _ upTo: Int) -> [String] {
