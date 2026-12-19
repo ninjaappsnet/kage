@@ -12,7 +12,9 @@
      Finish      HostRepositoryOperationsFeature clone effect + cloneFinished
                  (clone into a temp folder, rename; an add or home skips it)
      Register    HostRepositoryRegistration.register + registered (a failure
-                 leaves the saved roots as they were)
+                 leaves the saved roots as they were; its read is counted in
+                 RepositoryLoads, so no read beside it drops the new project,
+                 see formal/worktree-refresh)
      Answer      RemoteKageRepositoryOperations.answered
      Poll        RemoteKageRepositoryOperations.applySnapshot, a snapshot fetched
                  after the answer it settles *)
