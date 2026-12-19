@@ -205,7 +205,6 @@ struct SayChannel {
     }
   }
 
-  /// Every answer so far, as "typedAndReturned" or "notTyped waiting".
   func answers(to id: UUID) -> [String] {
     lines.compactMap { $0["answered"] as? [String: Any] }
       .filter { ($0["id"] as? String).flatMap(UUID.init(uuidString:)) == id }

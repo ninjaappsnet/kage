@@ -15,7 +15,6 @@ nonisolated struct DeviceSayTyping {
   var isTaken: () -> Bool
   var isWanted: () -> Bool
 
-  /// Nil when nobody wanted the message any more before it was begun.
   func type(_ text: DeviceSayText, by deadline: ContinuousClock.Instant) -> DeviceSayOutcome? {
     for (index, piece) in text.writes.enumerated() {
       switch typeNext(piece, isFirst: index == 0, by: deadline) {

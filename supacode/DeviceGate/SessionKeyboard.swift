@@ -18,7 +18,6 @@ nonisolated struct SessionKeyboard {
   /// yet when a connection closes.
   func askForAnAnswer() -> Bool { send(ZmxMessage(tag: ZmxMessage.Tag.info, payload: Data())) }
 
-  /// Nil when the session is gone.
   mutating func read() -> [ZmxMessage]? {
     guard let data = DeviceSessionWatch.read(server), !data.isEmpty else { return nil }
     printed.append(data)

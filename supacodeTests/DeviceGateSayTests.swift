@@ -222,6 +222,7 @@ struct DeviceGateSayTests {
       #expect(ContinuousClock.now - start < .seconds(12))
       #expect(claude.messages.isEmpty && claude.commands.isEmpty && !claude.answers.contains("Return"))
       #expect(!claude.typed.hasSuffix("\r"))
+      #expect(claude.typed.components(separatedBy: "\u{1B}[200~").count - 1 <= piece)
       #expect(try FileManager.default.contentsOfDirectory(atPath: claude.host.root.path()).contains("m") == false)
     }
   }
