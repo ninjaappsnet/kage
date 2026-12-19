@@ -19,15 +19,16 @@ nonisolated struct DeviceChat {
   private let input: Int32
   private let output: FileHandle
   private var buffer = Data()
-  private var follower = DeviceChatFollower()
+  private var follower: DeviceChatFollower
 
   init(
-    isRunning: @escaping () -> Bool, lookup: ClaudeConversationLookup, input: Int32, output: Int32,
-    refused: @escaping () throws -> Void
+    isRunning: @escaping () -> Bool, lookup: ClaudeConversationLookup, lastRow: DeviceChatLastRow? = nil,
+    input: Int32, output: Int32, refused: @escaping () throws -> Void
   ) {
     self.isRunning = isRunning
     self.lookup = lookup
     self.refused = refused
+    follower = DeviceChatFollower(lastRow: lastRow)
     self.input = input
     self.output = FileHandle(fileDescriptor: output, closeOnDealloc: false)
   }
@@ -46,13 +47,14 @@ nonisolated struct DeviceChat {
       case .refused(let nothing):
         try refused()
         guard send(nothing) else { return .left }
-      case .ignored: break
+      case .ignored, .disturbed: break
       case .idle where isEnding:
         _ = send(.ended)
         return .ended
       case .idle: break
       }
-      if let end = listen(for: turn == .idle ? Self.pollInterval : .zero) { return end }
+      let waits = turn == .idle || turn == .disturbed
+      if let end = listen(for: waits ? Self.pollInterval : .zero) { return end }
     }
   }
 
@@ -61,7 +63,7 @@ nonisolated struct DeviceChat {
   }
 
   private mutating func listen(for time: Duration) -> End? {
-    guard follower.asks.isEmpty else { return nil }
+    guard follower.asks.isEmpty || time > .zero else { return nil }
     var polled = pollfd(fd: input, events: Int16(POLLIN), revents: 0)
     guard poll(&polled, 1, Int32(time / .milliseconds(1))) > 0 else { return nil }
     var chunk = [UInt8](repeating: 0, count: Self.longestRequest)
