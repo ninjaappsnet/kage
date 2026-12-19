@@ -46,6 +46,24 @@ extension TypingLockFeatureTests {
     #expect(phone.state.projects.drafts == [mini: "again"])
   }
 
+  @Test
+  func writingAMessageIsUseThoughNothingIsSentYet() async throws {
+    let phone = try TypingPhone()
+    await phone.arriveReady()
+    let tab = try #require(phone.tab(.first))
+    for draft in ["a", "a long", "a long message"] {
+      await phone.wait(.seconds(240))
+      await phone.send(.projects(.draftChanged(tab, draft)))
+    }
+    #expect(phone.content.isReady, "locked while a message is written")
+    phone.suspend(for: TypingPhone.fiveMinutes)
+    await phone.send(.projects(.draftChanged(tab, "too late")))
+    #expect(phone.content.lock == .locked, "writing after the five minutes renews them")
+    #expect(phone.biometrics.asked == 1)
+    #expect(phone.state.projects.drafts == [tab: "too late"])
+    #expect(phone.problems == [])
+  }
+
   @Test(arguments: [
     (CGSize(width: 402, height: 700), UIContentSizeCategory.large, 45...55),
     (CGSize(width: 1032, height: 1200), .large, 125...140),
