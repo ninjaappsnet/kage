@@ -20,6 +20,8 @@ public struct ProjectsFeature {
     var drafts: [OpenTab: String] = [:]
     @Presents var alert: AlertState<Action.Alert>?
     @Presents var files: FilesFeature.State?
+    /// What a message in the open tab's chat names, shown over that chat.
+    @Presents var named: FilesFeature.State?
     var tabs = TabsState()
     var alertQueue = AlertQueue()
     var unread = UnreadState()
@@ -49,6 +51,8 @@ public struct ProjectsFeature {
     case macs(IdentifiedActionOf<MacConnectionFeature>)
     case filesTapped(FilesFeature.Worktree)
     case files(PresentationAction<FilesFeature.Action>)
+    case namedFileTapped(FilesFeature.NamedFile)
+    case named(PresentationAction<FilesFeature.Action>)
     case typing(TypingLockFeature.Action)
     case draftChanged(OpenTab, String)
     case tabs(TabsAction)
@@ -135,7 +139,7 @@ public struct ProjectsFeature {
       case .tabs, .alertQueue, .unread, .pullRequests:
         return .none
 
-      case .alert, .macs, .filesTapped, .files, .typing:
+      case .alert, .macs, .filesTapped, .files, .namedFileTapped, .named, .typing:
         return .none
       }
     }

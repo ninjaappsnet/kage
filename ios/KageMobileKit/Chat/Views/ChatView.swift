@@ -4,7 +4,7 @@ import SwiftUI
 /// The chat of the tab on screen.
 struct ChatView: View {
   let store: StoreOf<MacConnectionFeature>
-  let projects: StoreOf<ProjectsFeature>
+  @Bindable var projects: StoreOf<ProjectsFeature>
   let tab: ProjectsFeature.OpenTab
 
   var body: some View {
@@ -20,6 +20,7 @@ struct ChatView: View {
       TabFaceSwitch(store: store)
       SessionTabMenu(isListed: store.viewedTab != nil) { projects.send(.tabs(.closeTapped(tab))) }
     }
+    .sheet(item: $projects.scope(state: \.named, action: \.named)) { FilesView(store: $0) }
   }
 
   @ViewBuilder private func place(_ content: ChatContent) -> some View {

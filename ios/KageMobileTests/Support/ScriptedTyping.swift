@@ -186,6 +186,10 @@ final class ScriptedTyping: Sendable {
         self.script.withLock { $0.problems.append("reads files over the typing connection") }
         return ScriptedFiles.none
       },
+      named: { _, _ in
+        self.script.withLock { $0.problems.append("reads named files over the typing connection") }
+        return ScriptedFiles.none
+      },
       attach: { session, size in try await self.attach(session, size) },
       upload: { format, _ in try await self.upload(format) },
       traffic: { 0 })
