@@ -10,7 +10,8 @@ description: Model-checks how this Mac sends Claude's news to paired iPhones and
 - **NoNewsIsMissed.** Harm: the phone stays silent though Claude waits.
 - **NoNewsIsToldTwice, AtMostOneNotificationPerDevice.** Harm: the same question comes twice, or one the person already saw on the Mac.
 - **NothingIsSentToARemovedDevice, NothingIsSentToADeviceThatTurnedItOff, NothingIsSentAfterAppleSaidGone.** Harm: text of a session goes to a device that must not get it any more.
-- **NothingOldIsSent, NothingIsSentAfterAppleAnsweredForGood.** Harm: last night's question in the morning, or a swiped notification that comes back.
+- **NothingOldIsSent, NothingIsSentAboutAnAnsweredQuestion.** Harm: last night's question in the morning, or one that was answered on the Mac.
+- **NothingIsSentAfterAppleAnsweredForGood.** Apple took it, or refused it in a way no repeat can mend; that holds over a restart of Kage too. Harm: a swiped notification comes back.
 - **NoEventIsForgotten, ItIsSentUntilAppleConfirms.** Harm: a failed send or a restart of Kage loses a question.
 - **ARegistrationEndsOnlyWhenItsOwnTokenIsGone.** Harm: a late answer about an old token turns off the new one.
 - **OlderNewsStartsFirst.** Harm: "Finished" arrives on top of the question that came after it.
@@ -22,11 +23,9 @@ bash formal/ios-push/tlc.sh formal/ios-push/Push.tla formal/ios-push/Push.cfg \
   && bash formal/ios-push/drift.sh check formal/ios-push/covers.tsv
 ```
 
-Exit 0: the properties hold in the model and the covered code is unchanged since the model was last confirmed. TLC exit 1 prints a counterexample; drift exit 3 means covered code changed. TLC takes about two minutes with `TLC_WORKERS=4`.
+Exit 0: the properties hold in the model and the covered code is unchanged since the model was last confirmed. TLC exit 1 prints a counterexample; drift exit 3 means covered code changed. TLC takes two to three minutes with `TLC_WORKERS=4`.
 
 After changing the model itself, also run `bash formal/ios-push/guards.sh <empty folder>` (about two minutes): it leaves out one guard of the design at a time and expects TLC to find the harm. Add a line there for every new guard.
-
-`PushAnswered.cfg` checks a variant that is not part of the design: a question answered on the Mac is no longer sent. Use it when contract ios-push-mac is amended that way.
 
 ## What it covers
 
@@ -40,7 +39,7 @@ One tab; a question, a permission and a finished turn, two events; two devices; 
 - Claude reports a state once; the same report comes again only where a tab changes between its live terminal and the watcher of a sleeping one. zmx replays no reports.
 - Apple merges notifications with equal collapse ids on the device.
 
-Not in the model: reports made while Kage isn't running or during that change of a tab, two identical reports with nothing between them, the order in which Apple delivers, which notification an offline device keeps, how long anything takes, texts, encryption and the key. An error behaves like a finished turn.
+Not in the model: a question answered while Kage isn't running (it is still sent after Kage starts), reports made while Kage isn't running or during that change of a tab, two identical reports with nothing between them, the order in which Apple delivers, which notification an offline device keeps, how long anything takes, texts, encryption and the key. An error behaves like a finished turn.
 
 ## Real bug or modelling error
 

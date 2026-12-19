@@ -10,6 +10,8 @@
                 the watcher of a sleeping one. zmx replays no reports, so a
                 Kage that starts hears nothing until Claude changes
      seen       the last report Kage judged
+     answered   questions and permissions whose answer the running Kage saw. One
+                answered while no Kage runs stays unknown and is sent after it starts
    The outbox:
      mem        who still waits for which event, as the running Kage holds it
      disk       the same in the outbox file, written in the same main-actor step
@@ -32,7 +34,7 @@
    otherwise the same. *)
 EXTENDS Naturals, FiniteSets, TLC
 
-CONSTANTS Devices, News, MaxEvents, MaxWaits, MaxRegs, MaxTrouble, MaxQuits, Guards, AnswersEndNews
+CONSTANTS Devices, News, MaxEvents, MaxWaits, MaxRegs, MaxTrouble, MaxQuits, Guards
 
 VARIABLES claude, standing, heard, seen, answered,
           mem, disk, busy, reading, tried, targets, made, old, slept,
@@ -70,7 +72,7 @@ Troubled == trouble < MaxTrouble /\ trouble' = trouble + 1
 
 (* Reports of the tab become events *)
 
-\* The tab is followed until the last event the search has room for.
+\* The tab is followed until the last event the search has room for is answered.
 Room == made < MaxEvents /\ Cardinality(targets) < MaxWaits
 
 StateOf(report) == IF report \in Questions THEN "blocked" ELSE report
@@ -82,7 +84,7 @@ StopAwaiting(gone, q) == IF q.p \in gone THEN [q EXCEPT !.awaited = FALSE] ELSE 
 Answered == IF claude \in Questions /\ standing # 0 THEN {standing} ELSE {}
 Ended == IF Has("answerEndsIt") THEN {p \in mem : p[1] \in Answered} ELSE {}
 Ends ==
-  /\ answered' = IF AnswersEndNews THEN answered \cup Answered ELSE answered
+  /\ answered' = answered \cup Answered
   /\ busy' = busy \ Ended
   /\ wire' = {StopAwaiting(Ended, q) : q \in wire}
   /\ back' = {[a EXCEPT !.q = StopAwaiting(Ended, a.q)] : a \in back}
@@ -111,7 +113,7 @@ NobodyListens(report) ==
 \* far as the Mac can tell; its screen may have gone dark since.
 \* limited: less than 3 seconds since the last one.
 Reports(report) ==
-  /\ running /\ report # claude /\ (Room \/ (AnswersEndNews /\ report = "quiet"))
+  /\ running /\ report # claude /\ (Room \/ report = "quiet")
   /\ claude' = report /\ heard' = TRUE
   /\ \E onMac \in BOOLEAN,
         onPhone \in (IF Has("phoneDecides") THEN {FALSE} ELSE BOOLEAN),
