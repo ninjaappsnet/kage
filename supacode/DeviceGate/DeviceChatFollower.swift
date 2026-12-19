@@ -54,10 +54,10 @@ nonisolated struct DeviceChatFollower {
     let reader = ClaudeConversationReader(file: file, limits: limits)
     let rows = reader.rows(before: reader.end(of: stamp.size), isFirstPage: true)
     next.reader = reader
-    next.isReadable = !rows.isUnreadable || reader.holdsMessage(before: rows.from)
+    next.contents = reader.contents(of: rows)
     next.reached(rows.upTo)
     followed = next
-    return .send(next.isReadable ? .opened(next.page(rows)) : .unreadable)
+    return .send(next.contents == .unreadable ? .unreadable : .opened(next.page(rows)))
   }
 
   private mutating func add() -> Turn {
@@ -69,14 +69,20 @@ nonisolated struct DeviceChatFollower {
       followed = next
       return .idle
     }
-    if !next.isReadable, rows.messages > 0 { return open(next.key, reader.file, rewrites: next.rewrites) }
+    switch (next.contents, rows.contents) {
+    case (.unreadable, .readable), (.empty, .unreadable): return open(next.key, reader.file, rewrites: next.rewrites)
+    case (.empty, let contents): next.contents = contents
+    case (.readable, _), (.unreadable, _): break
+    }
     next.reached(rows.upTo)
     followed = next
-    return next.isReadable ? .send(.added(next.page(rows))) : .ignored
+    return next.contents == .unreadable ? .ignored : .send(.added(next.page(rows)))
   }
 
   private func answer(_ ask: DeviceChatAsk) -> Turn {
-    guard let followed, followed.isReadable, ask.conversation == followed.conversation else { return .ignored }
+    guard let followed, followed.contents != .unreadable, ask.conversation == followed.conversation else {
+      return .ignored
+    }
     return followed.answer(ask).map(Turn.send) ?? .refused(ask.answeredWithNothing)
   }
 }
@@ -92,7 +98,7 @@ nonisolated private struct Followed {
   var key: Key
   var rewrites = 0
   var reader: ClaudeConversationReader?
-  var isReadable = true
+  var contents = ClaudeConversationReader.Contents.empty
   var isLost = false
   private(set) var upTo: Int64 = 0
   var seen: ClaudeConversationFile.Stamp?
@@ -100,7 +106,7 @@ nonisolated private struct Followed {
 
   static let lost: Followed = {
     var lost = Followed(key: Key(session: ""))
-    lost.isReadable = false
+    lost.contents = .unreadable
     lost.isLost = true
     return lost
   }()

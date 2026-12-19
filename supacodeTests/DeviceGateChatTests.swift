@@ -252,7 +252,7 @@ struct DeviceGateChatTests {
     let device = try host.addDevice()
     let claude = try await FakeClaude.start(in: host)
     try claude.isIn(FakeClaude.first)
-    try claude.write(ClaudeRow.future, to: FakeClaude.first)
+    try claude.write(ClaudeRow.futureMessage(), to: FakeClaude.first)
     host.lists(claude.pid)
     let chat = try host.chat(device)
     defer { chat.stop() }

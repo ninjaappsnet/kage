@@ -51,7 +51,7 @@ nonisolated extension ClaudeConversation {
 
   private static func shownBlock(_ found: Found, where isWanted: (DeviceChatEntry.Kind) -> Bool) -> ShownBlock? {
     let id = entryID(found.place.offset, found.place.block)
-    guard let entry = row(found.row, at: found.place.offset).entries.first(where: { $0.id == id }),
+    guard let entry = entries(of: found.row, at: found.place.offset).first(where: { $0.id == id }),
       isWanted(entry.kind), let json = ClaudeJSON.object(found.row),
       let blocks = (json["message"] as? [String: Any])?["content"] as? [Any],
       blocks.indices.contains(found.place.block), let block = blocks[found.place.block] as? [String: Any]

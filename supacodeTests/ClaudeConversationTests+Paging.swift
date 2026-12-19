@@ -165,21 +165,69 @@ extension ClaudeConversationTests {
     #expect(try Self.firstTurn(strange) == .send(.unreadable))
   }
 
-  private nonisolated static func firstTurn(_ data: Data) throws -> DeviceChatFollower.Turn {
-    var follower = DeviceChatFollower()
+  private nonisolated static func firstTurn(
+    _ data: Data, limits: ClaudeConversationReader.Limits = .init()
+  ) throws -> DeviceChatFollower.Turn {
+    var follower = DeviceChatFollower(limits: limits)
     return follower.turn(at: .session("a", try ConversationFixture(data).open()))
   }
 
-  @Test func aFileWithNothingButRowsFromALaterVersionIsUnreadable() throws {
-    func first(_ rows: Data...) throws -> ClaudeConversationReader.Rows {
-      let fixture = try ConversationFixture(rows.reduce(Data(), +))
-      return try fixture.reader().rows(before: fixture.size, isFirstPage: true)
+  private nonisolated static func opened(_ turn: DeviceChatFollower.Turn) -> [DeviceChatEntry.Kind]? {
+    guard case .send(.opened(let page)) = turn else { return nil }
+    return page.entries.map(\.kind)
+  }
+
+  @Test func aLongStretchKageCannotReadDoesNotHideWhatCameBefore() throws {
+    let strange = (0..<100).map { _ in ClaudeRow.assistant(5) }.reduce(Data(), +)
+    let turn = try Self.firstTurn(
+      ClaudeRow.says("answer") + strange, limits: Limits(entries: 5, farthest: 300))
+    #expect(Self.opened(turn) == Array(repeating: .notShown, count: 5))
+  }
+
+  @Test(arguments: [
+    [], [ClaudeRow.bookkeeping], [ClaudeRow.future], [ClaudeRow.bookkeeping, ClaudeRow.future],
+    [ClaudeRow.futureMessage(["isSidechain": true])], [ClaudeRow.user(5, ["isMeta": true])],
+  ])
+  func aFileWithoutMessagesIsAnEmptyChat(_ rows: [Data]) throws {
+    #expect(Self.opened(try Self.firstTurn(rows.reduce(Data(), +))) == [])
+  }
+
+  @Test(arguments: [
+    [ClaudeRow.futureMessage()], [ClaudeRow.user(5), ClaudeRow.bookkeeping],
+    [ClaudeRow.assistant([["type": "hologram"]]), ClaudeRow.assistant([["type": "hologram"]])],
+    [ClaudeRow.user("hidden", ["isMeta": true]), ClaudeRow.assistant(5)],
+    [ClaudeRow.json(["type": "system", "subtype": "compact_boundary"]), ClaudeRow.assistant(5)],
+  ])
+  func aConversationWithNothingToReadSaysSo(_ rows: [Data]) throws {
+    #expect(try Self.firstTurn(rows.reduce(Data(), +)) == .send(.unreadable))
+  }
+
+  @Test func aMessageTypedWhileClaudeWorkedCanBeReadBesideRowsThatCannot() throws {
+    let typed = ClaudeRow.queued("also this", origin: "human")
+    let shown = DeviceChatEntry.Kind.user(text: "also this", images: 0)
+    #expect(Self.opened(try Self.firstTurn(typed + ClaudeRow.assistant(5))) == [shown, .notShown])
+    #expect(Self.opened(try Self.firstTurn(ClaudeRow.assistant(5) + typed)) == [.notShown, shown])
+  }
+
+  @Test func anEmptyChatThatOnlyGetsRowsKageCannotReadSaysSo() throws {
+    let fixture = try ConversationFixture(ClaudeRow.bookkeeping)
+    var follower = DeviceChatFollower()
+    let place = ClaudeConversationPlace.session("a", try fixture.open())
+    #expect(Self.opened(follower.turn(at: place)) == [])
+    try fixture.append(ClaudeRow.assistant(5))
+    #expect(follower.turn(at: place) == .send(.unreadable))
+    try fixture.append(ClaudeRow.says("now"))
+    #expect(Self.opened(follower.turn(at: place)) == [.notShown, .assistant(text: "now")])
+  }
+
+  @Test func anUnreadableConversationOpensWithTheFirstMessageThatCanBeRead() throws {
+    for message in [ClaudeRow.says("now"), ClaudeRow.queued("now", origin: "human")] {
+      let fixture = try ConversationFixture(ClaudeRow.assistant(5))
+      var follower = DeviceChatFollower()
+      let place = ClaudeConversationPlace.session("a", try fixture.open())
+      #expect(follower.turn(at: place) == .send(.unreadable))
+      try fixture.append(message)
+      #expect(Self.opened(follower.turn(at: place))?.count == 2)
     }
-    #expect(try first(ClaudeRow.future, ClaudeRow.bookkeeping).isUnreadable)
-    #expect(try first(ClaudeRow.json(["type": "user", "message": 1]), ClaudeRow.bookkeeping).isUnreadable)
-    #expect(try !first(ClaudeRow.bookkeeping, ClaudeRow.bookkeeping).isUnreadable)
-    #expect(try !first().isUnreadable)
-    #expect(try !first(ClaudeRow.says("a"), ClaudeRow.future).isUnreadable)
-    #expect(try !first(ClaudeRow.user("a", ["isMeta": true]), ClaudeRow.future).isUnreadable)
   }
 }

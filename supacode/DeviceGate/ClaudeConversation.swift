@@ -4,36 +4,20 @@ nonisolated enum ClaudeConversation {
   static let longestText = 64 << 10
   static let longestSummary = 200
 
-  nonisolated enum Reading: Equatable, Sendable {
-    case message
-    case brokenMessage
-    case bookkeeping
-    case unknown
-  }
-
-  nonisolated struct Row: Equatable, Sendable {
-    var reading: Reading
-    var entries: [DeviceChatEntry] = []
-  }
-
   static func entryID(_ offset: Int64, _ block: Int) -> String { "\(offset).\(block)" }
 
-  static func notShown(at offset: Int64) -> Row {
-    Row(reading: .brokenMessage, entries: [entry(offset, 0, .notShown)])
-  }
+  static func notShown(at offset: Int64) -> [DeviceChatEntry] { [entry(offset, 0, .notShown)] }
 
-  static func row(_ data: Data, at offset: Int64) -> Row {
-    if data.allSatisfy({ $0 == UInt8(ascii: " ") || $0 == UInt8(ascii: "\r") }) { return Row(reading: .bookkeeping) }
+  static func entries(of data: Data, at offset: Int64) -> [DeviceChatEntry] {
+    if data.allSatisfy({ $0 == UInt8(ascii: " ") || $0 == UInt8(ascii: "\r") }) { return [] }
     guard let json = ClaudeJSON.object(data) else { return notShown(at: offset) }
     switch json["type"] as? String {
     case "user": return message(json, at: offset, userBlocks)
     case "assistant": return message(json, at: offset, assistantBlocks)
-    case "attachment": return Row(reading: .bookkeeping, entries: queued(json, at: offset))
-    case "system":
-      let isCompacted = json["subtype"] as? String == "compact_boundary"
-      return Row(reading: .bookkeeping, entries: isCompacted ? [entry(offset, 0, .compacted)] : [])
-    case let type? where bookkeeping.contains(type): return Row(reading: .bookkeeping)
-    default: return json["message"] == nil || isOutOfView(json) ? Row(reading: .unknown) : notShown(at: offset)
+    case "attachment": return queued(json, at: offset)
+    case "system": return json["subtype"] as? String == "compact_boundary" ? [entry(offset, 0, .compacted)] : []
+    case let type? where bookkeeping.contains(type): return []
+    default: return json["message"] == nil || isOutOfView(json) ? [] : notShown(at: offset)
     }
   }
 
@@ -54,12 +38,10 @@ nonisolated enum ClaudeConversation {
 
   private static func message(
     _ json: [String: Any], at offset: Int64, _ read: ([String: Any], [Any], Int64) -> [DeviceChatEntry]
-  ) -> Row {
-    let isOutOfView = isOutOfView(json)
-    guard let blocks = blocks((json["message"] as? [String: Any])?["content"]) else {
-      return isOutOfView ? Row(reading: .brokenMessage) : notShown(at: offset)
-    }
-    return Row(reading: .message, entries: isOutOfView ? [] : read(json, blocks, offset))
+  ) -> [DeviceChatEntry] {
+    guard !isOutOfView(json) else { return [] }
+    guard let blocks = blocks((json["message"] as? [String: Any])?["content"]) else { return notShown(at: offset) }
+    return read(json, blocks, offset)
   }
 
   private static func blocks(_ content: Any?) -> [Any]? {
@@ -115,6 +97,7 @@ nonisolated extension ClaudeConversation {
   private static func assistantBlocks(_ json: [String: Any], _ blocks: [Any], _ offset: Int64) -> [DeviceChatEntry] {
     if json["isApiErrorMessage"] as? Bool == true {
       let texts = blocks.compactMap { ($0 as? [String: Any])?["text"] as? String }
+      guard texts.contains(where: { !ClaudeUserText.isBlank($0) }) else { return notShown(at: offset) }
       let text = cut(texts.joined(separator: "\n\n"), to: longestText)
       return [entry(offset, 0, .problem(text: text.text), isCut: text.isCut)]
     }

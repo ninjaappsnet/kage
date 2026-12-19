@@ -27,7 +27,7 @@ Exit 0: the properties hold in the model and the covered code is unchanged since
 
 ## Bounds and assumptions
 
-Two tabs, three conversations of two rows, two channels, one request for older rows; see `Chat.cfg`. The constants in `Guards` name the checks the design rests on: leaving any one out must break a property. A conversation is a session id plus the file that holds it, so a replaced or rewritten file counts as another conversation. A channel's frames arrive in order; frames of a channel that was left can still arrive. Time, step details and the contents of rows are not in the model.
+Two tabs, three conversations of two rows, two channels, one request for older rows; see `Chat.cfg`. The constants in `Guards` name the checks the design rests on: leaving any one out must break a property. A conversation is a session id plus the file that holds it, so a replaced or rewritten file counts as another conversation. A channel's frames arrive in order; frames of a channel that was left can still arrive. Time, step details and the contents of rows are not in the model, so neither is a conversation Kage can't read (`unreadable`): the orders around it are walked by `everyOrderOfWritesSwitchesAndRequestsShowsEachRowOnce` in `DeviceGateChatTests+Follow`.
 
 ## Real bug or modelling error
 

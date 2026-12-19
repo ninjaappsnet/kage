@@ -9,6 +9,7 @@ nonisolated private struct ChatViewer {
   var upTo: Int64 = 0
   var entries: [DeviceChatEntry] = []
   var isAsking = false
+  var isUnreadable = false
   var problems: [String] = []
 
   mutating func receive(_ frame: DeviceChatFrame) {
@@ -21,7 +22,7 @@ nonisolated private struct ChatViewer {
       } else {
         (from, entries) = (page.from, page.entries)
       }
-      (conversation, upTo, isAsking) = (page.conversation, page.upTo, false)
+      (conversation, upTo, isAsking, isUnreadable) = (page.conversation, page.upTo, false, false)
     case .added(let page):
       if page.conversation != conversation || page.from != upTo || page.upTo <= page.from {
         problems.append("added \(page.from)..\(page.upTo) after \(from)..\(upTo)")
@@ -34,7 +35,8 @@ nonisolated private struct ChatViewer {
       if page.from >= page.upTo { problems.append("an older page that doesn't move") }
       from = page.from
       entries = page.entries + entries
-    case .details, .unreadable, .ended: problems.append("\(frame)")
+    case .unreadable: self = ChatViewer(isUnreadable: true, problems: problems)
+    case .details, .ended: problems.append("\(frame)")
     }
   }
 
@@ -145,6 +147,8 @@ nonisolated private final class FollowedWorld {
 
   var isCaughtUp: Bool {
     let data = conversations[current].fixture.data
+    let kinds = WholeConversation.entries(data).map(\.kind)
+    if !kinds.isEmpty, kinds.allSatisfy({ $0 == .notShown }) { return viewer.isUnreadable }
     return viewer.upTo == WholeConversation.end(data) && !viewer.isAsking
       && viewer.conversation?.hasPrefix(conversations[current].session + ":") == true
       && viewer.entries == WholeConversation.entries(data, from: viewer.from)
@@ -201,7 +205,7 @@ extension DeviceGateChatTests {
       let hasSettled = world.settles()
       try #require(hasSettled && world.isCaughtUp, "seed \(seed): \(world.viewer)")
     }
-    #expect(kinds == ["opened", "added", "older"])
+    #expect(kinds == ["opened", "added", "older", "unreadable"])
   }
 
   @Test(.timeLimit(.minutes(3)))
@@ -241,21 +245,21 @@ extension DeviceGateChatTests {
   }
 
   @Test func anUnreadableConversationOpensOnceItCanBeRead() throws {
-    let fixture = try ConversationFixture(ClaudeRow.future)
+    let fixture = try ConversationFixture(ClaudeRow.futureMessage())
     var follower = DeviceChatFollower()
     let place = ClaudeConversationPlace.session("s", try fixture.open())
     #expect(follower.turn(at: .unreadable) == .send(.unreadable))
     #expect(follower.turn(at: .unreadable) == .idle)
     #expect(follower.turn(at: place) == .send(.unreadable))
     #expect(follower.turn(at: place) == .idle)
-    try fixture.append(ClaudeRow.future)
+    try fixture.append(ClaudeRow.futureMessage())
     #expect(follower.turn(at: place) == .ignored)
     try fixture.append(ClaudeRow.says("now"))
     guard case .send(.opened(let page)) = follower.turn(at: place) else {
       Issue.record("not opened")
       return
     }
-    #expect(page.entries.map(\.kind) == [.assistant(text: "now")])
+    #expect(page.entries.map(\.kind) == [.notShown, .notShown, .assistant(text: "now")])
   }
 
   @Test func aDeviceCanOnlyAskAboutRowsOfTheConversationItWasSent() throws {

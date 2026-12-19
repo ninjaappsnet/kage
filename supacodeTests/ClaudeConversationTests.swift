@@ -132,6 +132,7 @@ nonisolated struct ClaudeConversationTests {
     ClaudeRow.assistant([["type": "tool_use", "name": "Bash"]]), ClaudeRow.assistant([["type": "text", "text": 5]]),
     ClaudeRow.user([["type": "tool_result", "content": "x"]]), ClaudeRow.user([["type": "text"]]),
     ClaudeRow.futureMessage(), ClaudeRow.json(["message": ["content": "no type"]]),
+    ClaudeRow.assistant([["type": "hologram"]], ["isApiErrorMessage": true]),
   ])
   func whatKageDoesNotUnderstandIsOneLine(_ row: Data) {
     #expect(ClaudeRow.kinds(row) == [.notShown])

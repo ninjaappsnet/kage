@@ -15,10 +15,17 @@ nonisolated struct ClaudeConversationReader: Sendable {
     var from: Int64
     var upTo: Int64
     var entries: [DeviceChatEntry] = []
-    var messages = 0
-    var strange = 0
 
-    var isUnreadable: Bool { messages == 0 && strange > 0 }
+    var contents: Contents {
+      if entries.contains(where: \.isReadable) { return .readable }
+      return entries.contains { $0.kind == .notShown } ? .unreadable : .empty
+    }
+  }
+
+  nonisolated enum Contents: Equatable, Sendable {
+    case empty
+    case readable
+    case unreadable
   }
 
   var file: ClaudeConversationFile
@@ -44,23 +51,28 @@ nonisolated struct ClaudeConversationReader: Sendable {
     var backwards = BackwardRows(file: file, end: end, chunk: chunk, longest: limits.row)
     var budget = Budget(limits)
     var older: [[DeviceChatEntry]] = []
+    var isEmpty = true
     while let (offset, data) = backwards.next() {
-      let row = read(data, at: offset, &budget, &page)
+      let entries = read(data, at: offset, &budget)
       page.from = offset
-      older.append(row)
+      older.append(entries)
+      isEmpty = isEmpty && entries.isEmpty
       let scanned = end - page.from
-      let reach = isFirstPage && page.messages == 0 ? limits.farthest : limits.scanned
+      let reach = isFirstPage && isEmpty ? limits.farthest : limits.scanned
       if budget.isSpent || scanned >= reach { break }
     }
     page.entries = older.reversed().flatMap { $0 }
     return page
   }
 
-  func holdsMessage(before end: Int64) -> Bool {
+  func contents(of first: Rows) -> Contents {
+    first.contents == .unreadable && isReadable(before: first.from) ? .readable : first.contents
+  }
+
+  private func isReadable(before end: Int64) -> Bool {
     var backwards = BackwardRows(file: file, end: end, chunk: chunk, longest: limits.row)
     while let (offset, data) = backwards.next() {
-      if let data, ClaudeConversation.row(data, at: offset).reading == .message { return true }
-      if end - offset >= limits.farthest { return false }
+      if entries(of: data, at: offset).entries.contains(where: \.isReadable) { return true }
     }
     return false
   }
@@ -71,7 +83,7 @@ nonisolated struct ClaudeConversationReader: Sendable {
     while !budget.isSpent, page.upTo - start < limits.scanned,
       let (data, next) = row(at: page.upTo, size: size)
     {
-      page.entries += read(data, at: page.upTo, &budget, &page)
+      page.entries += read(data, at: page.upTo, &budget)
       page.upTo = next
     }
     return page.upTo > start ? page : nil
@@ -106,23 +118,18 @@ nonisolated struct ClaudeConversationReader: Sendable {
     var isSpent: Bool { entries <= 0 || encoded <= 0 }
   }
 
-  private func read(
-    _ data: Data?, at offset: Int64, _ budget: inout Budget, _ page: inout Rows
-  ) -> [DeviceChatEntry] {
-    var row = data.map { ClaudeConversation.row($0, at: offset) } ?? ClaudeConversation.notShown(at: offset)
-    var encoded = Self.encodedSize(row.entries)
-    if encoded > limits.encodedRow {
-      row = ClaudeConversation.notShown(at: offset)
-      encoded = Self.encodedSize(row.entries)
-    }
+  private func read(_ data: Data?, at offset: Int64, _ budget: inout Budget) -> [DeviceChatEntry] {
+    let row = entries(of: data, at: offset)
     budget.entries -= row.entries.count
-    budget.encoded -= encoded
-    switch row.reading {
-    case .message: page.messages += 1
-    case .brokenMessage, .unknown: page.strange += 1
-    case .bookkeeping: break
-    }
+    budget.encoded -= row.encoded
     return row.entries
+  }
+
+  private func entries(of data: Data?, at offset: Int64) -> (entries: [DeviceChatEntry], encoded: Int) {
+    let notShown = ClaudeConversation.notShown(at: offset)
+    let entries = data.map { ClaudeConversation.entries(of: $0, at: offset) } ?? notShown
+    let encoded = Self.encodedSize(entries)
+    return encoded > limits.encodedRow ? (notShown, Self.encodedSize(notShown)) : (entries, encoded)
   }
 
   private static func encodedSize(_ entries: [DeviceChatEntry]) -> Int {
@@ -142,6 +149,15 @@ nonisolated struct ClaudeConversationReader: Sendable {
         offset = index + 1
       }
       return found
+    }
+  }
+}
+
+nonisolated extension DeviceChatEntry {
+  fileprivate var isReadable: Bool {
+    switch kind {
+    case .user, .assistant, .step, .problem: true
+    case .result, .compacted, .notShown: false
     }
   }
 }

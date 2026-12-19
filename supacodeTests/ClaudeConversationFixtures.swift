@@ -51,7 +51,7 @@ nonisolated enum ClaudeRow {
   }
 
   static func entries(_ row: Data, at offset: Int64 = 0) -> [DeviceChatEntry] {
-    ClaudeConversation.row(row.dropLast(), at: offset).entries
+    ClaudeConversation.entries(of: row.dropLast(), at: offset)
   }
 
   static func kinds(_ row: Data) -> [DeviceChatEntry.Kind] { entries(row).map(\.kind) }
@@ -111,8 +111,8 @@ nonisolated enum WholeConversation {
     var start = 0
     let bytes = [UInt8](data)
     for (index, byte) in bytes.enumerated() where byte == UInt8(ascii: "\n") {
-      let row = ClaudeConversation.row(Data(bytes[start..<index]), at: Int64(start))
-      rows.append(Row(from: Int64(start), upTo: Int64(index + 1), entries: row.entries))
+      let entries = ClaudeConversation.entries(of: Data(bytes[start..<index]), at: Int64(start))
+      rows.append(Row(from: Int64(start), upTo: Int64(index + 1), entries: entries))
       start = index + 1
     }
     return rows
