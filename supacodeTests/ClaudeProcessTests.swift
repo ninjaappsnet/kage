@@ -83,6 +83,8 @@ struct ClaudeProcessTests {
       (["claude"], "/usr/bin/python3"), (["claude"], "/Users/a/bin/claudette"), (["claude"], ""),
       (["vim", "claude"], "/Users/a/.local/bin/claude"), (["/Users/a/claude/vim"], "/Users/a/claude/vim"),
       (["node", "/Users/a/claude-code/cli.js"], "/Users/a/bin/other"),
+      (["claude", "/Users/a/claude-code-router/cli.js"], "/opt/homebrew/bin/node"),
+      (["claude", "", "/Users/a/server.js"], "/Users/a/.bun/bin/bun"),
     ] {
       #expect(Self.find(Row(pid: 20, arguments: arguments, executable: executable)) == nil, "\(arguments)")
     }
