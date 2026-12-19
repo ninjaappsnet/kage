@@ -33,7 +33,7 @@
 
     private static func names(_ path: String, _ entry: DeviceChatEntry) -> Bool {
       switch entry.kind {
-      case .assistant(let text): text.contains(path)
+      case .assistant(let text): text.contains("`\(path)`") || text.contains("`\(path)/`")
       case .step(_, _, let summary): summary.contains(path)
       default: false
       }
