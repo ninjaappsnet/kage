@@ -3,9 +3,7 @@ import Foundation
 
 nonisolated extension DeviceGate {
   func serveNamedFiles(_ session: String, _ processID: pid_t?, log: DeviceGateLog) throws -> Int32 {
-    guard processID.flatMap({ ClaudeProcess($0, session: session, home: paths.home) }) != nil else {
-      throw DeviceGateRefusal.unknownTarget
-    }
+    guard claude(in: session, reported: processID) != nil else { throw DeviceGateRefusal.unknownTarget }
     var lines = DeviceRequestLines(input: STDIN_FILENO, longest: DeviceNamedFilesRequest.longestLine)
     while let line = try lines.next() {
       guard let request = try? RemoteFileWire.decode(DeviceNamedFilesRequest.self, from: line) else {
@@ -15,6 +13,9 @@ nonisolated extension DeviceGate {
     }
     return 0
   }
+
+  /// The folder "~/" stands for, the same in what the chat is sent and in what a request may open.
+  var homePath: String { paths.home.path(percentEncoded: false).withoutLastSlash }
 
   private func answer(_ request: DeviceNamedFilesRequest, _ session: String, _ log: DeviceGateLog) throws -> Data {
     let action = DeviceGateAction.named.rawValue + " " + request.operation.rawValue
@@ -44,8 +45,7 @@ nonisolated extension DeviceGate {
     guard
       case .success(.serveNamedFiles(_, let processID)) = DeviceGatePolicy.plan(
         for: .named(session: session), access: access, snapshot: snapshot),
-      let claude = processID.flatMap({ ClaudeProcess($0, session: session, home: paths.home) }),
-      let sessionID = claude.sessionID
+      let claude = claude(in: session, reported: processID), let sessionID = claude.sessionID
     else { throw DeviceGateRefusal.unknownTarget }
     let file: ClaudeConversationFile?
     switch ClaudeConversationFolder(projects: claude.folder + "/projects").conversation(sessionID) {
@@ -53,9 +53,8 @@ nonisolated extension DeviceGate {
     case .none: file = nil
     case .refused: throw DeviceGateRefusal.unknownTarget
     }
-    let home = paths.home.path(percentEncoded: false).withoutLastSlash
-    let homes = [home] + [NSHomeDirectoryForUser(NSUserName())].compactMap { $0 }
-    let running = snapshot.claudeProcesses.compactMap(ProcessLaunch.of)
+    let homes = [homePath] + [NSHomeDirectoryForUser(NSUserName())].compactMap { $0 }
+    let running = ClaudeFolders.running(reported: snapshot.claudeProcesses)
     let accounts = homes.flatMap { ClaudeFolders.accounts(home: $0, environment: environment, running: running) }
     return DeviceNamedFiles(
       conversation: ClaudeOpenConversation(session: sessionID, file: file),
@@ -64,7 +63,7 @@ nonisolated extension DeviceGate {
       places: .onThisMac(
         homes: homes, accountFolders: [claude.folder] + accounts,
         temporaryFolders: ClaudeFolders.temporary(of: running)),
-      home: home)
+      home: homePath)
   }
 
   private func currentSnapshot() throws(DeviceGateRefusal) -> DeviceGateSnapshot {

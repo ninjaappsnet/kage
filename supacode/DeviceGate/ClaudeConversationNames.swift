@@ -1,11 +1,5 @@
 import Foundation
 
-/// A path a message of Claude names: as Claude wrote it, and as an absolute path without "." and "..".
-nonisolated struct ClaudeNamedPath: Codable, Equatable, Hashable, Sendable {
-  var text: String
-  var path: String
-}
-
 nonisolated extension ClaudeConversation {
   static let mostNames = 50
   static let longestNamedPath = 4096
@@ -14,21 +8,19 @@ nonisolated extension ClaudeConversation {
     "Write": "file_path", "Edit": "file_path", "MultiEdit": "file_path", "NotebookEdit": "notebook_path",
   ]
 
-  /// What the entries of one row name, by entry id. It depends on the row and the home folder alone, so what the
+  /// The entries of one row, each with what it names. That depends on the row and the home folder alone, so what the
   /// chat is told and what a request may open can't differ.
-  static func names(in row: Data, at offset: Int64, home: String) -> [String: [ClaudeNamedPath]] {
-    let shown = entries(of: row, at: offset).filter(\.canName)
-    guard !shown.isEmpty, let json = ClaudeJSON.object(row) else { return [:] }
+  static func entries(of row: Data, at offset: Int64, home: String) -> [DeviceChatEntry] {
+    let entries = entries(of: row, at: offset)
+    guard entries.contains(where: \.canName), let json = ClaudeJSON.object(row) else { return entries }
     let base = ClaudeNamedPath.Base(folder: json["cwd"] as? String, home: home)
     let blocks = (json["message"] as? [String: Any])?["content"] as? [Any] ?? []
-    return shown.reduce(into: [:]) { names, entry in
-      let found = Self.names(in: entry, blocks, base)
-      if !found.isEmpty { names[entry.id] = found }
+    return entries.map { entry in
+      let found = names(in: entry, blocks, base)
+      var entry = entry
+      entry.names = found.isEmpty ? nil : found
+      return entry
     }
-  }
-
-  static func names(of found: Found, home: String) -> [ClaudeNamedPath] {
-    names(in: found.row, at: found.place.offset, home: home)[entryID(found.place.offset, found.place.block)] ?? []
   }
 
   private static func names(

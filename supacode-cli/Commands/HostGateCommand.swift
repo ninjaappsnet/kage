@@ -195,19 +195,20 @@ nonisolated struct DeviceGate {
   private func chat(
     _ session: String, _ processID: pid_t?, _ lastRow: DeviceChatLastRow?, log: DeviceGateLog
   ) throws -> Int32 {
-    guard
-      let claude = ClaudeProcess.running(
-        in: session, reported: processID, socket: sessionPath(session), home: paths.home)
-    else { throw DeviceGateRefusal.unknownTarget }
+    guard let claude = claude(in: session, reported: processID) else { throw DeviceGateRefusal.unknownTarget }
     let action = DeviceGateAction.chat.rawValue
     var chat = DeviceChat(
-      isRunning: { claude.identity.isRunning }, lookup: ClaudeConversationLookup(claude), lastRow: lastRow,
-      input: STDIN_FILENO, output: STDOUT_FILENO,
+      isRunning: { claude.identity.isRunning }, lookup: ClaudeConversationLookup(claude), home: homePath,
+      lastRow: lastRow, input: STDIN_FILENO, output: STDOUT_FILENO,
       refused: { try log.refused(DeviceGateRefusal.unknownTarget.rawValue, action: action) })
     switch try chat.run() {
     case .left, .ended: return 0
     case .malformed: throw DeviceGateRefusal.malformed
     }
+  }
+
+  func claude(in session: String, reported processID: pid_t?) -> ClaudeProcess? {
+    ClaudeProcess.running(in: session, reported: processID, socket: sessionPath(session), home: paths.home)
   }
 
   private func serveFiles(json: String, log: DeviceGateLog) throws -> Int32 {

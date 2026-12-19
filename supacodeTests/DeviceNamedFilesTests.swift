@@ -94,13 +94,16 @@ struct DeviceNamedFilesTests {
     var asked = try setup.file(file)
     let id = asked.conversation
     #expect(id.hasPrefix(FakeClaude.first + ":"))
-    for same in [id, id + ":1", id + ":27"] {
+    let itsFile = id.split(separator: ":").dropLast().joined(separator: ":")
+    #expect(id.split(separator: ":").count == 4)
+    for same in [id, itsFile + ":" + UUID().uuidString] {
       asked.conversation = same
       #expect(NamedAnswer(try setup.files().answer(.stat(id: 1, asked))).isAllowed, "\(same)")
     }
     for other in [
-      "", FakeClaude.first, id + ":", id + ":0", id + ":x", id + ":1:1", id + ":-1", id + ":01", id + "1", id + " ",
-      String(id.dropLast()), id.lowercased(), FakeClaude.second + id.dropFirst(FakeClaude.first.count),
+      "", FakeClaude.first, itsFile, itsFile + ":", itsFile + ":1", id + ":", id + ":1", id + "1", id + " ", " " + id,
+      FakeClaude.first + ":" + UUID().uuidString, String(id.dropLast()), id.lowercased(),
+      FakeClaude.second + id.dropFirst(FakeClaude.first.count),
     ] {
       asked.conversation = other
       let answer = NamedAnswer(try setup.files().answer(.stat(id: 1, asked)))
@@ -369,16 +372,16 @@ struct DeviceNamedFilesTests {
       try setup.conversation.append(row)
     }
     let files = try setup.files()
-    let id = try setup.id()
+    let (id, sent) = try setup.chat()
+    #expect(Set(sent.compactMap(\.names).flatMap { $0 }.map(\.path)).isSubset(of: pool))
     var accepted = 0
     for row in WholeConversation.rows(setup.conversation.data) {
-      let data = setup.conversation.data[Int(row.from)..<Int(row.upTo) - 1]
-      let sent = ClaudeConversation.names(in: Data(data), at: row.from, home: setup.home)
       for entry in [ClaudeConversation.entryID(row.from, 0), ClaudeConversation.entryID(row.from, 1)] {
+        let names = sent.first { $0.id == entry }?.names ?? []
         for path in pool {
           let asked = DeviceNamedFile(conversation: id, entry: entry, path: path)
           let isNamed = (try? files.named(by: asked)) != nil
-          #expect(isNamed == (sent[entry]?.contains { $0.path == path } == true), "\(entry) \(path)")
+          #expect(isNamed == names.contains { $0.path == path }, "\(entry) \(path)")
           let answer = NamedAnswer(files.answer(.stat(id: 1, asked)))
           #expect((answer.error == DeviceNamedFiles.notNamed) == !isNamed)
           accepted += isNamed ? 1 : 0
@@ -386,6 +389,37 @@ struct DeviceNamedFilesTests {
       }
     }
     #expect(accepted > 30)
+  }
+
+  @Test func aRowTooLargeToBeShownNamesNothing() throws {
+    let setup = try NamedFilesSetup()
+    defer { setup.remove() }
+    let file = try setup.disk.scratch.makeFile("home/work/a.md", contents: "a")
+    let long = String(repeating: "x", count: ClaudeConversation.longestText - 1)
+    try setup.says("made-up")
+    try setup.conversation.append(
+      ClaudeRow.assistant([["type": "text", "text": file]] + (0..<20).map { _ in ["type": "text", "text": long] }))
+    #expect(try setup.chat().entries.map(\.kind) == [.assistant(text: "made-up"), .notShown])
+    #expect(try setup.read(file).error == DeviceNamedFiles.notNamed)
+  }
+
+  @Test func theChatSaysWhatAMessageNamesInTheWordsOfClaudeAndAsAWholePath() throws {
+    let setup = try NamedFilesSetup()
+    defer { setup.remove() }
+    try setup.disk.scratch.makeFile("home/work/a b.md", contents: "a")
+    try setup.conversation.append(
+      ClaudeRow.assistant(
+        [
+          ["type": "text", "text": "See `~/work/a b.md`."], ["type": "text", "text": "Nothing."],
+          ["type": "tool_use", "id": "t", "name": "Write", "input": ["file_path": "c.md"]],
+        ], ["cwd": setup.work]))
+    let entries = try setup.chat().entries
+    #expect(
+      entries.map(\.names) == [
+        [ClaudeNamedPath(text: "~/work/a b.md", path: setup.work + "/a b.md")], nil,
+        [ClaudeNamedPath(text: "c.md", path: setup.work + "/c.md")],
+      ])
+    #expect(try setup.read(setup.work + "/a b.md").text == "a")
   }
 }
 

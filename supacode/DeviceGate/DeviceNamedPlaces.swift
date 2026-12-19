@@ -131,6 +131,14 @@ nonisolated enum ClaudeFolders {
     return ([home + "/.claude"] + made + settings + inUse).filter { $0.hasPrefix("/") }
   }
 
+  /// Every Claude Code running on this Mac, with the tabs' whose processes Kage's hooks reported.
+  static func running(reported: [pid_t]) -> [ProcessLaunch] {
+    let own = RunningProcess.all().filter { $0.user == getuid() }.map(\.identity.pid)
+    return Set(reported + own).compactMap { pid in
+      ProcessLaunch.of(pid).flatMap { reported.contains(pid) || $0.claudeArguments != nil ? $0 : nil }
+    }
+  }
+
   static func temporary(of running: [ProcessLaunch], user: uid_t = getuid()) -> [String] {
     running.compactMap { $0.environment["CLAUDE_CODE_TMPDIR"] }.filter { $0.hasPrefix("/") }
       .map { $0 + "/claude-\(user)" }

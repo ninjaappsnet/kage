@@ -34,12 +34,21 @@ nonisolated struct NamedFilesSetup {
       places: places ?? disk.places(), home: home)
   }
 
-  func id() throws -> String {
-    var follower = DeviceChatFollower()
-    guard case .send(.opened(let page)) = follower.turn(at: .session(FakeClaude.first, try conversation.open())) else {
-      return ""
+  func id() throws -> String { try chat().id }
+
+  /// What the chat is sent of the whole conversation.
+  func chat() throws -> (id: String, entries: [DeviceChatEntry]) {
+    var follower = DeviceChatFollower(home: home)
+    let place = ClaudeConversationPlace.session(FakeClaude.first, try conversation.open())
+    guard case .send(.opened(var page)) = follower.turn(at: place) else { return ("", []) }
+    let id = page.conversation
+    var entries = page.entries
+    while page.from > 0 {
+      follower.receive(.older(conversation: id, before: page.from))
+      guard case .send(.older(let older)) = follower.turn(at: place), older.from < page.from else { return ("", []) }
+      (page, entries) = (older, older.entries + entries)
     }
-    return page.conversation
+    return (id, entries)
   }
 
   /// The entry of the last row, unless another row is asked for.

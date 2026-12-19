@@ -5,23 +5,20 @@ nonisolated struct ClaudeOpenConversation: Sendable {
   var session: String
   var file: ClaudeConversationFile?
 
-  /// Compares with the id the chat gave out. The chat ends it with how often it saw the file rewritten, which only
-  /// that one channel knows, so any such number is taken: the message itself is read again anyway.
+  /// Compares with the id the chat gave out. Only the chat's own channel can tell whether its version still holds, so
+  /// any version is taken: the message itself is read again anyway.
   func isNamed(_ id: String) -> Bool {
-    guard let file else { return id.utf8.elementsEqual(session.utf8) }
-    let own = "\(session):\(file.identity.inode):\(file.identity.born)"
-    if id.utf8.elementsEqual(own.utf8) { return true }
-    guard id.utf8.starts(with: (own + ":").utf8) else { return false }
-    let rewrites = String(id.dropFirst(own.count + 1))
-    return Int(rewrites).map { $0 > 0 && String($0) == rewrites } ?? false
+    guard let file else { return id == session }
+    return ClaudeConversationKey(session: session, file: file.identity).version(in: id) != nil
   }
 
-  func row(of entry: String) -> ClaudeConversation.Found? {
-    guard let file, let place = ClaudeConversation.Place(entry), let size = file.stamp?.size, place.offset < size
-    else { return nil }
-    let reader = ClaudeConversationReader(file: file)
-    guard reader.isRowStart(place.offset), let data = reader.row(at: place.offset, size: size)?.data else { return nil }
-    return ClaudeConversation.Found(row: data, place: place)
+  /// Reads the message again, as the chat does.
+  func names(of entry: String, home: String) -> [ClaudeNamedPath] {
+    guard let file, let offset = ClaudeConversation.Place(entry)?.offset, let size = file.stamp?.size, offset < size
+    else { return [] }
+    let reader = ClaudeConversationReader(file: file, home: home)
+    guard reader.isRowStart(offset), let row = reader.row(at: offset, size: size) else { return [] }
+    return reader.entries(of: row.data, at: offset).entries.first { $0.id == entry }?.names ?? []
   }
 }
 
@@ -66,7 +63,7 @@ nonisolated struct DeviceNamedFiles: Sendable {
   /// Only what the message says decides here. Whether the place may be opened is another question.
   func named(by asked: DeviceNamedFile) throws(RemoteFileError) -> ClaudeNamedPath {
     guard conversation.isNamed(asked.conversation) else { throw Self.otherConversation }
-    let names = conversation.row(of: asked.entry).map { ClaudeConversation.names(of: $0, home: home) } ?? []
+    let names = conversation.names(of: asked.entry, home: home)
     guard let name = names.first(where: { $0.path.utf8.elementsEqual(asked.path.utf8) }) else { throw Self.notNamed }
     return name
   }

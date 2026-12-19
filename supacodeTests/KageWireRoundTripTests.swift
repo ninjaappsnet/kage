@@ -212,7 +212,9 @@ nonisolated struct KageWireRoundTripTests {
     conversation: "0B6C3F0E-52B5-4B52-9E57-0E6D6A2B9A11:12:34", from: 1024, upTo: 9_007_199_254_740_993,
     entries: [
       DeviceChatEntry(id: "1024.0", kind: .user(text: "two\nlines \u{2028} ü ✨", images: 2), isCut: false),
-      DeviceChatEntry(id: "1030.0", kind: .assistant(text: "**bold** \"quoted\""), isCut: true),
+      DeviceChatEntry(
+        id: "1030.0", kind: .assistant(text: "**bold** \"quoted\""), isCut: true,
+        names: [ClaudeNamedPath(text: "~/a b/ü.md", path: "/Users/ada/a b/u\u{308}.md")]),
       DeviceChatEntry(id: "1040.1", kind: .step(toolUseID: "t1", name: "Bash", summary: "List"), isCut: false),
       DeviceChatEntry(id: "1050.0", kind: .result(toolUseID: "t1", isError: true, isHidden: false), isCut: false),
       DeviceChatEntry(id: "1060.0", kind: .compacted, isCut: false),
@@ -239,6 +241,13 @@ nonisolated struct KageWireRoundTripTests {
     #expect(line.count { $0 == UInt8(ascii: "\n") } == 1)
     try #require(!line.isEmpty)
     #expect(try DeviceChatWire.frame(line.dropLast()) == frame)
+  }
+
+  @Test
+  func anEntryOfAnOlderMacNamesNothing() throws {
+    let line = Data(#"{"id":"0.0","kind":{"assistant":{"text":"/tmp/a/b.md"}},"isCut":false}"#.utf8)
+    let entry = DeviceChatEntry(id: "0.0", kind: .assistant(text: "/tmp/a/b.md"), isCut: false)
+    #expect(try JSONDecoder().decode(DeviceChatEntry.self, from: line) == entry)
   }
 
   @Test(arguments: [

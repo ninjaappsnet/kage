@@ -151,7 +151,7 @@ struct DeviceNamedFilesSSHTests {
     var info = stat()
     try #require(stat(phone.claude.conversation(FakeClaude.second).path(percentEncoded: false), &info) == 0)
     let born = Int64(info.st_birthtimespec.tv_sec) * 1_000_000_000 + Int64(info.st_birthtimespec.tv_nsec)
-    phone.conversation = "\(FakeClaude.second):\(info.st_ino):\(born)"
+    phone.conversation = "\(FakeClaude.second):\(info.st_ino):\(born):\(UUID().uuidString)"
     let answer = try await phone.named.read(phone.file(file, entry: elsewhere))
     #expect(answer?.error == DeviceNamedFiles.otherConversation)
 
