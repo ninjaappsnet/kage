@@ -5,6 +5,8 @@ import Foundation
 nonisolated struct ProcessLaunch: Equatable, Sendable {
   var arguments: [String]
   var environment: [String: String]
+  /// The path the kernel started, which the program can't choose the way it chooses argv[0].
+  var executable = ""
 
   /// Nil when the process is gone or belongs to another user.
   static func of(_ pid: pid_t) -> ProcessLaunch? {
@@ -36,7 +38,7 @@ nonisolated struct ProcessLaunch: Equatable, Sendable {
       // Never "": an empty string ends the environment.
       return String(bytes: buffer[start..<index], encoding: .utf8) ?? "\u{FFFD}"
     }
-    _ = nextString()  // The executable path.
+    guard let executable = nextString() else { return nil }
     skipPadding()
     var arguments: [String] = []
     while arguments.count < argc, let argument = nextString() { arguments.append(argument) }
@@ -49,7 +51,7 @@ nonisolated struct ProcessLaunch: Equatable, Sendable {
       guard let separator = entry.firstIndex(of: "="), separator != entry.startIndex else { continue }
       environment[String(entry[..<separator])] = String(entry[entry.index(after: separator)...])
     }
-    return ProcessLaunch(arguments: arguments, environment: environment)
+    return ProcessLaunch(arguments: arguments, environment: environment, executable: executable)
   }
 
   /// The arguments after the program when this runs Claude Code (the native
@@ -61,6 +63,12 @@ nonisolated struct ProcessLaunch: Equatable, Sendable {
       return Array(arguments.dropFirst(2))
     }
     return nil
+  }
+
+  /// Whether this runs Claude Code rather than a program that only calls itself claude.
+  var isClaudeCode: Bool {
+    guard claudeArguments != nil, let program = arguments.first else { return false }
+    return Self.basename(executable) == Self.basename(program) || executable.contains("/claude/versions/")
   }
 
   private static func basename(_ path: String) -> String {
