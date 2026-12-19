@@ -263,7 +263,7 @@ struct ChatWalk {
     return Version(conversation: conversation, number: parts[1])
   }
 
-  private static func mark(_ row: Int) -> String { "written after \(row) cuts" }
+  private static func mark(_ row: Int) -> String { "after \(row) cuts" }
 
   private mutating func arrives(_ page: Page, on channel: Int) -> String? {
     let before = world
@@ -320,7 +320,7 @@ struct ChatWalk {
   }
 
   private static func text(_ conversation: Int, _ number: Int, _ row: Int) -> String {
-    "\(conversation).\(number) written after \(row) cuts"
+    "\(conversation).\(number).\(row)"
   }
 
   private mutating func surround() -> String? {
@@ -364,11 +364,11 @@ struct ChatWalk {
     if world.isConnected, world.viewed != 0, world.channel == nil { return "no chat channel for the tab on screen" }
     if app.problem != nil { return "says \(app.problem?.message ?? "")" }
     if let shown = world.shown {
-      let places = shown.from < shown.upTo ? (shown.from + 1...shown.upTo).map { ".\($0) written" } : []
-      let isInOrder = places.count == shown.texts.count && zip(places, shown.texts).allSatisfy { $1.contains($0) }
+      let conversation = Int(shown.conversation.prefix { $0 != "v" }) ?? 0
+      let places = shown.from < shown.upTo ? (shown.from + 1...shown.upTo).map { "\(conversation).\($0)." } : []
+      let isInOrder = places.count == shown.texts.count && zip(places, shown.texts).allSatisfy { $1.hasPrefix($0) }
       if !isInOrder { return "OnceAndInOrder: shows \(shown.texts), not \(places)" }
-      let owner = Int(shown.conversation.prefix { $0 != "v" }).map { world.owners[$0 - 1] }
-      if world.viewed == 0 || owner != world.viewed {
+      if world.viewed == 0 || conversation == 0 || world.owners[conversation - 1] != world.viewed {
         return "OnlyTheTabOnScreen: shows conversation \(shown.conversation) in tab \(world.viewed)"
       }
     }
