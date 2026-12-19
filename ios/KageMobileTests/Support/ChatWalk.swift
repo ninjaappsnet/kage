@@ -36,6 +36,7 @@ struct ChatWalk {
     case replacedAfterAGap
     case olderAdded
     case olderIgnored
+    case olderEmpty
     case waitEndedByAnotherConversation
     case resumed
   }
@@ -148,7 +149,7 @@ struct ChatWalk {
     }
     if let ask = served.asks.first {
       let isAboutThisOne = ask.conversation == served.conversation
-      events += (0..<(isAboutThisOne ? ask.before : 1)).map { .gateAnswers(index, from: $0) }
+      events += (0...(isAboutThisOne ? ask.before : 0)).map { .gateAnswers(index, from: $0) }
     }
     return events
   }
@@ -233,6 +234,7 @@ struct ChatWalk {
       landmarks.insert(page.from <= before.upTo ? .joinedAfterADrop : .replacedAfterAGap)
     case .opened: if wasAsking { landmarks.insert(.waitEndedByAnotherConversation) }
     case .added: break
+    case .older where page.from == page.upTo: landmarks.insert(.olderEmpty)
     case .older: landmarks.insert(isSame && page.upTo == before?.from ? .olderAdded : .olderIgnored)
     }
   }

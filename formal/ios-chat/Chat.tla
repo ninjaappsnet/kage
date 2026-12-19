@@ -103,11 +103,12 @@ GateAdds(w) ==
   /\ UNCHANGED <<File, App, open, asks>>
 
 \* A request about another conversation than the gate's gets no answer: an "opened" is already on its way.
+\* Rows the gate can't read are answered with an empty page, where from is before.
 GateAnswers(w) ==
   /\ w \in open /\ asks[w] # <<>>
   /\ LET ask == Head(asks[w]) IN
        IF ask.conversation = gate[w].conversation
-       THEN \E from \in 0..(ask.before - 1) :
+       THEN \E from \in 0..ask.before :
               Send(w, [kind |-> "older", conversation |-> ask.conversation, from |-> from, to |-> ask.before])
        ELSE UNCHANGED frames
   /\ asks' = [asks EXCEPT ![w] = Tail(@)]
