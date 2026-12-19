@@ -47,7 +47,7 @@ struct GitWtWorktreeEntryTests {
 
     // Patch a fresh copy of `wt` exactly as the build does.
     let patchedWt = container.appending(path: "wt")
-    try FileManager.default.copyItem(at: wtSource, to: patchedWt)
+    try Data(contentsOf: wtSource).write(to: patchedWt)
     try FileManager.default.setAttributes(
       [.posixPermissions: 0o755], ofItemAtPath: patchedWt.path(percentEncoded: false))
     _ = try await Self.run(
@@ -67,7 +67,7 @@ struct GitWtWorktreeEntryTests {
     )
     try FileManager.default.removeItem(at: repo.appending(path: ".inner/.git"))
 
-    let json = try await Self.run(patchedWt.path(percentEncoded: false), ["ls", "--json"], cwd: repo)
+    let json = try await Self.run("/bin/bash", [patchedWt.path(percentEncoded: false), "ls", "--json"], cwd: repo)
     let entries = try JSONDecoder().decode([GitWtWorktreeEntry].self, from: Data(json.utf8))
     let paths = entries.map(\.path)
     // Both worktrees must be listed; a regression that dropped one would make the
