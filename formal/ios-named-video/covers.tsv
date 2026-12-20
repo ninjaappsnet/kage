@@ -1,0 +1,8 @@
+ios/KageMobileKit/Files/Video/VideoFeed.swift	^struct VideoFeed	^}$
+ios/KageMobileKit/Files/Video/VideoFeed.swift	^enum VideoEnd	^}$
+ios/KageMobileKit/Files/Video/VideoLoader.swift	^actor VideoLoader	^}$
+ios/KageMobileKit/Files/FilesFeature.swift	^  private func play\(	^  }$
+ios/KageMobileKit/Files/FilesFeature.swift	^  private func playOn\(	^  }$
+supacode/DeviceGate/DeviceNamedFiles.swift	^  private func piece\(	^  }$
+supacode/DeviceGate/DeviceFileVersion.swift	^nonisolated struct DeviceFileVersion	^}$
+supacode-cli/Commands/HostGateNamedFiles.swift	^  private func namedFiles\(	^  }$

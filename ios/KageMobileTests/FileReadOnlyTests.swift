@@ -52,13 +52,18 @@ struct FileReadOnlyTests {
 
   @Test
   func theFileClientOffersOnlyListStatAndReadAndCanAskForNothingElse() throws {
-    #expect(Mirror(reflecting: ScriptedFiles.none).children.compactMap(\.label) == ["list", "stat", "read"])
+    #expect(Mirror(reflecting: ScriptedFiles.none).children.compactMap(\.label) == ["list", "stat", "read", "pieces"])
+    let piece = MacFilesRequest.piece(file: "/a", bytes: 0..<5, version: nil)
+    #expect(throws: RemoteFileError.self, "a project's file is read in pieces") { try piece.line(id: 3) }
+    let named = DeviceNamedFile(conversation: "c", entry: "0.0", path: "/a")
+    let line = try piece.line(id: 3, of: .named(session: "supa-a", named))
+    #expect(try RemoteFileWire.decode(DeviceNamedFilesRequest.self, from: line.dropLast()).operation == .read)
     let requests: [MacFilesRequest] = [
       .hello, .list(folder: "/a", showsHidden: true), .stat(path: "/a"), .read(file: "/a", largest: 5),
     ]
     let sent = try requests.map { request -> RemoteFileOperation in
       switch request {
-      case .hello, .list, .stat, .read:
+      case .hello, .list, .stat, .read, .piece:
         let line = try request.line(id: 3)
         #expect(line.last == UInt8(ascii: "\n"))
         return try RemoteFileWire.decode(RemoteFileRequest.self, from: line.dropLast()).operation

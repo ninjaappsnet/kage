@@ -1,0 +1,8 @@
+ios/KageMobileKit/Files/Video/VideoFeed.swift	^struct VideoFeed	f1d3fe959cfdd318cb76d4fde0cfce2781c810cf42359e56f522e5cd871e10d2
+ios/KageMobileKit/Files/Video/VideoFeed.swift	^enum VideoEnd	48ce6d1d9bbdade9ab193e8cdddb5650ff3fb350031f1c2f1151d5f78abf4e09
+ios/KageMobileKit/Files/Video/VideoLoader.swift	^actor VideoLoader	eb81dcdd0ecfb04eb1800dd1655e1ec541a2b39410d6f6d4fb03058d80321985
+ios/KageMobileKit/Files/FilesFeature.swift	^  private func play\(	3250a3a2d280f9fbeda1938a2292aa495857bf29d87004e4f9be9cd7e8c4c7bd
+ios/KageMobileKit/Files/FilesFeature.swift	^  private func playOn\(	342db3b3a315f97de0296a14031e0f48ba9a87a7ee73d9bb9c5d39be2b170617
+supacode/DeviceGate/DeviceNamedFiles.swift	^  private func piece\(	bee0897a57d82f06712d21971eaab9d821086fd96241d39a2c7a8eeb1aab5eba
+supacode/DeviceGate/DeviceFileVersion.swift	^nonisolated struct DeviceFileVersion	8dac855b855bc406edca94e196a066ff8a1caba425fe172597576aa9cd50a74e
+supacode-cli/Commands/HostGateNamedFiles.swift	^  private func namedFiles\(	b08c1b19fbf1c781d680a801dc6a1f0bf03aea93de17670f0c2b01516c7c3e89
