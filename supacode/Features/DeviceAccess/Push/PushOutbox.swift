@@ -299,10 +299,6 @@ extension PushOutbox {
     }
   }
 
-  private func isGone(_ push: DevicePushRegistration) -> Bool {
-    state.gone.contains { $0.registrationID == push.registrationID }
-  }
-
   private func isLocked(at now: Date) -> Bool {
     guard let lockAt = state.lockAt, lockAt > now else {
       state.lockAt = nil
@@ -351,7 +347,7 @@ extension PushOutbox {
     do {
       let isFree = try world.whileFree { devices in
         guard let device = devices.first(where: { $0.id == delivery.device }) else { return end(delivery) }
-        guard let push = device.push, !isGone(push) else { return putOff(delivery, until: nil) }
+        guard let push = device.push else { return putOff(delivery, until: nil) }
         isSent = handOver(delivery, to: push)
       }
       if !isFree { state.lockAt = world.now().addingTimeInterval(Self.lockPause) }
