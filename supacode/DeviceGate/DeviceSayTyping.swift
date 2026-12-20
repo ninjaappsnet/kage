@@ -6,7 +6,7 @@ nonisolated struct DeviceSayTyping {
   /// Claude may open a question this long after a hook or it itself reported one.
   static let quiet: Duration = .milliseconds(250)
   static let betweenScreens: Duration = .milliseconds(5)
-  /// How long a prompt that can't be read is looked at before the first key.
+  /// How long a prompt that can't be read, or shows two drafts, is looked at before the first key.
   static let patience: Duration = .seconds(2)
 
   var now: () -> ContinuousClock.Instant
@@ -17,11 +17,15 @@ nonisolated struct DeviceSayTyping {
   var quietSince: () -> ContinuousClock.Instant
   var look: () -> DeviceSayObstacle?
   var write: (Data) -> Bool
+  /// Before a write: the mark that was typed last once it is done.
+  var remember: (Unicode.Scalar?) -> Void
   var isTaken: () -> Bool
   var isWanted: () -> Bool
 
-  func type(_ text: DeviceSayText, by deadline: ContinuousClock.Instant) -> DeviceSayOutcome? {
-    var keys = DeviceSayKeys(text)
+  func type(
+    _ text: DeviceSayText, after lastMark: Unicode.Scalar?, by deadline: ContinuousClock.Instant
+  ) -> DeviceSayOutcome? {
+    var keys = DeviceSayKeys(text, after: lastMark)
     while true {
       if let obstacle = waitUntilTaken(by: deadline) { return keys.outcome(obstacle) }
       listen(Self.pause)
@@ -60,7 +64,9 @@ nonisolated struct DeviceSayTyping {
       guard now() < deadline else { return .stopped(keys.outcome(unread?.obstacle ?? .outOfTime)) }
       if let obstacle = look() { return .stopped(keys.outcome(obstacle)) }
       switch keys.next(ClaudePrompt(screen: shown)) {
-      case .write(let data): return write(data) ? .written : .stopped(keys.outcome(.notRunning))
+      case .write(let data):
+        remember(keys.lastMark)
+        return write(data) ? .written : .stopped(keys.outcome(.notRunning))
       case .stop(let obstacle): return .stopped(keys.outcome(obstacle))
       case .lookAgain(let obstacle):
         let until = unread?.until ?? (isFirst ? min(deadline, now() + Self.patience) : deadline)

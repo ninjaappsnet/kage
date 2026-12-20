@@ -25,6 +25,7 @@ extension DeviceGateSayTests {
     var draws: ([Data]) -> String = Bench.prompt
     var readsWhatIsWritten = true
     var isWanted = true
+    var remembered: [Unicode.Scalar?] = []
     private let opened = ContinuousClock.now - .seconds(1)
 
     nonisolated deinit {}
@@ -40,18 +41,25 @@ extension DeviceGateSayTests {
 
     nonisolated static func text(_ keys: Data) -> String { String(bytes: keys, encoding: .utf8) ?? "" }
 
-    /// The prompt after these writes when nothing else stood in it.
-    nonisolated static func prompt(after writes: [Data]) -> String {
-      var standing = ""
+    /// The prompt after these writes when nothing else, or this draft, stood in it.
+    nonisolated static func prompt(after writes: [Data]) -> String { prompt(of: "", after: writes) }
+
+    nonisolated static func prompt(of draft: String, after writes: [Data], takesCtrlS: Bool = true) -> String {
+      var standing = draft.unicodeScalars
       for keys in writes.map(text) {
-        guard let start = keys.range(of: "\u{1B}[200~"), let end = keys.range(of: "\u{1B}[201~") else {
-          standing = String(keys.suffix(1))
-          continue
+        let paste = keys.range(of: "\u{1B}[200~")
+        for key in keys[..<(paste?.lowerBound ?? keys.endIndex)].unicodeScalars {
+          switch key {
+          case "\u{7F}": _ = standing.popLast()
+          case "\u{13}", "\u{15}": if takesCtrlS || key == "\u{15}" { standing.removeAll() }
+          default: standing.append(key)
+          }
         }
-        if keys.hasPrefix("\u{7F}") { standing.removeLast() }
-        standing += keys[start.upperBound..<end.lowerBound]
+        if let paste, let end = keys.range(of: "\u{1B}[201~") {
+          standing.append(contentsOf: keys[paste.upperBound..<end.lowerBound].unicodeScalars)
+        }
       }
-      return screen(of: standing)
+      return screen(of: String(standing))
     }
 
     nonisolated static func screen(of standing: String) -> String {
@@ -60,7 +68,7 @@ extension DeviceGateSayTests {
       return ["", line, "❯\u{A0}" + rows, line, "  ⏸ manual mode on"].joined(separator: "\n")
     }
 
-    func type(_ text: String) -> DeviceSayOutcome? {
+    func type(_ text: String, after lastMark: Unicode.Scalar? = nil) -> DeviceSayOutcome? {
       let typing = DeviceSayTyping(
         now: { self.now },
         catchUp: { deadline in
@@ -83,19 +91,19 @@ extension DeviceGateSayTests {
         write: {
           self.steps.append(.wrote($0))
           return true
-        },
+        }, remember: { self.remembered.append($0) },
         isTaken: {
           if self.readsWhatIsWritten { self.steps.append(.sawItTaken) }
           return self.readsWhatIsWritten
         }, isWanted: { self.isWanted })
-      return typing.type(DeviceSayText(text), by: now + DeviceSayText.mostTime)
+      return typing.type(DeviceSayText(text), after: lastMark, by: now + DeviceSayText.mostTime)
     }
   }
 
   private static let twoPieces = "a text of 28 bytes and more\nline 2\nline 3\nline 4\nline 5"
   private static func writes(of text: String) -> [Data] {
     let pieces = DeviceSayText(text).pieces.map { Bench.text(DeviceSayText.pasted($0)) }
-    return ([" \u{13}.", "\u{7F}" + pieces[0]] + pieces.dropFirst() + ["\r"]).map { Data($0.utf8) }
+    return ([".", "\u{7F}" + pieces[0]] + pieces.dropFirst() + ["\r"]).map { Data($0.utf8) }
   }
 
   @Test func everyWriteFollowsALookAtScreenAndStateAndTheNextLookFollowsTheEndOfTheWrite() {
@@ -173,20 +181,41 @@ extension DeviceGateSayTests {
 
   @Test func aPromptThatNeverClearsGetsNoWord() {
     let bench = Bench()
-    bench.draws = { writes in
-      Bench.screen(of: "a thought" + Bench.text(writes.last ?? Data()).suffix(1))
-    }
-    #expect(bench.type("hello") == .keysOnly(.promptDiffers))
-    #expect(
-      bench.written.map(Bench.text)
-        == [" \u{13}.", "\u{7F}\u{13},", "\u{7F}\u{13};", "\u{7F}\u{13}:"])
+    bench.draws = { Bench.prompt(of: "a thought", after: $0, takesCtrlS: false) }
+    #expect(bench.type("hello") == .notTyped(.promptDiffers))
+    let written = bench.written.map(Bench.text)
+    #expect(written.prefix(3) == [".", "\u{7F}\u{13},", ";"])
+    #expect(written.last == "\u{7F}\u{7F}" && written.count <= 12, "\(written)")
+    #expect(!written.contains { $0.contains("\u{1B}") })
+  }
+
+  @Test(arguments: ["", "a draft", "two\nlines"])
+  func noKeyThatCouldLoseAnythingIsChosenFromAnOldScreen(_ old: String) {
+    let bench = Bench()
+    bench.draws = { $0.isEmpty ? Bench.screen(of: old) : Bench.prompt(of: "what really stands there", after: $0) }
+    #expect(bench.type("hello") == .typedAndReturned)
+    #expect(bench.written.map(Bench.text).prefix(3) == [".", ",", "\u{7F}\u{7F}\u{13};"])
+  }
+
+  @Test func aScreenThatStaysOldGetsMarksOnly() {
+    let bench = Bench()
+    bench.draws = { _ in Bench.screen(of: "what stood there before.") }
+    #expect(bench.type("hello") == .keysOnly(.promptUnreadable))
+    #expect(bench.written.map(Bench.text) == [","])
   }
 
   @Test func theMarkIsNotALetterThatAlreadyEndsThePrompt() {
     let bench = Bench()
-    bench.draws = { $0.isEmpty ? Bench.screen(of: "a thought.") : Bench.prompt(after: $0) }
+    bench.draws = { Bench.prompt(of: "a thought.", after: $0) }
     #expect(bench.type("hello") == .typedAndReturned)
-    #expect(bench.written.first == Data(" \u{13},".utf8))
+    #expect(bench.written.map(Bench.text).prefix(2) == [",", "\u{7F}\u{13};"])
+  }
+
+  @Test func everyWriteIsPrecededByTheMarkThatWillBeTheLastOneThen() {
+    let bench = Bench()
+    #expect(bench.type("a first line\nthat ends in ;", after: ":") == .typedAndReturned)
+    #expect(bench.written.first == Data(".".utf8))
+    #expect(bench.remembered == [".", ";", ";"])
   }
 
   @Test func aMessageNobodyWantsAnyMoreIsNotBegun() {

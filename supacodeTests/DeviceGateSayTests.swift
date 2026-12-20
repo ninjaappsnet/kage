@@ -8,10 +8,11 @@ import Testing
 struct DeviceGateSayTests {
   private static let longest = "first" + String(repeating: "\n", count: 99) + String(repeating: "word ", count: 2979)
 
-  private func talk(
+  func talk(
     draft: String = "", setAside: String = "", status: String = "idle", at events: [Int: TalkingClaude.Event] = [:],
-    secondsBetweenReads: Double = 0, secondsToDraw: Double = 0, layout: TalkingClaude.Layout = .normal,
-    suggestion: String = "", isListed: Bool = true,
+    secondsBetweenReads: Double = 0, secondsToDraw: Double = 0, secondsLate: Double = 0,
+    lettersBehindTheCursor: Int = 0, layout: TalkingClaude.Layout = .normal, suggestion: String = "",
+    isListed: Bool = true,
     _ body: (TalkingClaude, SayChannel) async throws -> Void
   ) async throws {
     let host = try DeviceGateHost()
@@ -19,8 +20,8 @@ struct DeviceGateSayTests {
     do {
       let claude = try await TalkingClaude.start(
         in: host, draft: draft, setAside: setAside, status: status, at: events,
-        secondsBetweenReads: secondsBetweenReads, secondsToDraw: secondsToDraw, layout: layout,
-        suggestion: suggestion, isListed: isListed)
+        secondsBetweenReads: secondsBetweenReads, secondsToDraw: secondsToDraw, secondsLate: secondsLate,
+        lettersBehindTheCursor: lettersBehindTheCursor, layout: layout, suggestion: suggestion, isListed: isListed)
       let channel = try await SayChannel.open(host, as: device)
       try await body(claude, channel)
       channel.stream.stop()
@@ -33,7 +34,7 @@ struct DeviceGateSayTests {
     host.shutdown()
   }
 
-  private func arrived(_ texts: [String], at claude: TalkingClaude) async throws -> Bool {
+  func arrived(_ texts: [String], at claude: TalkingClaude) async throws -> Bool {
     try await claude.host.eventually {
       claude.messages.map { $0.trimmingCharacters(in: .whitespaces) } == texts
     }
@@ -42,7 +43,7 @@ struct DeviceGateSayTests {
   nonisolated static let texts = [
     "hello", "two\nlines", "!touch x", "/tmp/x.png is the file", "ends with \\", "wört 漢字 👩‍👩‍👧 " + "é",
     (1...40).map { "line \($0) of forty, which is a little longer than it needs to be" }.joined(separator: "\n"),
-    String(repeating: "👩‍👩‍👧", count: 300), "a\n\n\n\n\nb",
+    String(repeating: "👩‍👩‍👧", count: 300), "a\n\n\n\n\nb", "a\n\u{0E33}b", "\u{0E33}b",
   ]
 
   @Test(.timeLimit(.minutes(2)), arguments: texts)
@@ -120,8 +121,9 @@ struct DeviceGateSayTests {
     }
   }
 
-  private func isKept(_ draft: String, by claude: TalkingClaude) async throws -> Bool {
-    if draft.hasPrefix("!") { return try await claude.host.screen().contains("draft stashed") }
+  /// A plain draft comes back after the Return, a shell draft stays set aside.
+  func isKept(_ draft: String, by claude: TalkingClaude) async throws -> Bool {
+    if draft.hasPrefix("!") { return try await claude.host.eventually { claude.setAside == draft } }
     return try await claude.host.eventually {
       claude.draft.trimmingCharacters(in: .whitespaces) == draft.trimmingCharacters(in: .whitespaces)
     }
@@ -147,9 +149,9 @@ struct DeviceGateSayTests {
     }
   }
 
-  @Test(.timeLimit(.minutes(2)))
-  func aMarkLeftBehindOverADraftSetAsideStopsNoMessage() async throws {
-    try await talk(draft: ".", setAside: "a thought") { (claude, channel) async throws in
+  @Test(.timeLimit(.minutes(2)), arguments: [".", ",", ";", ":"])
+  func aMarkLeftBehindOverADraftSetAsideStopsNoMessage(_ mark: String) async throws {
+    try await talk(draft: mark, setAside: "a thought") { (claude, channel) async throws in
       #expect(try await channel.say("hello") == "typedAndReturned")
       #expect(try await arrived(["hello"], at: claude), "\(claude.messages)")
       #expect(try await isKept("a thought", by: claude), "\(claude.draft)")

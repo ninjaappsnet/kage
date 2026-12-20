@@ -28,10 +28,11 @@ nonisolated struct ClaudePrompt: Equatable, Sendable {
 nonisolated extension ClaudePrompt {
   private static let line = "──"
   private static let lineOverHiddenRows = "─── ↑"
-  private static let marker: Character = "❯"
-  private static let shellMarker: Character = "!"
+  private static let marker: Unicode.Scalar = "❯"
+  private static let shellMarker: Unicode.Scalar = "!"
+  private static let indent: [Unicode.Scalar] = [" ", " "]
   private static let sign = "draft stashed"
-  private static let hints = ["ctrl+y to paste", "esc again to clear", "/effort"]
+  private static let hints = ["ctrl+y to paste", "esc again to clear", "/effort", "draft restored"]
 
   init?(screen: String) {
     let styled = screen.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
@@ -39,19 +40,19 @@ nonisolated extension ClaudePrompt {
     guard let end = lines.lastIndex(where: { $0.hasPrefix(Self.line) }) else { return nil }
     let under = Self.mode(under: lines[(end + 1)...])
     var rows: [String] = []
-    var first: Character?
+    var first: Unicode.Scalar?
     var top = end
     while top > 0, first == nil, !lines[top - 1].hasPrefix(Self.line) {
       top -= 1
-      let row = lines[top]
+      let row = lines[top].unicodeScalars
       if let start = row.first, start == Self.marker || start == Self.shellMarker,
         top == 0 || lines[top - 1].hasPrefix(Self.line)
       {
         first = start
-        rows.insert(String(row.dropFirst().drop(while: \.isWhitespace)), at: 0)
+        rows.insert(String(row.dropFirst().drop(while: \.properties.isWhitespace)), at: 0)
       } else {
-        guard row.isEmpty || row.hasPrefix("  ") else { return nil }
-        rows.insert(String(row.dropFirst(2)), at: 0)
+        guard row.isEmpty || row.starts(with: Self.indent) else { return nil }
+        rows.insert(String(row.dropFirst(Self.indent.count)), at: 0)
       }
     }
     let upperLine = top > 0 ? lines[top - 1] : nil
@@ -84,7 +85,8 @@ nonisolated extension ClaudePrompt {
 
   private static func plain(_ line: Substring) -> String {
     let text = line.contains("\u{1B}") ? String(line).replacing(style, with: "") : String(line)
-    return String(text.reversed().drop(while: \.isWhitespace).reversed())
+    guard let last = text.unicodeScalars.lastIndex(where: { !$0.properties.isWhitespace }) else { return "" }
+    return String(text.unicodeScalars[...last])
   }
 
   private static func isSuggestion(_ row: Substring) -> Bool {
@@ -99,7 +101,9 @@ nonisolated extension ClaudePrompt {
 
 nonisolated extension ClaudePrompt {
   /// What stands in it, without white space, which Claude and the width of the screen change.
-  var text: String { isSuggestion ? "" : String(rows.joined().filter { !$0.isWhitespace }) }
+  var letters: [Unicode.Scalar] {
+    isSuggestion ? [] : rows.joined().unicodeScalars.filter { !$0.properties.isWhitespace }
+  }
 
   /// Whether the prompt holds these words and nothing else, as far as it is in sight.
   func holds(_ typed: TypedWords, toTheEnd: Bool) -> Bool {

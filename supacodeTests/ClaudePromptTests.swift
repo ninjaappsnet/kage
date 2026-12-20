@@ -38,6 +38,13 @@ struct ClaudePromptTests {
     Screen(
       "signs among the words", ["", line, "❯\u{A0}❯ a", "  ! b", "  ── c", "  ❯ d", line, words],
       standing(["❯ a", "! b", "── c", "❯ d"])),
+    Screen(
+      "a row that begins with a letter that joins the one before",
+      ["", line, "❯\u{A0}\u{0E33}a", "  \u{0E33}b", "  c \u{0E33}", line, words],
+      standing(["\u{0E33}a", "\u{0E33}b", "c \u{0E33}"])),
+    Screen(
+      "the same in shell mode, with a space before it", ["", line, "!\u{A0} \u{0E33}a", "  \u{0E33}b", line, shell],
+      standing(["\u{0E33}a", "\u{0E33}b"], .shell)),
     Screen("shell", ["", line, "!\u{A0}ls", "  -l", line, shell], standing(["ls", "-l"], .shell)),
     Screen("set aside", ["", line, "❯", line, words + sign], standing([""], .words, .draft)),
     Screen("set aside, narrow", ["", line, "❯\u{A0}a", line, words, sign], standing(["a"], .words, .draft)),
@@ -47,6 +54,9 @@ struct ClaudePromptTests {
       "a hint above", ["", "           ctrl+y to paste deleted text", line, "❯\u{A0}a", line, words], standing(["a"])),
     Screen(
       "another hint above", ["", "                    ◐ medium · /effort", line, "❯\u{A0}a", line, words],
+      standing(["a"])),
+    Screen(
+      "a draft that just came back", ["⏺ Hello.", "", "               draft restored", line, "❯\u{A0}a", line, words],
       standing(["a"])),
     Screen(
       "said in the conversation only", ["⏺ It says draft stashed", "", line, "❯\u{A0}a", line, words], standing(["a"])),

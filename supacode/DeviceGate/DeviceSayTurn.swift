@@ -1,8 +1,11 @@
 import Darwin
 import Foundation
 
-/// Each channel is a process of its own, and a file lock ends with the process that holds it.
+/// Each channel is a process of its own, and a file lock ends with the process that holds it. The file also keeps the
+/// mark each session was typed last.
 nonisolated final class DeviceSayTurn {
+  private static let mostMarks: off_t = 1 << 20
+
   private let path: String
   private let place: off_t
   private var descriptor: Int32 = -1
@@ -26,6 +29,17 @@ nonisolated final class DeviceSayTurn {
         return false
       }
       whileWaiting()
+    }
+  }
+
+  var lastMark: Unicode.Scalar? {
+    get {
+      var byte: UInt8 = 0
+      return pread(descriptor, &byte, 1, place % Self.mostMarks) == 1 && byte != 0 ? Unicode.Scalar(byte) : nil
+    }
+    set {
+      var byte = newValue.map { UInt8(ascii: $0) } ?? 0
+      pwrite(descriptor, &byte, 1, place % Self.mostMarks)
     }
   }
 
