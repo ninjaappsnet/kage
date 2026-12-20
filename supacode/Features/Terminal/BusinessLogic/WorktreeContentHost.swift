@@ -505,6 +505,7 @@ final class WorktreeContentHost {
       Self.logger.debug("Dropped OSC 7501 report for unknown surface \(surfaceID)")
       return
     }
+    tellClaudeNews(surfaceID: surfaceID, report: report)
     if report.isRoot {
       let previous = programStatusRootStates[surfaceID]
       programStatusRootStates[surfaceID] = report.state == .clear ? nil : report.state
@@ -536,6 +537,7 @@ final class WorktreeContentHost {
       programStatusRootStates.removeValue(forKey: surfaceID)
     }
     onProgramStatusPromptReturned?(surfaceID)
+    tellClaudeNewsPromptReturned(surfaceID: surfaceID)
   }
 
   // MARK: - Task status + progress.

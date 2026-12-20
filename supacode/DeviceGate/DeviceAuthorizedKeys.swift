@@ -6,6 +6,8 @@ nonisolated struct PairedDevice: Codable, Equatable, Sendable {
   var viewKey: DeviceKey
   var typingKey: DeviceKey
   var addedAt: Date
+  var push: DevicePushRegistration?
+  var pushEnd: DevicePushEnd?
 }
 
 nonisolated enum DeviceAuthorizedKeys {

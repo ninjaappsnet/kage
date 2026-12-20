@@ -14,20 +14,20 @@ final class LivePhone {
 
   init(
     _ phone: PairedPhone, viewKey: EnclaveKey? = nil, typingKey: EnclaveKey? = nil,
-    screens: TerminalScreens = TerminalScreens()
+    screens: TerminalScreens = TerminalScreens(), link: MacLinkClient = .liveValue
   ) throws {
     mac = phone.mac
     self.screens = screens
     let keys = DeviceKeys(view: viewKey ?? phone.keys.view, typing: typingKey ?? phone.keys.typing)
     let list = PairedMacList(keychain: MemoryMacsKeychain().client, service: "test")
     _ = try list.add(phone.mac)
-    store = AppFeature.store(deviceName: "Live iPhone") { [screens, keys] in
+    store = AppFeature.store(deviceName: "Live iPhone") { [screens, keys, link] in
       $0.biometrics = ScriptedBiometrics.granting
       $0.continuousClock = ContinuousClock()
       $0.date = DateGenerator { Date() }
       $0.uuid = UUIDGenerator { UUID() }
       $0.deviceKeys = DeviceKeysClient(keys: { keys })
-      $0.macLink = .liveValue
+      $0.macLink = link
       $0.pairedMacList = list
       $0.terminalScreens = .live(screens)
     }

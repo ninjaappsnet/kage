@@ -109,6 +109,7 @@ nonisolated struct DeviceGate {
     if let refusal = Self.terminalRefusal(request.action, isTerminal: isatty(STDIN_FILENO) != 0) {
       return try refuse(refusal, log, action)
     }
+    if case .push(let change) = request { return try changePush(change, log, action) }
     let kage: RunningKage
     let snapshot: DeviceGateSnapshot
     do {
@@ -139,6 +140,17 @@ nonisolated struct DeviceGate {
     } catch {
       try log.refused(DeviceGateRefusal.failed.rawValue, action: action)
       return fail(error.localizedDescription, Exit.failed)
+    }
+  }
+
+  private func changePush(_ change: DevicePushChange, _ log: DeviceGateLog, _ action: String) throws -> Int32 {
+    try log.action(action)
+    do {
+      try DeviceRegistry(paths: paths).changePush(change, of: id)
+      return 0
+    } catch {
+      try log.refused(DeviceGateRefusal.failed.rawValue, action: action)
+      return fail(DeviceGateRefusal.failed.message, Exit.failed)
     }
   }
 

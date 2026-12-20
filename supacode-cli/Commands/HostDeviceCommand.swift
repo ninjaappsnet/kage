@@ -21,7 +21,7 @@ extension HostCommand {
       encoder.dateEncodingStrategy = .iso8601
       encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
       for device in devices {
-        print(String(bytes: try encoder.encode(device), encoding: .utf8) ?? "")
+        print(String(bytes: try encoder.encode(device.withoutPush), encoding: .utf8) ?? "")
       }
     }
   }

@@ -53,6 +53,9 @@ nonisolated final class DeviceOpenFile: Sendable {
       mtime: RemoteFilePOSIX.milliseconds(info.st_mtimespec))
   }
 
+  /// Differs as soon as the file is written, cut, or another one is in its place, also when its times were put back.
+  func version() throws(RemoteFileError) -> DeviceFileVersion { DeviceFileVersion(try info()) }
+
   func isFileOrFolder() throws(RemoteFileError) -> Bool {
     [S_IFREG, S_IFDIR].contains(try info().st_mode & S_IFMT)
   }
@@ -103,6 +106,22 @@ nonisolated final class DeviceOpenFile: Sendable {
     }
     return RemoteFileReadResult(
       data: data, size: Int64(data.count), mtime: RemoteFilePOSIX.milliseconds(info.st_mtimespec))
+  }
+
+  /// Fewer bytes only where the file ends.
+  func bytes(from offset: Int64, count: Int) throws(RemoteFileError) -> Data {
+    var chunk = [UInt8](repeating: 0, count: count)
+    var length = 0
+    while length < count {
+      let read = chunk.withUnsafeMutableBytes {
+        pread(descriptor, $0.baseAddress?.advanced(by: length), count - length, off_t(offset) + off_t(length))
+      }
+      if read < 0, errno == EINTR { continue }
+      guard read >= 0 else { throw .posix(errno, path: place) }
+      if read == 0 { break }
+      length += read
+    }
+    return Data(chunk.prefix(length))
   }
 
   private func child(_ name: String) -> String { (place == "/" ? "" : place) + "/" + name }
