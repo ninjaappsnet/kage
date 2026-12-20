@@ -1,0 +1,17 @@
+{
+  "description": "Shows questions of Claude on the devices paired with Kage and takes their answers.",
+  "hooks": {
+    "PermissionRequest": [
+      {
+        "matcher": "AskUserQuestion",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cli=\"${CLAUDE_PLUGIN_ROOT}/../bin/supacode\"; [ -x \"$cli\" ] || exit 0; exec \"$cli\" host claude-request",
+            "timeout": 86400
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,5 @@
+{
+  "name": "kage-answers",
+  "version": "1.0.0",
+  "description": "Shows questions of Claude on the devices paired with Kage and takes their answers."
+}
