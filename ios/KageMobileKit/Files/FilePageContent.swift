@@ -13,10 +13,12 @@ struct FilePageContent: Equatable {
   /// A formatted file that can also be shown as it was written.
   var hasSource: Bool
   var isFormatted: Bool
+  var isVideo: Bool
 
   init(_ page: FilesFeature.Page, in state: FilesFeature.State) {
     title = page.place.name.fileNameOnOneLine
     shown = page.shown
+    isVideo = page.isVideo
     canHideFiles = page.isFolder
     if case .file(.text) = page.shown {
       hasSource = FileMarkdown.isNamedLikeOne(page.place.name)
@@ -26,7 +28,7 @@ struct FilePageContent: Equatable {
     isFormatted = hasSource && !state.showsSource
     notice = Self.notice(page, in: state).map { notice in
       var notice = notice
-      if page.shown != nil { notice.text = "Not live. " + notice.text }
+      if page.shown != nil, !page.isVideo { notice.text = "Not live. " + notice.text }
       return notice
     }
   }

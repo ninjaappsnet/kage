@@ -29,12 +29,15 @@ private struct FilePageView: View {
     let current = store.state.page(place).map { FilePageContent($0, in: store.state) }
     Group {
       if let content = current ?? leaving {
-        FilePage(content: content, showsHidden: store.showsHidden, onTryAgain: refresh)
+        FilePage(
+          content: content, showsHidden: store.showsHidden, isOpen: current != nil, onTryAgain: refresh,
+          onBroken: { store.send(.videoStopped(VideoStop(video: $0, reason: .unplayable))) })
       }
     }
     .refreshable { await store.send(.refreshed).finish() }
     .navigationTitle(place.name.fileNameOnOneLine)
     .navigationBarTitleDisplayMode(.inline)
+    .toolbarColorScheme(current?.isVideo == true ? .dark : nil, for: .navigationBar)
     .toolbar {
       ToolbarItem(placement: .topBarTrailing) {
         Menu("Options", systemImage: "ellipsis") {
@@ -68,7 +71,9 @@ private struct FilePageView: View {
 struct FilePage: View {
   let content: FilePageContent
   let showsHidden: Bool
+  var isOpen = true
   let onTryAgain: () -> Void
+  var onBroken: (FileVideo) -> Void = { _ in }
 
   var body: some View {
     Group {
@@ -83,6 +88,10 @@ struct FilePage: View {
       case .file(.text(let text)): FileTextView(text: text)
       case .file(.image(let image)):
         ZoomableImage(image: image, label: "\(content.title), \(image.width) by \(image.height) pixels")
+          .ignoresSafeArea(edges: .bottom)
+      case .file(.video(let video)):
+        FileVideoView(video: video, isOpen: isOpen) { onBroken(video) }
+          .id(ObjectIdentifier(video.loader))
           .ignoresSafeArea(edges: .bottom)
       case .file(.notShown(let size, let reason)):
         ContentUnavailableView(

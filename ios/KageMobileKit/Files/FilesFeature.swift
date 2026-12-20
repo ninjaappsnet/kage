@@ -40,6 +40,8 @@ public struct FilesFeature {
     var files: MacFiles
 
     public static func == (first: Self, second: Self) -> Bool { first.generation == second.generation }
+
+    var video: VideoLoader.Link? { files.pieces.map { VideoLoader.Link(generation: generation, pieces: $0) } }
   }
 
   public struct Request: Equatable, Sendable {
@@ -98,6 +100,12 @@ public struct FilesFeature {
     var root: Place { pages[0].place }
 
     func page(_ place: Place) -> Page? { pages.first { $0.place == place } }
+
+    /// The video on screen. Only the last page shows one.
+    var video: FileVideo? {
+      guard case .file(.video(let video)) = pages.last?.shown else { return nil }
+      return video
+    }
   }
 
   @CasePathable
@@ -108,6 +116,7 @@ public struct FilesFeature {
     case showsSourceChanged(Bool)
     case refreshed
     case answered(Answer)
+    case videoStopped(VideoStop)
   }
 
   public init() {}
@@ -118,10 +127,11 @@ public struct FilesFeature {
       case .connectionChanged(let connection):
         state.connection = connection
         guard connection.link?.generation != state.open?.generation else { return .none }
+        let left = state.open
         state.open = connection.link.map { [source = state.source] in
           OpenFiles(generation: $0.generation, files: source.files(over: $0.link))
         }
-        return loadWhatIsMissing(&state)
+        return .merge(playOn(&state, after: left), loadWhatIsMissing(&state))
 
       case .pathChanged(let path):
         let left = state.path.filter { !path.contains($0) }
@@ -151,8 +161,44 @@ public struct FilesFeature {
         else { return .none }
         state.pages[index].take(answer)
         return .none
+
+      case .videoStopped(let stop):
+        guard state.video == stop.video else { return .none }
+        state.pages[state.pages.count - 1].take(stop)
+        return .none
       }
     }
+    .onChange(of: \.video) { _, video in
+      Reduce { state, _ in play(video, over: state.open) }
+    }
+  }
+
+  private enum Playing: Hashable { case video }
+
+  /// Lasts as long as the video is on screen.
+  private func play(_ video: FileVideo?, over open: OpenFiles?) -> Effect<Action> {
+    guard let video else { return .cancel(id: Playing.video) }
+    return .run { send in
+      await withTaskCancellationHandler {
+        if let link = open?.video { await video.loader.connected(link) }
+        for await end in video.loader.ends { await send(.videoStopped(VideoStop(video: video, reason: .ended(end)))) }
+      } onCancel: {
+        video.loader.close()
+      }
+    }
+    .cancellable(id: Playing.video, cancelInFlight: true)
+  }
+
+  /// A video goes on over the next connection in the version it began with; it isn't loaded again.
+  private func playOn(_ state: inout State, after left: OpenFiles?) -> Effect<Action> {
+    guard let video = state.video else { return .none }
+    guard let open = state.open else {
+      return .run { _ in if let left { await video.loader.disconnected(left.generation) } }
+    }
+    if state.pages[state.pages.count - 1].request == nil {
+      state.pages[state.pages.count - 1].shownFrom = open.generation
+    }
+    return .run { _ in if let link = open.video { await video.loader.connected(link) } }
   }
 
   private func loadWhatIsMissing(_ state: inout State) -> Effect<Action> {
@@ -209,22 +255,39 @@ extension FilesFeature.Page {
 }
 
 extension FilesFeature.Page {
+  var isVideo: Bool {
+    if case .file(.video) = shown { true } else { false }
+  }
+}
+
+extension FilesFeature.Page {
   fileprivate mutating func take(_ answer: FilesFeature.Answer) {
     request = nil
     switch answer.result {
     case .success(let shown):
       self.shown = shown
       shownFrom = answer.request.generation
-    case .failure(let error as RemoteFileError):
-      shown = nil
-      shownFrom = answer.request.generation
-      problem = error.message(for: place.kind)
-    case .failure(MacFilesProblem.refused(_, let reason)) where DeviceGateRefusal.unknownTarget.message == reason:
-      problem = FilesFeature.claudeHasEnded
-    case .failure(MacFilesProblem.refused(_, let reason)) where DeviceGateRefusal.unknownAction.message == reason:
-      problem = "Update Kage on this Mac to see this."
     case .failure(let error):
-      problem = (error as? any LocalizedError)?.errorDescription ?? KageSSHError.closed.errorDescription
+      if error is RemoteFileError { (shown, shownFrom) = (nil, answer.request.generation) }
+      problem = problem(error)
+    }
+  }
+
+  fileprivate mutating func take(_ stop: VideoStop) {
+    switch stop.reason {
+    case .ended(let end): (shown, problem) = (nil, problem(end.error))
+    case .unplayable: shown = .file(.notShown(size: stop.video.size, .brokenVideo))
+    }
+  }
+
+  private func problem(_ error: any Error) -> String? {
+    switch error {
+    case let error as RemoteFileError: error.message(for: place.kind)
+    case MacFilesProblem.refused(_, let reason) where DeviceGateRefusal.unknownTarget.message == reason:
+      FilesFeature.claudeHasEnded
+    case MacFilesProblem.refused(_, let reason) where DeviceGateRefusal.unknownAction.message == reason:
+      MacFilesProblem.olderKage.errorDescription
+    default: (error as? any LocalizedError)?.errorDescription ?? KageSSHError.closed.errorDescription
     }
   }
 }
@@ -243,6 +306,7 @@ extension RemoteFileError {
     case .permission where message == DeviceGateRefusal.unknownTarget.message: FilesFeature.claudeHasEnded
     case .permission where Self.saysKageDoesNotAnswer(message): message
     case .permission: "The Mac doesn't show \(this) to this device."
+    case .conflict where self == .fileChanged: "The video changed on the Mac."
     case .conflict: "This conversation is over. The tab has another one now."
     case .badRequest where kind == .folderOrFile: "Only folders, text and images can be shown."
     default: "The Mac couldn't read \(this)."

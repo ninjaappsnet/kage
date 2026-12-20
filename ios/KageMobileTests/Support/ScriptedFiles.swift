@@ -8,12 +8,14 @@ final class ScriptedFiles: Sendable {
     case list(String, showsHidden: Bool)
     case stat(String)
     case read(String, largest: Int64)
+    case piece(String, Range<Int64>, version: String?)
   }
 
   enum Reply {
     case entries([RemoteFileListResult.Entry])
     case info(RemoteFileStatResult)
     case contents(Data)
+    case piece(DeviceVideoPiece)
   }
 
   private struct Script {
@@ -21,6 +23,7 @@ final class ScriptedFiles: Sendable {
     var waiting: [Int: CheckedContinuation<Reply, any Error>] = [:]
     var answered = 0
     var abandoned: Set<Int> = []
+    var video: ServedVideo?
   }
 
   static let none = MacFiles(
@@ -53,6 +56,21 @@ final class ScriptedFiles: Sendable {
       })
   }
 
+  /// What Claude names: those files can also be videos.
+  var named: MacFiles {
+    var files = client
+    files.pieces = { video, bytes, version in
+      guard case .piece(let piece) = try await self.ask(.piece(video, bytes, version: version)) else {
+        throw MacFilesProblem.unreadable
+      }
+      return piece
+    }
+    return files
+  }
+
+  /// From now on the Mac answers by itself with this video.
+  func serve(_ video: ServedVideo) { script.withLock { $0.video = video } }
+
   func answer(_ number: Int, _ reply: Result<Reply, any Error>) {
     let waiting = script.withLock { script in
       script.answered += 1
@@ -66,10 +84,11 @@ final class ScriptedFiles: Sendable {
   }
 
   private func ask(_ ask: Ask) async throws -> Reply {
-    let number = script.withLock { script in
+    let (number, video) = script.withLock { script in
       script.asks.append(ask)
-      return script.asks.count - 1
+      return (script.asks.count - 1, script.video)
     }
+    if let video { return try video.answer(ask) }
     return try await withTaskCancellationHandler {
       try await withCheckedThrowingContinuation { waiting in script.withLock { $0.waiting[number] = waiting } }
     } onCancel: {

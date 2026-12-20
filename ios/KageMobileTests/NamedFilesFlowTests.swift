@@ -79,13 +79,13 @@ struct NamedFilesFlowTests {
   func whatIsGoneTooLargeOfNoKindToShowOrNotAllowedSaysSo() async throws {
     let (claude, outside) = (try await FakeClaude(), try Outside())
     try outside.file("app.bin", Data([0, 1, 2, 3]))
-    let large = outside.url.appending(path: "movie.mov")
+    let large = outside.url.appending(path: "disk.dmg")
     FileManager.default.createFile(atPath: large.path, contents: nil)
     let handle = try FileHandle(forWritingTo: large)
     try handle.truncate(atOffset: UInt64(FileContent.largestImage) + 1)
     try handle.close()
     let closed = "/private/etc"
-    let names = [outside.path("gone.txt"), outside.path("app.bin"), outside.path("movie.mov"), closed]
+    let names = [outside.path("gone.txt"), outside.path("app.bin"), outside.path("disk.dmg"), closed]
     try claude.write(.assistant("See " + names.joined(separator: " and ")))
     let phone = try LivePhone(try await .paired())
     phone.open(claude.session.tab)
