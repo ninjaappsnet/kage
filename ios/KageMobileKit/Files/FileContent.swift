@@ -31,7 +31,10 @@ enum FileContent: Equatable, Sendable {
   }
 
   static func load(_ path: String, from files: MacFiles) async throws -> FileContent {
-    let info = try await files.stat(path)
+    try await load(path, try await files.stat(path), from: files)
+  }
+
+  static func load(_ path: String, _ info: RemoteFileStatResult, from files: MacFiles) async throws -> FileContent {
     guard info.kind == .file else { throw RemoteFileError(code: .badRequest, message: "Not a file.") }
     var size = info.size
     while let largest = largestRead(for: size) {

@@ -11,11 +11,12 @@ ios/KageMobileKit/Chat/ChatFeature.swift	^  private func askForOlder\(	^  }$
 ios/KageMobileKit/Chat/TabFace.swift	^struct ChatPresenter	^}$
 ios/KageMobileKit/Chat/TabFace.swift	^extension ChatFeature\.Surroundings	^}$
 supacode/DeviceGate/DeviceChatFollower.swift	^nonisolated struct DeviceChatFollower	^}$
-supacode/DeviceGate/DeviceChatFollower.swift	struct Key	^}$
+supacode/DeviceGate/DeviceChatFollower.swift	struct ClaudeConversationKey	^}$
 supacode/DeviceGate/DeviceChatFollower.swift	struct LastRow	^}$
 supacode/DeviceGate/DeviceChatFollower.swift	struct Followed	^}$
 supacode/DeviceGate/DeviceChat.swift	^  mutating func run\(	^  }$
 supacode/DeviceGate/DeviceChat.swift	^  private mutating func listen\(	^  }$
+supacode/DeviceGate/ClaudeConversationFile.swift	^nonisolated final class ClaudeConversationFile	^}$
 supacode/DeviceGate/ClaudeConversationReader.swift	^  func end\(of	^  }$
 supacode/DeviceGate/ClaudeConversationReader.swift	^  func isRowStart\(	^  }$
 supacode/DeviceGate/ClaudeConversationReader.swift	^  func mark\(at	^  }$

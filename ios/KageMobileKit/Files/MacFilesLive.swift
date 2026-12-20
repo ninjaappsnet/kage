@@ -2,7 +2,7 @@ import Foundation
 import NIOCore
 import Synchronization
 
-/// Hands out one file session per connection, for as long as anybody uses it.
+/// Hands out one file session per connection and kind of channel, for as long as anybody uses it.
 final class MacFilesSessions: Sendable {
   private struct Current {
     weak var session: MacFilesSession?
@@ -10,43 +10,53 @@ final class MacFilesSessions: Sendable {
 
   private let connection: HeldConnection
   private let limits: MacFilesChannel.Limits
-  private let current = Mutex(Current())
+  private let current = Mutex<[String: Current]>([:])
 
   init(_ connection: HeldConnection, limits: MacFilesChannel.Limits = MacFilesChannel.Limits()) {
     self.connection = connection
     self.limits = limits
   }
 
-  func files() -> MacFiles {
-    let session = current.withLock { current in
-      if let session = current.session { return session }
-      let session = MacFilesSession(connection, limits: limits)
-      current.session = session
-      return session
-    }
+  func files(of source: MacFilesSource) -> MacFiles {
+    let session = session(over: source.channel)
     return MacFiles(
       list: { folder, showsHidden in
-        try await session.answer(.list(folder: folder, showsHidden: showsHidden), as: RemoteFileListResult.self).entries
+        let request = MacFilesRequest.list(folder: folder, showsHidden: showsHidden)
+        return try await session.answer(request, of: source, as: RemoteFileListResult.self).entries
       },
-      stat: { try await session.answer(.stat(path: $0), as: RemoteFileStatResult.self) },
-      read: { try await session.answer(.read(file: $0, largest: $1), as: RemoteFileReadResult.self) })
+      stat: { try await session.answer(.stat(path: $0), of: source, as: RemoteFileStatResult.self) },
+      read: { try await session.answer(.read(file: $0, largest: $1), of: source, as: RemoteFileReadResult.self) })
+  }
+
+  private func session(over channel: DeviceGateRequest) -> MacFilesSession {
+    current.withLock { current in
+      if let session = current[channel.command]?.session { return session }
+      let session = MacFilesSession(channel, over: connection, limits: limits)
+      current = current.filter { $0.value.session != nil }
+      current[channel.command] = Current(session: session)
+      return session
+    }
   }
 }
 
 /// Asks over one channel at a time, and opens another when the last one is over.
 final class MacFilesSession: Sendable {
+  private let request: DeviceGateRequest
   private let connection: HeldConnection
   private let limits: MacFilesChannel.Limits
   private let channel = Mutex<MacFilesChannel?>(nil)
 
-  init(_ connection: HeldConnection, limits: MacFilesChannel.Limits) {
+  init(_ request: DeviceGateRequest, over connection: HeldConnection, limits: MacFilesChannel.Limits) {
+    self.request = request
     self.connection = connection
     self.limits = limits
   }
 
   @concurrent
-  func answer<Answer: Codable & Sendable>(_ request: MacFilesRequest, as type: Answer.Type) async throws -> Answer {
-    let line = try await openChannel().ask(request)
+  func answer<Answer: Codable & Sendable>(
+    _ request: MacFilesRequest, of source: MacFilesSource, as type: Answer.Type
+  ) async throws -> Answer {
+    let line = try await openChannel().ask(request, of: source)
     guard let response = try? RemoteFileWire.decode(RemoteFileResponse<Answer>.self, from: line) else {
       throw MacFilesProblem.unreadable
     }
@@ -57,7 +67,7 @@ final class MacFilesSession: Sendable {
   private func openChannel() -> MacFilesChannel {
     let (open, isNew) = channel.withLock { channel in
       if let channel, !channel.isOver { return (channel, false) }
-      let next = MacFilesChannel(limits: limits, traffic: connection.value.traffic)
+      let next = MacFilesChannel(request, limits: limits, traffic: connection.value.traffic)
       channel = next
       return (next, true)
     }

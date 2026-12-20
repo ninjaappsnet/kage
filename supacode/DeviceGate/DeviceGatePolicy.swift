@@ -62,6 +62,11 @@ nonisolated struct DeviceGateSnapshot: Decodable, Equatable, Sendable {
     return Claude(processID: claudes.compactMap(\.processID).first { $0 > 1 })
   }
 
+  var claudeProcesses: [Int32] {
+    repositories.flatMap(\.worktrees).flatMap(\.tabs).flatMap { $0.agents ?? [] }
+      .filter { $0.kind == "claude" }.compactMap(\.processID)
+  }
+
   func hasSession(_ name: String) -> Bool {
     repositories.contains { $0.worktrees.contains { $0.tabs.contains { $0.zmxSession == name } } }
   }
@@ -71,6 +76,7 @@ nonisolated enum DeviceGatePlan: Equatable, Sendable {
   case printSnapshot
   case watch(session: String)
   case chat(session: String, processID: Int32?, lastRow: DeviceChatLastRow? = nil)
+  case serveNamedFiles(session: String, processID: Int32?)
   case serveFiles
   case attach(session: String)
   case type(session: String)
@@ -83,7 +89,7 @@ nonisolated enum DeviceGatePlan: Equatable, Sendable {
     switch self {
     case .watch(let session), .attach(let session), .type(let session), .fit(let session, _), .say(let session, _):
       session
-    case .chat, .printSnapshot, .serveFiles, .saveImage, .runKage: nil
+    case .chat, .serveNamedFiles, .printSnapshot, .serveFiles, .saveImage, .runKage: nil
     }
   }
 }
@@ -98,21 +104,25 @@ nonisolated enum DeviceGatePolicy {
     {
       return .failure(.otherPullRequest)
     }
-    let plan: DeviceGatePlan? =
-      switch request {
-      case .snapshot: .printSnapshot
-      case .files: .serveFiles
-      case .image(let format): .saveImage(format)
-      case .watch, .attach, .type, .fit, .say: sessionPlan(request, snapshot)
-      case .chat(let session, let lastRow):
-        snapshot.claude(in: session).map { .chat(session: session, processID: $0.processID, lastRow: lastRow) }
-      case .startTab(let worktreeID, let tabID): tab("start", worktreeID, tabID, snapshot)
-      case .closeTab(let worktreeID, let tabID): tab("close", worktreeID, tabID, snapshot)
-      case .newTab(let worktreeID, let tabID, let kind): newTab(worktreeID, tabID, kind, snapshot)
-      case .readNotifications(let worktreeID, let id): readNotifications(worktreeID, id, snapshot)
-      case .pullRequest(let worktreeID, let number, let action): pullRequest(worktreeID, number, action, snapshot)
-      }
-    return plan.map { .success($0) } ?? .failure(.unknownTarget)
+    return plan(for: request, snapshot).map { .success($0) } ?? .failure(.unknownTarget)
+  }
+
+  private static func plan(for request: DeviceGateRequest, _ snapshot: DeviceGateSnapshot) -> DeviceGatePlan? {
+    switch request {
+    case .snapshot: .printSnapshot
+    case .files: .serveFiles
+    case .image(let format): .saveImage(format)
+    case .watch, .attach, .type, .fit, .say: sessionPlan(request, snapshot)
+    case .chat(let session, let lastRow):
+      snapshot.claude(in: session).map { .chat(session: session, processID: $0.processID, lastRow: lastRow) }
+    case .named(let session):
+      snapshot.claude(in: session).map { .serveNamedFiles(session: session, processID: $0.processID) }
+    case .startTab(let worktreeID, let tabID): tab("start", worktreeID, tabID, snapshot)
+    case .closeTab(let worktreeID, let tabID): tab("close", worktreeID, tabID, snapshot)
+    case .newTab(let worktreeID, let tabID, let kind): newTab(worktreeID, tabID, kind, snapshot)
+    case .readNotifications(let worktreeID, let id): readNotifications(worktreeID, id, snapshot)
+    case .pullRequest(let worktreeID, let number, let action): pullRequest(worktreeID, number, action, snapshot)
+    }
   }
 
   private static func sessionPlan(_ request: DeviceGateRequest, _ snapshot: DeviceGateSnapshot) -> DeviceGatePlan? {

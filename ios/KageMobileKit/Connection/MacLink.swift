@@ -10,6 +10,8 @@ struct MacLink: Sendable {
   var close: @Sendable () async -> Void
   var closed: @Sendable () async -> Void
   var files: @Sendable () -> MacFiles
+  /// What a message of the session's Claude names, and what is below it when it is a folder.
+  var named: @Sendable (_ session: String, _ file: DeviceNamedFile) -> MacFiles
   /// Returns once the session takes input; throws KageSSHError, or SessionWatchProblem.refused with the gate's text.
   var type: @Sendable (_ session: String) async throws -> MacAttachment
   /// Sends one message with `kage1 say` and returns the gate's answer, or its refusal before the message was sent.

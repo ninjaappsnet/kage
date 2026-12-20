@@ -166,6 +166,7 @@ nonisolated struct DeviceGate {
       watch.run()
       return 0
     case .chat(let session, let processID, let lastRow): return try chat(session, processID, lastRow, log: log)
+    case .serveNamedFiles(let session, let processID): return try serveNamedFiles(session, processID, log: log)
     case .serveFiles: return try serveFiles(json: kage.snapshot, log: log)
     case .attach(let session): return try attach(session)
     case .type(let session):
@@ -185,7 +186,7 @@ nonisolated struct DeviceGate {
     }
   }
 
-  private func runningKage() throws -> RunningKage? {
+  func runningKage() throws -> RunningKage? {
     guard let socket = try kageSocket() else { return nil }
     let request = try JSONSerialization.data(withJSONObject: ["query": "host-snapshot"])
     let response: Data
@@ -214,14 +215,11 @@ nonisolated struct DeviceGate {
   private func chat(
     _ session: String, _ processID: pid_t?, _ lastRow: DeviceChatLastRow?, log: DeviceGateLog
   ) throws -> Int32 {
-    guard
-      let claude = ClaudeProcess.running(
-        in: session, reported: processID, socket: sessionPath(session), home: paths.home)
-    else { throw DeviceGateRefusal.unknownTarget }
+    guard let claude = claude(in: session, reported: processID) else { throw DeviceGateRefusal.unknownTarget }
     let action = DeviceGateAction.chat.rawValue
     var chat = DeviceChat(
-      isRunning: { claude.identity.isRunning }, lookup: ClaudeConversationLookup(claude), lastRow: lastRow,
-      input: STDIN_FILENO, output: STDOUT_FILENO,
+      isRunning: { claude.identity.isRunning }, lookup: ClaudeConversationLookup(claude), home: homePath,
+      lastRow: lastRow, input: STDIN_FILENO, output: STDOUT_FILENO,
       refused: { try log.refused(DeviceGateRefusal.unknownTarget.rawValue, action: action) })
     switch try chat.run() {
     case .left, .ended: return 0
@@ -232,14 +230,16 @@ nonisolated struct DeviceGate {
   private func say(_ session: String, _ processID: pid_t?) throws -> Int32 {
     let say = try DeviceSay(
       socketPath: sessionPath(session),
-      findClaude: {
-        ClaudeProcess.running(in: session, reported: processID, socket: sessionPath(session), home: paths.home)
-      },
+      findClaude: { claude(in: session, reported: processID) },
       turn: DeviceSayTurn(session, in: paths.folder), input: STDIN_FILENO, output: STDOUT_FILENO)
     switch try say.run() {
     case .left, .ended: return 0
     case .malformed: throw DeviceGateRefusal.malformed
     }
+  }
+
+  func claude(in session: String, reported processID: pid_t?) -> ClaudeProcess? {
+    ClaudeProcess.running(in: session, reported: processID, socket: sessionPath(session), home: paths.home)
   }
 
   private func serveFiles(json: String, log: DeviceGateLog) throws -> Int32 {

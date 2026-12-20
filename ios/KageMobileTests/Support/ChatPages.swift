@@ -12,6 +12,8 @@ struct ChatPages {
 
   var conversation = "first"
   var rows: [DeviceChatEntry.Kind]
+  /// The paths a row names, by its number.
+  var names: [Int: [String]] = [:]
 
   func page(_ numbers: ClosedRange<Int>) -> DeviceChatPage {
     page(from: numbers.lowerBound - 1, upTo: numbers.upperBound)
@@ -20,7 +22,11 @@ struct ChatPages {
   func page(from: Int, upTo: Int) -> DeviceChatPage {
     DeviceChatPage(
       conversation: conversation, from: Int64(from) * Self.rowLength, upTo: Int64(upTo) * Self.rowLength,
-      entries: (from..<upTo).map { DeviceChatEntry(id: Self.id(row: $0 + 1), kind: rows[$0], isCut: false) },
+      entries: (from + 1..<upTo + 1).map { row in
+        DeviceChatEntry(
+          id: Self.id(row: row), kind: rows[row - 1], isCut: false,
+          names: names[row]?.map { ClaudeNamedPath(text: $0, path: $0) })
+      },
       mark: upTo > 0 ? mark(upTo) : nil)
   }
 

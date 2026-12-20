@@ -154,6 +154,7 @@ struct DevicePairingSSHTests {
     case .snapshot: .snapshot
     case .watch: .watch(session: DeviceGateHost.session)
     case .chat: .chat(session: DeviceGateHost.session)
+    case .named: .named(session: DeviceGateHost.session)
     case .files: .files
     case .attach: .attach(session: DeviceGateHost.session)
     case .type: .type(session: DeviceGateHost.session)

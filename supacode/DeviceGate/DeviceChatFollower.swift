@@ -15,12 +15,14 @@ nonisolated struct DeviceChatFollower {
     case idle
   }
 
+  let home: String
   var limits = ClaudeConversationReader.Limits()
   private(set) var asks: [DeviceChatAsk] = []
   private var followed: Followed?
   private let lastRow: DeviceChatLastRow?
 
-  init(limits: ClaudeConversationReader.Limits = .init(), lastRow: DeviceChatLastRow? = nil) {
+  init(home: String, limits: ClaudeConversationReader.Limits = .init(), lastRow: DeviceChatLastRow? = nil) {
+    self.home = home
     self.limits = limits
     self.lastRow = lastRow
   }
@@ -35,7 +37,7 @@ nonisolated struct DeviceChatFollower {
       followed = .lost
       return .send(.unreadable)
     case .session(let session, let file):
-      let key = Key(session: session, file: file?.identity)
+      let key = ClaudeConversationKey(session: session, file: file?.identity)
       guard let followed else { return open(key, file, goingOnAfter: lastRow.flatMap(key.lastRow)) }
       guard followed.key == key else { return open(key, file) }
       return asks.first.map { answer($0) } ?? add()
@@ -48,13 +50,15 @@ nonisolated struct DeviceChatFollower {
     return .ignored
   }
 
-  private mutating func open(_ key: Key, _ file: ClaudeConversationFile?, goingOnAfter last: LastRow? = nil) -> Turn {
+  private mutating func open(
+    _ key: ClaudeConversationKey, _ file: ClaudeConversationFile?, goingOnAfter last: LastRow? = nil
+  ) -> Turn {
     var next = Followed(key: key)
     guard let file, let stamp = file.stamp else {
       followed = next
       return .send(.opened(next.page(.init(from: 0, upTo: 0))))
     }
-    let reader = ClaudeConversationReader(file: file, limits: limits)
+    let reader = ClaudeConversationReader(file: file, home: home, limits: limits)
     let read = reader.whileUncut(stamp.size) { end in
       (rows: reader.rows(before: end.offset, isFirstPage: true), mark: end.mark, stands: last?.stands(in: reader))
     }
@@ -110,7 +114,7 @@ nonisolated struct DeviceChatFollower {
   }
 }
 
-nonisolated private struct Key: Equatable {
+nonisolated struct ClaudeConversationKey: Equatable {
   var session: String
   var file: ClaudeConversationFile.Identity?
 
@@ -119,11 +123,16 @@ nonisolated private struct Key: Equatable {
     file.map { "\(session):\($0.inode):\($0.born):\(version.uuidString)" } ?? session
   }
 
-  func lastRow(_ device: DeviceChatLastRow) -> LastRow? {
-    guard let name = device.conversation.split(separator: ":").last, let version = UUID(uuidString: String(name)),
-      conversation(version) == device.conversation
+  /// The version in a name of this file, nil when it names anything else.
+  func version(in conversation: String) -> UUID? {
+    guard file != nil, let name = conversation.split(separator: ":").last, let version = UUID(uuidString: String(name)),
+      self.conversation(version) == conversation
     else { return nil }
-    return LastRow(version: version, upTo: device.upTo, mark: device.mark)
+    return version
+  }
+
+  fileprivate func lastRow(_ device: DeviceChatLastRow) -> LastRow? {
+    version(in: device.conversation).map { LastRow(version: $0, upTo: device.upTo, mark: device.mark) }
   }
 }
 
@@ -137,14 +146,14 @@ nonisolated private struct LastRow {
 }
 
 nonisolated private struct Followed {
-  var key: Key
+  var key: ClaudeConversationKey
   var last = LastRow()
   var reader: ClaudeConversationReader?
   var contents = ClaudeConversationReader.Contents.empty
   var isLost = false
   var seen: ClaudeConversationFile.Stamp?
 
-  static let lost = Followed(key: Key(session: ""), contents: .unreadable, isLost: true)
+  static let lost = Followed(key: ClaudeConversationKey(session: ""), contents: .unreadable, isLost: true)
 
   var conversation: String { key.conversation(last.version) }
 

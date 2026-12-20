@@ -36,6 +36,11 @@ extension ChatFeatureTests {
       leastWorlds: 50_000,
       landmarks: [.replacedAfterAGap, .joinedAfterADrop, .startedOverAfterACut, .startedOverWhereTheShownRowsEnded]),
     Search(
+      testDescription: "two drops, the second after rows that joined",
+      bounds: .init(tabs: 1, conversations: 1, rows: 2, cuts: 1, channels: 3, asks: 1, framesOnTheWay: 1),
+      leastWorlds: 50_000,
+      landmarks: [.joinedAfterADrop, .startedOverAfterACut, .startedOverWhereTheShownRowsEnded, .lateFrameDropped]),
+    Search(
       testDescription: "two tabs",
       bounds: .init(tabs: 2, conversations: 2, rows: 2, channels: 2, asks: 1, framesOnTheWay: 1),
       leastWorlds: 6_000, landmarks: [.lateFrameDropped, .joinedAfterADrop, .olderAdded]),

@@ -9,18 +9,27 @@ struct ChatLines: View {
   /// The edges of the screen without anything of the chat's between them and the messages.
   let reachesUnder: Edge.Set
   let sent: SentMessageActions
+  let onOpenFile: (ChatLine.ID, ChatFile) -> Void
 
   @State private var isAtEnd = true
   @State private var jumps = 0
+  @State private var filesShown = ChatFilesShown()
 
   var body: some View {
     ChatList(
       lines: lines, hasOlder: hasOlder, jumps: jumps, isAtEnd: $isAtEnd,
       onNearStart: { store.send(.olderWanted) },
       row: { line, hold in
-        ChatLineView(line: line, store: store, sent: sent) { step in
-          hold()
-          store.send(.stepTapped(step.toolUseID))
+        VStack(alignment: .leading, spacing: 0) {
+          ChatLineView(line: line, store: store, sent: sent) { step in
+            hold()
+            store.send(.stepTapped(step.toolUseID))
+          }
+          if !line.files.isEmpty {
+            ChatLineFiles(line: line.id, files: line.files, shown: filesShown, onHold: hold) {
+              onOpenFile(line.id, $0)
+            }
+          }
         }
         .chatWidth()
         .environment(\.openURL, OpenURLAction { ChatLinks.opens($0) ? .systemAction : .discarded })

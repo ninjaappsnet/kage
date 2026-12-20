@@ -16,6 +16,8 @@ struct ChatLine: Equatable, Identifiable, Sendable {
   var id: DeviceChatEntry.ID
   var kind: Kind
   var isCut = false
+  /// What it names and the Mac lets the device open.
+  var files: [ChatFile] = []
 }
 
 struct ChatStep: Equatable, Sendable {
@@ -53,7 +55,9 @@ extension ChatLine {
       }
     }
     return entries.enumerated().compactMap { index, entry in
-      kind(entry, results, isAnswered: index < lastMessage).map { ChatLine(id: entry.id, kind: $0, isCut: entry.isCut) }
+      kind(entry, results, isAnswered: index < lastMessage).map {
+        ChatLine(id: entry.id, kind: $0, isCut: entry.isCut, files: ChatFile.named(by: entry))
+      }
     }
   }
 

@@ -192,6 +192,10 @@ final class ScriptedTyping: Sendable {
         self.script.withLock { $0.problems.append("reads files over the typing connection") }
         return ScriptedFiles.none
       },
+      named: { _, _ in
+        self.script.withLock { $0.problems.append("reads named files over the typing connection") }
+        return ScriptedFiles.none
+      },
       type: { try await self.attach($0) },
       say: { session, message in
         self.script.withLock { $0.said.append(Said(session: session, message: message)) }

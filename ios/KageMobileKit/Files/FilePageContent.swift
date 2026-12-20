@@ -9,10 +9,21 @@ struct FilePageContent: Equatable {
   var title: String
   var shown: FilesFeature.Shown?
   var notice: Notice?
+  var canHideFiles: Bool
+  /// A formatted file that can also be shown as it was written.
+  var hasSource: Bool
+  var isFormatted: Bool
 
   init(_ page: FilesFeature.Page, in state: FilesFeature.State) {
     title = page.place.name.fileNameOnOneLine
     shown = page.shown
+    canHideFiles = page.isFolder
+    if case .file(.text) = page.shown {
+      hasSource = FileMarkdown.isNamedLikeOne(page.place.name)
+    } else {
+      hasSource = false
+    }
+    isFormatted = hasSource && !state.showsSource
     notice = Self.notice(page, in: state).map { notice in
       var notice = notice
       if page.shown != nil { notice.text = "Not live. " + notice.text }

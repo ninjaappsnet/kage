@@ -4,7 +4,7 @@ import SwiftUI
 /// The chat of the tab on screen.
 struct ChatView: View {
   let store: StoreOf<MacConnectionFeature>
-  let projects: StoreOf<ProjectsFeature>
+  @Bindable var projects: StoreOf<ProjectsFeature>
   let tab: ProjectsFeature.OpenTab
 
   var body: some View {
@@ -27,6 +27,7 @@ struct ChatView: View {
       TabFaceSwitch(store: store)
       SessionTabMenu(isListed: store.viewedTab != nil) { projects.send(.tabs(.closeTapped(tab))) }
     }
+    .sheet(item: $projects.scope(state: \.named, action: \.named)) { FilesView(store: $0) }
   }
 
   @ViewBuilder private func place(_ content: ChatContent) -> some View {
@@ -34,7 +35,8 @@ struct ChatView: View {
     case .lines:
       ChatLines(
         store: store.scope(state: \.chat, action: \.chat), lines: content.lines, hasOlder: content.hasOlder,
-        reachesUnder: content.status == nil && !hasBox ? .all : [.top, .horizontal], sent: sentActions)
+        reachesUnder: content.status == nil && !hasBox ? .all : [.top, .horizontal], sent: sentActions,
+        onOpenFile: open)
     case .loading:
       ProgressView("Loading the chat…")
     case .empty:
@@ -71,6 +73,11 @@ struct ChatView: View {
   }
 
   private func openTerminal() { store.send(.faceChosen(.terminal)) }
+
+  private func open(_ line: ChatLine.ID, _ file: ChatFile) {
+    guard let named = projects.withState({ $0.file(file.path, namedBy: line) }) else { return }
+    projects.send(.namedFileTapped(named))
+  }
 }
 
 /// Switches the tab between its chat and its terminal.

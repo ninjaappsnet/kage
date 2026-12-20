@@ -52,6 +52,12 @@ nonisolated struct RemoteFileRequestHandler: Sendable {
     _ = try RemoteFilePOSIX.requireAbsolute(path, "path")
     guard let directory = opendir(path) else { throw .posix(errno, path: path) }
     defer { closedir(directory) }
+    return RemoteFileListResult(entries: Self.entries(of: directory, showHidden: showHidden))
+  }
+
+  static func entries(
+    of directory: UnsafeMutablePointer<DIR>, showHidden: Bool
+  ) -> [RemoteFileListResult.Entry] {
     let descriptor = dirfd(directory)
     var entries: [RemoteFileListResult.Entry] = []
     while let entry = readdir(directory) {
@@ -83,7 +89,7 @@ nonisolated struct RemoteFileRequestHandler: Sendable {
         )
       )
     }
-    return RemoteFileListResult(entries: entries)
+    return entries
   }
 
   func stat(path: String) throws(RemoteFileError) -> RemoteFileStatResult {
