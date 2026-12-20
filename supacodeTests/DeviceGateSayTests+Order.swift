@@ -210,6 +210,17 @@ extension DeviceGateSayTests {
     #expect(bench.written.map(Bench.text).prefix(4) == [",", ";", ":", "\u{7F}\u{7F}\u{7F}\u{13}."])
   }
 
+  @Test(arguments: [false, true])
+  func marksTakenBackAreLeftUnsaidOnlyOnceTheyAreSeenGone(_ areSeenGone: Bool) {
+    let bench = Bench()
+    bench.draws = { writes in
+      guard !writes.isEmpty else { return Bench.screen(of: "") }
+      return Bench.prompt(of: "x", after: areSeenGone ? writes : Array(writes.prefix(2))) + "   draft stashed"
+    }
+    #expect(bench.type("hello") == (areSeenGone ? .notTyped(.twoDrafts) : .keysOnly(.twoDrafts)))
+    #expect(bench.written.map(Bench.text) == [".", ",", "\u{7F}\u{7F}"])
+  }
+
   @Test func aScreenThatStaysOldGetsMarksOnly() {
     let bench = Bench()
     bench.draws = { _ in Bench.screen(of: "what stood there before.") }
