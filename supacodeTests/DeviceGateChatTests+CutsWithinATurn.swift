@@ -190,7 +190,7 @@ extension DeviceGateChatTests {
         if turn == 4 { try? requests.fileHandleForWriting.close() }
         return true
       },
-      lookup: ClaudeConversationLookup(sessionID: { "s" }, find: { _ in .file(file) }),
+      lookup: ClaudeConversationLookup(sessionID: { "s" }, find: { _ in .file(file) }), home: ConversationFixture.home,
       input: requests.fileHandleForReading.fileDescriptor, output: frames.fileHandleForWriting.fileDescriptor,
       refused: {})
     let start = ContinuousClock.now

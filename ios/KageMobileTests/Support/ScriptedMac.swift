@@ -29,8 +29,14 @@ final class ScriptedMac: Sendable {
     var isOver = false
   }
 
+  struct NamedFile: Equatable {
+    var session: String
+    var file: DeviceNamedFile
+  }
+
   private struct Script {
     var stage: Stage?
+    var named: [NamedFile] = []
     var isToldToClose = false
     var attempts = 0
     var link = 0
@@ -52,6 +58,8 @@ final class ScriptedMac: Sendable {
 
   static let deviceKeys = SoftwareDeviceKeys.make()
   let files = ScriptedFiles()
+  /// What the app asks for over `kage1 named`.
+  let namedFiles = ScriptedFiles()
   private let holdsKeys: Bool
   private let script = Mutex(Script())
 
@@ -70,7 +78,10 @@ final class ScriptedMac: Sendable {
   var isOutputOnTheWay: Bool { script.withLock { $0.isOutputOnTheWay } }
   var endpoints: [MacEndpoint] { script.withLock { $0.endpoints } }
   var problems: [String] { script.withLock { $0.problems } }
-  var calls: Int { script.withLock { $0.calls } + files.asks.count + files.answered }
+  var named: [NamedFile] { script.withLock { $0.named } }
+  var calls: Int {
+    script.withLock { $0.calls } + [files, namedFiles].map { $0.asks.count + $0.answered }.reduce(0, +)
+  }
 
   var keys: DeviceKeysClient { DeviceKeysClient(keys: { try await self.askForKey() }) }
   var client: MacLinkClient { MacLinkClient(open: { endpoint, key in try await self.open(endpoint, key) }) }
@@ -235,6 +246,10 @@ final class ScriptedMac: Sendable {
       },
       closed: { await self.untilEnded(id) },
       files: { self.files.client },
+      named: { session, file in
+        self.script.withLock { $0.named.append(NamedFile(session: session, file: file)) }
+        return self.namedFiles.client
+      },
       type: { _ in
         self.script.withLock { $0.problems.append("attaches over the view connection") }
         throw KageSSHError.closed

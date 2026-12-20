@@ -61,7 +61,8 @@ extension MacLink {
       },
       close: { await held.value.end() },
       closed: { await connection.ended() },
-      files: { files.files() },
+      files: { files.files(of: .projects) },
+      named: { files.files(of: .named(session: $0, $1)) },
       type: { session in
         MacAttachment(try await SessionTyping.open(session, over: held, unanswered: unanswered))
       },

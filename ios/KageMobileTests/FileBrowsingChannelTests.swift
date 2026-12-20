@@ -191,7 +191,7 @@ extension FileBrowsingTests {
   }
 }
 
-private struct ScriptedGate {
+struct ScriptedGate {
   private let mac: KageE2E
   private let key = P256.Signing.PrivateKey()
   let channels: URL

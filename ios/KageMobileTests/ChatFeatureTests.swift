@@ -131,6 +131,11 @@ struct ChatFeatureTests {
     #expect(phone.mac.allChats.map(\.lastRow) == [nil, last, last], "forgot it on a channel that brought nothing")
     await phone.theMac { $0.sendChat(.opened(talk.page(6...8))) }
     #expect(phone.chatTexts == (1...8).map { "first \($0)" })
+    await phone.dropAndClose()
+    await phone.wait(.seconds(1))
+    await phone.reconnect()
+    let joined = DeviceChatLastRow(conversation: "first", upTo: 80, mark: talk.mark(8))
+    #expect(phone.mac.allChats.last?.lastRow == joined, "names the last message from before the drop")
     await phone.send(.viewed(.tab(MacSnapshot.secondTab)))
     #expect(phone.mac.allChats.last?.lastRow == nil, "names a message of another tab")
   }

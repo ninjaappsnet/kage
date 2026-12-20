@@ -72,6 +72,7 @@ nonisolated enum DeviceGateRequest: Equatable, Sendable {
   case snapshot
   case watch(session: String)
   case chat(session: String, lastRow: DeviceChatLastRow? = nil)
+  case named(session: String)
   case files
   case attach(session: String)
   /// Carries what is typed to the session and never changes its size. See ``DeviceTypingSignal``.
@@ -112,6 +113,7 @@ nonisolated enum DeviceGateAction: String, Sendable, CaseIterable {
   case snapshot
   case watch
   case chat
+  case named
   case files
   case attach
   case type
@@ -125,7 +127,7 @@ nonisolated enum DeviceGateAction: String, Sendable, CaseIterable {
 
   var neededAccess: DeviceAccess {
     switch self {
-    case .snapshot, .watch, .chat, .files: .view
+    case .snapshot, .watch, .chat, .named, .files: .view
     case .attach, .type, .fit, .image, .startTab, .closeTab, .newTab, .readNotifications, .pullRequest: .typing
     }
   }
@@ -136,6 +138,7 @@ nonisolated enum DeviceGateAction: String, Sendable, CaseIterable {
     case .files: arguments.isEmpty ? .files : nil
     case .watch: Self.session(arguments).map { .watch(session: $0) }
     case .chat: Self.chat(arguments)
+    case .named: Self.session(arguments).map { .named(session: $0) }
     case .attach: Self.session(arguments).map { .attach(session: $0) }
     case .type: Self.session(arguments).map { .type(session: $0) }
     case .fit: Self.fit(arguments)
@@ -218,6 +221,7 @@ nonisolated extension DeviceGateRequest {
     case .snapshot: .snapshot
     case .watch: .watch
     case .chat: .chat
+    case .named: .named
     case .files: .files
     case .attach: .attach
     case .type: .type
@@ -234,7 +238,7 @@ nonisolated extension DeviceGateRequest {
   var target: String? {
     switch self {
     case .snapshot, .files, .image: nil
-    case .watch(let session), .chat(let session, _), .attach(let session), .type(let session),
+    case .watch(let session), .chat(let session, _), .named(let session), .attach(let session), .type(let session),
       .fit(let session, _, _):
       session
     case .startTab(let worktreeID, _), .closeTab(let worktreeID, _), .newTab(let worktreeID, _, _),

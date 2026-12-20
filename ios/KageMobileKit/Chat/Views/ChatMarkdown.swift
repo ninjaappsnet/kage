@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Claude's text with its formatting. Nothing in it is loaded from the network.
 struct ChatMarkdown: View {
-  private static let longestPart = 2_000
+  nonisolated static let longestPart = 2_000
 
   let text: String
 
@@ -13,10 +13,17 @@ struct ChatMarkdown: View {
         Markdown($1.content).markdownChunkSpacing($1)
       }
     }
-    .markdownTheme(.chat)
-    .markdownImageProvider(ImagesNotLoaded())
-    .markdownInlineImageProvider(ImagesNotLoaded())
-    .textSelection(.enabled)
+    .chatMarkdownStyle()
+  }
+}
+
+extension View {
+  /// Draws the Markdown in this view as the chat does, without loading its images.
+  func chatMarkdownStyle() -> some View {
+    markdownTheme(.chat)
+      .markdownImageProvider(ImagesNotLoaded())
+      .markdownInlineImageProvider(ImagesNotLoaded())
+      .textSelection(.enabled)
   }
 }
 

@@ -36,6 +36,8 @@ nonisolated struct ClaudeConversationReader: Sendable {
   }
 
   var file: ClaudeConversationFile
+  /// What "~/" means in a path.
+  var home: String
   var limits = Limits()
 
   private static let leastMarked: Int64 = 1024
@@ -158,9 +160,10 @@ nonisolated struct ClaudeConversationReader: Sendable {
     return row.entries
   }
 
-  private func entries(of data: Data?, at offset: Int64) -> (entries: [DeviceChatEntry], encoded: Int) {
+  /// What the chat is sent of a row, and what a request for a file one of them names is checked against.
+  func entries(of data: Data?, at offset: Int64) -> (entries: [DeviceChatEntry], encoded: Int) {
     let notShown = ClaudeConversation.notShown(at: offset)
-    let entries = data.map { ClaudeConversation.entries(of: $0, at: offset) } ?? notShown
+    let entries = data.map { ClaudeConversation.entries(of: $0, at: offset, home: home) } ?? notShown
     let encoded = Self.encodedSize(entries)
     return encoded > limits.encodedRow ? (notShown, Self.encodedSize(notShown)) : (entries, encoded)
   }

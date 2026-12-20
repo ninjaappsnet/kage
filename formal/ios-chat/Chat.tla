@@ -338,10 +338,18 @@ EveryTurnEnds ==
 RECURSIVE Total(_)
 Total(files) == IF files = {} THEN 0 ELSE LET c == CHOOSE c \in files : TRUE IN Len(rows[c]) + Total(files \ {c})
 
+\* A third channel shows that the app still names the right last row after a page joined the rows it had. One tab, one
+\* conversation and a frame on the way are enough for that.
+IsSmallWithThreeChannels ==
+  /\ viewed <= 1 /\ \A c \in Conversations \ {1} : rows[c] = <<>>
+  /\ Cardinality(Unused) = MaxConversations - Cardinality(Tabs)
+  /\ \A w \in Watches : Len(frames[w]) <= 1
+
 \* Bounds that only make the search finish: one row at a time is being written, few frames are on the way, a
 \* file is as long as it may get only while the others are empty, and a file is cut twice, or cut once and another
 \* conversation begun.
 Small ==
+  /\ started <= 2 \/ IsSmallWithThreeChannels
   /\ (\A c \in Conversations : Len(rows[c]) < MaxRows) \/ Total(Conversations) <= MaxRows
   /\ Cardinality(half) <= 1 /\ \A w \in Watches : Len(frames[w]) <= MaxOnTheWay
   /\ cuts + MaxConversations - Cardinality(Tabs) - Cardinality(Unused) <= MaxCuts
