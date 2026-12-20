@@ -124,6 +124,7 @@ nonisolated enum DeviceGatePolicy {
     case .newTab(let worktreeID, let tabID, let kind): newTab(worktreeID, tabID, kind, snapshot)
     case .readNotifications(let worktreeID, let id): readNotifications(worktreeID, id, snapshot)
     case .pullRequest(let worktreeID, let number, let action): pullRequest(worktreeID, number, action, snapshot)
+    case .push: nil
     }
   }
 

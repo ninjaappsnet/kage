@@ -165,6 +165,8 @@ struct DevicePairingSSHTests {
     case .newTab: .newTab(worktreeID: worktreeID, tabID: UUID(), .shell)
     case .readNotifications: .readNotifications(worktreeID: worktreeID, notificationID: nil)
     case .pullRequest: .pullRequest(worktreeID: worktreeID, number: 1, .merge)
+    case .registerPush, .turnOffPush:
+      .push(action == .turnOffPush ? .turnOff : .register(try PushPhone().address()))
     }
   }
 

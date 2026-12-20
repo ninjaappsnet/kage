@@ -43,7 +43,7 @@ nonisolated struct DeviceAccessLive: Sendable {
 
   var client: DeviceAccessClient {
     DeviceAccessClient(
-      devices: { try registry.devices() },
+      devices: { try registry.devices().map(\.withoutPush) },
       removeDevice: { try registry.remove($0) },
       startPairing: {
         let invite = try pairing.start(host: host(), cliPath: cliPath)
