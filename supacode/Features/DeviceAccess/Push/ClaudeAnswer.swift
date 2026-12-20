@@ -38,7 +38,8 @@ nonisolated enum ClaudeAnswer {
     return beginning(in: Data(start == 0 ? rows : rows.drop { $0 != newline }))
   }
 
-  /// Looks until the text is there or the caller stops waiting.
+  /// Looks until the text is there or the caller stops waiting. Off the main actor: the search reads every process.
+  @concurrent
   static func wait(
     for claude: @Sendable () -> ClaudeProcess?, pause: @Sendable () async throws -> Void
   ) async -> String? {

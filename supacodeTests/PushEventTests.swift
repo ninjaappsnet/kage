@@ -1,3 +1,4 @@
+import ConcurrencyExtras
 import Dependencies
 import DependenciesTestSupport
 import Foundation
@@ -159,6 +160,23 @@ struct PushEventTests {
     #expect(ClaudeAnswer.beginning(of: process) == "Painted again.")
     try claude.write(Data("{\"type\":\"assis".utf8), to: FakeClaude.first)
     #expect(ClaudeAnswer.beginning(of: process) == "Painted again.")
+  }
+
+  @Test func theSearchForClaudeStaysOffTheMainThread() async {
+    let wasOnMain = LockIsolated<Bool?>(nil)
+    // A TestStore of another suite sends everything to the main thread while it lives.
+    let isRedirected = uncheckedUseMainSerialExecutor
+    uncheckedUseMainSerialExecutor = false
+    let search = Task.immediate {
+      await ClaudeAnswer.wait(
+        for: {
+          wasOnMain.setValue(Thread.isMainThread)
+          return nil
+        }, pause: { throw CancellationError() })
+    }
+    uncheckedUseMainSerialExecutor = isRedirected
+    _ = await search.value
+    #expect(wasOnMain.value == false)
   }
 
   // MARK: - What is no news.
