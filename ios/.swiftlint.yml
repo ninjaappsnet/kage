@@ -5,3 +5,5 @@ included:
   - KageMobileKit
   - KageMobileTests
   - KageMobileUITests
+  - KageNotifications
+  - KagePush
