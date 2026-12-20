@@ -10,15 +10,13 @@ extension TypingLockFeatureTests {
   @Test
   func aPhotoPickerOverTheSessionLocksNothingUntilTheAppLeavesTheScreen() async throws {
     let phone = try TypingPhone()
-    await phone.arrive()
-    await phone.show(.first)
-    await phone.unlock()
+    await phone.arriveReady()
     await phone.send(.scenePhaseChanged(.inactive))
     #expect(phone.content.isReady)
     #expect(phone.typing.isInUse)
     await phone.send(.scenePhaseChanged(.active))
     #expect(phone.content.isReady)
-    #expect(phone.biometrics.asked == 2)
+    #expect(phone.biometrics.asked == 1)
 
     await phone.send(.scenePhaseChanged(.inactive))
     await phone.send(.scenePhaseChanged(.background))
@@ -46,6 +44,24 @@ extension TypingLockFeatureTests {
     #expect(phone.state.projects.drafts == [mini: "again"])
     await phone.send(.projects(.draftChanged(first, "too late")))
     #expect(phone.state.projects.drafts == [mini: "again"])
+  }
+
+  @Test
+  func writingAMessageIsUseThoughNothingIsSentYet() async throws {
+    let phone = try TypingPhone()
+    await phone.arriveReady()
+    let tab = try #require(phone.tab(.first))
+    for draft in ["a", "a long", "a long message"] {
+      await phone.wait(.seconds(240))
+      await phone.send(.projects(.draftChanged(tab, draft)))
+    }
+    #expect(phone.content.isReady, "locked while a message is written")
+    phone.suspend(for: TypingPhone.fiveMinutes)
+    await phone.send(.projects(.draftChanged(tab, "too late")))
+    #expect(phone.content.lock == .locked, "writing after the five minutes renews them")
+    #expect(phone.biometrics.asked == 1)
+    #expect(phone.state.projects.drafts == [tab: "too late"])
+    #expect(phone.problems == [])
   }
 
   @Test(arguments: [
@@ -76,7 +92,7 @@ extension TypingLockFeatureTests {
   }
 
   @Test(.timeLimit(.minutes(1)))
-  func theSessionScreenUnlocksTypesAndFitsTheSessionToItself() async throws {
+  func theSessionScreenTypesAtOnceLocksAndUnlocks() async throws {
     let phone = try TypingPhone(isHosted: true)
     let window = try ShownWindow(KageMobileApp.content(phone.store).environment(\.scenePhase, .active))
     let reader = AccessibilityClient(window)
@@ -84,17 +100,15 @@ extension TypingLockFeatureTests {
     await phone.after { phone.biometrics.succeed() }
     await phone.connectViews()
     await phone.show(.first)
+    await phone.openTyping()
+    let lock = try #require(await reader.finds("Lock Typing"), "\(reader.labels)")
+    #expect(lock.accessibilityActivate())
+    await phone.after { phone.typing.end() }
     let unlock = try #require(await reader.finds("Unlock Typing"), "\(reader.labels)")
     #expect(unlock.accessibilityActivate())
     #expect(await window.becomes { phone.biometrics.isAsking })
     await phone.after { phone.biometrics.succeed() }
     await phone.openTyping()
-    #expect(await reader.finds("Lock Typing") != nil)
-    #expect(
-      await window.becomes {
-        guard let area = window.first(TerminalScrollView.self) else { return false }
-        return phone.typing.attach?.sizes.last == TerminalSize(filling: area.bounds.size, area.traitCollection)
-      }, "\(phone.typing.attach as Any)")
     #expect(await reader.finds("2")?.accessibilityActivate() == true)
     #expect(phone.typing.texts == ["2"])
 

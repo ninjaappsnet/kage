@@ -141,10 +141,8 @@ extension TypingInputTests {
 
     #expect(typing.view.pressed(left))
     try #require(await clock.hasSleeper())
-    typing.view.isUnlocked = false
+    typing.view.isTypingOn = false
     #expect(clock.advance(by: .seconds(5)) == 0, "a key held while typing locked")
-    #expect(typing.inputs.count == 4)
-    #expect(!typing.view.pressed(left))
     #expect(typing.inputs.count == 4)
   }
 
@@ -171,8 +169,8 @@ extension TypingInputTests {
 
     #expect(!typing.view.pressed(one))
     #expect(typing.view.pressed(enter))
-    typing.view.isUnlocked = false
-    typing.view.isUnlocked = true
+    typing.view.isTypingOn = false
+    typing.view.isTypingOn = true
     typing.view.insertText("1")
     #expect(typing.inputs == typed + typed + [.key(.typed("1"))], "a key pressed before typing locked is kept")
   }
@@ -212,9 +210,11 @@ extension TypingInputTests {
     let clock = ManualClock()
     let typing = TypedInto(clock: clock)
     let (sent, send) = AsyncStream<TypingInput>.makeStream()
-    typing.view.input = {
-      send.yield($0)
-      return true
+    typing.view.press = {
+      TypingPress { input, _ in
+        send.yield(input)
+        return true
+      }
     }
     let escape = HardwareKey(usage: .keyboardEscape, unmodified: UIKeyCommand.inputEscape, modifiers: [])
     #expect(!typing.view.pressed(HardwareKey(usage: .keyboardGraveAccentAndTilde, unmodified: "`", modifiers: [])))
@@ -273,21 +273,49 @@ extension TypingInputTests {
     view.setMarkedText(nil, selectedRange: NSRange())
     view.unmarkText()
     view.setMarkedText("y", selectedRange: NSRange(location: 1, length: 0))
-    view.isUnlocked = false
+    view.isTypingOn = false
+    #expect(view.composing.isHidden)
+    view.isTypingOn = true
     view.unmarkText()
     #expect(typing.inputs.count == 2, "cancelled or locked away")
   }
 
-  @Test @MainActor
-  func nothingIsTypedWhileLocked() {
-    let typing = TypedInto()
-    typing.view.isUnlocked = false
-    #expect(!typing.view.canBecomeFirstResponder)
+  @Test(.timeLimit(.minutes(1))) @MainActor
+  func aKeyPressedWhileLockedIsHandedOnOnceSoThatItAsksForFaceIDAndIsThenForgotten() {
+    let clock = ManualClock()
+    let typing = TypedInto(clock: clock)
+    typing.view.isTypingOn = false
+    typing.accepts = false
+    #expect(typing.view.canBecomeFirstResponder)
+    let tab = HardwareKey(usage: .keyboardTab, unmodified: "\t", modifiers: [])
+    #expect(typing.view.pressed(tab))
+    #expect(typing.tries == [false])
+    #expect(clock.advance(by: .seconds(5)) == 0, "a key that wasn't taken repeats")
+    #expect(typing.view.released(tab))
     typing.view.insertText("a")
-    typing.view.deleteBackward()
+    typing.view.pasteboardText = { "pasted" }
+    #expect(typing.view.canPerformAction(#selector(UIResponder.paste(_:)), withSender: nil))
     typing.view.paste(nil)
-    #expect(!typing.view.pressed(HardwareKey(usage: .keyboardTab, unmodified: "\t", modifiers: [])))
-    #expect(typing.inputs.isEmpty)
+    #expect(typing.tries == [false, false, false])
+    typing.accepts = true
+    typing.view.isTypingOn = true
+    #expect(typing.inputs.isEmpty && !typing.view.isWaitingForText)
+  }
+
+  @Test(.timeLimit(.minutes(1))) @MainActor
+  func whatAHeldKeyWritesAfterItsPressIsTold() async throws {
+    let clock = ManualClock()
+    let typing = TypedInto(clock: clock)
+    let down = HardwareKey(usage: .keyboardDownArrow, unmodified: UIKeyCommand.inputDownArrow, modifiers: [])
+    #expect(typing.view.pressed(down))
+    try #require(await clock.hasSleeper())
+    clock.advance(by: TerminalTypingView.repeatDelay)
+    try #require(await clock.hasSleeper())
+    #expect(typing.tries == [false, true])
+    #expect(typing.view.released(down))
+
+    for _ in 0..<3 { typing.view.deleteBackward() }
+    #expect(typing.tries == [false, true, false, true, true], "Delete held on the keyboard on the screen")
   }
 
   @Test @MainActor
@@ -310,6 +338,61 @@ extension TypingInputTests {
   }
 
   @Test(.timeLimit(.minutes(1))) @MainActor
+  func theBarSaysWhyTypingIsOffBeforeAKeyIsLostAndOffersTheWayBack() async throws {
+    let shown = try ShownTyping(TypingContent(lock: .locked), hasHardwareKeyboard: false)
+    let reader = AccessibilityClient(shown.window)
+    let idle = "The app wasn't used for 5 minutes."
+    let closed = "The Mac closed the typing connection."
+    let off = "Typing is off for this device on Studio."
+    let states = [
+      OffBar(TypingContent(lock: .locked), says: ["Typing is locked."], offers: "Unlock Typing"),
+      OffBar(TypingContent(lock: .locked, reason: idle), says: ["Typing is locked.", idle], offers: "Unlock Typing"),
+      OffBar(
+        TypingContent(lock: .unlocked, rest: .paused, reason: closed), says: ["Typing is paused.", closed],
+        offers: "Resume Typing"),
+      OffBar(TypingContent(lock: .unlocked, rest: .refused, reason: off), says: [off], offers: "Try Again"),
+    ]
+    let offers = Set(states.map(\.offers))
+    for (count, state) in states.enumerated() {
+      shown.model.content = state.content
+      let button = try #require(await reader.finds(state.offers), "\(reader.labels)")
+      for text in state.says {
+        #expect(await shown.window.becomes { reader.labels.contains { $0.contains(text) } }, "\(reader.labels)")
+      }
+      for other in offers where other != state.offers { #expect(reader.element(other) == nil) }
+      #expect(reader.element("Return") == nil && reader.element("Send Photos") == nil, "\(reader.labels)")
+      #expect(button.accessibilityActivate())
+      #expect(shown.model.begins == count + 1)
+    }
+    shown.model.draft = "not sent yet"
+    #expect(await reader.finds("Send Photos") != nil, "the draft is hidden")
+    shown.model.draft = ""
+    shown.model.content = TypingContent(lock: .unlocked)
+    #expect(await reader.finds("Return") != nil)
+    #expect(offers.allSatisfy { reader.element($0) == nil })
+  }
+
+  @Test(.timeLimit(.minutes(1))) @MainActor
+  func aLongRefusalHasTheWholeWidthAndEveryButtonOfTheBarIsInSight() async throws {
+    let refused = "Typing is off for this device on Studio. To allow it, open Kage on that Mac and choose Settings."
+    let shown = try ShownTyping(
+      TypingContent(lock: .unlocked, rest: .refused, reason: refused), hasHardwareKeyboard: false)
+    let reader = AccessibilityClient(shown.window)
+    let again = try #require(await reader.finds("Try Again"), "\(reader.labels)")
+    let text = try #require(reader.element(refused))
+    let width = shown.window.window.bounds.width
+    if width < 500 {
+      #expect(text.accessibilityFrame.maxY <= again.accessibilityFrame.minY, "the text is squeezed beside the buttons")
+    }
+
+    shown.model.content = TypingContent(lock: .unlocked, isReady: true)
+    NotificationCenter.default.post(name: UIResponder.keyboardWillShowNotification, object: nil)
+    let hide = try #require(await reader.finds("Hide Keyboard"), "\(reader.labels)")
+    let lock = try #require(reader.element("Lock Typing"))
+    #expect(hide.accessibilityFrame.maxX <= lock.accessibilityFrame.minX, "half of it is hidden")
+  }
+
+  @Test(.timeLimit(.minutes(1))) @MainActor
   func tappingTheScreenWhileUnlockedBringsUpTheKeyboardWhichTypesDirectly() async throws {
     let shown = try ShownTyping(TypingContent(lock: .unlocked, isReady: true), hasHardwareKeyboard: false)
     let typing = try #require(shown.window.first(TerminalTypingView.self))
@@ -322,22 +405,28 @@ extension TypingInputTests {
     #expect(shown.model.inputs == [.key(TerminalKey(.character("y")))])
 
     shown.model.content = TypingContent(lock: .locked)
-    #expect(await shown.window.becomes { !typing.isFirstResponder }, "locking puts the keyboard away")
+    #expect(await shown.window.becomes { !typing.isTypingOn })
+    #expect(typing.isFirstResponder, "the next key couldn't ask for Face ID")
     keyboard.insertText("z")
-    #expect(shown.model.inputs.count == 1)
+    #expect(shown.model.inputs.count == 2, "the next key asks for nothing")
   }
 
-  @Test(.timeLimit(.minutes(1)), arguments: [TypingContent.Lock.locked, .asking]) @MainActor
-  func tappingTheScreenWhileLockedBringsUpNothing(lock: TypingContent.Lock) async throws {
-    let shown = try ShownTyping(TypingContent(lock: lock), hasHardwareKeyboard: false)
+  static let off = [
+    TypingContent(lock: .locked), TypingContent(lock: .asking), TypingContent(lock: .unlocked, rest: .paused),
+    TypingContent(lock: .unlocked, rest: .refused, reason: "Typing is off."),
+  ]
+
+  @Test(.timeLimit(.minutes(1)), arguments: off) @MainActor
+  func tappingTheScreenWhileTypingIsOffBringsUpNothing(content: TypingContent) async throws {
+    let shown = try ShownTyping(content, hasHardwareKeyboard: false)
     let typing = try #require(shown.window.first(TerminalTypingView.self))
     try shown.tapTheScreen()
     #expect(await shown.window.becomes { shown.tapsHandled == 1 })
     #expect(!typing.isFirstResponder)
-    #expect(shown.model.inputs.isEmpty && shown.model.unlocks == 0)
+    #expect(shown.model.inputs.isEmpty && shown.model.begins == 0)
 
     shown.model.content = TypingContent(lock: .unlocked, isReady: true)
-    #expect(await shown.window.becomes { typing.isUnlocked })
+    #expect(await AccessibilityClient(shown.window).finds("Lock Typing") != nil)
     try shown.tapTheScreen()
     #expect(await shown.window.becomes { typing.isFirstResponder })
   }
@@ -456,15 +545,21 @@ extension TypingInputTests {
 final class TypedInto {
   let view: TerminalTypingView
   private(set) var inputs: [TypingInput] = []
+  /// Everything handed on, taken or not, by whether it came from a key that is still held.
+  private(set) var tries: [Bool] = []
   var accepts = true
 
   init(clock: any Clock<Duration> = ManualClock()) {
     view = TerminalTypingView(clock: clock)
-    view.isUnlocked = true
-    view.input = { [weak self] in
-      guard let self, accepts else { return false }
-      inputs.append($0)
-      return true
+    view.isTypingOn = true
+    view.press = { [weak self] in
+      TypingPress { input, isRepeat in
+        guard let self else { return false }
+        self.tries.append(isRepeat)
+        guard self.accepts else { return false }
+        self.inputs.append(input)
+        return true
+      }
     }
   }
 
@@ -478,7 +573,7 @@ final class TypingModel {
   var draft = ""
   var accepts = true
   private(set) var inputs: [TypingInput] = []
-  private(set) var unlocks = 0
+  private(set) var begins = 0
   private(set) var pickersOpened = 0
 
   init(_ content: TypingContent) { self.content = content }
@@ -487,10 +582,12 @@ final class TypingModel {
 
   var actions: TypingActions {
     TypingActions(
-      unlock: { self.unlocks += 1 }, lock: {},
-      input: { input in
-        self.inputs.append(input)
-        return self.accepts
+      begin: { self.begins += 1 }, lock: {},
+      press: {
+        TypingPress { input, _ in
+          self.inputs.append(input)
+          return self.accepts
+        }
       }, coverChanged: { _ in },
       pickPhotos: {
         self.pickersOpened += 1
@@ -553,5 +650,15 @@ private final class TapCount: NSObject {
 extension UIView {
   fileprivate var firstResponder: UIView? {
     isFirstResponder ? self : subviews.lazy.compactMap(\.firstResponder).first
+  }
+}
+
+private struct OffBar {
+  var content: TypingContent
+  var says: [String]
+  var offers: String
+
+  init(_ content: TypingContent, says: [String], offers: String) {
+    (self.content, self.says, self.offers) = (content, says, offers)
   }
 }

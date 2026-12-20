@@ -36,9 +36,12 @@ nonisolated struct DeviceWatchScreen: Equatable, Sendable {
 
 nonisolated struct ZmxMessage: Equatable, Sendable {
   nonisolated enum Tag {
+    static let input: UInt8 = 0
     static let output: UInt8 = 1
+    static let resize: UInt8 = 2
     static let info: UInt8 = 6
     static let history: UInt8 = 8
+    static let send: UInt8 = 18
     static let capture: UInt8 = 22
   }
 

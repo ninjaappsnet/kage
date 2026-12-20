@@ -63,8 +63,8 @@ extension MacLink {
       closed: { await connection.ended() },
       files: { files.files(of: .projects) },
       named: { files.files(of: .named(session: $0, $1)) },
-      attach: { session, size in
-        MacAttachment(try await SessionAttach.open(session, size, over: held, unanswered: unanswered))
+      type: { session in
+        MacAttachment(try await SessionTyping.open(session, over: held, unanswered: unanswered))
       },
       upload: { format, image in
         try await ImageUpload.send(image, as: format, over: held, unanswered: unanswered)
@@ -74,10 +74,10 @@ extension MacLink {
 }
 
 extension MacAttachment {
-  fileprivate init(_ attach: SessionAttach) {
-    let ending = attach.ending
+  fileprivate init(_ typing: SessionTyping) {
+    let ending = typing.ending
     self.init(
-      write: { attach.write($0) }, resize: { attach.resize($0) }, close: { attach.close() },
+      write: { typing.write($0) }, close: { typing.close() },
       end: { (try? await ending.futureResult.get()) ?? .failed })
   }
 }

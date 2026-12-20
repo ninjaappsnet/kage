@@ -250,7 +250,7 @@ final class ScriptedMac: Sendable {
         self.script.withLock { $0.named.append(NamedFile(session: session, file: file)) }
         return self.namedFiles.client
       },
-      attach: { _, _ in
+      type: { _ in
         self.script.withLock { $0.problems.append("attaches over the view connection") }
         throw KageSSHError.closed
       },

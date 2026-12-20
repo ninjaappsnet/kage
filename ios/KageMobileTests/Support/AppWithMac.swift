@@ -18,6 +18,7 @@ final class AppWithMac {
   }
 
   let mac = ScriptedMac()
+  let typing = ScriptedTyping(ScriptedMac.deviceKeys)
   let paired: PairedMac
   let window: ShownWindow
   private let store: StoreOf<AppFeature>
@@ -26,13 +27,19 @@ final class AppWithMac {
   init(phase: ScenePhase = .active, biometrics: ScriptedBiometrics = ScriptedBiometrics(isGranting: true)) throws {
     let list = PairedMacList(keychain: MemoryMacsKeychain().client, service: "test")
     paired = try list.add(.studio())
-    let store = AppFeature.store(deviceName: "Contract iPhone") { [mac] in
+    let store = AppFeature.store(deviceName: "Contract iPhone") { [mac, typing] in
+      let view = mac.clientWithoutKeys
       $0.biometrics = biometrics.client
       $0.continuousClock = TestClock()
       $0.uuid = .incrementing
       $0.date = .constant(TypingPhone.start)
       $0.deviceKeys = DeviceKeysClient(keys: { ScriptedMac.deviceKeys })
-      $0.macLink = mac.clientWithoutKeys
+      $0.macLink = MacLinkClient(open: { endpoint, key in
+        if key.publicKey == ScriptedMac.deviceKeys.typing.signingKey.publicKey {
+          return try await typing.open(endpoint, key)
+        }
+        return try await view.open(endpoint, key)
+      })
       $0.pairedMacList = list
       $0.terminalScreens = .live(.shared)
     }

@@ -43,12 +43,6 @@ struct LiveSession {
         close: close))
   }
 
-  /// The resident memory, in KB, of the zmx the gate runs for an app attached to the session.
-  func appAttachMemory() async throws -> Int? {
-    try await bench.report(ZmxBench.Ask(session: name, columns: columns, rows: rows, close: false, memory: true))
-      .appAttachMemory
-  }
-
   /// Types into the Mac's own window on the session; returns all the session's program has read so far.
   func type(_ bytes: Data) async throws -> Data {
     let ask = ZmxBench.Ask(session: name, columns: columns, rows: rows, type: bytes, close: false)

@@ -6,7 +6,6 @@ import Testing
 
 @Suite(.serialized)
 struct TypingRefusedTests {
-  private static let size = TerminalSize(rows: 24, columns: 80)
   private static let session = "supa-2b6c3f0e-52b5-4b52-9e57-0e6d6a2b9a33"
   static let viewOnly = SessionWatchProblem.refused(
     exitStatus: 77, reason: DeviceGateRefusal.needsTypingKey.message)
@@ -29,7 +28,7 @@ struct TypingRefusedTests {
       case .asPaired: try await MacLink.open(phone.mac.endpoint, key: phone.keys.view.signingKey)
       case .withATerminal: try await gate.open("exec \(phone.gateCommand)")
       }
-    await #expect(throws: Self.viewOnly) { try await link.attach(session.name, Self.size) }
+    await #expect(throws: Self.viewOnly) { try await link.type(session.name) }
     #expect(try await link.run(.snapshot).exitStatus == 0, "the refusal took the connection with it")
     await link.close()
     let left = try await session.end()
@@ -50,7 +49,7 @@ struct TypingRefusedTests {
       _ = try await MacLink.open(phone.mac.endpoint, key: .init(p256Key: gate.key))
     }
     let allowed = try await gate.open("exec \(phone.gateCommand.replacing("--access view", with: "--access typing"))")
-    let attachment = try await allowed.attach(session.name, Self.size)
+    let attachment = try await allowed.type(session.name)
     #expect(attachment.write(Data("1".utf8)))
     #expect(await session.hasReceived(Data("1".utf8)))
     await allowed.close()
@@ -66,7 +65,7 @@ struct TypingRefusedTests {
     let unlisted = try await LiveSession()
     unlisted.removeTab()
     for session in [ended, unlisted] {
-      await #expect(throws: Self.noSuchSession) { try await link.attach(session.name, Self.size) }
+      await #expect(throws: Self.noSuchSession) { try await link.type(session.name) }
     }
     let socket = try KageE2E().folder.appending(path: "z/\(ended.name)")
     #expect(!FileManager.default.fileExists(atPath: socket.path))
@@ -79,7 +78,7 @@ struct TypingRefusedTests {
     let session = try await LiveSession(writing: screen.isEmpty ? [] : [Data(screen.utf8)])
     defer { session.removeTab() }
     let link = try await PairedPhone.paired().typingLink()
-    let attachment = try await link.attach(session.name, Self.size)
+    let attachment = try await link.type(session.name)
     #expect(attachment.write(Data("1".utf8)))
     #expect(await session.hasReceived(Data("1".utf8)))
     await link.close()
@@ -91,29 +90,38 @@ struct TypingRefusedTests {
     let slowly = "slowly() { while [ $# -gt 0 ]; do printf \"$1\"; shift; sleep 0.05; done; }"
     let opens = try ScriptedTypingGate()
     let open = try await opens.open(
-      "\(slowly); stty raw -echo; slowly '\\033' '[' 2 J '\\033' '[' H; cat >/dev/null")
-    let attachment = try await open.attach(Self.session, Self.size)
+      "sleep 0.2; printf '\\001'; cat >/dev/null")
+    let attachment = try await open.type(Self.session)
     #expect(attachment.write(Data("1".utf8)))
-    #expect(opens.requests() == ["kage1 attach \(Self.session)"])
+    #expect(opens.requests() == ["kage1 type \(Self.session)"])
     await open.close()
 
     let refuses = try ScriptedTypingGate()
     let refused = try await refuses.open("\(slowly); slowly N o ' ' r o o m '\\n' >&2; exit 69")
     await #expect(throws: SessionWatchProblem.refused(exitStatus: 69, reason: "No room")) {
-      try await refused.attach(Self.session, Self.size)
+      try await refused.type(Self.session)
     }
     await refused.close()
   }
 
   @Test(.timeLimit(.minutes(2)))
-  func anAttachThatStartedAnotherSessionIsNotTakenForTheOneAskedFor() async throws {
+  func anAnswerThatDoesNotSayTheSessionOpenedIsNotTakenForIt() async throws {
     let gate = try ScriptedTypingGate()
     let left = gate.marker()
     let link = try await gate.open(
-      "trap '' HUP; stty raw -echo; printf 'session x created\\r\\n\\033[2J\\033[H'; cat >/dev/null; : >\(left.path)"
+      "trap '' HUP; printf 'session x created'; cat >/dev/null; : >\(left.path)"
     )
-    await #expect(throws: SessionWatchProblem.unreadable) { try await link.attach(Self.session, Self.size) }
+    await #expect(throws: SessionWatchProblem.unreadable) { try await link.type(Self.session) }
     #expect(await gate.exists(left), "the attach was left running")
+    await link.close()
+  }
+
+  @Test(.timeLimit(.minutes(2)))
+  func whatALoginShellSaysBesideTheAnswerIsNotTakenForIt() async throws {
+    let gate = try ScriptedTypingGate()
+    let link = try await gate.open("echo 'a warning' >&2; printf '\\001'; cat >/dev/null")
+    let attachment = try await link.type(Self.session)
+    #expect(attachment.write(Data("1".utf8)))
     await link.close()
   }
 
@@ -122,11 +130,11 @@ struct TypingRefusedTests {
     let gate = try ScriptedTypingGate()
     let left = gate.marker()
     let link = try await gate.open(
-      "trap '' HUP; echo Wait; cat >/dev/null; : >\(left.path)", limits: KageSSH.Limits(command: .seconds(1)))
-    await #expect(throws: KageSSHError.noAnswer) { try await link.attach(Self.session, Self.size) }
+      "trap '' HUP; echo Wait >&2; cat >/dev/null; : >\(left.path)", limits: KageSSH.Limits(command: .seconds(1)))
+    await #expect(throws: KageSSHError.noAnswer) { try await link.type(Self.session) }
     #expect(await gate.exists(left), "the attach was left running")
     await link.close()
-    await #expect(throws: KageSSHError.closed) { try await link.attach(Self.session, Self.size) }
+    await #expect(throws: KageSSHError.closed) { try await link.type(Self.session) }
   }
 
   @Test(.timeLimit(.minutes(2)))
@@ -135,7 +143,7 @@ struct TypingRefusedTests {
     let started = gate.marker()
     let left = gate.marker()
     let link = try await gate.open("trap '' HUP; : >\(started.path); cat >/dev/null; : >\(left.path)")
-    let attaching = Task { _ = try await link.attach(Self.session, Self.size) }
+    let attaching = Task { _ = try await link.type(Self.session) }
     #expect(await gate.exists(started))
     attaching.cancel()
     await #expect(throws: CancellationError.self) { try await attaching.value }
@@ -144,13 +152,12 @@ struct TypingRefusedTests {
   }
 
   @Test(.timeLimit(.minutes(2)))
-  func theMacIsAskedForATerminalOfTheAppsSize() async throws {
+  func theMacIsAskedForNoTerminal() async throws {
     let gate = try ScriptedTypingGate()
-    let sizes = gate.marker()
-    let link = try await gate.open(
-      "stty size >\(sizes.path); echo $TERM >>\(sizes.path); stty raw -echo; printf '\\033[2J\\033[H'; cat >/dev/null")
-    let attachment = try await link.attach(Self.session, TerminalSize(rows: 61, columns: 47))
-    #expect((try? String(contentsOf: sizes, encoding: .utf8)) == "61 47\nxterm-256color\n")
+    let terminal = gate.marker()
+    let link = try await gate.open("tty >\(terminal.path); printf '\\001'; cat >/dev/null")
+    let attachment = try await link.type(Self.session)
+    #expect((try? String(contentsOf: terminal, encoding: .utf8)) == "not a tty\n")
     attachment.close()
     await link.close()
   }

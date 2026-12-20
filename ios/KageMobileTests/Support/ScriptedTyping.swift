@@ -23,7 +23,6 @@ final class ScriptedTyping: Sendable {
     var session: String
     var mac: MacEndpoint
     var stage = Stage.opening
-    var sizes: [TerminalSize]
   }
 
   struct Written: Equatable {
@@ -190,7 +189,7 @@ final class ScriptedTyping: Sendable {
         self.script.withLock { $0.problems.append("reads named files over the typing connection") }
         return ScriptedFiles.none
       },
-      attach: { session, size in try await self.attach(session, size) },
+      type: { try await self.attach($0) },
       upload: { format, _ in try await self.upload(format) },
       traffic: { 0 })
   }
@@ -206,14 +205,14 @@ final class ScriptedTyping: Sendable {
     }
   }
 
-  private func attach(_ session: String, _ size: TerminalSize) async throws -> MacAttachment {
+  private func attach(_ session: String) async throws -> MacAttachment {
     let number = script.withLock { script in
       script.calls += 1
       script.attaches += 1
       if !script.isInUse { script.problems.append("attaches without a connection") }
       if script.attach != nil { script.problems.append("attaches to two sessions at once") }
       script.attach = script.connection.map {
-        Attach(number: script.attaches, session: session, mac: $0.endpoint, sizes: [size])
+        Attach(number: script.attaches, session: session, mac: $0.endpoint)
       }
       return script.attaches
     }
@@ -232,12 +231,6 @@ final class ScriptedTyping: Sendable {
   private func attachment(_ number: Int) -> MacAttachment {
     MacAttachment(
       write: { self.write($0, on: number) },
-      resize: { size in
-        self.script.withLock { script in
-          script.calls += 1
-          if script.attach?.number == number { script.attach?.sizes.append(size) }
-        }
-      },
       close: { self.leaveAttach(number, .ended) },
       end: {
         await withCheckedContinuation { end in

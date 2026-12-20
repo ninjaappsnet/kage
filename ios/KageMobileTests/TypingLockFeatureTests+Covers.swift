@@ -43,6 +43,21 @@ extension TypingLockFeatureTests {
     #expect(typing.written == ["1", "2"])
   }
 
+  @Test(.timeLimit(.minutes(2)), arguments: [Cover.files, .alertTheAppKnowsNothingAbout])
+  func keysPressedOverACoveredSessionNeverAskForFaceID(cover: Cover) async throws {
+    let typing = try await HostedTyping()
+    try typing.tapTerminal()
+    await typing.phone.type(.lockTapped)
+    try await typing.cover(with: cover)
+    for key in [KeyPresses.Key.one, .enter, .down] { try typing.press(key) }
+    #expect(await typing.staysSo { typing.phone.biometrics.asked == 1 })
+    #expect(try await typing.isUncoveredByEscape())
+    #expect(await typing.staysSo { typing.phone.biometrics.asked == 1 }, "a key meant for the cover asks afterwards")
+    #expect(await typing.window.becomes { typing.isTerminalFocused })
+    try typing.press(.two)
+    #expect(await typing.window.becomes { typing.phone.biometrics.isAsking })
+  }
+
   @Test(.timeLimit(.minutes(1)))
   func aWindowAnEarlierTestLeftWithAnAlertTakesNoKeysFromTheNextOne() async throws {
     try await AppWithMac.leaveWithAnAlertUnderAnOpenMenu()
@@ -199,7 +214,7 @@ extension TypingLockFeatureTests {
     try #require(try await typing.isUncoveredByEscape())
     await typing.phone.show(.first)
     await typing.phone.after { typing.phone.typing.openAttach() }
-    try #require(await typing.window.becomes { typing.window.first(TerminalTypingView.self)?.isUnlocked == true })
+    try #require(await typing.window.becomes { typing.window.first(TerminalTypingView.self) != nil })
     try typing.tapTerminal()
     try typing.press(.two)
     #expect(await typing.writes(["2"]))
@@ -208,9 +223,7 @@ extension TypingLockFeatureTests {
   @Test
   func whatIsTypedWhileTheSessionIsCoveredIsDroppedAndAPhotoIsStillPasted() async throws {
     let phone = try TypingPhone()
-    await phone.arrive()
-    await phone.show(.first)
-    await phone.unlock()
+    await phone.arriveReady()
     await phone.type(.coverChanged(true))
     #expect(phone.content.isReady)
     #expect(!phone.controls.input(.key(TerminalKey(.enter))))

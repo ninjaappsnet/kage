@@ -219,9 +219,9 @@ struct DeviceGateLogTests {
     let device = try host.addDevice()
     try await host.startSession()
     let installed = try #require(Bundle.main.resourceURL?.appending(path: "bin/supacode"))
-    let copy = host.root.appending(path: "kit/Resources/bin/supacode")
-    try FileManager.default.createDirectory(at: copy.deletingLastPathComponent(), withIntermediateDirectories: true)
-    try FileManager.default.copyItem(at: installed, to: copy)
+    let copy = try await SignedPrograms.shared.copy(of: installed)
+    let besideTheCopy = copy.deletingLastPathComponent().deletingLastPathComponent().appending(path: "zmx/zmx")
+    try #require(!FileManager.default.fileExists(atPath: besideTheCopy.path(percentEncoded: false)))
     let gate = [
       copy.path(percentEncoded: false), "host", "gate", "--device", device.id.uuidString, "--access", "typing",
     ]

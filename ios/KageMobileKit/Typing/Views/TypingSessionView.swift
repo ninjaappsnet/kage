@@ -11,35 +11,39 @@ struct TypingSessionView<Screen: View>: View {
 
   @State var keyboard = TypingKeyboard()
   @State private var taps = TerminalTaps()
-  @State private var lockedTaps = 0
+  @State private var tapsWhileOff = 0
 
   var body: some View {
     screen()
       .overlay {
-        TerminalTypingSurface(isUnlocked: content.lock == .unlocked, keyboard: keyboard, actions: lookingActions)
+        TerminalTypingSurface(isTypingOn: content.isOn, keyboard: keyboard, actions: lookingActions)
           .allowsHitTesting(false)
           .accessibilityHidden(true)
       }
       .environment(\.terminalTaps, taps)
-      .onChange(of: content.lock, initial: true) { taps.tapped = screenTapped }
-      .accessibilityAction(named: content.lock == .unlocked ? "Type Into Session" : "Show How to Type", screenTapped)
+      .onChange(of: content.isOn, initial: true) { taps.tapped = screenTapped }
+      .accessibilityAction(named: content.isOn ? "Type Into Session" : "Show How to Type", screenTapped)
       .safeAreaInset(edge: .bottom, spacing: 0) {
-        TypingBar(content: content, draft: $draft, actions: lookingActions, keyboard: keyboard, lockedTaps: lockedTaps)
+        TypingBar(
+          content: content, draft: $draft, actions: lookingActions, keyboard: keyboard, tapsWhileOff: tapsWhileOff)
       }
   }
 
   /// Looks whether the session is covered before anything is sent to it.
   private var lookingActions: TypingActions {
     var looking = actions
-    looking.input = { [keyboard, input = actions.input] typed in
-      keyboard.look()
-      return input(typed)
+    looking.press = { [keyboard, press = actions.press] in
+      let pressed = press()
+      return TypingPress { input, isRepeat in
+        keyboard.look()
+        return pressed.write(input, isRepeat)
+      }
     }
     return looking
   }
 
   private func screenTapped() {
-    if content.lock == .unlocked { keyboard.typeIntoTerminal() } else { lockedTaps += 1 }
+    if content.isOn { keyboard.typeIntoTerminal() } else { tapsWhileOff += 1 }
   }
 }
 
@@ -51,7 +55,7 @@ final class TypingKeyboard {
   var coverChanged: (Bool) -> Void = { _ in }
   private var isCovered: Bool?
   private weak var setAside: UIView?
-  private var isJustUnlocked = false
+  private var isOffered = false
   private let hasHardwareKeyboard: () -> Bool
 
   init(hasHardwareKeyboard: @escaping () -> Bool = { GCKeyboard.coalesced != nil }) {
@@ -60,10 +64,9 @@ final class TypingKeyboard {
 
   nonisolated deinit {}
 
-  /// A hardware keyboard types into the terminal from here on, without a tap: typing was unlocked, or another tab was
-  /// opened while it is.
+  /// A hardware keyboard types into the terminal from here on, without a tap: a tab was opened, or typing is on again.
   /// iOS reports no keyboard the first time an app asks, so this waits until there is one.
-  func unlocked() { isJustUnlocked = true }
+  func offerToTerminal() { isOffered = true }
 
   func typeIntoTerminal() { terminal?.becomeFirstResponder() }
 
@@ -78,12 +81,12 @@ final class TypingKeyboard {
       coverChanged(covered)
       if !covered { takeKeyboardBack() }
     }
-    if !covered { takeKeyboardAfterUnlock() }
+    if !covered { takeOfferedKeyboard() }
   }
 
-  private func takeKeyboardAfterUnlock() {
-    guard isJustUnlocked, hasHardwareKeyboard() else { return }
-    isJustUnlocked = false
+  private func takeOfferedKeyboard() {
+    guard isOffered, hasHardwareKeyboard() else { return }
+    isOffered = false
     let isWriting = composeBar?.hasText == true || terminal?.window?.hasFocusedTextInput == true
     if !isWriting { typeIntoTerminal() }
   }
@@ -114,21 +117,24 @@ extension UIView {
 }
 
 struct TerminalTypingSurface: UIViewRepresentable {
-  let isUnlocked: Bool
+  let isTypingOn: Bool
   let keyboard: TypingKeyboard
   let actions: TypingActions
 
-  func makeUIView(context: Context) -> TerminalTypingView { TerminalTypingView() }
+  func makeUIView(context: Context) -> TerminalTypingView {
+    keyboard.offerToTerminal()
+    return TerminalTypingView()
+  }
 
-  static func dismantleUIView(_ view: TerminalTypingView, coordinator: ()) { view.isUnlocked = false }
+  static func dismantleUIView(_ view: TerminalTypingView, coordinator: ()) { view.leave() }
 
   func updateUIView(_ view: TerminalTypingView, context: Context) {
-    view.input = actions.input
+    view.press = actions.press
     view.mainLoopPassed = { [keyboard] in keyboard.look() }
     keyboard.coverChanged = actions.coverChanged
     keyboard.terminal = view
-    guard view.isUnlocked != isUnlocked else { return }
-    view.isUnlocked = isUnlocked
-    if isUnlocked { keyboard.unlocked() }
+    guard view.isTypingOn != isTypingOn else { return }
+    view.isTypingOn = isTypingOn
+    if isTypingOn { keyboard.offerToTerminal() }
   }
 }

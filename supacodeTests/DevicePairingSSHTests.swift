@@ -157,6 +157,8 @@ struct DevicePairingSSHTests {
     case .named: .named(session: DeviceGateHost.session)
     case .files: .files
     case .attach: .attach(session: DeviceGateHost.session)
+    case .type: .type(session: DeviceGateHost.session)
+    case .fit: .fit(session: DeviceGateHost.session, rows: 31, columns: 57)
     case .image: .image(.png)
     case .startTab: .startTab(worktreeID: worktreeID, tabID: tabID)
     case .closeTab: .closeTab(worktreeID: worktreeID, tabID: tabID)

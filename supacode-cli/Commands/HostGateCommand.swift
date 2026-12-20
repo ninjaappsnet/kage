@@ -106,7 +106,9 @@ nonisolated struct DeviceGate {
     }
     let action = request.action.rawValue
     guard access.covers(request.action.neededAccess) else { return try refuse(.needsTypingKey, log, action) }
-    if case .attach = request, isatty(STDIN_FILENO) == 0 { return try refuse(.needsTerminal, log, action) }
+    if let refusal = Self.terminalRefusal(request.action, isTerminal: isatty(STDIN_FILENO) != 0) {
+      return try refuse(refusal, log, action)
+    }
     let kage: RunningKage
     let snapshot: DeviceGateSnapshot
     do {
@@ -140,6 +142,14 @@ nonisolated struct DeviceGate {
     }
   }
 
+  private static func terminalRefusal(_ action: DeviceGateAction, isTerminal: Bool) -> DeviceGateRefusal? {
+    switch action {
+    case .attach: isTerminal ? nil : .needsTerminal
+    case .type: isTerminal ? .malformed : nil
+    default: nil
+    }
+  }
+
   private func unavailable(_ refusal: DeviceGateRefusal, _ log: DeviceGateLog, _ action: String) throws -> Int32 {
     try log.refused(refusal.rawValue, action: action)
     return fail(refusal.message, Exit.unavailable)
@@ -159,6 +169,15 @@ nonisolated struct DeviceGate {
     case .serveNamedFiles(let session, let processID): return try serveNamedFiles(session, processID, log: log)
     case .serveFiles: return try serveFiles(json: kage.snapshot, log: log)
     case .attach(let session): return try attach(session)
+    case .type(let session):
+      var typing = try DeviceSessionTyping(
+        socketPath: sessionPath(session), input: STDIN_FILENO, output: STDOUT_FILENO)
+      typing.run()
+      return 0
+    case .fit(let session, let size):
+      var fit = try DeviceSessionFit(socketPath: sessionPath(session), size)
+      try fit.run()
+      return 0
     case .saveImage(let format):
       print(try DeviceImageInbox().save(format, from: .standardInput))
       return 0
