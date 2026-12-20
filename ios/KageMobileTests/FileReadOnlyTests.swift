@@ -69,11 +69,9 @@ struct FileReadOnlyTests {
 
   @Test
   func theWireTypesAreTheMacsOwnAndOnlyTheReadOnlyRequestUsesThem() throws {
-    let ios = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-    let project = try String(contentsOf: ios.appending(path: "Project.swift"), encoding: .utf8)
+    let project = try String(contentsOf: AppSources.project.appending(path: "Project.swift"), encoding: .utf8)
     #expect(project.contains("\"../supacode/RemoteFileProtocol/RemoteFileWire.swift\""))
-    let sources = try Self.sources(in: ios.appending(path: "KageMobileKit"))
-      .merging(Self.sources(in: ios.appending(path: "KageMobile"))) { $1 }
+    let sources = try AppSources.all()
     #expect(sources.count > 30 && sources["KageMobileApp.swift"] != nil)
     let declares = sources.filter { $0.value.contains(/(enum|struct|class|typealias) RemoteFile/) }
     #expect(declares.isEmpty, "\(declares.keys)")
@@ -92,12 +90,6 @@ struct FileReadOnlyTests {
     }
     let channels = sources.filter { $0.value.contains("DeviceGateRequest.files") }
     #expect(Set(channels.keys).isSubset(of: ["MacFiles.swift", "MacFilesChannel.swift"]), "\(channels.keys)")
-  }
-
-  private static func sources(in folder: URL) throws -> [String: String] {
-    let files = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil)
-    return try (files?.compactMap { $0 as? URL } ?? []).filter { $0.pathExtension == "swift" }
-      .reduce(into: [:]) { $0[$1.lastPathComponent] = try String(contentsOf: $1, encoding: .utf8) }
   }
 
   private static func contents(of folder: ProjectFolder) throws -> [String: Data?] {

@@ -23,6 +23,8 @@ nonisolated struct DeviceGateRequestTests {
     "kage1 chat \(session) c %2B1 \(mark)", "kage1 chat \(session) c 9223372036854775808 \(mark)",
     "kage1 chat \(session) c 10 \(mark)0", "kage1 chat \(session) c 10 abc", "kage1 chat \(session) c%00 10 \(mark)",
     "kage1 chat \(session) c 10 \(mark.uppercased())", "kage1 chat supa-x c 10 \(mark)",
+    "kage1 named", "kage1 named supa-x", "kage1 named \(tab)", "kage1 named \(session) /etc/passwd",
+    "kage1 named \(session)%2F..", "kage1 named ../../x",
     "kage1 watch \(session) id", "kage1 watch \(session)%0Aid", "kage1 attach \(session) sh",
     "kage1 type", "kage1 type supa-x", "kage1 type \(session) sh", "kage1 type \(session)%0Aid",
     "kage1 type \(tab)", "kage1 types \(session)", "kage1 fit", "kage1 fit \(session)", "kage1 fit \(session) 24",
@@ -52,7 +54,8 @@ nonisolated struct DeviceGateRequestTests {
       "tab-start \(worktree) \(Self.tab)", "tab-close \(worktree) \(Self.tab)",
       "tab-new \(worktree) \(Self.tab) claude work", "notifications-read \(worktree) \(Self.tab)",
       "pull-request \(worktree) 1 merge", "watch \(Self.session)", "chat \(Self.session)",
-      "attach \(Self.session)", "type \(Self.session)", "fit \(Self.session) 24 80", "image png",
+      "named \(Self.session)", "attach \(Self.session)", "type \(Self.session)", "fit \(Self.session) 24 80",
+      "image png",
     ] {
       #expect((try? DeviceGateRequest.parse("kage1 " + command).get()) != nil, "\(command)")
       #expect(throws: DeviceGateRefusal.self, "\(command)") { try DeviceGateRequest.parse("kage1 \(command) x").get() }
@@ -74,6 +77,7 @@ nonisolated struct DeviceGateRequestTests {
       ("snapshot", .snapshot), ("files", .files), ("watch \(Self.session)", .watch(session: Self.session)),
       ("chat \(Self.session)", .chat(session: Self.session)),
       ("chat \(Self.session) s%3A1%3A2 10 \(Self.mark)", .chat(session: Self.session, lastRow: Self.lastRow)),
+      ("named \(Self.session)", .named(session: Self.session)),
       ("attach \(Self.session)", .attach(session: Self.session)), ("image png", .image(.png)),
       ("type \(Self.session)", .type(session: Self.session)),
       ("fit \(Self.session) 2 1000", .fit(session: Self.session, rows: 2, columns: 1000)),
@@ -95,7 +99,7 @@ nonisolated struct DeviceGateRequestTests {
   @Test func theActionListIsExactlyTheAgreedOne() {
     let view = DeviceGateAction.allCases.filter { $0.neededAccess == .view }.map(\.rawValue)
     let typing = DeviceGateAction.allCases.filter { $0.neededAccess == .typing }.map(\.rawValue)
-    #expect(view == ["snapshot", "watch", "chat", "files"])
+    #expect(view == ["snapshot", "watch", "chat", "named", "files"])
     #expect(
       typing == [
         "attach", "type", "fit", "image", "tab-start", "tab-close", "tab-new", "notifications-read", "pull-request",

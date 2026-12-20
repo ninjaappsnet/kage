@@ -29,6 +29,7 @@ struct KageMobileApp: App {
       await TabsDebugLaunch.deliver(to: store)
       await NewsDebugLaunch.deliver(to: store)
       await ChatDebugLaunch.deliver(to: store)
+      await NamedFilesDebugLaunch.deliver(to: store)
     #endif
   }
 }

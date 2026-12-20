@@ -154,6 +154,7 @@ struct DevicePairingSSHTests {
     case .snapshot: .snapshot
     case .watch: .watch(session: DeviceGateHost.session)
     case .chat: .chat(session: DeviceGateHost.session)
+    case .named: .named(session: DeviceGateHost.session)
     case .files: .files
     case .attach: .attach(session: DeviceGateHost.session)
     case .type: .type(session: DeviceGateHost.session)
@@ -164,8 +165,8 @@ struct DevicePairingSSHTests {
     case .newTab: .newTab(worktreeID: worktreeID, tabID: UUID(), .shell)
     case .readNotifications: .readNotifications(worktreeID: worktreeID, notificationID: nil)
     case .pullRequest: .pullRequest(worktreeID: worktreeID, number: 1, .merge)
-    case .registerPush: .push(.register(try PushPhone().address()))
-    case .turnOffPush: .push(.turnOff)
+    case .registerPush, .turnOffPush:
+      .push(action == .turnOffPush ? .turnOff : .register(try PushPhone().address()))
     }
   }
 

@@ -31,11 +31,11 @@ nonisolated enum ClaudeAnswer {
       case .file(let file) = ClaudeConversationFolder(projects: claude.folder + "/projects").conversation(session),
       let size = file.stamp?.size
     else { return nil }
-    let reader = ClaudeConversationReader(file: file)
-    let end = reader.end(of: size)
-    let start = max(0, end - farthest)
-    let rows = file.read(start..<end)
-    return beginning(in: start == 0 ? rows : Data(rows.drop { $0 != UInt8(ascii: "\n") }))
+    let newline = UInt8(ascii: "\n")
+    let start = max(0, size - farthest)
+    let read = file.read(start..<size)
+    let rows = read[..<(read.lastIndex(of: newline).map { $0 + 1 } ?? read.startIndex)]
+    return beginning(in: Data(start == 0 ? rows : rows.drop { $0 != newline }))
   }
 
   /// Looks until the text is there or the caller stops waiting.

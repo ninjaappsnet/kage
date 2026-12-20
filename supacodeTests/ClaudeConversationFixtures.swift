@@ -57,7 +57,21 @@ nonisolated enum ClaudeRow {
   static func kinds(_ row: Data) -> [DeviceChatEntry.Kind] { entries(row).map(\.kind) }
 }
 
+nonisolated extension ClaudeConversation {
+  static func names(in row: Data, at offset: Int64, home: String) -> [String: [ClaudeNamedPath]] {
+    entries(of: row, at: offset, home: home).reduce(into: [:]) { $0[$1.id] = $1.names }
+  }
+}
+
+nonisolated extension DeviceChatFollower {
+  init(limits: ClaudeConversationReader.Limits = .init(), lastRow: DeviceChatLastRow? = nil) {
+    self.init(home: ConversationFixture.home, limits: limits, lastRow: lastRow)
+  }
+}
+
 nonisolated final class ConversationFixture: Sendable {
+  static let home = "/Users/ada"
+
   let folder: URL
   let url: URL
 
@@ -95,7 +109,7 @@ nonisolated final class ConversationFixture: Sendable {
   {
     var limits = limits
     limits.chunk = chunk
-    return ClaudeConversationReader(file: try open(), limits: limits)
+    return ClaudeConversationReader(file: try open(), home: Self.home, limits: limits)
   }
 
   var size: Int64 { Int64(data.count) }
@@ -113,7 +127,8 @@ nonisolated enum WholeConversation {
     var start = 0
     let bytes = [UInt8](data)
     for (index, byte) in bytes.enumerated() where byte == UInt8(ascii: "\n") {
-      let entries = ClaudeConversation.entries(of: Data(bytes[start..<index]), at: Int64(start))
+      let entries = ClaudeConversation.entries(
+        of: Data(bytes[start..<index]), at: Int64(start), home: ConversationFixture.home)
       rows.append(Row(from: Int64(start), upTo: Int64(index + 1), entries: entries))
       start = index + 1
     }

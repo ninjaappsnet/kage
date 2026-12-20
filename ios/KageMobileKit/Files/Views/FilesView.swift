@@ -29,7 +29,7 @@ private struct FilePageView: View {
     let current = store.state.page(place).map { FilePageContent($0, in: store.state) }
     Group {
       if let content = current ?? leaving {
-        FilePage(content: content, place: place, showsHidden: store.showsHidden, onTryAgain: refresh)
+        FilePage(content: content, showsHidden: store.showsHidden, onTryAgain: refresh)
       }
     }
     .refreshable { await store.send(.refreshed).finish() }
@@ -40,16 +40,21 @@ private struct FilePageView: View {
         Menu("Options", systemImage: "ellipsis") {
           Button("Refresh", systemImage: "arrow.clockwise", action: refresh)
             .keyboardShortcut("r")
-          if place.kind == .folder {
+          if current?.canHideFiles == true {
             Toggle("Show Hidden Files", systemImage: "eye", isOn: $store.showsHidden.sending(\.showsHiddenChanged))
           }
+          if current?.hasSource == true {
+            Toggle(
+              "Show Source", systemImage: "chevron.left.forwardslash.chevron.right",
+              isOn: $store.showsSource.sending(\.showsSourceChanged))
+          }
         }
-        .help("Refresh (⌘R) or show hidden files")
+        .help("Refresh (⌘R), show hidden files or a Markdown file's source")
       }
       ToolbarSpacer(.fixed, placement: .topBarTrailing)
       ToolbarItem(placement: .topBarTrailing) {
         Button("Done", action: onDone)
-          .help("Go back to the projects")
+          .help(store.tab == nil ? "Go back to the projects" : "Go back to the chat")
       }
     }
     .onChange(of: current, initial: true) { _, content in
@@ -62,7 +67,6 @@ private struct FilePageView: View {
 
 struct FilePage: View {
   let content: FilePageContent
-  let place: FilesFeature.Place
   let showsHidden: Bool
   let onTryAgain: () -> Void
 
@@ -75,6 +79,7 @@ struct FilePage: View {
       case .folder(let rows): FolderList(rows: rows)
       case .file(.text(let text)) where text.rows.isEmpty:
         ContentUnavailableView("Empty File", systemImage: "doc")
+      case .file(.text(let text)) where content.isFormatted: FileMarkdownView(text: text)
       case .file(.text(let text)): FileTextView(text: text)
       case .file(.image(let image)):
         ZoomableImage(image: image, label: "\(content.title), \(image.width) by \(image.height) pixels")
@@ -117,6 +122,7 @@ private struct FilesNotice: View {
           .help("Ask the Mac again")
       }
     }
+    .padding(.horizontal)
   }
 }
 
@@ -169,6 +175,6 @@ private struct FileRowLabel: View {
 
   private var note: String? {
     guard row.isLink else { return nil }
-    return row.place == nil ? "Link to something missing or outside this Mac's projects" : "Link"
+    return row.place == nil ? "Link to something missing or not shown to this device" : "Link"
   }
 }

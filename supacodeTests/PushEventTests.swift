@@ -143,8 +143,10 @@ struct PushEventTests {
     defer { gate.shutdown() }
     let claude = try await FakeClaude.start(in: gate)
     try claude.isIn(FakeClaude.first)
-    try claude.write(ClaudeRow.user("Paint it"), to: FakeClaude.first)
+    try claude.write(Data(), to: FakeClaude.first)
     let process = try #require(claude.found(home: gate.paths.home))
+    #expect(ClaudeAnswer.beginning(of: process) == nil)
+    try claude.write(ClaudeRow.user("Paint it"), to: FakeClaude.first)
     #expect(ClaudeAnswer.beginning(of: process) == nil)
     let text = await ClaudeAnswer.wait(
       for: { process },
@@ -154,6 +156,8 @@ struct PushEventTests {
     #expect(text == "Painted.")
     let filler = ClaudeRow.user(String(repeating: "x", count: Int(ClaudeAnswer.farthest) + 10))
     try claude.write(filler, ClaudeRow.says("Painted again."), to: FakeClaude.first)
+    #expect(ClaudeAnswer.beginning(of: process) == "Painted again.")
+    try claude.write(Data("{\"type\":\"assis".utf8), to: FakeClaude.first)
     #expect(ClaudeAnswer.beginning(of: process) == "Painted again.")
   }
 

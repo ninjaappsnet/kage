@@ -24,6 +24,14 @@ final class AccessibilityClient {
 
   var labels: [String] { elements.compactMap(\.accessibilityLabel) }
 
+  /// The texts with a link in them.
+  var links: [String] {
+    elements.filter { element in
+      element.accessibilityCustomRotors?.contains { $0.systemRotorType == .link } == true
+        || element.accessibilityTraits.contains(.link)
+    }.compactMap(\.accessibilityLabel)
+  }
+
   var messages: [(label: String, top: CGFloat)] {
     elements.compactMap { element in element.accessibilityLabel.map { ($0, element.accessibilityFrame.minY) } }
   }
