@@ -234,6 +234,20 @@ struct PushOutboxTests {
     #expect(bench.saved.isEmpty)
   }
 
+  @Test(.dependencies) func aNewEventTakesTheOlderOneAlong() async throws {
+    let registration = try #require(bench.devices.first?.push)
+    bench.answer.setValue { _ in nil }
+    bench.isLocked = true
+    await bench.say(.claude(.done))
+    bench.change(phone, nil)
+    bench.isLocked = false
+    await bench.pass(0.2)
+    #expect(bench.sent.value.isEmpty && bench.saved.count == 1)
+    bench.change(phone, registration)
+    await bench.say(.claude(.working), .claude(.error, nil, "API Error"))
+    #expect(try texts() == ["Finished", "API Error"])
+  }
+
   @Test(.dependencies) func goneNamesRegistration() async throws {
     answer(after: 5, ApplePushReply(status: 410, reason: "Unregistered"))
     await bench.say(.question)

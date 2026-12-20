@@ -309,15 +309,12 @@ extension PushOutbox {
 
   private func sendWhatIsDue(at now: Date) {
     guard world.isReady() else { return }
-    var held: Set<Lane> = []
     for (lane, delivery) in deliveries() {
       guard !isLocked(at: now) else { return }
-      let isFirst = !state.tried.contains(delivery)
-      guard !isFirst || !held.contains(lane) else { continue }
-      let turn = isFirst ? firstTurn(in: lane) : state.turns[delivery]?.due
-      let isDue = turn.map { $0 <= now } ?? true
-      let isSent = isDue && state.flights[delivery] == nil && state.lookingUp[delivery.event] == nil && send(delivery)
-      if isFirst, !isSent { held.insert(lane) }
+      let turn = state.tried.contains(delivery) ? state.turns[delivery]?.due : firstTurn(in: lane)
+      guard turn.map({ $0 <= now }) ?? true, state.flights[delivery] == nil, state.lookingUp[delivery.event] == nil
+      else { continue }
+      send(delivery)
     }
   }
 
@@ -342,27 +339,25 @@ extension PushOutbox {
     return turns.contains(nil) ? nil : turns.compactMap { $0 }.min()
   }
 
-  private func send(_ delivery: PushDelivery) -> Bool {
-    var isSent = false
+  private func send(_ delivery: PushDelivery) {
     do {
       let isFree = try world.whileFree { devices in
         guard let device = devices.first(where: { $0.id == delivery.device }) else { return end(delivery) }
         guard let push = device.push else { return putOff(delivery, until: nil) }
-        isSent = handOver(delivery, to: push)
+        handOver(delivery, to: push)
       }
       if !isFree { state.lockAt = world.now().addingTimeInterval(Self.lockPause) }
     } catch {
       world.log("The devices can't be read")
       putOff(delivery, until: nil)
     }
-    return isSent
   }
 
-  private func handOver(_ delivery: PushDelivery, to push: DevicePushRegistration) -> Bool {
+  private func handOver(_ delivery: PushDelivery, to push: DevicePushRegistration) {
     let now = world.now()
     guard let entry = state.entries.first(where: { $0.id == delivery.event }), !entry.isOld(at: now),
       let body = body(of: entry, for: delivery.device, push)
-    else { return false }
+    else { return }
     let request = PushRequest(
       id: world.makeID(), delivery: delivery, registrationID: push.registrationID, token: push.token,
       environment: push.environment, collapseID: entry.id, expiresAt: entry.date.addingTimeInterval(Self.keptByApple),
@@ -370,7 +365,6 @@ extension PushOutbox {
     state.flights[delivery] = Flight(id: request.id, until: now.addingTimeInterval(Self.longestWait))
     state.tried.insert(delivery)
     world.send(request)
-    return true
   }
 
   /// What was sealed for a key the device no longer has is sealed again, with the words while they are known.
