@@ -27,6 +27,7 @@ extension DeviceGateSayTests {
     var readsWhatIsWritten = true
     var isWanted = true
     var keepsMarks: (Unicode.Scalar?) -> Bool = { _ in true }
+    var screenTakes: Duration = .zero
     private let opened = ContinuousClock.now - .seconds(1)
 
     nonisolated deinit {}
@@ -85,6 +86,7 @@ extension DeviceGateSayTests {
         },
         screen: { isStyled, deadline in
           self.steps.append(.sawTheScreen(isStyled: isStyled))
+          self.now += self.screenTakes
           self.atScreen(self.screensSeen)
           return self.now < deadline ? .success(self.draws(self.written)) : .failure(.outOfTime)
         },
@@ -154,6 +156,19 @@ extension DeviceGateSayTests {
     let held = try #require(bench.steps.firstIndex(of: .listened(.milliseconds(240))))
     #expect(Array(bench.steps[(held + 1)...(held + 2)]) == [.sawTheScreen(isStyled: look == 1), .looked])
     #expect(bench.steps[..<held].count(where: \.isWrite) == look - 1)
+  }
+
+  @Test(arguments: [5, 10, 20, 30, 50, 100, 200, 300], 1...4)
+  func toolsThatKeepComingUntilTheTimeRunsOutAreTheReason(_ screenTakes: Int, _ look: Int) {
+    let bench = Bench()
+    bench.screenTakes = .milliseconds(screenTakes)
+    bench.atScreen = { [weak bench] count in
+      guard let bench, count >= look else { return }
+      bench.reportedAt = bench.now
+    }
+    let outcomes = [DeviceSayOutcome.notTyped, DeviceSayOutcome.keysOnly, DeviceSayOutcome.standsInPrompt]
+    #expect(bench.type(Self.twoPieces) == outcomes[min(look, 3) - 1](.toolsKeepComing))
+    #expect(bench.written.count == look - 1)
   }
 
   @Test(arguments: [0, 1, 2])

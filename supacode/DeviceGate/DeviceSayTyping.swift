@@ -46,11 +46,12 @@ nonisolated struct DeviceSayTyping {
   private func typeNext(_ keys: inout DeviceSayKeys, by deadline: ContinuousClock.Instant) -> Next {
     let isFirst = !keys.hasBegun
     var unread: (obstacle: DeviceSayObstacle, until: ContinuousClock.Instant)?
+    var heldBack: DeviceSayObstacle?
     while true {
       let shown: String
       switch screen(isFirst, deadline) {
       case .success(let screen): shown = screen
-      case .failure(.outOfTime): return .stopped(keys.outcome(unread?.obstacle ?? .outOfTime))
+      case .failure(.outOfTime): return .stopped(keys.outcome(unread?.obstacle ?? heldBack ?? .outOfTime))
       case .failure(let obstacle): return .stopped(keys.outcome(obstacle))
       }
       if isFirst, !isWanted() { return .unwanted }
@@ -58,9 +59,11 @@ nonisolated struct DeviceSayTyping {
       guard rest <= .zero else {
         if let obstacle = look() { return .stopped(keys.outcome(obstacle)) }
         guard now() + rest < deadline else { return .stopped(keys.outcome(.toolsKeepComing)) }
+        heldBack = .toolsKeepComing
         listen(rest)
         continue
       }
+      heldBack = nil
       guard now() < deadline else { return .stopped(keys.outcome(unread?.obstacle ?? .outOfTime)) }
       if let obstacle = look() { return .stopped(keys.outcome(obstacle)) }
       let before = keys

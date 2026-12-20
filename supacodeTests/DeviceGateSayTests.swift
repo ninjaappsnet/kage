@@ -348,6 +348,17 @@ struct DeviceGateSayTests {
     (.reportsToolsWithoutPause, "toolsKeepComing"), (.readsNoMore, "outOfTime"),
   ]
 
+  private static func whatTheMacSaw(
+    _ event: TalkingClaude.Event, at piece: Int, answer: String?, after took: Duration, _ claude: TalkingClaude
+  ) async throws -> String {
+    let screen = (try? await claude.host.screen()) ?? "no screen"
+    return [
+      "\(event) at \(piece): \(answer ?? "no answer") after \(took)", "typed \(claude.typed.debugDescription)",
+      "prompt \(claude.prompt.debugDescription), aside \(claude.setAside.debugDescription)",
+      "messages \(claude.messages), commands \(claude.commands), answers \(claude.answers)", "screen:\n\(screen)",
+    ].joined(separator: "\n")
+  }
+
   @Test(.timeLimit(.minutes(3)), arguments: interruptions, [TalkingClaude.beforeTheKeys, 1, 4])
   func noReturnIsPressedAfterALookThatSpeaksAgainstIt(
     _ interruption: (TalkingClaude.Event, String), _ piece: Int
@@ -356,12 +367,16 @@ struct DeviceGateSayTests {
       let text = Self.fourPieces(touching: claude.host)
       let start = ContinuousClock.now
       let outcome = piece == TalkingClaude.beforeTheKeys ? "keysOnly" : "standsInPrompt"
-      #expect(try await channel.say(text) == "\(outcome) \(interruption.1)")
-      #expect(ContinuousClock.now - start < .seconds(12))
-      #expect(claude.messages.isEmpty && claude.commands.isEmpty && !claude.answers.contains("Return"))
-      #expect(!claude.typed.hasSuffix("\r"))
-      #expect(claude.typed.components(separatedBy: "\u{1B}[200~").count - 1 <= max(piece, 0))
-      #expect(try FileManager.default.contentsOfDirectory(atPath: claude.host.root.path()).contains("m") == false)
+      let answer = try await channel.say(text)
+      let took = ContinuousClock.now - start
+      let seen = try await Self.whatTheMacSaw(interruption.0, at: piece, answer: answer, after: took, claude)
+      #expect(answer == "\(outcome) \(interruption.1)", "\(seen)")
+      #expect(took < .seconds(12), "\(seen)")
+      #expect(claude.messages.isEmpty && claude.commands.isEmpty && !claude.answers.contains("Return"), "\(seen)")
+      #expect(!claude.typed.hasSuffix("\r"), "\(seen)")
+      #expect(claude.typed.components(separatedBy: "\u{1B}[200~").count - 1 <= max(piece, 0), "\(seen)")
+      let files = try FileManager.default.contentsOfDirectory(atPath: claude.host.root.path())
+      #expect(!files.contains("m"), "\(seen)")
     }
   }
 
