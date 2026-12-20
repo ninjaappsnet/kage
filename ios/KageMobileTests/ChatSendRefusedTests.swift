@@ -169,6 +169,18 @@ struct ChatSendRefusedTests {
   }
 
   @Test
+  func aMessageWhoseOwnChannelEndsMayHaveArrivedAndIsNotOfferedAsUnsent() async throws {
+    let chat = try await ChatSendPhone.arrived()
+    await chat.say("hello")
+    await chat.answer(.failure(KageSSHError.closed))
+    #expect(chat.typing.connection?.isToldToClose == false, "the typing connection went with it")
+    #expect(chat.phases == [.unknown(.cutOff)])
+    #expect(chat.messages.first?.doubt?.hasPrefix("May have arrived") == true)
+    #expect(chat.box.isEmpty && chat.notice == nil, "the text is offered as unsent though Claude may have it")
+    #expect(chat.said == ["hello"])
+  }
+
+  @Test
   func anAnswerTheAppCannotReadLeavesTheMessageInDoubt() async throws {
     let chat = try await ChatSendPhone.arrived()
     await chat.say("hello")
