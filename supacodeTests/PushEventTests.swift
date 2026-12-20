@@ -179,6 +179,53 @@ struct PushEventTests {
     #expect(wasOnMain.value == false)
   }
 
+  // MARK: - Through the app's own wiring.
+
+  @Test(.dependencies, .timeLimit(.minutes(2)))
+  func aReportReachesAppleAndAWaitingEventOutlivesAQuit() async throws {
+    let gate = try DeviceGateHost()
+    defer { gate.shutdown() }
+    let apple = try await AppleStandIn.start()
+    defer { apple.stop() }
+    let device = try gate.addDevice()
+    try DeviceRegistry(paths: gate.paths).changePush(.register(phone.address()), of: device.id)
+    let keychain = MadeUpKeychain()
+    let keys = PushKeychain(service: "made-up", items: keychain.items).client
+    try await keys.save(MadeUpAppleKey.make())
+    func live<Value>(_ body: () throws -> Value) rethrows -> Value {
+      try withDependencies {
+        $0.date = DateGenerator { Date() }
+        $0.uuid = UUIDGenerator { UUID() }
+        $0.continuousClock = ContinuousClock()
+        $0.applePushClient = .live { _ in apple.url }
+        $0.pushKeyClient = keys
+        $0.claudeAnswerClient = .live(home: gate.paths.home, sessions: gate.paths.home.path(percentEncoded: false))
+        $0.macScreenClient = .liveValue
+        $0.claudeNewsClient = .liveValue
+      } operation: {
+        try body()
+      }
+    }
+    apple.answers(503)
+    var center = live {
+      let center = PushLaunch.start(home: gate.paths.home)
+      host.handleProgramStatus(surfaceID: surface, report: .question)
+      return center
+    }
+    defer { center.stop() }
+    #expect(try await gate.eventually { apple.calls.count == 1 })
+    let file = DevicePushOutboxFile(paths: gate.paths)
+    let waiting: PushOutboxContents? = try file.load()
+    #expect(waiting?.entries.count == 1)
+    apple.answers(200)
+    center = live { PushLaunch.start(home: gate.paths.home) }
+    #expect(try await gate.eventually { apple.calls.count == 2 })
+    #expect(try await gate.eventually { try (file.load() as PushOutboxContents?)?.isEmpty == true })
+    let texts = try apple.calls.map { try phone.open($0.body).text }
+    #expect(texts == Array(repeating: "Which colour? (Red · Green)", count: 2))
+    #expect(Set(apple.calls.map { $0.headers["apns-collapse-id"] }).count == 1)
+  }
+
   // MARK: - What is no news.
 
   @Test(

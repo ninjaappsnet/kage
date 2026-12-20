@@ -23,7 +23,7 @@ extension PushStorage {
 @MainActor
 enum PushLaunch {
   private static let logger = SupaLogger("Push")
-  private static let center = PushCenter(storage: .live(home: DeviceAccessLive.app.home)) { logger.error($0) }
+  private static var center: PushCenter?
   private static let network = NWPathMonitor()
 
   nonisolated static func shouldRun(environment: [String: String]) -> Bool {
@@ -32,26 +32,36 @@ enum PushLaunch {
 
   static func run() {
     guard shouldRun(environment: ProcessInfo.processInfo.environment) else { return }
-    center.start()
+    start(home: DeviceAccessLive.app.home)
     NSWorkspace.shared.notificationCenter.addObserver(
       forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
     ) { _ in
-      MainActor.assumeIsolated { center.woke() }
+      MainActor.assumeIsolated { center?.woke() }
     }
     network.pathUpdateHandler = { path in
       guard path.status == .satisfied else { return }
-      Task { @MainActor in center.woke() }
+      Task { @MainActor in center?.woke() }
     }
     network.start(queue: .main)
   }
 
-  fileprivate static func reported(_ report: ProgramStatusReport, _ tab: ClaudeTab, _ isOnScreen: () -> Bool) {
-    center.reported(report, in: tab, isOnScreen: isOnScreen)
+  /// Until then no report goes anywhere. Again: as if Kage had quit and come back.
+  @discardableResult
+  static func start(home: URL) -> PushCenter {
+    center?.stop()
+    let new = PushCenter(storage: .live(home: home)) { logger.error($0) }
+    center = new
+    new.start()
+    return new
   }
 
-  fileprivate static func promptReturned(_ tab: ClaudeTab) { center.promptReturned(in: tab) }
+  fileprivate static func reported(_ report: ProgramStatusReport, _ tab: ClaudeTab, _ isOnScreen: () -> Bool) {
+    center?.reported(report, in: tab, isOnScreen: isOnScreen)
+  }
 
-  fileprivate static func keyChanged() { center.keyChanged() }
+  fileprivate static func promptReturned(_ tab: ClaudeTab) { center?.promptReturned(in: tab) }
+
+  fileprivate static func keyChanged() { center?.keyChanged() }
 }
 
 nonisolated extension ClaudeNewsClient: DependencyKey {
@@ -60,10 +70,12 @@ nonisolated extension ClaudeNewsClient: DependencyKey {
 }
 
 nonisolated extension ApplePushClient: DependencyKey {
-  static let liveValue = {
-    let session = ApplePushSession()
+  static let liveValue = live(server: ApplePushSession.server)
+
+  static func live(server: @escaping @Sendable (DevicePushEnvironment) -> URL) -> ApplePushClient {
+    let session = ApplePushSession(server: server)
     return ApplePushClient { await session.send($0, $1) }
-  }()
+  }
 }
 
 nonisolated extension MacScreenClient: DependencyKey {

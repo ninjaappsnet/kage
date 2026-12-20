@@ -194,15 +194,27 @@ nonisolated struct HomeFiles {
 
   func holds(_ secret: Data) -> Bool { Self.holds(data, secret) }
 
-  /// As it is, in hex, or in base64 of any alignment.
+  /// As it is, in hex, or in base64 of any alignment, also broken into lines and escaped the way JSON does it.
   static func holds(_ data: Data, _ secret: Data) -> Bool {
     let spellings = (0..<3).map { shift in
       let text = (Data(repeating: 0, count: shift) + secret).base64EncodedString()
       return String(text.dropFirst(4 * ((shift + 2) / 3)).dropLast(4))
     }
     let hex = DevicePushAddress.hex(secret)
-    let escaped = spellings.map { $0.replacing("/", with: "\\/") }
-    let all = [secret] + ([hex, hex.uppercased()] + spellings + escaped).map { Data($0.utf8) }
-    return all.contains { data.range(of: $0) != nil }
+    let all = [secret] + ([hex, hex.uppercased()] + spellings).map { Data($0.utf8) }
+    let unbroken = withoutBreaks(data)
+    return all.contains { data.range(of: $0) != nil || unbroken.range(of: $0) != nil }
+  }
+
+  private static func withoutBreaks(_ data: Data) -> Data {
+    let backslash = UInt8(ascii: "\\")
+    var bytes = Data(capacity: data.count)
+    var isEscaped = false
+    for byte in data {
+      defer { isEscaped = byte == backslash }
+      let isBreak = isEscaped ? "nrt".utf8.contains(byte) : " \n\r\t".utf8.contains(byte)
+      if byte != backslash, !isBreak { bytes.append(byte) }
+    }
+    return bytes
   }
 }

@@ -10,7 +10,11 @@ struct DeviceAccessIsolationTests {
   private static let repositoryRoot = URL(filePath: #filePath, directoryHint: .notDirectory)
     .deletingLastPathComponent().deletingLastPathComponent()
   private static let featureFolder = repositoryRoot.appending(path: "supacode/Features/DeviceAccess")
-  private static let liveClientFiles = ["DeviceAccessClient.swift", "PushLive.swift"]
+  private static let liveClientFile = "DeviceAccessClient.swift"
+  private static let pushLiveFile = featureFolder.appending(path: "Push/PushLive.swift")
+  private static let pushLiveTokens: Set = [
+    "DeviceRegistry", "DeviceRegistry(", "DevicePaths", "Data(contentsOf", "DeviceAccessLive", "liveValue",
+  ]
   private static let diskTokens = [
     "DeviceRegistry", "DevicePairing(", "DevicePairingHostInfo", "DevicePaths", "FileManager", "NSHomeDirectory",
     "homeDirectory", "authorized_keys", ".ssh", ".kage", "Data(contentsOf", "write(to", "DeviceAccessLive", "liveValue",
@@ -89,14 +93,29 @@ struct DeviceAccessIsolationTests {
       ])
   }
 
+  private static func isAllowed(_ token: String, in file: URL) -> Bool {
+    resolvedPath(file) == resolvedPath(pushLiveFile) && pushLiveTokens.contains(token)
+  }
+
+  @Test func theNotificationsUseNoMoreOfTheMacThanTheyNeed() throws {
+    let source = try String(contentsOf: Self.pushLiveFile, encoding: .utf8)
+    for token in Self.pushLiveTokens { #expect(source.contains(token), "\(token) needs no exception any more") }
+    let calls = source.matches(of: /\bregistry\.(\w+)/).map { String($0.1) }
+    #expect(Set(calls) == ["devices", "whileFree", "endPush"])
+    let uses = source.matches(of: /DeviceAccessLive\.([\w.]+)/).map { String($0.1) }
+    #expect(Set(uses) == ["app.home"])
+    let registries = source.matches(of: /DeviceRegistry\(([^\n]*)/).map { String($0.1) }
+    #expect(registries == ["paths: paths)", "paths: DevicePaths(home: home))"])
+    let reads = source.matches(of: /Data\(contentsOf: ([^)]+)\)/).map { String($0.1) }
+    #expect(reads == ["$0", "url"])
+  }
+
   @Test func onlyTheLiveClientFileTouchesDisk() throws {
-    let files = try Self.swiftFiles(in: Self.featureFolder).filter {
-      !Self.liveClientFiles.contains($0.lastPathComponent)
-    }
+    let files = try Self.swiftFiles(in: Self.featureFolder).filter { $0.lastPathComponent != Self.liveClientFile }
     #expect(files.count >= 4)
     for file in files {
       let source = try String(contentsOf: file, encoding: .utf8)
-      for token in Self.diskTokens {
+      for token in Self.diskTokens where !Self.isAllowed(token, in: file) {
         #expect(!source.contains(token), "\(file.lastPathComponent) mentions \(token)")
       }
     }
@@ -106,11 +125,11 @@ struct DeviceAccessIsolationTests {
     let folders = ["supacode/Features", "supacode/App", "supacode/Clients", "supacode/Domain"]
     for folder in folders {
       for file in try Self.swiftFiles(in: Self.repositoryRoot.appending(path: folder)) {
-        guard !Self.liveClientFiles.contains(file.lastPathComponent) else { continue }
+        guard file.lastPathComponent != Self.liveClientFile else { continue }
         let source = try String(contentsOf: file, encoding: .utf8)
         for token in [
           "DeviceRegistry(", "DevicePairing(", "DevicePairingHostInfo.", "DeviceAccessLive", "DeviceAccessClient.live",
-        ] {
+        ] where !Self.isAllowed(token, in: file) {
           #expect(!source.contains(token), "\(file.lastPathComponent) mentions \(token)")
         }
       }

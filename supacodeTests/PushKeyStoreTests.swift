@@ -183,11 +183,38 @@ struct PushKeyStoreTests {
     let words = live.split(whereSeparator: \.isWhitespace).joined(separator: " ")
     #expect(
       words.contains(
-        "func run() { guard shouldRun(environment: ProcessInfo.processInfo.environment) else { return } center.start()")
+        "func run() { guard shouldRun(environment: ProcessInfo.processInfo.environment) else { return } "
+          + "start(home: DeviceAccessLive.app.home)")
     )
   }
 
   // MARK: - The whole path.
+
+  /// The number itself, what Apple's file wraps it in, and that file.
+  private static func spellings(_ key: P256.Signing.PrivateKey) throws -> [Data] {
+    let lines = key.pemRepresentation.split(separator: "\n").dropFirst().dropLast().joined()
+    return [key.rawRepresentation, try #require(Data(base64Encoded: lines)), Data(key.pemRepresentation.utf8)]
+  }
+
+  @Test func theSearchSeesTheKeyHoweverItIsWritten() throws {
+    nonisolated struct Wrapped: Encodable { var file: Data }
+    let signing = P256.Signing.PrivateKey()
+    let secrets = try Self.spellings(signing)
+    let pem = signing.pemRepresentation
+    let key = try MadeUpAppleKey.make(signing)
+    let encoder = JSONEncoder()
+    let written = [
+      "AuthKey_ABC123DEFG.p8": Data(pem.utf8), "with CRLF": Data(pem.replacing("\n", with: "\r\n").utf8),
+      "JSON": try encoder.encode(key),
+      "JSON in JSON": try encoder.encode(String(bytes: encoder.encode(key), encoding: .utf8)),
+      "file in JSON": try encoder.encode(Wrapped(file: Data(pem.utf8))),
+      "indented": Data(String(customDumping: key).utf8), "one line": Data(secrets[1].base64EncodedString().utf8),
+      "number": secrets[0], "hex": Data(DevicePushAddress.hex(secrets[0]).utf8),
+    ]
+    for (name, data) in written { #expect(secrets.contains { HomeFiles.holds(Data("x ".utf8) + data, $0) }, "\(name)") }
+    let other = try Self.spellings(P256.Signing.PrivateKey())
+    for (name, data) in written { #expect(!other.contains { HomeFiles.holds(data, $0) }, "\(name)") }
+  }
 
   @Test(.dependencies, .timeLimit(.minutes(2)))
   func keyAndTokenAreWhereTheyBelongAndNowhereElse() async throws {
@@ -227,29 +254,28 @@ struct PushKeyStoreTests {
       home: host.paths.home, cliPath: "/opt/kage", host: DeviceAccessLive.app.host, isRemoteLoginOn: { _ in true })
     let listed = String(customDumping: try await devices.client.devices())
 
-    let secret = signing.rawRepresentation
-    let pem = signing.pemRepresentation.split(separator: "\n").dropFirst().dropLast().joined()
-    let der = try #require(Data(base64Encoded: pem))
+    let secrets = try Self.spellings(signing)
     let files = try HomeFiles.all(in: host.paths.home)
     let record = host.paths.registry.lastPathComponent
     #expect(files.contains { $0.url.lastPathComponent == "push-outbox.json" })
     #expect(files.contains { $0.url.lastPathComponent == record && $0.holds(phone.token) && $0.holds(phone.publicKey) })
     for file in files {
       let name = file.url.lastPathComponent
-      #expect(!file.holds(secret) && !file.holds(der), "\(name)")
+      #expect(!secrets.contains(where: file.holds), "\(name)")
       if name != record { #expect(!file.holds(phone.token) && !file.holds(phone.publicKey), "\(name)") }
       for word in ["Which colour", "colours"] { #expect(file.data.range(of: Data(word.utf8)) == nil, "\(name)") }
     }
     let lines = said.flatMap { [$0.output, $0.error] } + bench.logged + [shown, listed]
     for line in lines {
-      for word in [secret, der, phone.token, phone.publicKey] { #expect(!HomeFiles.holds(Data(line.utf8), word)) }
+      for word in secrets + [phone.token, phone.publicKey] { #expect(!HomeFiles.holds(Data(line.utf8), word)) }
     }
-    for word in [secret, der, phone.publicKey] { #expect(!HomeFiles.holds(apple.everything, word)) }
+    for word in secrets + [phone.publicKey] { #expect(!HomeFiles.holds(apple.everything, word)) }
     let call = try #require(apple.calls.first)
     #expect(call.path.hasSuffix(DevicePushAddress.hex(phone.token)))
     #expect(!HomeFiles.holds(call.body + Data(call.headers.values.joined(separator: "\n").utf8), phone.token))
     #expect(try phone.open(call.body).text == "Which colour? (Red · Green)")
-    #expect(try #require(keychain.stored.value).range(of: Data(pem.prefix(40).utf8)) != nil)
+    #expect(try #require(keychain.stored.value).count > 200)
+    #expect(secrets.contains { HomeFiles.holds(keychain.stored.value ?? Data(), $0) })
 
     let outbox = try #require(files.first { $0.url.lastPathComponent == "push-outbox.json" })
     let mode = try FileManager.default.attributesOfItem(atPath: outbox.url.path(percentEncoded: false))
