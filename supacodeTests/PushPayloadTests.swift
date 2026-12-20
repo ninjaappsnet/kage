@@ -166,12 +166,61 @@ struct PushPayloadTests {
 
   // MARK: - Apple's answers.
 
-  private static let beyondRepair = [
+  private enum Meaning {
+    case ends, endsRegistration, sentAgain, sentAgainWithANewToken, sentAgainKeyRefused
+  }
+
+  private static let applesTable: [Int: [String: Meaning]] = [
     400: [
-      "BadCollapseId", "BadExpirationDate", "BadMessageId", "BadPriority", "BadTopic", "DuplicateHeaders",
-      "InvalidPushType", "MissingDeviceToken", "MissingTopic", "PayloadEmpty", "TopicDisallowed",
+      "BadCollapseId": .ends,
+      "BadDeviceToken": .endsRegistration,
+      "BadExpirationDate": .ends,
+      "BadMessageId": .ends,
+      "BadPriority": .ends,
+      "BadTopic": .ends,
+      "DeviceTokenNotForTopic": .endsRegistration,
+      "DuplicateHeaders": .ends,
+      "IdleTimeout": .sentAgain,
+      "InvalidPushType": .ends,
+      "MissingDeviceToken": .ends,
+      "MissingTopic": .ends,
+      "PayloadEmpty": .ends,
+      "TopicDisallowed": .ends,
     ],
-    403: ["Forbidden"], 404: ["BadPath"], 405: ["MethodNotAllowed"], 413: ["PayloadTooLarge"],
+    403: [
+      "BadCertificate": .sentAgainKeyRefused,
+      "BadCertificateEnvironment": .sentAgainKeyRefused,
+      "ExpiredProviderToken": .sentAgainWithANewToken,
+      "Forbidden": .ends,
+      "InvalidProviderToken": .sentAgainKeyRefused,
+      "MissingProviderToken": .sentAgainKeyRefused,
+      "UnrelatedKeyIdInToken": .sentAgainKeyRefused,
+      "BadEnvironmentKeyIdInToken": .sentAgainKeyRefused,
+    ],
+    404: [
+      "BadPath": .ends
+    ],
+    405: [
+      "MethodNotAllowed": .ends
+    ],
+    410: [
+      "ExpiredToken": .endsRegistration,
+      "Unregistered": .endsRegistration,
+    ],
+    413: [
+      "PayloadTooLarge": .ends
+    ],
+    429: [
+      "TooManyProviderTokenUpdates": .sentAgain,
+      "TooManyRequests": .sentAgain,
+    ],
+    500: [
+      "InternalServerError": .sentAgain
+    ],
+    503: [
+      "ServiceUnavailable": .sentAgain,
+      "Shutdown": .sentAgain,
+    ],
   ]
 
   @Test func everyAnswerOfApplesPageHasItsMeaning() {
@@ -180,32 +229,29 @@ struct PushPayloadTests {
       ApplePushVerdict(ApplePushReply(status: status, reason: reason, retryAfter: wait), now: now)
     }
     #expect(verdict(200).answer == .over && verdict(200).key == .accepted && verdict(200).refusal == nil)
-    for (status, reason) in [
-      (410, "Unregistered"), (410, "ExpiredToken"), (400, "BadDeviceToken"), (400, "DeviceTokenNotForTopic"),
-    ] {
-      #expect(verdict(status, reason).answer == .gone(reason: reason))
-    }
-    for (status, reasons) in Self.beyondRepair {
-      for reason in reasons {
-        #expect(verdict(status, reason).answer == .over && verdict(status, reason).refusal == reason, "\(reason)")
-        #expect(verdict(500, reason).answer == .later(nil), "\(reason)")
-      }
+    let rows = Self.applesTable.flatMap { status, reasons in reasons.map { (status, $0) } }
+    #expect(rows.count == 32)
+    for (status, (reason, meaning)) in rows {
+      let (answer, key): (PushAnswer, ApplePushKeyVerdict) =
+        switch meaning {
+        case .ends: (.over, .unknown)
+        case .endsRegistration: (.gone(reason: reason), .accepted)
+        case .sentAgain: (.later(nil), .unknown)
+        case .sentAgainWithANewToken: (.later(nil), .tokenIsOld)
+        case .sentAgainKeyRefused: (.later(nil), .refused(reason: reason))
+        }
+      #expect(verdict(status, reason).answer == answer, "\(status) \(reason)")
+      #expect(verdict(status, reason).key == key, "\(status) \(reason)")
+      #expect(verdict(status, reason).refusal == (meaning == .ends ? reason : nil), "\(status) \(reason)")
+      #expect(verdict(418, reason).answer == .later(nil), "\(reason)")
     }
     for status in [400, 403, 404, 405, 410, 413, 418, 429, 500, 503] {
-      for reason in [nil, "IdleTimeout", "SomethingNew", "badtopic", "<html>"] {
+      for reason in [nil, "SomethingNew", "badtopic", "<html>"] {
         #expect(verdict(status, reason).answer == .later(nil), "\(status) \(reason ?? "-")")
         #expect(verdict(status, reason).refusal == nil, "\(status) \(reason ?? "-")")
       }
     }
     #expect(verdict(400, "IdleTimeout", "40").answer == .later(now.addingTimeInterval(40)))
-    #expect(verdict(403, "ExpiredProviderToken").key == .tokenIsOld)
-    for reason in [
-      "BadCertificate", "BadCertificateEnvironment", "BadEnvironmentKeyIdInToken", "InvalidProviderToken",
-      "MissingProviderToken", "UnrelatedKeyIdInToken",
-    ] {
-      #expect(verdict(403, reason).answer == .later(nil))
-      #expect(verdict(403, reason).key == .refused(reason: reason))
-    }
     for status in [429, 500, 503] {
       #expect(verdict(status, "x").answer == .later(nil) && verdict(status, "x").key == .unknown)
       #expect(verdict(status, "x", "40").answer == .later(now.addingTimeInterval(40)))
