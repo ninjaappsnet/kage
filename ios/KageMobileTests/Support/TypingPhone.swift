@@ -28,6 +28,7 @@ final class TypingPhone {
   let mini: PairedMac
   let clock = SplitClock()
   let list: PairedMacList
+  let push: PushBench
   let store: StoreOf<AppFeature>
   private let now = LockIsolated(TypingPhone.start)
   private let signed = LockIsolated<[BiometricPass]>([])
@@ -35,13 +36,14 @@ final class TypingPhone {
   private let actions = LockIsolated(0)
 
   /// A hosted phone's store is made by the app, as a view can only show one of those; it counts and answers nothing.
-  init(isHosted: Bool = false) throws {
+  init(isHosted: Bool = false, push: PushBench = PushBench()) throws {
+    self.push = push
     let list = PairedMacList(keychain: MemoryMacsKeychain().client, service: "test")
     let (studio, mini) = (try list.add(.studio()), try list.add(.studio("mini")))
     let views = [studio.id: ScriptedMac(), mini.id: ScriptedMac()]
     let typing = ScriptedTyping(ScriptedMac.deviceKeys)
     (self.list, self.studio, self.mini, self.views, self.typing) = (list, studio, mini, views, typing)
-    let prepare: (inout DependencyValues) -> Void = { [biometrics, clock, now, signed] in
+    let prepare: (inout DependencyValues) -> Void = { [biometrics, clock, now, signed, push] in
       $0.biometrics = biometrics.client
       $0.continuousClock = clock
       $0.alertClock = clock.alerts
@@ -63,6 +65,8 @@ final class TypingPhone {
         return try await view.clientWithoutKeys.open(endpoint, key)
       })
       $0.terminalScreens = RecordedScreens().clientThatEncodes
+      $0.pushKeys = push.keys
+      $0.pushNotifications = push.client
     }
     let deviceName = "Contract iPhone"
     guard !isHosted else {
