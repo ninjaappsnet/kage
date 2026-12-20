@@ -33,6 +33,9 @@ nonisolated struct DeviceNamedFiles: Sendable {
   static let notNamed = RemoteFileError(code: .permission, message: "Claude doesn't name that in this message.")
   static let closed = RemoteFileError(code: .permission, message: "Kage keeps this place closed to paired devices.")
 
+  static let noVideo = RemoteFileError(
+    code: .badRequest, message: "Only MP4, MOV and M4V videos can be read in pieces.")
+
   func answer(_ request: DeviceNamedFilesRequest) -> DeviceGateFiles.Answer {
     do throws(RemoteFileError) {
       switch request.operation {
@@ -42,6 +45,7 @@ nonisolated struct DeviceNamedFiles: Sendable {
         let entries = try file.list(showHidden: request.showHidden ?? false) { isAllowed($0, in: named) }
         return DeviceGateFiles.success(request.id, entries)
       case .stat: return DeviceGateFiles.success(request.id, try open(request).file.stat())
+      case .read where request.offset != nil: return DeviceGateFiles.success(request.id, try piece(request))
       case .read:
         let file = try open(request).file
         let contents = try file.read(maxBytes: min(request.maxBytes ?? 0, DeviceGateFiles.largestFile))
@@ -51,13 +55,37 @@ nonisolated struct DeviceNamedFiles: Sendable {
       }
     } catch {
       let refusals = [Self.otherConversation, Self.notNamed, Self.closed, DeviceGateFiles.notAllowed]
+      let isRefusal = refusals.contains(error) || (request.offset != nil && Self.refusesPieces(error))
       return DeviceGateFiles.Answer(
-        line: RemoteFileRequestHandler.failure(request.id, error), isAllowed: !refusals.contains(error))
+        line: RemoteFileRequestHandler.failure(request.id, error), isAllowed: !isRefusal)
     }
   }
 
   static func greeting(_ id: Int) -> DeviceGateFiles.Answer {
     DeviceGateFiles.success(id, RemoteFileRequestHandler(kageVersion: nil).hello())
+  }
+
+  /// The file is looked at before and after its bytes are read, so they are all of the version the answer says.
+  private func piece(_ request: DeviceNamedFilesRequest) throws(RemoteFileError) -> DeviceVideoPiece {
+    let file = try open(request).file
+    let (version, info) = (try file.version().text, try file.stat())
+    guard info.kind == .file, DeviceVideo.isNamedLikeOne(file.place) else { throw Self.noVideo }
+    guard info.size <= DeviceVideo.largestFile else {
+      throw .tooLarge(size: info.size, maxBytes: DeviceVideo.largestFile)
+    }
+    guard request.version ?? version == version else { throw .fileChanged }
+    let (offset, largest) = (request.offset ?? 0, min(request.maxBytes ?? 0, DeviceVideoPiece.largest))
+    guard largest > 0, (0..<info.size).contains(offset) else {
+      throw RemoteFileError(code: .badRequest, message: "The file has nothing there.")
+    }
+    let data = try file.bytes(from: offset, count: Int(min(largest, info.size - offset)))
+    guard !isKey(file, file.head(DeviceKeyFiles.headLength)) else { throw Self.closed }
+    guard try file.version().text == version else { throw .fileChanged }
+    return DeviceVideoPiece(data: data, offset: offset, size: info.size, version: version)
+  }
+
+  private static func refusesPieces(_ error: RemoteFileError) -> Bool {
+    error == .fileChanged || [.badRequest, .tooLarge].contains(error.code)
   }
 
   /// Only what the message says decides here. Whether the place may be opened is another question.

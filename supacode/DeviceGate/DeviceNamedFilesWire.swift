@@ -20,6 +20,10 @@ nonisolated struct DeviceNamedFilesRequest: Codable, Equatable, Sendable {
   var below: String?
   var showHidden: Bool?
   var maxBytes: Int64?
+  /// Set for a piece of a video, which starts here.
+  var offset: Int64?
+  /// The version of the file the pieces before were of.
+  var version: String?
 
   private enum CodingKeys: String, CodingKey {
     case id
@@ -30,6 +34,8 @@ nonisolated struct DeviceNamedFilesRequest: Codable, Equatable, Sendable {
     case below
     case showHidden
     case maxBytes
+    case offset
+    case version
   }
 
   static func hello(id: Int) -> Self { Self(id: id, operation: .hello) }
@@ -45,6 +51,15 @@ nonisolated struct DeviceNamedFilesRequest: Codable, Equatable, Sendable {
   static func read(id: Int, _ file: DeviceNamedFile, maxBytes: Int64) -> Self {
     var request = Self(id: id, .read, file)
     request.maxBytes = maxBytes
+    return request
+  }
+
+  static func piece(
+    id: Int, _ file: DeviceNamedFile, from offset: Int64, maxBytes: Int64, of version: String?
+  ) -> Self {
+    var request = Self.read(id: id, file, maxBytes: maxBytes)
+    request.offset = offset
+    request.version = version
     return request
   }
 
