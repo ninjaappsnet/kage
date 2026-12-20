@@ -210,6 +210,10 @@ nonisolated struct DevSandboxHomeTests {
     #expect(FileManager.default.fileExists(atPath: "\(home)/.zshrc"))
   }
 
+  private static func waiting(for path: String) -> String {
+    "for _ in $(seq 1 300); do [ -f \"\(path)\" ] && exit 0; sleep 0.1; done; echo \"no \(path)\" >&2; exit 1"
+  }
+
   private static func writeTool(_ name: String, _ body: String, in directory: URL) throws {
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     let tool = directory.appending(path: name)
@@ -332,12 +336,15 @@ extension DevSandboxHomeTests {
     }
 
     func start(_ executable: String, whenAskedToQuit answer: String) async throws {
-      let loop = "trap '\(answer)' TERM; while [ -d '\(sandbox.base.path)' ]; do sleep 0.1; done"
+      let ready = tools.appending(path: "ready").path
+      let loop = "trap '\(answer)' TERM; : > '\(ready)'-$$; while [ -d '\(sandbox.base.path)' ]; do sleep 0.1; done"
       try writeTool("stand-in", loop.replacing("'\(answer)'", with: "\"\(answer)\""), in: tools)
       _ = try await output(
         of: "/bin/sh",
         [
-          "-c", "'\(tools.path)/stand-in' >/dev/null 2>&1 </dev/null & echo \"$! $1\" >> '\(processes.path)'",
+          "-c",
+          "'\(tools.path)/stand-in' >/dev/null 2>&1 </dev/null & echo \"$! $1\" >> '\(processes.path)'; "
+            + waiting(for: "\(ready)-$!"),
           "sh", executable,
         ], environment: ["PATH": "/usr/bin:/bin"])
     }
@@ -367,7 +374,7 @@ extension DevSandboxHomeTests {
 
     _ = try await mac.run("quit")
     _ = try await Self.output(
-      of: "/bin/sh", ["-c", "until [ -f '\(lastWrite)' ]; do sleep 0.1; done"], environment: ["PATH": "/usr/bin:/bin"])
+      of: "/bin/sh", ["-c", Self.waiting(for: lastWrite)], environment: ["PATH": "/usr/bin:/bin"])
 
     #expect(try await mac.running() == [Self.installedKage])
     #expect(!FileManager.default.fileExists(atPath: preferences))
