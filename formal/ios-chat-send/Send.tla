@@ -21,8 +21,9 @@
    Mac) happens only while no message is half typed.
    The constants in Guards name the checks the design rests on; Send.cfg has them all.
    Extras adds what needs a small configuration of its own: "lags", a screen that shows the prompt as it was
-   (Drawing.cfg), "types", a person who types at the Mac while a message goes in (Typing.cfg), and "two", a
-   draft that stands while another one is set aside (Drafts.cfg). *)
+   (Drawing.cfg, and Late.cfg with two messages), "types", a person who types at the Mac while a message goes
+   in (Typing.cfg), "two", a draft that stands while another one is set aside (Drafts.cfg, Late.cfg), and
+   "dies", a gate that ends at any moment without a word (Late.cfg). *)
 EXTENDS Naturals, Sequences, FiniteSets
 
 CONSTANTS Messages, Parts, MaxChannels, MaxPrompts, MaxMoves, MaxClaudes, Guards, Extras
@@ -37,12 +38,14 @@ VARIABLES
   box,       \* what stands in Claude's prompt: parts of messages, or a draft written at the Mac
   stash,     \* what Ctrl+S has set aside
   drawn,     \* what the screen shows: the prompt, and whether something is set aside
+  coming,    \* what it will show after that, in order: what the prompt has been since
   line,      \* parts standing on the shell's line
   ran,       \* the shell ran a part of a message
   queued,    \* what Claude was given and has not put into a conversation
   rows,      \* per conversation: the person's messages in its file, 0 for other text
   keys,      \* written to the terminal and not taken yet, in order
   loop,      \* per channel: where the gate is
+  used,      \* the last of the four marks that any gate left at the end of the prompt, kept between messages
   written,   \* per message: how often its first part was written
   asked,     \* per channel: messages on the way to the gate
   answer,    \* per channel: the answer on its way to the app
@@ -55,8 +58,8 @@ VARIABLES
   viewed,    \* the conversation on screen
   seen       \* per conversation: rows the app has
 
-vars == <<has, claude, current, moves, prompt, prompts, box, stash, drawn, line, ran, queued, rows, keys,
-          loop, written, asked, answer, channel, opened, left, state, text, home, viewed, seen>>
+vars == <<has, claude, current, moves, prompt, prompts, box, stash, drawn, coming, line, ran, queued, rows, keys,
+          loop, used, written, asked, answer, channel, opened, left, state, text, home, viewed, seen>>
 Terminal == <<has, claude, current, moves, prompt, prompts, box, stash, line, ran, queued, rows>>
 App == <<channel, opened, left, state, text, home, viewed, seen>>
 
@@ -64,10 +67,22 @@ Channels == 1..MaxChannels
 Conversations == {1, 2}
 Draft == <<0, 0>>
 NoPrompt == [stage |-> "none", reported |-> FALSE]
-Idle == [at |-> "idle", m |-> 0, part |-> 0, again |-> FALSE, claude |-> 0, known |-> {}]
+NoKeys == [backs |-> 0, sets |-> FALSE, mark |-> 0]
+Idle == [at |-> "idle", m |-> 0, part |-> 0, own |-> <<>>, base |-> <<>>, key |-> NoKeys, claude |-> 0, known |-> {}]
 Has(guard) == guard \in Guards
 Words(m, parts) == [p \in 1..parts |-> <<m, p>>]
 Whole(m) == Words(m, Parts)
+
+(* A mark is one of four letters, and every message uses the same four. Words and a draft can end in one of them too:
+   here the last part of a message ends in the first, a draft in the second. *)
+Letters == 1..4
+Mark(e) == <<0, e>>
+IsMark(x) == x[1] = 0 /\ x[2] \in Letters
+EndOf(b) ==
+  IF b = <<>> THEN 0
+  ELSE LET x == b[Len(b)] IN CASE x[1] = 0 -> IF x = Draft THEN 2 ELSE x[2] [] x[2] = Parts -> 1 [] OTHER -> 0
+Without(b, n) == SubSeq(b, 1, IF Len(b) > n THEN Len(b) - n ELSE 0)
+EndsInMarks(b, n) == \A i \in 1..Len(b) : i > Len(b) - n => IsMark(b[i])
 
 Init ==
   /\ has = "claude" /\ claude = 1 /\ current = 1 /\ moves = 0
@@ -75,19 +90,17 @@ Init ==
   /\ \E standing, aside \in {<<>>, <<Draft>>} :
        /\ standing = <<>> \/ aside = <<>> \/ "two" \in Extras
        /\ box = standing /\ stash = aside /\ drawn = [box |-> standing, aside |-> aside # <<>>]
-  /\ line = {} /\ ran = FALSE
+  /\ coming = <<>> /\ line = {} /\ ran = FALSE
   /\ queued = <<>> /\ rows = [c \in Conversations |-> <<>>] /\ keys = <<>>
-  /\ loop = [c \in Channels |-> Idle] /\ written = [m \in Messages |-> 0]
+  /\ loop = [c \in Channels |-> Idle] /\ used = 0 /\ written = [m \in Messages |-> 0]
   /\ asked = [c \in Channels |-> <<>>] /\ answer = [c \in Channels |-> "none"]
   /\ channel = 0 /\ opened = 0 /\ left = FALSE
   /\ state = [m \in Messages |-> "none"] /\ text = [m \in Messages |-> m] /\ home = [m \in Messages |-> 0]
   /\ viewed = 1 /\ seen = [c \in Conversations |-> 0]
 
-\* Part 0 holds no words: the keys that set a draft aside, and one character, the mark.
-First == 0
 Typing == {c \in Channels : loop[c].at # "idle"}
 \* A person is slower than the gate, which looks again within milliseconds once it has begun to type.
-NothingHalfTyped == keys = <<>> /\ \A c \in Channels : loop[c].at = "idle" \/ (loop[c].at = "look" /\ loop[c].part = First)
+NothingHalfTyped == keys = <<>> /\ \A c \in Channels : loop[c].at = "idle" \/ (loop[c].at = "look" /\ loop[c].part = 0 /\ loop[c].own = <<>>)
 
 (* Claude, the shell and the person at the Mac *)
 
@@ -162,19 +175,13 @@ PersonTypes ==
 Environment ==
   /\ \/ Reports \/ RunsWithoutAsking \/ Opens \/ FileSaysWaiting \/ PersonAnswers
      \/ Moves \/ PutsIntoConversation \/ Ends \/ Starts \/ Stops \/ PersonSends \/ PersonTypes
-  /\ UNCHANGED <<keys, loop, written, asked, answer, App>>
+  /\ UNCHANGED <<keys, loop, used, written, asked, answer, App>>
 
 \* Ctrl+S sets aside what stands in the prompt; in an empty prompt it brings back what was set aside.
 Toggled(b) == IF b # <<>> THEN [box |-> <<>>, stash |-> b] ELSE [box |-> stash, stash |-> <<>>]
 
-\* The second mark is another character than the first, so an old screen can't pass for a new one.
-Mark(m, again) == <<m, IF again THEN Parts + 2 ELSE 0>>
-Marked(b, m, again) == b # <<>> /\ b[Len(b)] = Mark(m, again)
-\* A mark that an earlier message left behind and nothing else.
-LeftBehind(b) == Len(b) = 1 /\ b[1][1] # 0 /\ b[1][2] \in {0, Parts + 2}
-\* The Backspace before the keys and before the first words takes the mark away.
-Unmarked(b, m) == IF Marked(b, m, FALSE) \/ Marked(b, m, TRUE) \/ LeftBehind(b) THEN SubSeq(b, 1, Len(b) - 1) ELSE b
-
+(* What one write does, in this order: Backspaces, Ctrl+S, the mark, or a part of the message behind them. Part 0 holds
+   no words. *)
 Takes ==
   /\ keys # <<>> /\ keys' = Tail(keys)
   /\ LET key == Head(keys) IN
@@ -186,17 +193,19 @@ Takes ==
               /\ prompt' = IF key.part > Parts THEN NoPrompt ELSE prompt
               /\ UNCHANGED <<line, ran, box, stash, queued>>
          [] has = "claude" /\ prompt.stage \in {"none", "reported"} /\ key.part = 0 ->
-              /\ LET toggled == Toggled(Unmarked(box, key.m)) IN
-                   box' = Append(toggled.box, Mark(key.m, key.again)) /\ stash' = toggled.stash
+              /\ LET kept == Without(box, key.backs)
+                     toggled == IF key.sets THEN Toggled(kept) ELSE [box |-> kept, stash |-> stash] IN
+                   /\ box' = IF key.mark = 0 THEN toggled.box ELSE Append(toggled.box, Mark(key.mark))
+                   /\ stash' = toggled.stash
               /\ UNCHANGED <<prompt, line, ran, queued>>
          [] has = "claude" /\ prompt.stage \in {"none", "reported"} /\ key.part \in 1..Parts ->
-              /\ box' = Append(IF key.part = 1 THEN Unmarked(box, key.m) ELSE box, <<key.m, key.part>>)
+              /\ box' = Append(Without(box, key.backs), <<key.m, key.part>>)
               /\ UNCHANGED <<stash, prompt, line, ran, queued>>
          [] has = "claude" /\ prompt.stage \in {"none", "reported"} /\ key.part > Parts ->
               /\ IF box = <<>> THEN UNCHANGED <<box, stash, queued>>
                  ELSE queued' = Append(queued, Given(box)) /\ Returns
               /\ UNCHANGED <<prompt, line, ran>>
-  /\ UNCHANGED <<has, claude, current, moves, prompts, rows, loop, written, asked, answer, App>>
+  /\ UNCHANGED <<has, claude, current, moves, prompts, rows, loop, used, written, asked, answer, App>>
 
 (* The gate *)
 
@@ -209,21 +218,27 @@ Signs(c, m) ==
   \cup (IF current # home[m] THEN {"elsewhere"} ELSE {})
 Unsaid == IF prompt.stage = "open" /\ ~prompt.reported THEN {"unsaid"} ELSE {}
 
+Now == [box |-> box, aside |-> stash # <<>>]
+
 \* Known keeps what spoke against a write at the gate's last step before it; "early" is a prompt that
-\* was open when the text before that write had been taken.
-Step(c, at, part, again) ==
-  LET other == IF part > 1 /\ box # Words(loop[c].m, part - 1) THEN {"other"} ELSE {}
-      early == IF prompt.stage = "open" /\ (at = "look" \/ "early" \in loop[c].known) THEN {"early"} ELSE {} IN
-  loop' = [loop EXCEPT ![c].at = at, ![c].part = part, ![c].again = again, ![c].known = Signs(c, loop[c].m) \cup Unsaid \cup early \cup (IF at = "write" THEN other ELSE {})]
+\* was open when the text before that write had been taken, "old" a screen that is older than a key written before
+\* the gate's last mark.
+Known(c, at) ==
+  LET part == loop[c].part
+      other == IF part > 0 /\ box # Words(loop[c].m, part) THEN {"other"} ELSE {}
+      early == IF prompt.stage = "open" /\ (at = "look" \/ "early" \in loop[c].known) THEN {"early"} ELSE {}
+      withoutTheMark == IF part = 0 /\ loop[c].own # <<>> THEN {[Now EXCEPT !.box = Without(@, 1)]} ELSE {}
+      old == IF drawn \in {Now} \cup withoutTheMark THEN {} ELSE {"old"} IN
+  Signs(c, loop[c].m) \cup Unsaid \cup early \cup (IF at = "write" THEN other \cup old ELSE {})
 
 Begins(c) ==
   /\ loop[c].at = "idle" /\ asked[c] # <<>>
   /\ Has("oneAtATime") => Typing = {}
   /\ LET m == Head(asked[c]) IN
        IF Has("ids") /\ loop[c].m = m THEN UNCHANGED loop
-       ELSE loop' = [loop EXCEPT ![c] = [at |-> "look", m |-> m, part |-> First, again |-> FALSE, claude |-> claude, known |-> {}]]
+       ELSE loop' = [loop EXCEPT ![c] = [Idle EXCEPT !.at = "look", !.m = m, !.claude = claude]]
   /\ asked' = [asked EXCEPT ![c] = Tail(@)]
-  /\ UNCHANGED <<Terminal, keys, written, answer, App>>
+  /\ UNCHANGED <<Terminal, keys, used, written, answer, App>>
 
 Ended(c, said) ==
   /\ loop' = [loop EXCEPT ![c] = [Idle EXCEPT !.m = loop[c].m]]
@@ -231,81 +246,125 @@ Ended(c, said) ==
 
 Calm == ~left /\ prompts = 0 /\ moves = 0 /\ claude = 1 /\ has = "claude"
 
-\* What the screen shows of Claude's prompt. The mark at its end says that the screen is later than the keys:
-\* alone it stands in a clear prompt, behind other text in one that the keys brought back. After that, and before
-\* the Return, the prompt has to hold what was typed so far and nothing else. Claude keeps one draft set aside, so
-\* the keys would lose it when another one stands in the prompt; then none are written.
-Shows(m, part, again) ==
-  CASE part = First /\ ~again /\ Has("oneDraft") -> IF Unmarked(drawn.box, m) # <<>> /\ drawn.aside THEN "two" ELSE "clear"
-    [] part = 1 /\ Has("screen") /\ Has("mark") ->
-         IF drawn.box = <<Mark(m, again)>> THEN "clear"
-         ELSE IF ~Marked(drawn.box, m, again) THEN "unknown"
-         ELSE IF drawn.aside /\ Has("oneDraft") THEN "two" ELSE "foreign"
-    [] part = 1 /\ Has("screen") -> IF Unmarked(drawn.box, m) = <<>> THEN "clear" ELSE "foreign"
-    [] part > 1 /\ Has("screenLater") -> IF drawn.box = Words(m, part - 1) THEN "clear" ELSE "unknown"
-    [] OTHER -> "clear"
+(* What the screen says about the next write. The first key of a message is a mark alone, because the screen it is
+   chosen from can be older than the keys an earlier message left: a mark destroys nothing. When the prompt is what it
+   was then (base) and the mark, the screen is later than every key before that mark, given that the last mark any gate
+   left there was another one. A prompt that ends in the mark but is not what it was shows that the first screen was
+   old: one more mark, from there. Only then come keys that can destroy something, and they begin with a Backspace for
+   each of these marks (own). Claude keeps one draft set aside, so Ctrl+S would lose it when another one stands in the
+   prompt: then the marks are taken back and nothing is typed. *)
+Following(e) == (e % 4) + 1
+NextMark ==
+  LET next == IF Has("rotates") THEN Following(used) ELSE 1 IN IF next = EndOf(drawn.box) THEN Following(next) ELSE next
 
-NoWordsYet(part) == part <= 1
+LoneMark(b) == Len(b) = 1 /\ IsMark(b[1])
+Writing(backs, sets, mark) == [says |-> "write", key |-> [backs |-> backs, sets |-> sets, mark |-> mark]]
+FirstWords(backs) == [says |-> "words", key |-> [NoKeys EXCEPT !.backs = backs]]
+Wait == [says |-> "again", key |-> NoKeys]
+TwoDrafts(b) == b # <<>> /\ drawn.aside /\ Has("oneDraft")
+
+FirstKeys ==
+  IF TwoDrafts(drawn.box) /\ ~LoneMark(drawn.box) THEN Wait
+  ELSE IF Has("markFirst") THEN Writing(0, FALSE, NextMark)
+  ELSE Writing(IF TwoDrafts(drawn.box) THEN 1 ELSE 0, TRUE, NextMark)
+
+AfterAMark(own, base) ==
+  LET mark == own[Len(own)]
+      isLater == drawn.box = Append(base, Mark(mark))
+      stands == Without(drawn.box, Len(own)) IN
+  IF ~Has("screen") THEN FirstWords(Len(own))
+  ELSE IF ~isLater /\ Has("mark") THEN
+    IF EndOf(drawn.box) = mark /\ Len(own) < 4 THEN Writing(0, FALSE, NextMark) ELSE Wait
+  ELSE IF stands = <<>> THEN FirstWords(Len(own))
+  ELSE IF ~TwoDrafts(stands) THEN Writing(Len(own), TRUE, NextMark)
+  ELSE IF LoneMark(stands) THEN Writing(Len(own) + 1, FALSE, NextMark)
+  ELSE Writing(Len(own), FALSE, 0)
+
+\* After the first words, and before the Return, the prompt has to hold what was typed so far and nothing else.
+AfterWords(c) ==
+  IF ~Has("screenLater") \/ drawn.box = Words(loop[c].m, loop[c].part) THEN [says |-> "words", key |-> NoKeys] ELSE Wait
+
+TakesBack(c) == loop[c].own # <<>> /\ loop[c].key.mark = 0
+Chosen(c) ==
+  IF loop[c].part > 0 THEN AfterWords(c)
+  ELSE IF loop[c].own = <<>> THEN FirstKeys
+  ELSE AfterAMark(loop[c].own, loop[c].base)
 
 \* The gate reads the screen again until its time is up, and a Claude that does nothing else has drawn by then.
-Now == [box |-> box, aside |-> stash # <<>>]
-DrawnInTime == drawn = Now \/ ~Calm
+DrawnInTime == coming = <<>> \/ ~Calm
 
 Looks(c) ==
   LET m == loop[c].m
       part == loop[c].part
-      last == part > Parts
+      last == part = Parts
+      begins == part = 0 /\ loop[c].own = <<>>
       heeded == (IF Has("waiting") THEN {"waiting"} ELSE {})
         \cup (IF Has("tools") THEN {"tool"} ELSE {})
         \cup (IF Has("foreground") /\ (Has("foregroundAtTheEnd") \/ ~last) THEN {"background"} ELSE {})
         \cup (IF Has("sameClaude") THEN {"gone"} ELSE {})
         \cup (IF Has("conversation") THEN {"elsewhere"} ELSE {})
       against == Signs(c, m) \cap heeded
-      shows == Shows(m, part, loop[c].again)
-      skips == \/ ~Has("lookAgain") /\ part > First
+      next == Chosen(c)
+      addsAMark == next.key.mark # 0 /\ next.key.backs = 0 /\ ~next.key.sets
+      skips == \/ ~Has("lookAgain") /\ ~begins
                \/ ~Has("lookAfterText") /\ last
   IN
   /\ loop[c].at = "look"
-  /\ part = First /\ Has("emptied") => keys = <<>>
-  /\ \/ /\ (against = {} /\ shows = "clear") \/ skips
-        /\ IF skips THEN loop' = [loop EXCEPT ![c].at = "write"] ELSE Step(c, "write", part, loop[c].again)
-        /\ UNCHANGED answer
-     \/ /\ against = {} /\ ~skips /\ shows = "foreign" /\ ~loop[c].again
-        /\ Step(c, "write", First, TRUE)
+  /\ begins /\ Has("emptied") => keys = <<>>
+  /\ \/ /\ (~TakesBack(c) /\ against = {}) \/ skips
+        /\ next.says # "again"
+        /\ loop' = [loop EXCEPT ![c].at = "write", ![c].key = next.key, 
+                               ![c].own = IF next.says = "words" THEN <<>> ELSE IF next.key.mark = 0 THEN @
+                                          ELSE IF addsAMark THEN Append(@, next.key.mark) ELSE <<next.key.mark>>,
+                               ![c].base = IF addsAMark THEN drawn.box ELSE <<>>,
+                               ![c].known = IF skips THEN @ ELSE Known(c, "write")]
         /\ UNCHANGED answer
      \/ /\ ~skips
-        /\ against # {} \/ shows = "two" \/ (shows = "unknown" /\ DrawnInTime) \/ (shows = "foreign" /\ loop[c].again)
-        /\ Ended(c, IF NoWordsYet(part) THEN "notTyped" ELSE "stands")
-  /\ UNCHANGED <<Terminal, keys, written, asked, App>>
+        /\ against # {} \/ TakesBack(c) \/ (next.says = "again" /\ DrawnInTime)
+        /\ Ended(c, IF part = 0 THEN "notTyped" ELSE "stands")
+  /\ UNCHANGED <<Terminal, keys, used, written, asked, App>>
 
+\* A mark or what takes marks away, else the next part of the message or the Return.
 Writes(c) ==
   LET m == loop[c].m
-      part == loop[c].part IN
+      key == loop[c].key
+      words == loop[c].own = <<>>
+      part == IF words THEN loop[c].part + 1 ELSE 0
+      leaves == IF words THEN EndOf(<<<<m, part>>>>) ELSE key.mark IN
   /\ loop[c].at = "write"
-  /\ keys' = Append(keys, [m |-> m, part |-> part, again |-> loop[c].again, known |-> loop[c].known])
+  /\ keys' = Append(keys, [m |-> m, part |-> part, backs |-> key.backs, sets |-> key.sets, mark |-> key.mark, known |-> loop[c].known])
   /\ written' = [written EXCEPT ![m] = IF part = 1 THEN @ + 1 ELSE @]
+  /\ used' = IF Has("rotates") /\ part <= Parts /\ leaves # 0 THEN leaves ELSE used
   /\ IF part > Parts THEN Ended(c, "returned")
-     ELSE loop' = [loop EXCEPT ![c].at = "taking", ![c].part = part + 1] /\ UNCHANGED answer
+     ELSE /\ loop' = [loop EXCEPT ![c].at = "taking", ![c].part = part]
+          /\ UNCHANGED answer
   /\ UNCHANGED <<Terminal, asked, App>>
 
 AllTaken(c) ==
   /\ loop[c].at = "taking" /\ (keys = <<>> \/ ~Has("taken")) /\ (prompt.stage # "open" \/ ~Has("settles"))
-  /\ Step(c, "look", loop[c].part, loop[c].again)
-  /\ UNCHANGED <<Terminal, keys, written, asked, answer, App>>
+  /\ loop' = [loop EXCEPT ![c].at = "look", ![c].known = Known(c, "look")]
+  /\ UNCHANGED <<Terminal, keys, used, written, asked, answer, App>>
 
 \* What an earlier message wrote is still on its way when the time is up: nothing is written behind it.
 WaitsInVain(c) ==
-  /\ loop[c].at = "look" /\ loop[c].part = First /\ keys # <<>> /\ Has("emptied") /\ ~Calm
+  /\ loop[c].at = "look" /\ loop[c].part = 0 /\ loop[c].own = <<>> /\ keys # <<>> /\ Has("emptied") /\ ~Calm
   /\ Ended(c, "notTyped")
-  /\ UNCHANGED <<Terminal, keys, written, asked, App>>
+  /\ UNCHANGED <<Terminal, keys, used, written, asked, App>>
 
 \* Nobody takes the keys in time. They stay where they are and may be taken later.
 StopsWaiting(c) ==
   /\ loop[c].at = "taking" /\ keys # <<>> /\ ~Calm
-  /\ Ended(c, IF NoWordsYet(loop[c].part) THEN "notTyped" ELSE "stands")
-  /\ UNCHANGED <<Terminal, keys, written, asked, App>>
+  /\ Ended(c, IF loop[c].part = 0 THEN "notTyped" ELSE "stands")
+  /\ UNCHANGED <<Terminal, keys, used, written, asked, App>>
 
-Gate == \E c \in Channels : Begins(c) \/ Looks(c) \/ Writes(c) \/ AllTaken(c) \/ StopsWaiting(c) \/ WaitsInVain(c)
+\* The gate's process ends with its connection, at any step and without an answer.
+Dies(c) ==
+  /\ "dies" \in Extras /\ loop[c].at # "idle" /\ ~Calm /\ Ended(c, "none")
+  /\ UNCHANGED <<Terminal, keys, used, written, asked, App>>
+
+Gate ==
+  \E c \in Channels :
+    Begins(c) \/ Looks(c) \/ Writes(c) \/ AllTaken(c) \/ StopsWaiting(c) \/ WaitsInVain(c) \/ Dies(c)
 
 (* The app *)
 
@@ -327,7 +386,7 @@ Sends ==
             CASE n = m -> IF ~Has("newerOnly") /\ Holds(viewed, t) # {} THEN "shown" ELSE "waiting"
               [] n = old -> "replaced"
               [] OTHER -> state[n]]
-  /\ UNCHANGED <<Terminal, keys, loop, written, asked, answer, channel, opened, left, viewed, seen>>
+  /\ UNCHANGED <<Terminal, keys, loop, used, written, asked, answer, channel, opened, left, viewed, seen>>
 
 \* Typing is unlocked and its connection is there: the message goes out on a channel of its own.
 GoesOut ==
@@ -335,7 +394,7 @@ GoesOut ==
   /\ \E m \in Messages :
        /\ state[m] = "waiting" /\ state' = [state EXCEPT ![m] = "sending"]
        /\ asked' = [asked EXCEPT ![opened + 1] = IF Has("sendsOnce") THEN <<m>> ELSE <<m, m>>]
-  /\ UNCHANGED <<Terminal, keys, loop, written, answer, left, text, home, viewed, seen>>
+  /\ UNCHANGED <<Terminal, keys, loop, used, written, answer, left, text, home, viewed, seen>>
 
 \* Face ID was refused, the app locked, the Mac can't be reached or takes no messages from this device; or the
 \* channel was refused or lost before the app handed it the message.
@@ -346,7 +405,7 @@ HeldBack ==
        /\ \/ state[m] = "waiting" /\ UNCHANGED <<channel, asked>>
           \/ /\ state[m] = "sending" /\ channel # 0 /\ asked[channel] # <<>> /\ loop[channel].m = 0
              /\ channel' = 0 /\ asked' = [asked EXCEPT ![channel] = <<>>]
-  /\ UNCHANGED <<Terminal, keys, loop, written, answer, opened, text, home, viewed, seen>>
+  /\ UNCHANGED <<Terminal, keys, loop, used, written, answer, opened, text, home, viewed, seen>>
 
 \* The answer ends the channel.
 Hears ==
@@ -355,13 +414,13 @@ Hears ==
   /\ LET m == loop[channel].m IN
        state' = [state EXCEPT ![m] =
          IF @ # "sending" /\ Has("firstOutcome") THEN @ ELSE IF answer[channel] = "notTyped" THEN "back" ELSE answer[channel]]
-  /\ UNCHANGED <<Terminal, keys, loop, written, asked, opened, left, text, home, viewed, seen>>
+  /\ UNCHANGED <<Terminal, keys, loop, used, written, asked, opened, left, text, home, viewed, seen>>
 
 Leaves ==
   /\ channel # 0 /\ channel' = 0 /\ answer' = [answer EXCEPT ![channel] = "none"] /\ left' = TRUE
   /\ state' = [m \in Messages |->
        IF state[m] = "sending" THEN IF Has("noRetry") THEN "unknown" ELSE "waiting" ELSE state[m]]
-  /\ UNCHANGED <<Terminal, keys, loop, written, asked, opened, text, home, viewed, seen>>
+  /\ UNCHANGED <<Terminal, keys, loop, used, written, asked, opened, text, home, viewed, seen>>
 
 \* A row goes to the oldest message with its text that is still open, so an unknown one or one the person
 \* sent from the terminal becomes "shown" too.
@@ -371,25 +430,30 @@ SeesRow ==
          fits == {m \in Messages : row # 0 /\ state[m] \in Open /\ home[m] = viewed /\ text[m] = text[row]}
          takes == IF Has("onceEach") THEN {m \in fits : \A n \in fits : m <= n} ELSE fits IN
        state' = [m \in Messages |-> IF m \in takes THEN "shown" ELSE state[m]]
-  /\ UNCHANGED <<Terminal, keys, loop, written, asked, answer, channel, opened, left, text, home, viewed>>
+  /\ UNCHANGED <<Terminal, keys, loop, used, written, asked, answer, channel, opened, left, text, home, viewed>>
 
 Follows ==
   /\ viewed # current /\ viewed' = current
-  /\ UNCHANGED <<Terminal, keys, loop, written, asked, answer, channel, opened, left, state, text, home, seen>>
+  /\ UNCHANGED <<Terminal, keys, loop, used, written, asked, answer, channel, opened, left, state, text, home, seen>>
 
 \* The Return was written but the conversation doesn't show the message: after a while the app says that it may have
 \* arrived. Nothing it can see rules a late row out, so this can come at any time; the row still counts then.
 GivesUp ==
   /\ \E m \in Messages : state[m] = "returned" /\ state' = [state EXCEPT ![m] = "unknown"]
-  /\ UNCHANGED <<Terminal, keys, loop, written, asked, answer, channel, opened, left, text, home, viewed, seen>>
+  /\ UNCHANGED <<Terminal, keys, loop, used, written, asked, answer, channel, opened, left, text, home, viewed, seen>>
 
 Device == Sends \/ GoesOut \/ HeldBack \/ Hears \/ Leaves \/ SeesRow \/ Follows \/ GivesUp
 
-Draws == drawn # Now /\ drawn' = Now /\ UNCHANGED <<Terminal, keys, loop, written, asked, answer, App>>
+\* A late screen shows one state of the prompt after the other, and may leave some out.
+Draws ==
+  /\ \E i \in DOMAIN coming : drawn' = coming[i] /\ coming' = SubSeq(coming, i + 1, Len(coming))
+  /\ UNCHANGED <<Terminal, keys, loop, used, written, asked, answer, App>>
 
 Next ==
   \/ /\ Environment \/ Takes \/ Gate \/ Device
-     /\ drawn' = IF "lags" \in Extras THEN drawn ELSE Now'
+     /\ IF "lags" \in Extras
+        THEN drawn' = drawn /\ coming' = IF Now' = Now THEN coming ELSE Append(coming, Now')
+        ELSE drawn' = Now' /\ coming' = coming
   \/ Draws
 Spec == Init /\ [][Next]_vars
 
@@ -414,17 +478,25 @@ ReturnOnlyMeetsWhatOpenedAfterTheLastLook ==
   \A i \in DOMAIN keys : Returning(keys[i]) => "unsaid" \notin keys[i].known
 
 \* Harm: words land in a shell, in a prompt or in another conversation though the Mac could have known.
-NothingIsTypedAgainstASign == \A i \in DOMAIN keys : keys[i].known \subseteq {"unsaid"}
+NothingIsTypedAgainstASign == \A i \in DOMAIN keys : keys[i].known \subseteq {"unsaid", "old"}
 
 \* Harm: Claude reads two messages, or a draft from the Mac and a message, as one.
 NothingJoinsAMessage ==
   (keys # <<>> /\ Returning(Head(keys)) /\ has = "claude" /\ prompt.stage \in {"none", "reported"})
     => box = Whole(Head(keys).m)
 
+TakenByThePrompt == keys # <<>> /\ has = "claude" /\ prompt.stage \in {"none", "reported"}
+
 \* Harm: the person at the Mac loses a draft that they had set aside.
-NoDraftIsLost ==
-  (keys # <<>> /\ Head(keys).part = First /\ has = "claude" /\ prompt.stage \in {"none", "reported"})
-    => Unmarked(box, Head(keys).m) = <<>> \/ stash = <<>>
+NoDraftIsLost == TakenByThePrompt /\ Head(keys).sets => Without(box, Head(keys).backs) = <<>> \/ stash = <<>>
+
+\* Harm: a Backspace takes a letter of a draft, or of a message that stands there.
+OnlyMarksAreTakenAway == TakenByThePrompt => EndsInMarks(box, Head(keys).backs)
+
+\* Harm: a draft is lost or cut short because the screen was older than the keys an earlier message left. Every key
+\* but a mark alone is chosen from a screen that is later than all keys written before the gate's last mark.
+NothingIsDecidedOnAnOldScreen ==
+  \A i \in DOMAIN keys : keys[i].part > 0 \/ keys[i].backs > 0 \/ keys[i].sets => "old" \notin keys[i].known
 
 \* Harm: the app says a message arrived that is not in the conversation.
 ShownIsInTheConversation ==
@@ -439,7 +511,7 @@ AnOutcomeStays ==
   [][\A m \in Messages : state[m] \in {"shown", "back"} => state'[m] = state[m]]_vars
 
 AtRest ==
-  /\ keys = <<>> /\ queued = <<>> /\ drawn = Now /\ ~ENABLED Gate /\ channel = 0 /\ OnTheWay = {}
+  /\ keys = <<>> /\ queued = <<>> /\ coming = <<>> /\ ~ENABLED Gate /\ channel = 0 /\ OnTheWay = {}
   /\ \A c \in Conversations : seen[c] = Len(rows[c])
 \* Harm: a message to a Claude that does nothing else never arrives, or never shows.
 ACalmClaudeGetsIt == Calm /\ AtRest => \A m \in Messages : state[m] \in {"none", "shown", "replaced"}
@@ -467,5 +539,9 @@ NoReturnIsTakenInAnotherConversation ==
 \* Claude holds the message in its queue while the conversation changes.
 NoMessageWaitsIntoAnotherConversation ==
   \A c \in Conversations : \A i \in DOMAIN rows[c] : rows[c][i] # 0 => home[rows[c][i]] = c
+
+(* Three messages whose gates end early, for the letter of the marks (Marks.cfg): only the keys before the first words,
+   and nothing is sent at the Mac meanwhile. *)
+OnlyTheFirstKeys == queued = <<>> /\ \A m \in Messages : written[m] = 0 /\ text[m] = m
 
 =============================================================================
