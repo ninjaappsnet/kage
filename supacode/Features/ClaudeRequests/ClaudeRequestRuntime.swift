@@ -1,6 +1,5 @@
 import Foundation
 
-/// Answers what Kage's hook (`kage host claude-request`) and the gate ask over the socket.
 @MainActor
 enum ClaudeRequestRuntime {
   static func respond(

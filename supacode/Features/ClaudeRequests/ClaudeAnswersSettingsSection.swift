@@ -1,7 +1,6 @@
 import Sharing
 import SwiftUI
 
-/// The switch of Settings → iPhone & iPad that lets paired devices answer Claude's questions.
 struct ClaudeAnswersSettingsSection: View {
   @Shared(.answersClaudeFromDevices) private var isOn
 

@@ -2,8 +2,6 @@ import Combine
 import Foundation
 import Sharing
 
-/// The questions of Claude that wait for an answer from a device, in memory only. A request is here exactly as long
-/// as its hook waits.
 @MainActor
 final class ClaudeRequests {
   static let shared = ClaudeRequests.followingTheSwitch()
@@ -46,7 +44,6 @@ final class ClaudeRequests {
 
   var mayAnswer: Bool { isOn() }
 
-  /// Keeps a hook's question until it is answered or its hook is gone. False when it isn't kept.
   func ask(id: UUID, tab: UUID, input: Data, from hook: ClaudeHookConnection) -> Bool {
     letGoOfWhatIsOver()
     guard isOn(), let content = ClaudeQuestions(input: input), !open.contains(where: { $0.request.id == id }),

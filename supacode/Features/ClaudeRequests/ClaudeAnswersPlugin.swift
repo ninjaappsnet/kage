@@ -2,12 +2,9 @@ import Foundation
 import Sharing
 
 nonisolated extension SharedKey where Self == AppStorageKey<Bool>.Default {
-  /// Settings → iPhone & iPad → Answer Claude from your devices.
   static var answersClaudeFromDevices: Self { Self[.appStorage("answersClaudeFromDevices"), default: false] }
 }
 
-/// The plugin folder that gives Claude Code Kage's hook. New terminals name it in an environment variable, so no
-/// settings file of Claude Code is ever written.
 nonisolated enum ClaudeAnswersPlugin {
   static let variable = "CLAUDE_CODE_PLUGIN_DIRS"
 
@@ -30,7 +27,6 @@ nonisolated enum ClaudeAnswersPlugin {
 }
 
 nonisolated extension [String: String] {
-  /// This environment of a new terminal, with Kage's plugin folder while the switch is on.
   func withClaudeAnswers(in worktree: Worktree?) -> Self {
     let added = ClaudeAnswersPlugin.variables(isLocal: worktree?.localWorkingDirectory != nil, over: self)
     return merging(added) { _, added in added }

@@ -24,7 +24,6 @@ nonisolated enum ClaudeQuestionSamples {
   }
 }
 
-/// A connection of a hook that isn't there: it says what Kage wrote into it.
 @MainActor
 final class FakeHookConnection {
   var isThere = true
@@ -45,7 +44,6 @@ nonisolated extension ClaudeRequestAnswer {
   }
 }
 
-/// A home with a Claude that waits, a running Kage and the sockets between them, all in a temporary folder.
 @MainActor
 final class ClaudeHookBench {
   nonisolated let folder: KageSocketFolder
@@ -139,7 +137,6 @@ final class ClaudeHookBench {
     return hook
   }
 
-  /// The newest request of the tab, once the next hook has reached Kage.
   func nextRequest(in tab: UUID = ClaudeQuestionSamples.tab) async -> ClaudeRequest? {
     for await _ in asked { return requests.list(tab: tab).last }
     return nil

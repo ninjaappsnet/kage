@@ -1,7 +1,6 @@
 import Darwin
 import Foundation
 
-/// The way back to one waiting hook.
 struct ClaudeHookConnection {
   var isThere: () -> Bool
   var answer: (ClaudeRequestAnswer) -> Void

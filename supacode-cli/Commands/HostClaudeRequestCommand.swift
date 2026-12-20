@@ -27,7 +27,6 @@ extension HostCommand {
   }
 }
 
-/// One question of Claude and the process that asks it.
 nonisolated struct ClaudeRequestHook {
   /// Ends before Claude Code's own time limit for the hook (86,400 s in hooks.json), which would be a failure.
   static let longest: Double = 85_800
@@ -84,7 +83,6 @@ nonisolated struct ClaudeRequestHook {
       ?? (environment["HOME"] ?? NSHomeDirectory()) + "/.claude"
   }
 
-  /// What Claude Code is told, once a device has answered.
   func answer() -> Data? {
     guard waitsForAnAnswer(), let kage = kageOfThisTerminal(), let reply = reply(of: kage),
       reply.request == id, let input = questions.answered(with: reply.choices),
@@ -110,8 +108,6 @@ nonisolated struct ClaudeRequestHook {
     return ClaudeState.of(claude, in: folder).map { !$0.isWaiting } ?? false
   }
 
-  /// A terminal outlives the Kage it was opened in, so the running ones are asked as well. Only the one that says the
-  /// terminal is its own is told the question.
   private func kageOfThisTerminal() -> String? {
     let given = environment[KageSocketChoice.socketPathVariable].flatMap { $0.isEmpty ? nil : $0 }
     let others = KageSocketChoice.isPathOnly(environment) ? [] : (try? SocketDiscovery.listAll()) ?? []
@@ -137,7 +133,6 @@ nonisolated struct ClaudeRequestHook {
   }
 }
 
-/// Asks one Kage something about Claude's questions. Never starts a Kage.
 nonisolated enum ClaudeRequestSocket {
   static func ask(
     _ query: ClaudeRequestQuery, at socket: String, _ params: [String: String], timeoutSeconds: Int

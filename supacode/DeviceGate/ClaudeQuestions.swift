@@ -1,6 +1,5 @@
 import Foundation
 
-/// One question of Claude, word for word as Claude Code handed it to Kage's hook.
 nonisolated struct ClaudeQuestion: Codable, Equatable, Sendable {
   nonisolated struct Option: Codable, Equatable, Sendable {
     var label: String
@@ -13,8 +12,6 @@ nonisolated struct ClaudeQuestion: Codable, Equatable, Sendable {
   var allowsSeveral: Bool
 }
 
-/// What a person chose for one question: options by their labels, words of their own, or both where several are
-/// allowed.
 nonisolated struct ClaudeChoice: Codable, Equatable, Sendable {
   static let longestOwn = 4_000
 
@@ -37,7 +34,6 @@ nonisolated struct ClaudeChoice: Codable, Equatable, Sendable {
   }
 }
 
-/// The input of Claude's question tool. A form Kage doesn't know, where something could stay unsaid, is none.
 nonisolated struct ClaudeQuestions: Equatable, Sendable {
   static let toolName = "AskUserQuestion"
   static let longestInput = 32 << 10
@@ -74,7 +70,6 @@ nonisolated struct ClaudeQuestions: Equatable, Sendable {
     self.input = input
   }
 
-  /// Claude's own input with one answer for every question, or nil when the choices don't fit the questions.
   func answered(with choices: [ClaudeChoice]) -> Data? {
     guard choices.count == questions.count, zip(choices, questions).allSatisfy({ $0.fits($1) }),
       var json = (try? JSONSerialization.jsonObject(with: input)) as? [String: Any]

@@ -47,7 +47,6 @@ extension ClaudeRequestTests {
     return (manager, store)
   }
 
-  /// What Kage answers to a command of its CLI.
   private static func ask(
     _ query: ClaudeRequestQuery, _ params: [String: String],
     _ kage: (manager: WorktreeTerminalManager, store: StoreOf<AppFeature>)
