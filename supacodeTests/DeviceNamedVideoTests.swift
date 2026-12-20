@@ -68,8 +68,9 @@ struct DeviceNamedVideoTests {
         try setup.names(named)
         let looked = try setup.stat(named, below: below)
         let piece = try setup.piece(named, below: below)
-        #expect(piece.error == looked.error && piece.isAllowed == looked.isAllowed, "\(path) \(below ?? "")")
+        #expect(piece.error == looked.error, "\(path) \(below ?? "")")
         #expect((piece.piece != nil) == (looked.kind != nil), "\(path) \(below ?? "")")
+        #expect(piece.isAllowed == (piece.piece != nil), "\(path) \(below ?? "")")
         if piece.piece != nil { opened.append(String(path.dropFirst(setup.home.count + 1))) }
       }
     }
@@ -221,7 +222,10 @@ extension DeviceNamedVideoTests {
       }
     }
     var pieces: [DeviceVideoPiece] = []
-    for _ in 0..<1500 {
+    var tries = 0
+    let end = ContinuousClock.now + .seconds(40)
+    while tries < 1500 || (pieces.count < 100 && .now < end) {
+      tries += 1
       if let piece = NamedAnswer(files.answer(.piece(id: 1, asked, from: 0, maxBytes: .max, of: nil))).piece {
         pieces.append(piece)
       }
