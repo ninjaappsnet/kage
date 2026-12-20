@@ -111,9 +111,7 @@ nonisolated struct ApplePushVerdict: Equatable, Sendable {
     ],
     403: ["Forbidden"], 404: ["BadPath"], 405: ["MethodNotAllowed"], 413: ["PayloadTooLarge"],
   ]
-  private static let endsRegistration: [Int: Set<String>] = [
-    400: ["BadDeviceToken", "DeviceTokenNotForTopic"], 410: ["ExpiredToken", "Unregistered"],
-  ]
+  private static let refusesTheToken: Set = ["BadDeviceToken", "DeviceTokenNotForTopic"]
 
   var answer: PushAnswer
   var key = ApplePushKeyVerdict.unknown
@@ -130,7 +128,7 @@ nonisolated struct ApplePushVerdict: Equatable, Sendable {
       (answer, refusal) = (.over, reason)
       return
     }
-    if Self.endsRegistration[reply.status]?.contains(reason) == true {
+    if reply.status == 410 || (reply.status == 400 && Self.refusesTheToken.contains(reason)) {
       (answer, key) = (.gone(reason: reason), .accepted)
       return
     }

@@ -245,8 +245,10 @@ struct PushPayloadTests {
       #expect(verdict(status, reason).refusal == (meaning == .ends ? reason : nil), "\(status) \(reason)")
       #expect(verdict(418, reason).answer == .later(nil), "\(reason)")
     }
-    for status in [400, 403, 404, 405, 410, 413, 418, 429, 500, 503] {
-      for reason in [nil, "SomethingNew", "badtopic", "<html>"] {
+    for reason in [nil, "SomethingNew", "badtopic", "<html>"] {
+      #expect(verdict(410, reason).answer == .gone(reason: reason ?? "410"), "410 \(reason ?? "-")")
+      #expect(verdict(410, reason).key == .accepted, "410 \(reason ?? "-")")
+      for status in [400, 403, 404, 405, 413, 418, 429, 500, 503] {
         #expect(verdict(status, reason).answer == .later(nil), "\(status) \(reason ?? "-")")
         #expect(verdict(status, reason).refusal == nil, "\(status) \(reason ?? "-")")
       }
