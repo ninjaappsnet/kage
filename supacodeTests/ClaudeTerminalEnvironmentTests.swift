@@ -2,13 +2,14 @@ import ComposableArchitecture
 import ConcurrencyExtras
 import Foundation
 import Sharing
+import SupacodeSettingsShared
 import Testing
 
 @testable import supacode
 
 @MainActor
 struct ClaudeTerminalEnvironmentTests {
-  nonisolated private static let folder = "/Applications/Kage.app/Contents/Resources/ClaudeAnswers"
+  nonisolated private static let folder = "/Users/someone/.kage/claude-answers"
 
   private static func variables(
     isOn: Bool = true, isLocal: Bool = true, folder: String? = folder, set: String? = nil
@@ -24,10 +25,10 @@ struct ClaudeTerminalEnvironmentTests {
       #expect(!isOn)
       #expect(ClaudeAnswersPlugin.variables(isLocal: true, over: [:]).isEmpty)
       $isOn.withLock { $0 = true }
-      let folder = Bundle.main.resourceURL?.appending(path: "ClaudeAnswers").path(percentEncoded: false)
+      let folder = SupacodePaths.baseDirectory.appending(path: "claude-answers").path(percentEncoded: false)
       #expect(
         ClaudeAnswersPlugin.variables(isLocal: true, over: ["CLAUDE_CODE_PLUGIN_DIRS": "/mine"])
-          == ["CLAUDE_CODE_PLUGIN_DIRS": "/mine:" + (folder ?? "")])
+          == ["CLAUDE_CODE_PLUGIN_DIRS": "/mine:" + folder])
     }
   }
 
@@ -49,7 +50,7 @@ struct ClaudeTerminalEnvironmentTests {
   }
 
   @Test func theFolderInTheAppAsksOnlyAboutQuestions() throws {
-    let folder = try #require(ClaudeAnswersPlugin.folder)
+    let folder = try TemporaryPlace.template.path(percentEncoded: false)
     let manifest = try Data(contentsOf: URL(filePath: folder).appending(path: ".claude-plugin/plugin.json"))
     #expect((try JSONSerialization.jsonObject(with: manifest) as? [String: Any])?["name"] as? String == "kage-answers")
     let file = try Data(contentsOf: URL(filePath: folder).appending(path: "hooks/hooks.json"))
@@ -66,7 +67,11 @@ struct ClaudeTerminalEnvironmentTests {
     let bench = try ClaudeHookBench()
     defer { bench.remove() }
     try bench.claudeAsks()
-    let hook = try Self.startCommand(in: try #require(ClaudeAnswersPlugin.folder), bench)
+    let place = try TemporaryPlace()
+    defer { place.remove() }
+    let folder = try place.folder()
+    try folder.follow(isOn: true)
+    let hook = try Self.startCommand(in: folder.root.path(percentEncoded: false), bench)
     defer { hook.stop() }
     let request = try #require(await bench.nextRequest())
     #expect(bench.requests.answer(.red(request.id), tab: ClaudeQuestionSamples.tab) == .sent)
@@ -77,9 +82,11 @@ struct ClaudeTerminalEnvironmentTests {
     let bench = try ClaudeHookBench()
     defer { bench.remove() }
     try bench.claudeAsks()
-    let gone = URL(filePath: bench.folder.home).appending(path: "ClaudeAnswers")
-    try FileManager.default.copyItem(at: URL(filePath: try #require(ClaudeAnswersPlugin.folder)), to: gone)
-    let hook = try Self.startCommand(in: gone.path(percentEncoded: false), bench)
+    let place = try TemporaryPlace()
+    defer { place.remove() }
+    let folder = try place.folder(cli: place.url.appending(path: "Kage.app/Contents/Resources/bin/supacode"))
+    try folder.follow(isOn: true)
+    let hook = try Self.startCommand(in: folder.root.path(percentEncoded: false), bench)
     #expect(await !hook.waits { !hook.bytes.isEmpty })
     #expect(await hook.exitStatus() == 0)
     #expect(bench.received.value.isEmpty)

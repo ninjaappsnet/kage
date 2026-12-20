@@ -1,5 +1,6 @@
 import Foundation
 import Sharing
+import SupacodeSettingsShared
 
 nonisolated extension SharedKey where Self == AppStorageKey<Bool>.Default {
   static var answersClaudeFromDevices: Self { Self[.appStorage("answersClaudeFromDevices"), default: false] }
@@ -8,8 +9,9 @@ nonisolated extension SharedKey where Self == AppStorageKey<Bool>.Default {
 nonisolated enum ClaudeAnswersPlugin {
   static let variable = "CLAUDE_CODE_PLUGIN_DIRS"
 
-  static var folder: String? {
-    Bundle.main.resourceURL?.appending(path: "ClaudeAnswers", directoryHint: .notDirectory).path(percentEncoded: false)
+  static var folder: String {
+    SupacodePaths.baseDirectory.appending(path: "claude-answers", directoryHint: .notDirectory)
+      .path(percentEncoded: false)
   }
 
   static func variables(isLocal: Bool, over environment: [String: String]) -> [String: String] {

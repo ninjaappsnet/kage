@@ -111,10 +111,11 @@ nonisolated struct ClaudeRequestHook {
   private func kageOfThisTerminal() -> String? {
     let given = environment[KageSocketChoice.socketPathVariable].flatMap { $0.isEmpty ? nil : $0 }
     let others = KageSocketChoice.isPathOnly(environment) ? [] : (try? SocketDiscovery.listAll()) ?? []
-    return ([given].compactMap(\.self) + others.filter { $0 != given }).first { socket in
+    let mine = ([given].compactMap(\.self) + others.filter { $0 != given }).filter { socket in
       let params = ["surfaceID": tab.uuidString]
       return ClaudeRequestSocket.ask(.owner, at: socket, params, timeoutSeconds: Self.timeForAKage)?["mayAnswer"] == "1"
     }
+    return mine.count == 1 ? mine.first : nil
   }
 
   private func reply(of kage: String) -> ClaudeRequestAnswer? {

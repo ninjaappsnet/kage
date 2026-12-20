@@ -7,7 +7,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "cli=\"${CLAUDE_PLUGIN_ROOT}/../bin/supacode\"; [ -x \"$cli\" ] || exit 0; exec \"$cli\" host claude-request",
+            "command": "cli=\"${CLAUDE_PLUGIN_ROOT}/bin/supacode\"; [ -x \"$cli\" ] || exit 0; exec \"$cli\" host claude-request",
             "timeout": 86400
           }
         ]

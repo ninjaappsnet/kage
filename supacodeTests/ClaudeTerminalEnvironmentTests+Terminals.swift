@@ -9,7 +9,7 @@ import Testing
 @MainActor
 extension ClaudeTerminalEnvironmentTests {
   @Test func onlyTerminalsOfThisMacAreGivenTheFolder() throws {
-    let folder = try #require(ClaudeAnswersPlugin.folder)
+    let folder = ClaudeAnswersPlugin.folder
     let url = URL(filePath: "/tmp/repo/wt")
     let local = Worktree(
       id: WorktreeID("/tmp/repo/wt"), name: "wt", detail: "", workingDirectory: url, repositoryRootURL: url)

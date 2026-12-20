@@ -48,6 +48,8 @@ nonisolated extension ClaudeRequestAnswer {
 final class ClaudeHookBench {
   nonisolated let folder: KageSocketFolder
   nonisolated let received = LockIsolated<[String]>([])
+  nonisolated let queries = LockIsolated<[[String: String]]>([])
+  var afterTheOwner: (() -> Void)?
   let requests: ClaudeRequests
   var ownsTheTab = true
   var answersTheOwner = true
@@ -70,10 +72,12 @@ final class ClaudeHookBench {
     server.onQuery = { [weak self] resource, params, client in
       guard let self else { return AgentHookSocketServer.sendCommandResponse(clientFD: client, ok: false) }
       received.withValue { $0.append(resource) }
+      queries.withValue { $0.append(params.merging(["query": resource]) { $1 }) }
       guard answersTheOwner, let query = ClaudeRequestQuery(rawValue: resource) else { return }
       ClaudeRequestRuntime.respond(
         query, params: params, clientFD: client, requests: requests, ownsTab: { _ in self.ownsTheTab })
       if query == .ask { ask.yield() }
+      if query == .owner { afterTheOwner?() }
     }
     self.server = server
   }

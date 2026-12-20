@@ -270,4 +270,62 @@ struct ClaudeRequestHookTests {
     #expect(await hook.exitStatus() == 0)
     #expect(try FileManager.default.subpathsOfDirectory(atPath: home) == before)
   }
+
+  @Test(.timeLimit(.minutes(1))) func theTabAloneIsSaidBeforeTheQuestion() async throws {
+    let bench = try ClaudeHookBench()
+    defer { bench.remove() }
+    try bench.claudeAsks()
+    let hook = try bench.startHook(try ClaudeHookBench.hookInput())
+    defer { hook.stop() }
+    #expect(await bench.nextRequest() != nil)
+    let queries = bench.queries.value
+    #expect(queries.first == ["query": ClaudeRequestQuery.owner.rawValue, "surfaceID": Samples.tab.uuidString])
+    #expect(queries.map { $0["query"] } == [ClaudeRequestQuery.owner, .ask].map(\.rawValue))
+  }
+
+  @Test(.timeLimit(.minutes(1))) func twoKagesSayingMineMeanSilence() async throws {
+    let bench = try ClaudeHookBench()
+    defer { bench.remove() }
+    let process = try ShortLivedProcess()
+    let other = try ClaudeHookBench(runsKage: false)
+    defer { other.remove() }
+    try other.startKage(at: bench.folder.sockets + "/pid-\(process.pid)")
+    try bench.claudeAsks()
+    await Self.expectSilence(try bench.startHook(try ClaudeHookBench.hookInput()), bench)
+    #expect(!bench.wasTold)
+    #expect(!other.wasTold)
+    #expect(other.received.value == [ClaudeRequestQuery.owner.rawValue])
+    await process.end()
+  }
+
+  @Test(.timeLimit(.minutes(1))) func aTabThatMovedOnAfterMineIsNotAnswered() async throws {
+    let first = try ClaudeHookBench()
+    defer { first.remove() }
+    let process = try ShortLivedProcess()
+    let next = try ClaudeHookBench(runsKage: false)
+    defer { next.remove() }
+    next.ownsTheTab = false
+    try next.startKage(at: first.folder.sockets + "/pid-\(process.pid)")
+    first.afterTheOwner = {
+      first.ownsTheTab = false
+      next.ownsTheTab = true
+    }
+    try first.claudeAsks()
+    let hook = try first.startHook(
+      try ClaudeHookBench.hookInput(), ["SUPACODE_SOCKET_PATH": first.folder.sockets + "/pid-\(process.pid)"])
+    await Self.expectSilence(hook, first)
+    #expect(first.requests.list(tab: Samples.tab).isEmpty)
+    #expect(!next.wasTold)
+    await process.end()
+  }
+
+  @Test(.timeLimit(.minutes(1))) func aKageOutsideItsSocketFolderIsNeverAsked() async throws {
+    let elsewhere = try ClaudeHookBench()
+    defer { elsewhere.remove() }
+    let bench = try ClaudeHookBench(runsKage: false)
+    defer { bench.remove() }
+    try bench.claudeAsks()
+    await Self.expectSilence(try bench.startHook(try ClaudeHookBench.hookInput(), ["SUPACODE_SOCKET_PATH": ""]), bench)
+    #expect(elsewhere.received.value.isEmpty)
+  }
 }
