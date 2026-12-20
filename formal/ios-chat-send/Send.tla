@@ -60,13 +60,15 @@ Channels == 1..MaxChannels
 Conversations == {1, 2}
 Draft == <<0, 0>>
 NoPrompt == [stage |-> "none", reported |-> FALSE]
-Idle == [at |-> "idle", m |-> 0, part |-> 0, claude |-> 0, known |-> {}]
+Idle == [at |-> "idle", m |-> 0, part |-> 0, again |-> FALSE, claude |-> 0, known |-> {}]
 Has(guard) == guard \in Guards
 
 Init ==
   /\ has = "claude" /\ claude = 1 /\ current = 1 /\ moves = 0
   /\ prompt = NoPrompt /\ prompts = 0
-  /\ box \in {<<>>, <<Draft>>} /\ stash = <<>> /\ line = {} /\ ran = FALSE
+  /\ \E standing, aside \in {<<>>, <<Draft>>} :
+       (standing = <<>> \/ aside = <<>>) /\ box = standing /\ stash = aside
+  /\ line = {} /\ ran = FALSE
   /\ queued = <<>> /\ rows = [c \in Conversations |-> <<>>] /\ keys = <<>>
   /\ loop = [c \in Channels |-> Idle] /\ written = [m \in Messages |-> 0]
   /\ asked = [c \in Channels |-> <<>>] /\ answer = [c \in Channels |-> "none"]
@@ -74,7 +76,8 @@ Init ==
   /\ state = [m \in Messages |-> "none"] /\ text = [m \in Messages |-> m] /\ home = [m \in Messages |-> 0]
   /\ viewed = 1 /\ seen = [c \in Conversations |-> 0]
 
-First == IF Has("oneWrite") THEN 1 ELSE 0
+\* Part 0 holds no words: the keys that set a draft aside, and one character, the mark.
+First == 0
 Typing == {c \in Channels : loop[c].at # "idle"}
 \* A person is slower than the gate, which looks again within milliseconds once it has begun to type.
 NothingHalfTyped == keys = <<>> /\ \A c \in Channels : loop[c].at = "idle" \/ (loop[c].at = "look" /\ loop[c].part = First)
@@ -149,11 +152,13 @@ Environment ==
      \/ Moves \/ PutsIntoConversation \/ Ends \/ Starts \/ Stops \/ PersonSends
   /\ UNCHANGED <<keys, loop, written, asked, answer, App>>
 
-\* Ctrl+S sets aside what stands in the prompt; in an empty prompt it brings back what was set aside, and
-\* the keys after it delete that.
-Cleared ==
-  CASE box # <<>> -> [box |-> <<>>, stash |-> box]
-    [] box = <<>> -> [box |-> IF Has("deletes") THEN <<>> ELSE stash, stash |-> <<>>]
+\* Ctrl+S sets aside what stands in the prompt; in an empty prompt it brings back what was set aside.
+Toggled(b) == IF b # <<>> THEN [box |-> <<>>, stash |-> b] ELSE [box |-> stash, stash |-> <<>>]
+
+Mark(m) == <<m, 0>>
+Marked(b, m) == b # <<>> /\ b[Len(b)] = Mark(m)
+\* The Backspace before the keys and before the first words takes the mark away.
+Unmarked(b, m) == IF Marked(b, m) THEN SubSeq(b, 1, Len(b) - 1) ELSE b
 
 Takes ==
   /\ keys # <<>> /\ keys' = Tail(keys)
@@ -166,11 +171,12 @@ Takes ==
               /\ prompt' = IF key.part > Parts THEN NoPrompt ELSE prompt
               /\ UNCHANGED <<line, ran, box, stash, queued>>
          [] has = "claude" /\ prompt.stage \in {"none", "reported"} /\ key.part = 0 ->
-              /\ box' = Cleared.box /\ stash' = Cleared.stash /\ UNCHANGED <<prompt, line, ran, queued>>
-         [] has = "claude" /\ prompt.stage \in {"none", "reported"} /\ key.part \in 1..Parts ->
-              /\ LET ready == IF key.part = 1 /\ Has("oneWrite") THEN Cleared ELSE [box |-> box, stash |-> stash] IN
-                   box' = Append(ready.box, <<key.m, key.part>>) /\ stash' = ready.stash
+              /\ LET toggled == Toggled(Unmarked(box, key.m)) IN
+                   box' = Append(toggled.box, Mark(key.m)) /\ stash' = toggled.stash
               /\ UNCHANGED <<prompt, line, ran, queued>>
+         [] has = "claude" /\ prompt.stage \in {"none", "reported"} /\ key.part \in 1..Parts ->
+              /\ box' = Append(IF key.part = 1 THEN Unmarked(box, key.m) ELSE box, <<key.m, key.part>>)
+              /\ UNCHANGED <<stash, prompt, line, ran, queued>>
          [] has = "claude" /\ prompt.stage \in {"none", "reported"} /\ key.part > Parts ->
               /\ IF box = <<>> THEN UNCHANGED <<box, stash, queued>>
                  ELSE queued' = Append(queued, Given(box)) /\ Returns
@@ -190,22 +196,33 @@ Unsaid == IF prompt.stage = "open" /\ ~prompt.reported THEN {"unsaid"} ELSE {}
 
 \* Known keeps what spoke against a write at the gate's last step before it; "early" is a prompt that
 \* was open when the text before that write had been taken.
-Step(c, at, part) ==
+Step(c, at, part, again) ==
   LET early == IF prompt.stage = "open" /\ (at = "look" \/ "early" \in loop[c].known) THEN {"early"} ELSE {} IN
-  loop' = [loop EXCEPT ![c].at = at, ![c].part = part, ![c].known = Signs(c, loop[c].m) \cup Unsaid \cup early]
+  loop' = [loop EXCEPT ![c].at = at, ![c].part = part, ![c].again = again, ![c].known = Signs(c, loop[c].m) \cup Unsaid \cup early]
 
 Begins(c) ==
   /\ loop[c].at = "idle" /\ asked[c] # <<>>
   /\ Has("oneAtATime") => Typing = {}
   /\ LET m == Head(asked[c]) IN
        IF Has("ids") /\ loop[c].m = m THEN UNCHANGED loop
-       ELSE loop' = [loop EXCEPT ![c] = [at |-> "look", m |-> m, part |-> First, claude |-> claude, known |-> {}]]
+       ELSE loop' = [loop EXCEPT ![c] = [at |-> "look", m |-> m, part |-> First, again |-> FALSE, claude |-> claude, known |-> {}]]
   /\ asked' = [asked EXCEPT ![c] = Tail(@)]
   /\ UNCHANGED <<Terminal, keys, written, answer, App>>
 
 Ended(c, said) ==
   /\ loop' = [loop EXCEPT ![c] = [Idle EXCEPT !.m = loop[c].m]]
   /\ answer' = [answer EXCEPT ![c] = IF c = channel THEN said ELSE "none"]
+
+\* What the screen shows of Claude's prompt. The mark at its end says that the screen is later than the keys:
+\* alone it stands in a clear prompt, behind other text in one that the keys brought back. Before the Return
+\* the prompt has to hold the whole message and nothing else.
+Shows(m, part) ==
+  CASE part = 1 /\ Has("screen") ->
+         IF box = <<Mark(m)>> THEN "clear" ELSE IF Marked(box, m) THEN "foreign" ELSE "unknown"
+    [] part > Parts /\ Has("screenAtTheEnd") -> IF box = Whole(m) THEN "clear" ELSE "unknown"
+    [] OTHER -> "clear"
+
+NoWordsYet(part) == part <= 1
 
 Looks(c) ==
   LET m == loop[c].m
@@ -221,11 +238,15 @@ Looks(c) ==
                \/ ~Has("lookAfterText") /\ last
   IN
   /\ loop[c].at = "look"
-  /\ \/ /\ against = {} \/ skips
-        /\ IF skips THEN loop' = [loop EXCEPT ![c].at = "write"] ELSE Step(c, "write", part)
+  /\ \/ /\ (against = {} /\ Shows(m, part) = "clear") \/ skips
+        /\ IF skips THEN loop' = [loop EXCEPT ![c].at = "write"] ELSE Step(c, "write", part, loop[c].again)
         /\ UNCHANGED answer
-     \/ /\ against # {} /\ ~skips
-        /\ Ended(c, IF part = First THEN "notTyped" ELSE "stands")
+     \/ /\ against = {} /\ ~skips /\ Shows(m, part) = "foreign" /\ ~loop[c].again
+        /\ Step(c, "write", First, TRUE)
+        /\ UNCHANGED answer
+     \/ /\ ~skips
+        /\ against # {} \/ Shows(m, part) = "unknown" \/ (Shows(m, part) = "foreign" /\ loop[c].again)
+        /\ Ended(c, IF NoWordsYet(part) THEN "notTyped" ELSE "stands")
   /\ UNCHANGED <<Terminal, keys, written, asked, App>>
 
 Writes(c) ==
@@ -240,7 +261,7 @@ Writes(c) ==
 
 AllTaken(c) ==
   /\ loop[c].at = "taking" /\ (keys = <<>> \/ ~Has("taken")) /\ (prompt.stage # "open" \/ ~Has("settles"))
-  /\ Step(c, "look", loop[c].part)
+  /\ Step(c, "look", loop[c].part, loop[c].again)
   /\ UNCHANGED <<Terminal, keys, written, asked, answer, App>>
 
 Calm == ~left /\ prompts = 0 /\ moves = 0 /\ claude = 1 /\ has = "claude"
@@ -248,7 +269,7 @@ Calm == ~left /\ prompts = 0 /\ moves = 0 /\ claude = 1 /\ has = "claude"
 \* Nobody takes the keys in time. They stay where they are and may be taken later.
 StopsWaiting(c) ==
   /\ loop[c].at = "taking" /\ keys # <<>> /\ ~Calm
-  /\ Ended(c, "stands")
+  /\ Ended(c, IF NoWordsYet(loop[c].part) THEN "notTyped" ELSE "stands")
   /\ UNCHANGED <<Terminal, keys, written, asked, App>>
 
 Gate == \E c \in Channels : Begins(c) \/ Looks(c) \/ Writes(c) \/ AllTaken(c) \/ StopsWaiting(c)
@@ -360,7 +381,7 @@ NothingIsTypedAgainstASign == \A i \in DOMAIN keys : keys[i].known \subseteq {"u
 \* Harm: Claude reads two messages, or a draft from the Mac and a message, as one.
 NothingJoinsAMessage ==
   (keys # <<>> /\ Returning(Head(keys)) /\ has = "claude" /\ prompt.stage \in {"none", "reported"})
-    => \A i \in DOMAIN box : box[i][1] = Head(keys).m
+    => box = Whole(Head(keys).m)
 
 \* Harm: the app says a message arrived that is not in the conversation.
 ShownIsInTheConversation ==
