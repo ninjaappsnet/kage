@@ -145,6 +145,30 @@ struct ChatSendRefusedTests {
   }
 
   @Test
+  func aMessageThatNeverLeftWhileItsChatWasLeftStandsThereAsNotSent() async throws {
+    let chat = try await ChatSendPhone.arrived()
+    await chat.write("hello")
+    await chat.tapSend()
+    let other = ProjectsFeature.OpenTab(mac: chat.tab.mac, tab: MacSnapshot.secondTab)
+    await chat.open(other, showing: ChatPages.talk(1, conversation: "second").page(1...1))
+    await chat.phone.after { chat.typing.refuse(KageSSHError.unreachable) }
+    #expect(chat.state.drafts[other] == nil && chat.state.chatSend.notices[other] == nil)
+    await chat.open(chat.tab, showing: ChatPages.talk(1).page(1...1))
+    #expect(chat.said.isEmpty && chat.box == "hello" && chat.messages.isEmpty)
+    #expect(chat.notice?.text.hasPrefix("Not sent.") == true, "\(chat.notice?.text ?? "")")
+  }
+
+  @Test
+  func aMessageThatNeverLeftWhenTheAppWasLeftStandsThereAsNotSent() async throws {
+    let chat = try await ChatSendPhone.arrived()
+    await chat.write("hello")
+    await chat.tapSend()
+    await chat.phone.send(.scenePhaseChanged(.background))
+    #expect(chat.said.isEmpty && chat.box == "hello" && chat.messages.isEmpty)
+    #expect(chat.notice?.text.hasPrefix("Not sent.") == true, "\(chat.notice?.text ?? "")")
+  }
+
+  @Test
   func anAnswerTheAppCannotReadLeavesTheMessageInDoubt() async throws {
     let chat = try await ChatSendPhone.arrived()
     await chat.say("hello")
