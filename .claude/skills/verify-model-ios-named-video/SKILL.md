@@ -29,7 +29,7 @@ Exit 0: the properties hold in the model and the covered code is unchanged since
 
 ## Bounds and assumptions
 
-See `Video.cfg`. The file is a few bytes long, the player wants one of three ranges (the beginning, everything, everything from a place on), and a piece has a fixed length. Only the file that is open changes, and the search stops when the last video is closed. A version is the file and a counter, so two states of a file always differ; in the code it is the file's number, size and times, which a program that writes through mapped memory can change late. The Mac looks at the version before and after it reads, on one open file. Answers of an earlier connection can still arrive. Time, how large pieces are and what the system's player does with the bytes are not in the model.
+See `Video.cfg`. The file is a few bytes long, the player wants one of three ranges (the beginning, everything, everything from a place on), and a piece has a fixed length. Only the file that is open changes, and the search stops when the last video is closed. A version is the file and a counter, so two states of a file always differ; in the code it is the file's number, size and times, which a program that writes through mapped memory can change late. The Mac looks at the version before and after it reads, on one open file. Answers of an earlier connection can still arrive; word of a connection itself comes in order in the model, and in the code connections are numbered, so a late word about an earlier one changes nothing (`connected`, `disconnected` in `VideoFeed`, also walked by the test above). Time, how large pieces are and what the system's player does with the bytes are not in the model.
 
 ## Real bug or modelling error
 
