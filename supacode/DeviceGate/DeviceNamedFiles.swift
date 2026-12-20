@@ -55,7 +55,7 @@ nonisolated struct DeviceNamedFiles: Sendable {
       }
     } catch {
       let refusals = [Self.otherConversation, Self.notNamed, Self.closed, DeviceGateFiles.notAllowed]
-      let isRefusal = refusals.contains(error) || (request.offset != nil && Self.refusesPieces(error))
+      let isRefusal = request.offset != nil || refusals.contains(error)
       return DeviceGateFiles.Answer(
         line: RemoteFileRequestHandler.failure(request.id, error), isAllowed: !isRefusal)
     }
@@ -82,10 +82,6 @@ nonisolated struct DeviceNamedFiles: Sendable {
     guard !isKey(file, file.head(DeviceKeyFiles.headLength)) else { throw Self.closed }
     guard try file.version().text == version else { throw .fileChanged }
     return DeviceVideoPiece(data: data, offset: offset, size: info.size, version: version)
-  }
-
-  private static func refusesPieces(_ error: RemoteFileError) -> Bool {
-    error == .fileChanged || [.badRequest, .tooLarge].contains(error.code)
   }
 
   /// Only what the message says decides here. Whether the place may be opened is another question.

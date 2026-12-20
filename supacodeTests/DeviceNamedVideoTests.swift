@@ -347,4 +347,26 @@ extension DeviceNamedVideoTests {
     #expect(refusals.count == 5 && refusals.allSatisfy { $0.action == "named read" }, "\(refusals)")
     #expect(!(try host.logText()).contains("SECRET"))
   }
+
+  @Test(.timeLimit(.minutes(2)), arguments: ["removed", "unreadable"])
+  func aVideoThatCantBeReadAnyMoreIsARefusalInTheLog(_ what: String) async throws {
+    let playing = try await playing()
+    let (host, named, video) = (playing.host, playing.named, playing.video)
+    defer {
+      named.stop()
+      host.shutdown()
+    }
+    let version = try #require(try await named.piece(video, maxBytes: 5)?.piece).version
+    if what == "removed" {
+      try FileManager.default.removeItem(atPath: video.path)
+    } else {
+      try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: video.path)
+    }
+    for _ in 0..<2 {
+      let answer = try await named.piece(video, from: 5, of: version)
+      #expect(answer?.piece == nil && answer?.error != nil)
+    }
+    let refusals = try host.logEntries().filter { $0.event == .refused }
+    #expect(refusals.map(\.action) == ["named read", "named read"])
+  }
 }
