@@ -166,7 +166,6 @@ struct PushPayloadTests {
 
   // MARK: - Apple's answers.
 
-  /// Apple's page as of 2026-12-20: what it says about the request itself, or forbids.
   private static let beyondRepair = [
     400: [
       "BadCollapseId", "BadExpirationDate", "BadMessageId", "BadPriority", "BadTopic", "DuplicateHeaders",

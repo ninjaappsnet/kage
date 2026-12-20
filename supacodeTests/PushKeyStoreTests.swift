@@ -190,7 +190,6 @@ struct PushKeyStoreTests {
 
   // MARK: - The whole path.
 
-  /// The number itself, what Apple's file wraps it in, and that file.
   private static func spellings(_ key: P256.Signing.PrivateKey) throws -> [Data] {
     let lines = key.pemRepresentation.split(separator: "\n").dropFirst().dropLast().joined()
     return [key.rawRepresentation, try #require(Data(base64Encoded: lines)), Data(key.pemRepresentation.utf8)]

@@ -497,9 +497,16 @@ struct PushOutboxTests {
     #expect(bench.saved.isEmpty && bench.sent.value.count == 2)
     #expect(answer == PushKeyAnswer(date: PushBench.start))
     #expect(refusals.byDevice == [first: PushRefusals.Refusal(reason: "BadTopic", date: PushBench.start)])
+    var settings = PushSettingsFeature.State()
+    settings.settings = PushSettings(devices: bench.devices.map(PushSettings.Device.init))
+    func shown() -> [String] {
+      (settings.settings?.devices ?? []).map { PushSettingsText.device($0.status, settings.refusal(of: $0)) }
+    }
+    #expect(shown().first?.contains("(BadTopic)") == true && shown().last == "Gets notifications")
     bench.answers()
     await bench.say(.claude(.working), .question)
     #expect(refusals == PushRefusals())
+    #expect(shown() == ["Gets notifications", "Gets notifications"])
   }
 
   @Test func theAnswerAboutTheKeyKeepsItsForm() {
