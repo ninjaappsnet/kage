@@ -1,0 +1,9 @@
+supacode/Features/ClaudeRequests/ClaudeRequests.swift	^final class ClaudeRequests	^}$
+supacode/Features/ClaudeRequests/ClaudeHookConnection.swift	^extension ClaudeHookConnection	^}$
+supacode/Features/ClaudeRequests/ClaudeRequestRuntime.swift	^enum ClaudeRequestRuntime	^}$
+supacode-cli/Commands/HostClaudeRequestCommand.swift	^  func answer\(\)	^  }$
+supacode-cli/Commands/HostClaudeRequestCommand.swift	^  private var isOver	^  }$
+supacode-cli/Commands/HostClaudeRequestCommand.swift	^  private func kageOfThisTerminal	^  }$
+supacode-cli/Commands/HostClaudeRequestCommand.swift	^  private func reply\(of	^  }$
+supacode-cli/Commands/HostClaudeRequestCommand.swift	^  private func waitsForAnAnswer	^  }$
+supacode/Features/ClaudeRequests/ClaudeWaits.swift	^final class ClaudeWaits	^}$
