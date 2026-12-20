@@ -14,6 +14,7 @@ description: Model-checks sending a message from the iOS app's chat to Claude (t
 - **ReturnOnlyMeetsWhatShowedAfterTheLastLook.** Harm: the Return answers a question or allows a tool though the Mac could have known of it. The one order left: the prompt opens after the whole text was taken, and the first sign a look can read (a report in the session's output, or the state file) comes after the last look.
 - **NothingIsTypedAgainstASign.** Harm: words land in a shell, a prompt or another conversation though the look before could have known.
 - **NothingJoinsAMessage.** Harm: Claude reads two messages, or a draft from the Mac and a message, as one. A shell draft that joins would even run the message as a command.
+- **NoDraftIsLost.** Harm: a draft the person at the Mac had set aside is gone. Claude keeps one, so Ctrl+S on another text replaces it.
 - **ShownIsInTheConversation.** Harm: the app says a message arrived that is not there. Two equal messages need two rows.
 - **BackMeansNothingWasTyped.** Harm: the text is offered again although Claude may have it.
 - **AnOutcomeStays** (an action property). Harm: "shown" or "back in the box" changes after the person has read it.
@@ -26,12 +27,12 @@ sh formal/ios-chat-send/tlc.sh formal/ios-chat-send/Send.tla formal/ios-chat-sen
   && sh formal/ios-chat-send/drift.sh check formal/ios-chat-send/covers.tsv
 ```
 
-Exit 0: the properties hold in the model and the covered code is unchanged since the model was last confirmed. TLC exit 1 prints a counterexample; drift exit 3 means covered code changed. On 2026-12-20 a run took 6 to 14 minutes with 4 workers (47,490,030 distinct states). `TLC_WORKERS=6` before the command leaves the other cores to other tests.
+Exit 0: the properties hold in the model and the covered code is unchanged since the model was last confirmed. TLC exit 1 prints a counterexample; drift exit 3 means covered code changed. On 2026-12-20 a run took 8 minutes with 4 workers (43,932,298 distinct states). `TLC_WORKERS=6` before the command leaves the other cores to other tests.
 
-Two small configurations add what the large one leaves out, a screen that shows Claude's prompt as it was a moment ago and a person who types at the Mac while a message goes in. Both have to pass, in seconds:
+Three small configurations add what the large one leaves out: a screen that shows Claude's prompt as it was a moment ago, a person who types at the Mac while a message goes in, and one draft standing while another is set aside. All have to pass, the first two in seconds, the third in about two minutes:
 
 ```sh
-for c in Drawing Typing; do sh formal/ios-chat-send/tlc.sh formal/ios-chat-send/Send.tla formal/ios-chat-send/$c.cfg || echo "$c failed"; done
+for c in Drawing Typing Drafts; do sh formal/ios-chat-send/tlc.sh formal/ios-chat-send/Send.tla formal/ios-chat-send/$c.cfg || echo "$c failed"; done
 ```
 
 The windows that are left must stay visible. Each of these is violated on purpose, and "the order is gone" means the model no longer reaches it:
@@ -46,18 +47,19 @@ done
 
 ## Bounds and assumptions
 
-Two messages with equal or different texts, two pieces each, two channels, two prompts or tools, two changes of conversation between two conversations, two Claude processes. Leaving out any constant in `Guards` breaks a property, with these exceptions: `ids` and `sendsOnce` guard the same thing, and only leaving out both does (checked 2026-12-19); `mark` is needed only in `Drawing.cfg`, where the screen lags, and `screenAtTheEnd` only in `Typing.cfg`, where somebody types at the Mac (checked 2026-12-20).
+Two messages with equal or different texts, two pieces each, two channels, two prompts or tools, two changes of conversation between two conversations, two Claude processes. Leaving out any constant in `Guards` breaks a property, with these exceptions: `ids` and `sendsOnce` guard the same thing, and only leaving out both does (checked 2026-12-19); `mark` is needed only in `Drawing.cfg`, where the screen lags, `screenLater` only in `Typing.cfg`, where somebody types at the Mac, and `oneDraft` and `emptied` only in `Drafts.cfg`, where two drafts are there (checked 2026-12-20).
 
 - A report counts as recent until its prompt shows in the state file or the tool runs without one. Measured, that takes at most 59 of the 250 ms. Two things report, both in the session's output, which the gate reads on the connection it types on: Kage's hooks (OSC 3008, only when they are in Claude's settings) and Claude itself (OSC 7501 `state=blocked`, 1 to 5 ms before the prompt, only when a terminal answered it as it started). Without both only the state file warns. A slower hook beside Kage's, or a classifier after the hooks, breaks this assumption for tools, and then Claude's own report and the state file warn.
 - What was printed before a look has been read by then: the gate asks zmx for an answer first, and zmx passes on the output before it answers (600 of 600). After connecting it waits 250 ms before its first look, because it can't know what was reported before.
 - Taken means that Claude has applied the keys. The gate can only see that they were read, so it pauses 30 ms before the next look. That this covers both the rest and the up to 6 ms by which the state file follows a prompt is an assumption: text was on the screen at most 13 ms after the gate saw it taken at a machine load of 80, but up to 106 ms at 110 to 140. It also assumes writes of at most 900 bytes; the terminal holds 1,022, and a larger write can look taken too early.
 - Ctrl+S sets aside what stands in the prompt, at any length, and leaves shell mode; in an empty prompt it brings back what was set aside, and once more sets it aside again (238 of 238 drafts measured, up to 100 lines). Nothing is deleted. A first design deleted what came back with 31 Ctrl+U; with more than 16 rows the message joined the rest and would have run in shell mode.
-- What the screen shows decides (`screen`, `screenAtTheEnd`). One character, the mark, goes in behind Ctrl+S: alone in the prompt it says that the prompt is clear and drawn after the keys. The model has two marks; the gate may have more, each the same step again. The gate reads the screen again until it can tell or its time is up; the model ends a message when the screen is up to date and still can't be told.
-- A prompt taller than the screen shows its last rows only. The look before the Return then rests on those rows and on the first look, which always sees the whole prompt. The model sees all of it.
+- What the screen shows decides (`screen`, `screenLater`). Before the first key the gate reads whether something is set aside while a text stands in the prompt (`oneDraft`), and only after everything written before was taken (`emptied`); without that the next message's keys could meet the ones an earlier message left on their way. One character, the mark, goes in behind Ctrl+S: alone in the prompt it says that the prompt is clear and drawn after the keys. The model has two marks; the gate may have more, each the same step again. A mark that an earlier message left behind is taken away before the keys. The gate reads the screen again until it can tell or its time is up; the model ends a message when the screen is up to date and still can't be told.
+- A prompt taller than the screen shows its last rows only. The looks before the later pieces and the Return then rest on those rows and on the look that saw the mark alone, which always sees the whole prompt. The model sees all of it.
+- That a screen can't be read at all, and that an open list hides whether something is set aside, is not in the model: the gate writes nothing then (`DeviceSayKeys`, `ClaudePrompt`).
 - The model ends a message at a look that sees a recent report. The gate waits until 250 ms have passed without one and looks again, and ends the message when its time is up.
-- A Return that no prompt takes sends what stands in the box. Two things in a text would break that, and `DeviceSayText.writes` keeps them out: a backslash or "@" and a file's path at the very end, which a space follows now.
+- A Return that no prompt takes sends what stands in the box. Two things in a text would break that, and `DeviceSayText.pieces` keeps them out: a backslash or "@" and a file's path at the very end, which a space follows now.
 - A look is one step, the write after it another. This holds only if nothing is awaited after zmx's answer.
-- What takes a person longer than the gate needs between two looks (answering a prompt, starting or resuming Claude, typing at the Mac) happens only while no message is half typed. `Typing.cfg` drops this for typing: the look before the Return sees the letters, those after that look are left.
+- What takes a person longer than the gate needs between two looks (answering a prompt, starting or resuming Claude, typing at the Mac) happens only while no message is half typed. `Typing.cfg` drops this for typing: the next look sees the letters, those after the last look are left.
 - That /clear keeps the prompt's text and the queue is assumed, not measured.
 - Sending a message again that may have arrived or stands in the prompt is a new message that takes the place of the old one ("replaced"). A row of the old one then shows the new one: the text is in the conversation, and a new one that still waits for Face ID goes no further.
 - A dropped connection and a locked app are one step, `Leaves`. Another tab or the list on screen changes nothing about a message on its way, so it is no step. A message is "waiting" until its line is handed to its own channel; one that was refused or lost before that comes "back" (HeldBack).
