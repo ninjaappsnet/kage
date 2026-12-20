@@ -3,7 +3,8 @@ import NIOCore
 import NIOSSH
 import Synchronization
 
-/// One `kage1 files` channel: requests go out after the greeting was answered, and answers are matched by id.
+/// One `kage1 files` or `kage1 named` channel: requests go out after the greeting was answered, and answers are
+/// matched by id.
 /// The Mac answers one request after the other, so a request nobody waits for any more ends the channel
 /// unless another one still waits.
 final class MacFilesChannel: Sendable {
@@ -45,12 +46,14 @@ final class MacFilesChannel: Sendable {
   }
 
   let limits: Limits
+  private let command: String
   private let traffic: LinkTraffic
   private let ownTraffic = LinkTraffic()
   private let state = Mutex(State())
   private let decoding = DispatchQueue(label: "net.ninjaapps.kage.mobile.files")
 
-  init(limits: Limits, traffic: LinkTraffic) {
+  init(_ request: DeviceGateRequest, limits: Limits, traffic: LinkTraffic) {
+    command = request.command
     self.limits = limits
     self.traffic = traffic
   }
@@ -62,22 +65,23 @@ final class MacFilesChannel: Sendable {
   fileprivate var isAwaited: Bool { state.withLock { !$0.isGreeted || !$0.waiting.isEmpty } }
 
   func start(over connection: KageSSHConnection) {
-    connection.openChannel { [weak self, ownTraffic] channel in
+    connection.openChannel { [weak self, command, ownTraffic] channel in
       ownTraffic.listen(on: channel).flatMapThrowing {
         guard let self, self.accepts(channel) else { throw CancellationError() }
         try channel.syncOptions?.setOption(ChannelOptions.autoRead, value: false)
         let greeting = try MacFilesRequest.hello.line(id: Self.greetingID)
-        try channel.pipeline.syncOperations.addHandler(MacFilesHandler(greeting: greeting, files: self))
+        try channel.pipeline.syncOperations.addHandler(
+          MacFilesHandler(command: command, greeting: greeting, files: self))
       }
     }.whenFailure { [weak self] _ in self?.end(KageSSHError.closed) }
   }
 
-  func ask(_ request: MacFilesRequest) async throws -> Data {
+  func ask(_ request: MacFilesRequest, of source: MacFilesSource) async throws -> Data {
     let id = state.withLock { state in
       state.lastID += 1
       return state.lastID
     }
-    let line = try request.line(id: id)
+    let line = try request.line(id: id, of: source)
     return try await withTaskCancellationHandler {
       try await withCheckedThrowingContinuation { answer in send(line, id: id) { answer.resume(with: $0) } }
     } onCancel: {
@@ -181,20 +185,22 @@ private final class MacFilesHandler: ChannelInboundHandler {
 
   private static let longestReason = 1_024
 
+  private let command: String
   private let greeting: Data
   private weak let files: MacFilesChannel?
   private var line = Data()
   private var reason = Data()
   private var exitStatus = 0
 
-  init(greeting: Data, files: MacFilesChannel) {
+  init(command: String, greeting: Data, files: MacFilesChannel) {
+    self.command = command
     self.greeting = greeting
     self.files = files
   }
 
   func channelActive(context: ChannelHandlerContext) {
     context.triggerUserOutboundEvent(
-      SSHChannelRequestEvent.ExecRequest(command: DeviceGateRequest.files.command, wantReply: true), promise: nil)
+      SSHChannelRequestEvent.ExecRequest(command: command, wantReply: true), promise: nil)
     context.writeAndFlush(
       wrapOutboundOut(SSHChannelData(type: .channel, data: .byteBuffer(ByteBuffer(bytes: greeting)))), promise: nil)
     context.read()

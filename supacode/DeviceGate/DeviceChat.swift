@@ -22,13 +22,13 @@ nonisolated struct DeviceChat {
   private var follower: DeviceChatFollower
 
   init(
-    isRunning: @escaping () -> Bool, lookup: ClaudeConversationLookup, lastRow: DeviceChatLastRow? = nil,
-    input: Int32, output: Int32, refused: @escaping () throws -> Void
+    isRunning: @escaping () -> Bool, lookup: ClaudeConversationLookup, home: String,
+    lastRow: DeviceChatLastRow? = nil, input: Int32, output: Int32, refused: @escaping () throws -> Void
   ) {
     self.isRunning = isRunning
     self.lookup = lookup
     self.refused = refused
-    follower = DeviceChatFollower(lastRow: lastRow)
+    follower = DeviceChatFollower(home: home, lastRow: lastRow)
     self.input = input
     self.output = FileHandle(fileDescriptor: output, closeOnDealloc: false)
   }

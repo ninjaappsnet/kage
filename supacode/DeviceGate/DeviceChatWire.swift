@@ -1,5 +1,11 @@
 import Foundation
 
+/// A path a message of Claude names: as Claude wrote it, and as an absolute path without "." and "..".
+nonisolated struct ClaudeNamedPath: Codable, Equatable, Hashable, Sendable {
+  var text: String
+  var path: String
+}
+
 nonisolated struct DeviceChatEntry: Codable, Equatable, Sendable, Identifiable {
   nonisolated enum Kind: Codable, Equatable, Sendable {
     case user(text: String, images: Int)
@@ -14,6 +20,8 @@ nonisolated struct DeviceChatEntry: Codable, Equatable, Sendable, Identifiable {
   var id: String
   var kind: Kind
   var isCut: Bool
+  /// What the Mac lets the device open when it asks with this entry; nil when that is nothing, and from an older Mac.
+  var names: [ClaudeNamedPath]?
 }
 
 nonisolated struct DeviceChatPage: Codable, Equatable, Sendable {
