@@ -80,6 +80,10 @@ extension DeviceSayObstacle {
         offersTerminal: true)
     case .promptDiffers:
       notice("Not sent: Claude's prompt on the Mac changed while Kage cleared it.", offersTerminal: true)
+    case .markUnknown:
+      notice(
+        "Not sent: Kage can't read or save on the Mac what it typed there last. Its disk may be full.",
+        offersTerminal: true)
     case .empty: notice("There is nothing to send.")
     case .command: notice("Messages that begin with / are commands. Type them in the terminal.", offersTerminal: true)
     case .tooLong:
@@ -90,7 +94,8 @@ extension DeviceSayObstacle {
   /// Why a message wasn't sent though the keys before it were pressed.
   fileprivate var noticeAfterTheKeys: ChatSendState.Notice {
     self.notice(
-      "\(notice.text) Maybe a “.” or a draft that was set aside is left in the prompt there.", offersTerminal: true)
+      "\(notice.text) A single “.”, “,”, “;” or “:” may stand in the prompt there, and a draft may be set aside.",
+      offersTerminal: true)
   }
 
   private func notice(_ text: String, offersTerminal: Bool = false) -> ChatSendState.Notice {
@@ -105,6 +110,7 @@ extension DeviceSayObstacle {
     case .toolsKeepComing: "Claude started one tool after another."
     case .promptUnreadable: "Kage couldn't read the prompt any more."
     case .twoDrafts, .promptDiffers: "The prompt didn't show it alone."
+    case .markUnknown: "Kage couldn't save on the Mac what it typed there last."
     case .outOfTime, .anotherMessage, .empty, .command, .tooLong: "Claude took too long to take it."
     }
   }

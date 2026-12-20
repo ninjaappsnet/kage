@@ -60,6 +60,11 @@ nonisolated final class DeviceSay {
       return .notTyped(.anotherMessage)
     }
     defer { turn.end() }
+    let lastMark: Unicode.Scalar?
+    switch turn.lastMark {
+    case .success(let mark): lastMark = mark
+    case .failure(let obstacle): return .notTyped(obstacle)
+    }
     let deadline = ContinuousClock.now + DeviceSayText.mostTime
     if let obstacle = catchUp(by: deadline) { return .notTyped(obstacle) }
     guard let shell, let claude = findClaude() else { return .notTyped(.notRunning) }
@@ -67,13 +72,13 @@ nonisolated final class DeviceSay {
     let typing = DeviceSayTyping(
       now: { .now }, catchUp: catchUp, screen: screen, listen: listen,
       quietSince: { [self] in reports.last ?? connected },
-      look: look.obstacle, write: { [self] in keyboard.type($0) }, remember: { [self] in turn.lastMark = $0 },
+      look: look.obstacle, write: { [self] in keyboard.type($0) }, remember: turn.keep,
       isTaken: { TerminalInput.unread(of: shell) == 0 },
       isWanted: { [self] in
         hearDevice()
         return !hasLeft
       })
-    let outcome = typing.type(text, after: turn.lastMark, by: deadline)
+    let outcome = typing.type(text, after: lastMark, by: deadline)
     if outcome == .typedAndReturned { _ = catchUp(by: .now + DeviceSessionTyping.patience) }
     return outcome
   }

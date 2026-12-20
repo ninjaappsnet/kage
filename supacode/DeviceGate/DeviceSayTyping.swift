@@ -17,8 +17,8 @@ nonisolated struct DeviceSayTyping {
   var quietSince: () -> ContinuousClock.Instant
   var look: () -> DeviceSayObstacle?
   var write: (Data) -> Bool
-  /// Before a write: the mark that was typed last once it is done.
-  var remember: (Unicode.Scalar?) -> Void
+  /// Before a write: the mark that was typed last once it is done. Nothing is written when it can't be kept.
+  var remember: (Unicode.Scalar?) -> Bool
   var isTaken: () -> Bool
   var isWanted: () -> Bool
 
@@ -63,9 +63,10 @@ nonisolated struct DeviceSayTyping {
       }
       guard now() < deadline else { return .stopped(keys.outcome(unread?.obstacle ?? .outOfTime)) }
       if let obstacle = look() { return .stopped(keys.outcome(obstacle)) }
+      let before = keys
       switch keys.next(ClaudePrompt(screen: shown)) {
       case .write(let data):
-        remember(keys.lastMark)
+        guard remember(keys.lastMark) else { return .stopped(before.outcome(.markUnknown)) }
         return write(data) ? .written : .stopped(keys.outcome(.notRunning))
       case .stop(let obstacle): return .stopped(keys.outcome(obstacle))
       case .lookAgain(let obstacle):

@@ -9,6 +9,7 @@ extension DeviceGateSayTests {
       case caughtUp
       case sawTheScreen(isStyled: Bool)
       case looked
+      case remembered(Unicode.Scalar?)
       case wrote(Data)
       case listened(Duration)
       case sawItTaken
@@ -25,7 +26,7 @@ extension DeviceGateSayTests {
     var draws: ([Data]) -> String = Bench.prompt
     var readsWhatIsWritten = true
     var isWanted = true
-    var remembered: [Unicode.Scalar?] = []
+    var keepsMarks: (Unicode.Scalar?) -> Bool = { _ in true }
     private let opened = ContinuousClock.now - .seconds(1)
 
     nonisolated deinit {}
@@ -36,6 +37,13 @@ extension DeviceGateSayTests {
       steps.compactMap { step in
         guard case .wrote(let keys) = step else { return nil }
         return keys
+      }
+    }
+
+    var remembered: [Unicode.Scalar?] {
+      steps.compactMap { step in
+        guard case .remembered(let mark) = step else { return nil }
+        return mark
       }
     }
 
@@ -91,7 +99,11 @@ extension DeviceGateSayTests {
         write: {
           self.steps.append(.wrote($0))
           return true
-        }, remember: { self.remembered.append($0) },
+        },
+        remember: {
+          self.steps.append(.remembered($0))
+          return self.keepsMarks($0)
+        },
         isTaken: {
           if self.readsWhatIsWritten { self.steps.append(.sawItTaken) }
           return self.readsWhatIsWritten
@@ -114,8 +126,7 @@ extension DeviceGateSayTests {
     let steps = writes.enumerated().flatMap { index, keys -> [Bench.Step] in
       [
         .caughtUp, .caughtUp, .sawItTaken, .listened(DeviceSayTyping.pause), .sawTheScreen(isStyled: index == 0),
-        .looked,
-        .wrote(keys),
+        .looked, .remembered("."), .wrote(keys),
       ]
     }
     #expect(bench.steps == steps)
@@ -240,6 +251,15 @@ extension DeviceGateSayTests {
     #expect(bench.type("a first line\nthat ends in ;", after: ":") == .typedAndReturned)
     #expect(bench.written.first == Data(".".utf8))
     #expect(bench.remembered == [".", ";", ";"])
+  }
+
+  @Test(arguments: 1...4)
+  func nothingIsWrittenWhenItsLastMarkCannotBeKept(_ write: Int) {
+    let bench = Bench()
+    bench.keepsMarks = { [weak bench] _ in bench.map { $0.remembered.count != write } ?? false }
+    let outcomes = [DeviceSayOutcome.notTyped, DeviceSayOutcome.keysOnly, DeviceSayOutcome.standsInPrompt]
+    #expect(bench.type(Self.twoPieces) == outcomes[min(write, 3) - 1](.markUnknown))
+    #expect(bench.written == Array(Self.writes(of: Self.twoPieces).prefix(write - 1)))
   }
 
   @Test func aMessageNobodyWantsAnyMoreIsNotBegun() {

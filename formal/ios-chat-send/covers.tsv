@@ -18,6 +18,7 @@ supacode/DeviceGate/DeviceSay.swift	^  private func screen\(	^  }$
 supacode/DeviceGate/DeviceSay.swift	^  private func readSession\(	^  }$
 supacode/DeviceGate/DeviceSayTurn.swift	^  func begin\(	^  }$
 supacode/DeviceGate/DeviceSayTurn.swift	^  var lastMark:	^  }$
+supacode/DeviceGate/DeviceSayTurn.swift	^  func keep\(	^  }$
 supacode/DeviceGate/DeviceSayText.swift	^nonisolated extension DeviceSayText	^}$
 supacode/DeviceGate/SessionKeyboard.swift	^nonisolated struct SessionKeyboard	^}$
 ios/KageMobileKit/ChatSend/ChatSendPresenter.swift	^struct ChatSendPresenter	^}$

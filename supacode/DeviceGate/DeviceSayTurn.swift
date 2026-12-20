@@ -32,15 +32,18 @@ nonisolated final class DeviceSayTurn {
     }
   }
 
-  var lastMark: Unicode.Scalar? {
-    get {
-      var byte: UInt8 = 0
-      return pread(descriptor, &byte, 1, place % Self.mostMarks) == 1 && byte != 0 ? Unicode.Scalar(byte) : nil
-    }
-    set {
-      var byte = newValue.map { UInt8(ascii: $0) } ?? 0
-      pwrite(descriptor, &byte, 1, place % Self.mostMarks)
-    }
+  /// nil when none was typed yet.
+  var lastMark: Result<Unicode.Scalar?, DeviceSayObstacle> {
+    var byte: UInt8 = 0
+    let count = pread(descriptor, &byte, 1, place % Self.mostMarks)
+    if count == 0 || count == 1 && byte == 0 { return .success(nil) }
+    let mark = Unicode.Scalar(byte)
+    return count == 1 && SayMarks.all.contains(mark) ? .success(mark) : .failure(.markUnknown)
+  }
+
+  func keep(_ mark: Unicode.Scalar?) -> Bool {
+    var byte = mark.map { UInt8(ascii: $0) } ?? 0
+    return pwrite(descriptor, &byte, 1, place % Self.mostMarks) == 1
   }
 
   func end() {

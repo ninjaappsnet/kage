@@ -22,6 +22,8 @@ nonisolated enum DeviceSayObstacle: String, Error, Codable, Equatable, Sendable 
   /// One stands in the prompt and one is set aside. Claude keeps only one of them when another text comes.
   case twoDrafts
   case promptDiffers
+  /// The Mac can't read or keep which mark was typed last, so a new screen couldn't be told from an old one.
+  case markUnknown
   case empty
   case command
   case tooLong

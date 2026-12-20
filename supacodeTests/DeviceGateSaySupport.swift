@@ -30,6 +30,9 @@ struct TalkingClaude {
     case getsCtrlSAtTheMac
     case getsALetterInFrontAtTheMac
     case getsShellModeAtTheMac
+    case getsAFileAtTheMac
+    case getsACommandAtTheMac
+    case setsTheSameAsideAtTheMac
     case takesNothingForElevenSeconds
   }
 
@@ -163,6 +166,9 @@ struct TalkingClaude {
       getsCtrlSAtTheMac => sub { set_aside() },
       getsALetterInFrontAtTheMac => sub { $box = 'x' . $box },
       getsShellModeAtTheMac => sub { $bang = 1 },
+      getsAFileAtTheMac => sub { $box .= 'look at @/etc/hosts' },
+      getsACommandAtTheMac => sub { $box .= '/mod' },
+      setsTheSameAsideAtTheMac => sub { $stash = [$bang, $box . $behind] },
       takesNothingForElevenSeconds => sub { sleep 11 },
     );
     sub happens { my $event = delete $at{shift()}; $events{$event}->() if $event }
@@ -182,6 +188,11 @@ struct TalkingClaude {
       return $names . join "\n", @lines;
     }
     sub suggests_a_file { return $behind eq '' && $box =~ m{(?:^|\s)@(?:"(/.+)"|(/\S+))\z} && -e ($1 // $2) }
+    sub list {
+      return () if $closed or $behind ne '';
+      return ("  \x{276F} /model", '    /mode') if $box =~ m{^/mode?\z};
+      return suggests_a_file() ? ('    + a file', '    + another file') : ();
+    }
     sub pasted {
       my $text = shift; $text =~ s/\r\n?/\n/g; $text = with_images_read($text); $closed = 0;
       my $length = length(decode('UTF-8', $text));
@@ -252,7 +263,8 @@ struct TalkingClaude {
         my $sign = $stash ? 'draft stashed' : '';
         my $mode = $bang ? '  ! for shell mode' : "  \x{23F8} manual mode on";
         my @under = ($mode . ' ' x ($columns - 2 - length($mode) - length $sign) . $sign);
-        @under = ('    + a file', '    + another file') if suggests_a_file() and !$closed;
+        my @list = list();
+        @under = $layout eq 'fullscreen' ? ($mode) : @list if @list;
         $under[0] =~ s/^  \S+ [\w ]+?(?=  |$)/  paste again to expand/ if $box =~ /^\[Pasted text #\d+ \+\d+ lines\]\z/;
         @under = () if $layout eq 'withoutItsLastRow';
         my @prompt = wrapped($columns - 4); my ($top, $room) = ($line, $rows - 8);
@@ -265,6 +277,7 @@ struct TalkingClaude {
         }
         $prompt[0] =~ s/^  /$first/;
         my $over = $layout eq 'fullscreen' && !$stash && time - $restored < 4 ? ' ' x 20 . 'draft restored' : '';
+        $over = $list[-1] if @list and $layout eq 'fullscreen';
         @screen = ("\x{23FA} What Claude said before.", $over, $top, @prompt, $line, @under);
         splice @screen, 0, @screen - $rows if @screen > $rows;
       }
