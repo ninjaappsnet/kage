@@ -5,9 +5,14 @@ nonisolated struct DeviceSayTyping {
   static let pause: Duration = .milliseconds(30)
   /// Claude may open a question this long after a hook or it itself reported one.
   static let quiet: Duration = .milliseconds(250)
+  static let betweenScreens: Duration = .milliseconds(5)
+  /// How long a prompt that can't be read is looked at before the first key.
+  static let patience: Duration = .seconds(2)
 
   var now: () -> ContinuousClock.Instant
   var catchUp: (ContinuousClock.Instant) -> DeviceSayObstacle?
+  /// The screen as it is after everything the session printed until now, with its styles when asked for them.
+  var screen: (_ isStyled: Bool, ContinuousClock.Instant) -> Result<String, DeviceSayObstacle>
   var listen: (Duration) -> Void
   var quietSince: () -> ContinuousClock.Instant
   var look: () -> DeviceSayObstacle?
@@ -16,40 +21,53 @@ nonisolated struct DeviceSayTyping {
   var isWanted: () -> Bool
 
   func type(_ text: DeviceSayText, by deadline: ContinuousClock.Instant) -> DeviceSayOutcome? {
-    for (index, piece) in text.writes.enumerated() {
-      switch typeNext(piece, isFirst: index == 0, by: deadline) {
-      case .written: break
-      case .unwanted: return nil
-      case .stopped(let obstacle): return index == 0 ? .notTyped(obstacle) : .standsInPrompt(obstacle)
-      }
-      if let obstacle = waitUntilTaken(by: deadline) { return .standsInPrompt(obstacle) }
+    var keys = DeviceSayKeys(text)
+    while true {
+      if let obstacle = waitUntilTaken(by: deadline) { return keys.outcome(obstacle) }
       listen(Self.pause)
+      switch typeNext(&keys, by: deadline) {
+      case .written: if keys.isDone { return .typedAndReturned }
+      case .unwanted: return nil
+      case .stopped(let outcome): return outcome
+      }
     }
-    if case .stopped(let obstacle) = typeNext(DeviceSayText.pressingReturn, isFirst: false, by: deadline) {
-      return .standsInPrompt(obstacle)
-    }
-    return .typedAndReturned
   }
 
   nonisolated private enum Next {
     case written
     case unwanted
-    case stopped(DeviceSayObstacle)
+    case stopped(DeviceSayOutcome)
   }
 
-  private func typeNext(_ keys: Data, isFirst: Bool, by deadline: ContinuousClock.Instant) -> Next {
+  private func typeNext(_ keys: inout DeviceSayKeys, by deadline: ContinuousClock.Instant) -> Next {
+    let isFirst = !keys.hasBegun
+    var unread: (obstacle: DeviceSayObstacle, until: ContinuousClock.Instant)?
     while true {
-      if let obstacle = catchUp(deadline) { return .stopped(obstacle) }
+      let shown: String
+      switch screen(isFirst, deadline) {
+      case .success(let screen): shown = screen
+      case .failure(.outOfTime): return .stopped(keys.outcome(unread?.obstacle ?? .outOfTime))
+      case .failure(let obstacle): return .stopped(keys.outcome(obstacle))
+      }
       if isFirst, !isWanted() { return .unwanted }
       let rest = Self.quiet - (now() - quietSince())
-      if rest <= .zero {
-        guard now() < deadline else { return .stopped(.outOfTime) }
-        if let obstacle = look() { return .stopped(obstacle) }
-        return write(keys) ? .written : .stopped(.notRunning)
+      guard rest <= .zero else {
+        if let obstacle = look() { return .stopped(keys.outcome(obstacle)) }
+        guard now() + rest < deadline else { return .stopped(keys.outcome(.toolsKeepComing)) }
+        listen(rest)
+        continue
       }
-      if let obstacle = look() { return .stopped(obstacle) }
-      guard now() + rest < deadline else { return .stopped(.toolsKeepComing) }
-      listen(rest)
+      guard now() < deadline else { return .stopped(keys.outcome(unread?.obstacle ?? .outOfTime)) }
+      if let obstacle = look() { return .stopped(keys.outcome(obstacle)) }
+      switch keys.next(ClaudePrompt(screen: shown)) {
+      case .write(let data): return write(data) ? .written : .stopped(keys.outcome(.notRunning))
+      case .stop(let obstacle): return .stopped(keys.outcome(obstacle))
+      case .lookAgain(let obstacle):
+        let until = unread?.until ?? (isFirst ? min(deadline, now() + Self.patience) : deadline)
+        unread = (obstacle, until)
+        guard now() + Self.betweenScreens < until else { return .stopped(keys.outcome(obstacle)) }
+        listen(Self.betweenScreens)
+      }
     }
   }
 

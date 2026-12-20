@@ -21,6 +21,9 @@ struct ChatSendRefusedTests {
     Reason(obstacle: .toolsKeepComing, words: "one tool after another"),
     Reason(obstacle: .outOfTime, words: "took too long"),
     Reason(obstacle: .anotherMessage, words: "another message", offersTerminal: false),
+    Reason(obstacle: .promptUnreadable, words: "can't read Claude's prompt"),
+    Reason(obstacle: .twoDrafts, words: "two drafts"),
+    Reason(obstacle: .promptDiffers, words: "changed"),
     Reason(obstacle: .command, words: "begin with /"),
     Reason(obstacle: .tooLong, words: "100 lines", offersTerminal: false),
   ]
@@ -33,10 +36,26 @@ struct ChatSendRefusedTests {
     #expect(chat.box == "Yes, do it" && chat.messages.isEmpty)
     #expect(chat.notice?.text.contains(reason.words) == true, "\(chat.notice?.text ?? "no reason")")
     #expect(chat.notice?.offersTerminal == reason.offersTerminal)
+    #expect(chat.notice?.text.contains("set aside is left") == false, "nothing was written, so nothing is left")
     await chat.passes(60)
     #expect(chat.said.count == 1, "it went out again without a tap")
     await chat.tapSend()
     #expect(chat.said.count == 2 && chat.notice == nil && chat.phases == [.sending])
+  }
+
+  @Test(arguments: [DeviceSayObstacle.waiting, .notRunning, .promptUnreadable, .promptDiffers, .twoDrafts])
+  func aMessageOfWhichOnlyTheKeysBeforeItWereTypedIsBackAndSaysWhatTheyMayHaveLeft(
+    _ obstacle: DeviceSayObstacle
+  ) async throws {
+    let chat = try await ChatSendPhone.arrived()
+    await chat.say("Yes, do it")
+    await chat.answer(.keysOnly(obstacle))
+    #expect(chat.box == "Yes, do it" && chat.messages.isEmpty)
+    let notice = try #require(chat.notice)
+    #expect(notice.text.hasPrefix(obstacle.notice.text) && notice.offersTerminal)
+    #expect(notice.text.contains("a “.”") && notice.text.contains("set aside is left"), "\(notice.text)")
+    await chat.passes(60)
+    #expect(chat.said.count == 1, "it went out again without a tap")
   }
 
   @Test
@@ -51,6 +70,7 @@ struct ChatSendRefusedTests {
   @Test(
     arguments: [
       (DeviceSayObstacle.waiting, "asked something"), (.notRunning, "isn't running"), (.outOfTime, "took too long"),
+      (.promptDiffers, "didn't show it alone"), (.promptUnreadable, "couldn't read"),
     ])
   func aTextThatStandsInThePromptSaysSoAndIsNotOfferedAgainByItself(
     _ obstacle: DeviceSayObstacle, _ words: String

@@ -18,6 +18,9 @@ nonisolated final class DeviceSay {
   private var reports = ClaudeReports()
   private var asked = 0
   private var answered = 0
+  private var screensAsked = 0
+  private var screensSeen = 0
+  private var lastScreen = ""
   private var shell: pid_t?
   private var isServed = true
   private var hasLeft = false
@@ -62,7 +65,8 @@ nonisolated final class DeviceSay {
     guard let shell, let claude = findClaude() else { return .notTyped(.notRunning) }
     let look = ClaudeLook(claude: claude, sessionID: message.sessionID, shell: shell)
     let typing = DeviceSayTyping(
-      now: { .now }, catchUp: catchUp, listen: listen, quietSince: { [self] in reports.last ?? connected },
+      now: { .now }, catchUp: catchUp, screen: screen, listen: listen,
+      quietSince: { [self] in reports.last ?? connected },
       look: look.obstacle, write: { [self] in keyboard.type($0) }, isTaken: { TerminalInput.unread(of: shell) == 0 },
       isWanted: { [self] in
         hearDevice()
@@ -79,6 +83,14 @@ nonisolated final class DeviceSay {
     while isServed, answered < asked, .now < deadline { wait(until: deadline) }
     guard isServed else { return .notRunning }
     return answered < asked ? .outOfTime : nil
+  }
+
+  private func screen(styled: Bool, by deadline: ContinuousClock.Instant) -> Result<String, DeviceSayObstacle> {
+    screensAsked += 1
+    guard keyboard.askForTheScreen(styled: styled) else { return .failure(.notRunning) }
+    while isServed, screensSeen < screensAsked, .now < deadline { wait(until: deadline) }
+    guard isServed else { return .failure(.notRunning) }
+    return screensSeen < screensAsked ? .failure(.outOfTime) : .success(lastScreen)
   }
 
   private func listen(for time: Duration) {
@@ -108,6 +120,10 @@ nonisolated final class DeviceSay {
     }
     for message in messages {
       if message.tag == ZmxMessage.Tag.output { reports.read(message.payload, at: .now) }
+      if message.tag == ZmxMessage.Tag.capture {
+        screensSeen += 1
+        lastScreen = String(bytes: message.payload, encoding: .utf8) ?? ""
+      }
       guard message.tag == ZmxMessage.Tag.info else { continue }
       answered += 1
       shell = message.shellProcess

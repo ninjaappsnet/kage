@@ -7,6 +7,7 @@ extension DeviceGateSayTests {
   private final class Bench {
     enum Step: Equatable {
       case caughtUp
+      case sawTheScreen(isStyled: Bool)
       case looked
       case wrote(Data)
       case listened(Duration)
@@ -20,6 +21,8 @@ extension DeviceGateSayTests {
     var reportedAt: ContinuousClock.Instant?
     var atLook: (Int) -> DeviceSayObstacle? = { _ in nil }
     var atCatchUp: (Int) -> DeviceSayObstacle? = { _ in nil }
+    var atScreen: (Int) -> Void = { _ in }
+    var draws: ([Data]) -> String = Bench.prompt
     var readsWhatIsWritten = true
     var isWanted = true
     private let opened = ContinuousClock.now - .seconds(1)
@@ -27,11 +30,34 @@ extension DeviceGateSayTests {
     nonisolated deinit {}
 
     var looks: Int { steps.count { $0 == .looked } }
+    var screensSeen: Int { steps.count { if case .sawTheScreen = $0 { true } else { false } } }
     var written: [Data] {
       steps.compactMap { step in
         guard case .wrote(let keys) = step else { return nil }
         return keys
       }
+    }
+
+    nonisolated static func text(_ keys: Data) -> String { String(bytes: keys, encoding: .utf8) ?? "" }
+
+    /// The prompt after these writes when nothing else stood in it.
+    nonisolated static func prompt(after writes: [Data]) -> String {
+      var standing = ""
+      for keys in writes.map(text) {
+        guard let start = keys.range(of: "\u{1B}[200~"), let end = keys.range(of: "\u{1B}[201~") else {
+          standing = String(keys.suffix(1))
+          continue
+        }
+        if keys.hasPrefix("\u{7F}") { standing.removeLast() }
+        standing += keys[start.upperBound..<end.lowerBound]
+      }
+      return screen(of: standing)
+    }
+
+    nonisolated static func screen(of standing: String) -> String {
+      let line = String(repeating: "─", count: 20)
+      let rows = standing.replacing("\n", with: "\n  ")
+      return ["", line, "❯\u{A0}" + rows, line, "  ⏸ manual mode on"].joined(separator: "\n")
     }
 
     func type(_ text: String) -> DeviceSayOutcome? {
@@ -40,6 +66,11 @@ extension DeviceGateSayTests {
         catchUp: { deadline in
           self.steps.append(.caughtUp)
           return self.now < deadline ? self.atCatchUp(self.steps.count { $0 == .caughtUp }) : .outOfTime
+        },
+        screen: { isStyled, deadline in
+          self.steps.append(.sawTheScreen(isStyled: isStyled))
+          self.atScreen(self.screensSeen)
+          return self.now < deadline ? .success(self.draws(self.written)) : .failure(.outOfTime)
         },
         listen: {
           self.steps.append(.listened($0))
@@ -61,52 +92,101 @@ extension DeviceGateSayTests {
     }
   }
 
-  private static let fourWrites = "a text of 14 bytes and more\nline 2\nline 3\nline 4\nline 5"
+  private static let twoPieces = "a text of 28 bytes and more\nline 2\nline 3\nline 4\nline 5"
+  private static func writes(of text: String) -> [Data] {
+    let pieces = DeviceSayText(text).pieces.map { Bench.text(DeviceSayText.pasted($0)) }
+    return ([" \u{13}.", "\u{7F}" + pieces[0]] + pieces.dropFirst() + ["\r"]).map { Data($0.utf8) }
+  }
 
-  @Test func everyWriteFollowsALookAndTheNextLookFollowsTheEndOfTheWrite() {
+  @Test func everyWriteFollowsALookAtScreenAndStateAndTheNextLookFollowsTheEndOfTheWrite() {
     let bench = Bench()
-    #expect(bench.type(Self.fourWrites) == .typedAndReturned)
-    let writes = DeviceSayText(Self.fourWrites).writes
-    #expect(writes.count == 3)
-    let piece: (Data) -> [Bench.Step] = {
+    #expect(bench.type(Self.twoPieces) == .typedAndReturned)
+    let writes = Self.writes(of: Self.twoPieces)
+    #expect(writes.count == 4)
+    let steps = writes.enumerated().flatMap { index, keys -> [Bench.Step] in
       [
-        .caughtUp, .looked, .wrote($0), .caughtUp, .caughtUp, .sawItTaken, .listened(DeviceSayTyping.pause),
+        .caughtUp, .caughtUp, .sawItTaken, .listened(DeviceSayTyping.pause), .sawTheScreen(isStyled: index == 0),
+        .looked,
+        .wrote(keys),
       ]
     }
-    #expect(bench.steps == writes.flatMap(piece) + [.caughtUp, .looked, .wrote(Data([0x0D]))])
+    #expect(bench.steps == steps)
   }
 
   @Test(arguments: [DeviceSayObstacle.waiting, .notRunning, .notReady, .otherConversation], 1...4)
   func nothingIsWrittenAfterALookThatSpeaksAgainstIt(_ obstacle: DeviceSayObstacle, _ look: Int) {
     let bench = Bench()
     bench.atLook = { $0 == look ? obstacle : nil }
-    #expect(bench.type(Self.fourWrites) == (look == 1 ? .notTyped(obstacle) : .standsInPrompt(obstacle)))
-    #expect(bench.written == Array(DeviceSayText(Self.fourWrites).writes.prefix(look - 1)))
+    let outcomes = [DeviceSayOutcome.notTyped, DeviceSayOutcome.keysOnly, DeviceSayOutcome.standsInPrompt]
+    #expect(bench.type(Self.twoPieces) == outcomes[min(look, 3) - 1](obstacle))
+    #expect(bench.written == Array(Self.writes(of: Self.twoPieces).prefix(look - 1)))
     #expect(bench.steps.last == .looked)
   }
 
   @Test(arguments: 1...4)
   func aReportHoldsTheNextWriteBackForAQuarterOfASecondAndThenItLooksAgain(_ look: Int) throws {
     let bench = Bench()
-    bench.atCatchUp = { [weak bench] count in
-      guard let bench else { return nil }
-      if count == (look - 1) * 3 + 1 { bench.reportedAt = bench.now - .milliseconds(10) }
-      return nil
+    bench.atScreen = { [weak bench] count in
+      guard let bench, count == look else { return }
+      bench.reportedAt = bench.now - .milliseconds(10)
     }
-    #expect(bench.type(Self.fourWrites) == .typedAndReturned)
+    #expect(bench.type(Self.twoPieces) == .typedAndReturned)
     #expect(bench.looks == 5)
     let held = try #require(bench.steps.firstIndex(of: .listened(.milliseconds(240))))
-    #expect(Array(bench.steps[(held + 1)...(held + 2)]) == [.caughtUp, .looked])
+    #expect(Array(bench.steps[(held + 1)...(held + 2)]) == [.sawTheScreen(isStyled: look == 1), .looked])
     #expect(bench.steps[..<held].count(where: \.isWrite) == look - 1)
   }
 
-  @Test func aTerminalThatTakesNothingEndsItWithinTheTimeItIsGiven() {
+  @Test(arguments: [0, 1, 2])
+  func aTerminalThatTakesNothingEndsItWithinTheTimeItIsGiven(_ writes: Int) {
     let bench = Bench()
-    bench.readsWhatIsWritten = false
+    bench.atCatchUp = { [weak bench] _ in
+      guard let bench else { return nil }
+      bench.readsWhatIsWritten = bench.written.count < writes
+      return nil
+    }
     let start = bench.now
-    #expect(bench.type("hello") == .standsInPrompt(.outOfTime))
+    let outcomes = [DeviceSayOutcome.notTyped, DeviceSayOutcome.keysOnly, DeviceSayOutcome.standsInPrompt]
+    #expect(bench.type(Self.twoPieces) == outcomes[writes](.outOfTime))
     #expect(bench.now - start <= DeviceSayText.mostTime + .milliseconds(1))
+    #expect(bench.written.count == writes)
+  }
+
+  @Test func aPromptThatCannotBeReadIsLookedAtForTwoSecondsBeforeTheFirstKey() {
+    let bench = Bench()
+    bench.draws = { _ in "  1. Yes\n  2. No" }
+    let start = bench.now
+    #expect(bench.type("hello") == .notTyped(.promptUnreadable))
+    #expect((.milliseconds(1900)...(.milliseconds(2100))).contains(bench.now - start))
+    #expect(bench.written.isEmpty)
+  }
+
+  @Test func aScreenThatNeverShowsTheMarkEndsItWithinTheTimeItIsGiven() {
+    let bench = Bench()
+    bench.draws = { _ in Bench.screen(of: "") }
+    bench.atScreen = { [weak bench] _ in bench?.now += .seconds(2) }
+    let start = bench.now
+    #expect(bench.type("hello") == .keysOnly(.promptUnreadable))
+    #expect(bench.now - start < DeviceSayText.mostTime + .seconds(2))
     #expect(bench.written.count == 1)
+  }
+
+  @Test func aPromptThatNeverClearsGetsNoWord() {
+    let bench = Bench()
+    bench.draws = { writes in
+      Bench.screen(of: "a thought" + Bench.text(writes.last ?? Data()).suffix(1))
+    }
+    #expect(bench.type("hello") == .keysOnly(.promptDiffers))
+    #expect(
+      bench.written.map(Bench.text)
+        == [" \u{13}.", "\u{7F}\u{13},", "\u{7F}\u{13};", "\u{7F}\u{13}:"])
+  }
+
+  @Test func theMarkIsNotALetterThatAlreadyEndsThePrompt() {
+    let bench = Bench()
+    bench.draws = { $0.isEmpty ? Bench.screen(of: "a thought.") : Bench.prompt(after: $0) }
+    #expect(bench.type("hello") == .typedAndReturned)
+    #expect(bench.written.first == Data(" \u{13},".utf8))
   }
 
   @Test func aMessageNobodyWantsAnyMoreIsNotBegun() {
@@ -127,18 +207,14 @@ extension DeviceGateSayTests {
   @Test(arguments: anyTexts)
   func everyWriteStaysWithinWhatClaudeTakesAsTyped(_ text: String) throws {
     let words = DeviceSayText(text).words
-    let writes = DeviceSayText(text).writes
-    let marks = (start: "\u{1B}[200~", end: "\u{1B}[201~")
-    let keys = " \u{13}" + String(repeating: "\u{15}", count: 31) + "\u{7F}"
     var typed = ""
-    for (index, write) in writes.enumerated() {
-      let start = Data(((index == 0 ? keys : "") + marks.start).utf8)
-      try #require(write.starts(with: start) && write.suffix(6) == Data(marks.end.utf8))
-      #expect(write.count <= (index == 0 ? 60 : 900))
-      let pasted = try #require(String(bytes: write.dropFirst(start.count).dropLast(6), encoding: .utf8))
-      #expect(!pasted.isEmpty && pasted.utf16.count <= 700)
-      #expect(pasted.unicodeScalars.count { $0 == "\n" } <= 2)
-      typed.unicodeScalars.append(contentsOf: pasted.unicodeScalars)
+    for (index, piece) in DeviceSayText(text).pieces.enumerated() {
+      let write = DeviceSayText.pasted(piece)
+      #expect(write == Data("\u{1B}[200~\(piece)\u{1B}[201~".utf8))
+      #expect(write.count <= (index == 0 ? 59 : 900))
+      #expect(!piece.isEmpty && piece.utf16.count <= 700)
+      #expect(piece.unicodeScalars.count { $0 == "\n" } <= 2)
+      typed.unicodeScalars.append(contentsOf: piece.unicodeScalars)
     }
     #expect(Array(typed.utf8) == Array((" " + words + " ").utf8))
   }

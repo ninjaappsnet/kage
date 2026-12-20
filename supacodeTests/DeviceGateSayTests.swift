@@ -10,7 +10,8 @@ struct DeviceGateSayTests {
 
   private func talk(
     draft: String = "", setAside: String = "", status: String = "idle", at events: [Int: TalkingClaude.Event] = [:],
-    secondsBetweenReads: Double = 0, isListed: Bool = true,
+    secondsBetweenReads: Double = 0, secondsToDraw: Double = 0, layout: TalkingClaude.Layout = .normal,
+    suggestion: String = "", isListed: Bool = true,
     _ body: (TalkingClaude, SayChannel) async throws -> Void
   ) async throws {
     let host = try DeviceGateHost()
@@ -18,7 +19,8 @@ struct DeviceGateSayTests {
     do {
       let claude = try await TalkingClaude.start(
         in: host, draft: draft, setAside: setAside, status: status, at: events,
-        secondsBetweenReads: secondsBetweenReads, isListed: isListed)
+        secondsBetweenReads: secondsBetweenReads, secondsToDraw: secondsToDraw, layout: layout,
+        suggestion: suggestion, isListed: isListed)
       let channel = try await SayChannel.open(host, as: device)
       try await body(claude, channel)
       channel.stream.stop()
@@ -95,12 +97,18 @@ struct DeviceGateSayTests {
     }
   }
 
-  @Test(
-    .timeLimit(.minutes(2)),
-    arguments: [
-      "half a thought", "two\nlines", "!", "!rm x", "!rm x\nrm y\nrm z",
-      "!" + String(repeating: "rm x\n", count: 15) + "rm y",
-    ])
+  nonisolated private static func lines(_ count: Int, of words: String) -> String {
+    (1...count).map { "\(words)\($0)" }.joined(separator: "\n")
+  }
+
+  nonisolated static let drafts = [
+    "[Pasted text #1 +29 lines]", "![Pasted text #2 +29 lines]", "half a thought", ".", "two\nlines", "ends with .",
+    "!: x1", "!: x1\n: x2\n: x3",
+    lines(40, of: "a thought "), "!" + lines(17, of: ": x"), "!" + lines(40, of: ": x"),
+    "!: " + String(repeating: "word ", count: 600), String(repeating: "漢字 ", count: 600),
+  ]
+
+  @Test(.timeLimit(.minutes(2)), arguments: drafts + ["!"])
   func whatStandsHalfWrittenOnTheMacJoinsNoMessage(_ draft: String) async throws {
     try await talk(draft: draft) { (claude, channel) async throws in
       for text in ["hello from the phone", "and again"] {
@@ -108,19 +116,109 @@ struct DeviceGateSayTests {
       }
       #expect(try await arrived(["hello from the phone", "and again"], at: claude), "\(claude.messages)")
       #expect(claude.commands.isEmpty)
-      if !draft.hasPrefix("!") {
-        #expect(
-          try await claude.host.eventually { claude.draft.trimmingCharacters(in: .whitespaces) == draft },
-          "\(claude.draft)")
-      }
+      if draft != "!" { #expect(try await isKept(draft, by: claude), "\(claude.draft)") }
     }
   }
 
-  @Test(.timeLimit(.minutes(2)), arguments: ["set aside before", "!rm x\nrm y"])
+  private func isKept(_ draft: String, by claude: TalkingClaude) async throws -> Bool {
+    if draft.hasPrefix("!") { return try await claude.host.screen().contains("draft stashed") }
+    return try await claude.host.eventually {
+      claude.draft.trimmingCharacters(in: .whitespaces) == draft.trimmingCharacters(in: .whitespaces)
+    }
+  }
+
+  @Test(.timeLimit(.minutes(2)), arguments: drafts)
   func whatWasSetAsideOnTheMacBeforeJoinsNoMessage(_ setAside: String) async throws {
     try await talk(setAside: setAside) { (claude, channel) async throws in
-      #expect(try await channel.say("hello from the phone") == "typedAndReturned")
-      #expect(try await arrived(["hello from the phone"], at: claude), "\(claude.messages)")
+      for text in ["hello from the phone", "and again"] {
+        #expect(try await channel.say(text) == "typedAndReturned")
+      }
+      #expect(try await arrived(["hello from the phone", "and again"], at: claude), "\(claude.messages)")
+      #expect(claude.commands.isEmpty)
+      #expect(try await isKept(setAside, by: claude), "\(claude.draft)")
+    }
+  }
+
+  @Test(.timeLimit(.minutes(2)), arguments: ["first", "!: first"], ["second", "!: second"])
+  func noKeyIsPressedWhileTwoDraftsAreOnTheMac(_ setAside: String, _ draft: String) async throws {
+    try await talk(draft: draft, setAside: setAside) { (claude, channel) async throws in
+      #expect(try await channel.say("hello") == "notTyped twoDrafts")
+      #expect(claude.typed.isEmpty)
+    }
+  }
+
+  @Test(.timeLimit(.minutes(2)))
+  func aMarkLeftBehindOverADraftSetAsideStopsNoMessage() async throws {
+    try await talk(draft: ".", setAside: "a thought") { (claude, channel) async throws in
+      #expect(try await channel.say("hello") == "typedAndReturned")
+      #expect(try await arrived(["hello"], at: claude), "\(claude.messages)")
+      #expect(try await isKept("a thought", by: claude), "\(claude.draft)")
+    }
+  }
+
+  @Test(.timeLimit(.minutes(2)))
+  func whatClaudeSuggestsInAnEmptyPromptIsNoDraft() async throws {
+    try await talk(setAside: "a thought", suggestion: "write a poem") { (claude, channel) async throws in
+      #expect(try await channel.say("hello") == "typedAndReturned")
+      #expect(try await arrived(["hello"], at: claude), "\(claude.messages)")
+      #expect(try await isKept("a thought", by: claude), "\(claude.draft)")
+    }
+  }
+
+  @Test(.timeLimit(.minutes(2)))
+  func noKeyIsPressedWhenAListHidesWhetherADraftIsSetAside() async throws {
+    try await talk(draft: "look at @/etc/hosts", setAside: "a thought") { (claude, channel) async throws in
+      #expect(try await channel.say("hello") == "notTyped promptUnreadable")
+      #expect(claude.typed.isEmpty)
+    }
+  }
+
+  @Test(.timeLimit(.minutes(2)), arguments: [TalkingClaude.Layout.unknown])
+  func noKeyIsPressedInAPromptKageCannotRead(_ layout: TalkingClaude.Layout) async throws {
+    try await talk(draft: "!: x1", layout: layout) { (claude, channel) async throws in
+      let start = ContinuousClock.now
+      #expect(try await channel.say("hello") == "notTyped promptUnreadable")
+      #expect(ContinuousClock.now - start < .seconds(5))
+      #expect(claude.typed.isEmpty)
+    }
+  }
+
+  @Test(.timeLimit(.minutes(2)), arguments: [TalkingClaude.Layout.normal, .fullscreen], drafts.suffix(5))
+  func aMessageTallerThanTheScreenArrivesAlone(_ layout: TalkingClaude.Layout, _ draft: String) async throws {
+    let text = Self.lines(60, of: "line ") + String(repeating: "\n", count: 39) + "the end"
+    try await talk(draft: draft, layout: layout) { (claude, channel) async throws in
+      #expect(try await channel.say(text) == "typedAndReturned")
+      #expect(try await arrived([text], at: claude), "\(claude.messages)")
+      #expect(claude.commands.isEmpty)
+      #expect(try await isKept(draft, by: claude), "\(claude.draft)")
+    }
+  }
+
+  @Test(.timeLimit(.minutes(2)))
+  func noReturnIsPressedForATallMessageWhenShellModeCannotBeRuledOut() async throws {
+    try await talk(layout: .withoutItsLastRow) { (claude, channel) async throws in
+      #expect(try await channel.say(Self.lines(40, of: "line ")) == "standsInPrompt promptDiffers")
+      #expect(claude.messages.isEmpty && !claude.typed.contains("\r"))
+    }
+  }
+
+  @Test(
+    .timeLimit(.minutes(2)), arguments: [TalkingClaude.Event.getsALetterAtTheMac, .getsCtrlSAtTheMac], [2, 4, 20])
+  func noReturnIsPressedWhenSomeoneAtTheMacChangesThePromptMeanwhile(
+    _ event: TalkingClaude.Event, _ piece: Int
+  ) async throws {
+    try await talk(at: [piece: event]) { (claude, channel) async throws in
+      #expect(try await channel.say(Self.lines(80, of: "line ")) == "standsInPrompt promptDiffers")
+      #expect(claude.messages.isEmpty && !claude.typed.contains("\r"))
+      #expect(claude.typed.components(separatedBy: "\u{1B}[200~").count - 1 == piece)
+    }
+  }
+
+  @Test(.timeLimit(.minutes(2)), arguments: ["", "!: x1\n: x2", "a thought"])
+  func aScreenThatComesLateIsWaitedFor(_ draft: String) async throws {
+    try await talk(setAside: draft, secondsToDraw: 0.3) { (claude, channel) async throws in
+      #expect(try await channel.say("one\ntwo\nthree\nfour\nfive") == "typedAndReturned")
+      #expect(try await arrived(["one\ntwo\nthree\nfour\nfive"], at: claude), "\(claude.messages)")
       #expect(claude.commands.isEmpty)
     }
   }
@@ -239,7 +337,7 @@ struct DeviceGateSayTests {
   }
 
   private static func fourPieces(touching host: DeviceGateHost) -> String {
-    (["touch \(host.root.path())m"] + (2...7).map { "line \($0)" }).joined(separator: "\n")
+    (["touch \(host.root.path())m"] + (2...9).map { "line \($0)" }).joined(separator: "\n")
   }
 
   nonisolated static let interruptions: [(TalkingClaude.Event, String)] = [
@@ -248,18 +346,19 @@ struct DeviceGateSayTests {
     (.reportsToolsWithoutPause, "toolsKeepComing"), (.readsNoMore, "outOfTime"),
   ]
 
-  @Test(.timeLimit(.minutes(3)), arguments: interruptions, [1, 4])
+  @Test(.timeLimit(.minutes(3)), arguments: interruptions, [TalkingClaude.beforeTheKeys, 1, 4])
   func noReturnIsPressedAfterALookThatSpeaksAgainstIt(
     _ interruption: (TalkingClaude.Event, String), _ piece: Int
   ) async throws {
     try await talk(at: [piece: interruption.0]) { (claude, channel) async throws in
       let text = Self.fourPieces(touching: claude.host)
       let start = ContinuousClock.now
-      #expect(try await channel.say(text) == "standsInPrompt \(interruption.1)")
+      let outcome = piece == TalkingClaude.beforeTheKeys ? "keysOnly" : "standsInPrompt"
+      #expect(try await channel.say(text) == "\(outcome) \(interruption.1)")
       #expect(ContinuousClock.now - start < .seconds(12))
       #expect(claude.messages.isEmpty && claude.commands.isEmpty && !claude.answers.contains("Return"))
       #expect(!claude.typed.hasSuffix("\r"))
-      #expect(claude.typed.components(separatedBy: "\u{1B}[200~").count - 1 <= piece)
+      #expect(claude.typed.components(separatedBy: "\u{1B}[200~").count - 1 <= max(piece, 0))
       #expect(try FileManager.default.contentsOfDirectory(atPath: claude.host.root.path()).contains("m") == false)
     }
   }

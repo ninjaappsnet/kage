@@ -29,6 +29,7 @@ enum SayAnswer: Equatable {
       switch outcome {
       case .typedAndReturned: .typedAndReturned
       case .notTyped(let obstacle): .notSent(obstacle.notice)
+      case .keysOnly(let obstacle): .notSent(obstacle.noticeAfterTheKeys)
       case .standsInPrompt(let obstacle): .stands(obstacle)
       }
   }
@@ -71,11 +72,25 @@ extension DeviceSayObstacle {
       notice("Not sent: Claude started one tool after another. Try again in a moment.", offersTerminal: true)
     case .outOfTime: notice("Not sent: Claude took too long to take the text. Try again.", offersTerminal: true)
     case .anotherMessage: notice("Not sent: another message is still being typed there. Try again in a moment.")
+    case .promptUnreadable:
+      notice("Not sent: Kage can't read Claude's prompt on the Mac. The terminal shows it.", offersTerminal: true)
+    case .twoDrafts:
+      notice(
+        "Not sent: two drafts are in Claude's prompt on the Mac, one of them set aside. Send or clear one there first.",
+        offersTerminal: true)
+    case .promptDiffers:
+      notice("Not sent: Claude's prompt on the Mac changed while Kage cleared it.", offersTerminal: true)
     case .empty: notice("There is nothing to send.")
     case .command: notice("Messages that begin with / are commands. Type them in the terminal.", offersTerminal: true)
     case .tooLong:
       notice("Too long to send: at most 100 lines and 15,000 characters, fewer with accents or emoji.")
     }
+  }
+
+  /// Why a message wasn't sent though the keys before it were pressed.
+  fileprivate var noticeAfterTheKeys: ChatSendState.Notice {
+    self.notice(
+      "\(notice.text) Maybe a “.” or a draft that was set aside is left in the prompt there.", offersTerminal: true)
   }
 
   private func notice(_ text: String, offersTerminal: Bool = false) -> ChatSendState.Notice {
@@ -88,6 +103,8 @@ extension DeviceSayObstacle {
     case .notRunning, .notReady: "Claude isn't running there any more."
     case .otherConversation: "Claude changed the conversation while it was typed."
     case .toolsKeepComing: "Claude started one tool after another."
+    case .promptUnreadable: "Kage couldn't read the prompt any more."
+    case .twoDrafts, .promptDiffers: "The prompt didn't show it alone."
     case .outOfTime, .anotherMessage, .empty, .command, .tooLong: "Claude took too long to take it."
     }
   }

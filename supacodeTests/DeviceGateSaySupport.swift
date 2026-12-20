@@ -4,10 +4,17 @@ import Testing
 
 @testable import supacode
 
-/// Takes keys and pastes as Claude Code 2.1.353 did (measured on 2026-12-19). An event happens when the piece with its
-/// number has been written and before Claude has read it, 0 is the start.
+/// Takes keys and pastes and draws its prompt as Claude Code 2.1.353 did (measured on 2026-12-19 and 2026-12-20). An
+/// event happens when the piece with its number has been written and before Claude has read it, 0 is the start.
 @MainActor
 struct TalkingClaude {
+  enum Layout: String {
+    case normal
+    case fullscreen
+    case withoutItsLastRow
+    case unknown
+  }
+
   enum Event: String {
     case waits
     case reportsThenWaits
@@ -18,7 +25,11 @@ struct TalkingClaude {
     case readsNoMore
     case reportsToolsWithoutPause
     case reportsToolsTwiceASecond
+    case getsALetterAtTheMac
+    case getsCtrlSAtTheMac
   }
+
+  nonisolated static let beforeTheKeys = -1
 
   let host: DeviceGateHost
   let folder: URL
@@ -27,7 +38,8 @@ struct TalkingClaude {
   static func start(
     in host: DeviceGateHost, draft: String = "", setAside: String = "", status: String = "idle",
     at events: [Int: Event] = [:],
-    secondsBetweenReads: Double = 0, isListed: Bool = true
+    secondsBetweenReads: Double = 0, secondsToDraw: Double = 0, layout: Layout = .normal, suggestion: String = "",
+    isListed: Bool = true
   ) async throws -> TalkingClaude {
     let folder = host.root.appending(path: "claude-\(UUID().uuidString.prefix(8))", directoryHint: .isDirectory)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -37,7 +49,8 @@ struct TalkingClaude {
     try Data(script.utf8).write(to: folder.appending(path: "claude.pl"))
     let told =
       ["draft=" + hexadecimal(draft), "aside=" + hexadecimal(setAside), "status=" + status]
-      + ["pause=\(secondsBetweenReads)"] + events.map { "at=\($0.key):\($0.value.rawValue)" }
+      + ["pause=\(secondsBetweenReads)", "drawing=\(secondsToDraw)", "layout=\(layout.rawValue)"]
+      + ["suggestion=" + hexadecimal(suggestion)] + events.map { "at=\($0.key):\($0.value.rawValue)" }
     let path = folder.path(percentEncoded: false)
     let surface = DeviceGateHost.session.dropFirst("supa-".count).uppercased()
     let words =
@@ -83,13 +96,17 @@ struct TalkingClaude {
     $| = 1;
     my ($folder, $session, $other, @told) = @ARGV;
     my ($box, $bang, $stash, $pieces, $paste, $status, $pause, %at) = ('', 0, undef, 0, undef, 'idle', 0);
-    my ($images, $closed) = (0, 0);
+    my ($images, $closed, $keyed) = (0, 0, 0);
+    my ($layout, $drawing, $suggestion) = ('normal', 0, '');
     for (@told) {
       my ($name, $value) = split /=/, $_, 2;
       $box = pack 'H*', $value if $name eq 'draft';
       $stash = [$value =~ s/^21// ? 1 : 0, pack 'H*', $value] if $name eq 'aside' and $value;
       $status = $value if $name eq 'status';
       $pause = $value if $name eq 'pause';
+      $drawing = $value if $name eq 'drawing';
+      $layout = $value if $name eq 'layout';
+      $suggestion = pack 'H*', $value if $name eq 'suggestion';
       if ($name eq 'at') { my ($piece, $event) = split /:/, $value; $at{$piece} = $event }
     }
     $bang = 1 if $box =~ s/^!//;
@@ -125,6 +142,8 @@ struct TalkingClaude {
       suspends => sub { kill 'STOP', $$ },
       clears => sub { $session = $other; say_state() },
       readsNoMore => sub { sleep 60 while 1 },
+      getsALetterAtTheMac => sub { $box .= 'x' },
+      getsCtrlSAtTheMac => sub { set_aside() },
     );
     sub happens { my $event = delete $at{shift()}; $events{$event}->() if $event }
 
@@ -157,7 +176,7 @@ struct TalkingClaude {
       elsif ($box =~ s/\\$/\n/) { return }
       elsif ($box =~ m{^\s*/[^\s/]*(\s|$)}) { keep('commands', $box) }
       else { keep('messages', $box) }
-      ($bang, $box) = (0, '');
+      ($bang, $box, $keyed) = (0, '', 0);
       if ($stash and !$stash->[0]) { $box = $stash->[1]; $stash = undef }
       keep('draft', $box);
     }
@@ -191,16 +210,54 @@ struct TalkingClaude {
       }
     }
 
-    system 'stty raw -echo'; say_state();
+    sub wrapped {
+      my ($width, @rows) = shift;
+      for my $line (split /\n/, decode('UTF-8', $box), -1) {
+        my ($row, $used) = ('', 0); $line =~ s/\t/    /g;
+        for my $letter ($line =~ /(\X)/g) {
+          my $cells = $letter =~ /^[\x20-\x7e]/ ? 1 : 2 * (() = $letter =~ /[^\p{M}\p{Cf}]/g);
+          if ($used + $cells > $width) { push @rows, $row; ($row, $used) = ('', 0) }
+          $row .= $letter; $used += $cells;
+        }
+        push @rows, $row;
+      }
+      return @rows ? @rows : ('');
+    }
+    sub draw {
+      sleep $drawing if $drawing;
+      my ($rows, $columns) = split ' ', `stty size`; my $line = "\x{2500}" x $columns;
+      my @screen = ('', '  Do you want to proceed?', "  \x{276F} 1. Yes", '    2. No');
+      if ($layout ne 'unknown' and $status ne 'waiting') {
+        my $sign = $stash ? 'draft stashed' : '';
+        my $mode = $bang ? '  ! for shell mode' : "  \x{23F8} manual mode on";
+        my @under = ($mode . ' ' x ($columns - 2 - length($mode) - length $sign) . $sign);
+        @under = ('    + a file', '    + another file') if suggests_a_file() and !$closed;
+        $under[0] =~ s/^  \S+ [\w ]+?(?=  |$)/  paste again to expand/ if $box =~ /^\[Pasted text #\d+ \+\d+ lines\]\z/;
+        @under = () if $layout eq 'withoutItsLastRow';
+        my @prompt = wrapped($columns - 4); my ($top, $room) = ($line, $rows - 8);
+        $prompt[0] = "\e[0m\e[2m" . decode('UTF-8', $suggestion) . "\e[0m" if $box eq '' and $suggestion ne '';
+        $_ = "  $_" for @prompt; my $first = ($bang ? '!' : "\x{276F}") . "\x{A0}";
+        if ($layout eq 'fullscreen' and @prompt > $room) {
+          my $more = @prompt - $room; @prompt = @prompt[$more .. $#prompt]; $first = '  ' if !$bang;
+          $top = "\x{2500}\x{2500}\x{2500} \x{2191} $more more "; $top .= "\x{2500}" x ($columns - length $top);
+        }
+        $prompt[0] =~ s/^  /$first/;
+        @screen = ("\x{23FA} What Claude said before.", '', $top, @prompt, $line, @under);
+        splice @screen, 0, @screen - $rows if @screen > $rows;
+      }
+      syswrite STDOUT, encode('UTF-8', "\e[H\e[2J" . join("\r\n", @screen) . "\e(B");
+    }
+
+    system 'stty raw -echo'; say_state(); draw();
     open my $number, '>', "$folder/pid.new" or die; print $number $$; close $number;
     rename "$folder/pid.new", "$folder/pid";
     happens(0);
     while (1) {
       my $ready = ''; vec($ready, 0, 1) = 1; next if select($ready, undef, undef, undef) < 1;
-      happens($pieces + 1) if !defined $paste;
+      happens($keyed ? $pieces + 1 : -1) if !defined $paste;
       my $count = sysread STDIN, my $read, 1022;
       next if !defined $count; last if !$count;
-      keep('reads', $read); sleep $pause if $pause; take($read);
+      keep('reads', $read); sleep $pause if $pause; $keyed = 1; take($read); draw();
     }
     """#
 }

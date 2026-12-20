@@ -29,7 +29,7 @@ sh formal/ios-chat-send/tlc.sh formal/ios-chat-send/Send.tla formal/ios-chat-sen
 
 Exit 0: the properties hold in the model and the covered code is unchanged since the model was last confirmed. TLC exit 1 prints a counterexample; drift exit 3 means covered code changed. On 2026-12-20 a run took 8 minutes with 4 workers (43,932,298 distinct states). `TLC_WORKERS=6` before the command leaves the other cores to other tests.
 
-Three small configurations add what the large one leaves out: a screen that shows Claude's prompt as it was a moment ago, a person who types at the Mac while a message goes in, and one draft standing while another is set aside. All have to pass, the first two in seconds, the third in about two minutes:
+Three small configurations add what the large one leaves out: a screen that shows Claude's prompt as it was a moment ago, a person who types at the Mac while a message goes in, and one draft standing while another is set aside. All have to pass, the first two in seconds, the third in about four minutes:
 
 ```sh
 for c in Drawing Typing Drafts; do sh formal/ios-chat-send/tlc.sh formal/ios-chat-send/Send.tla formal/ios-chat-send/$c.cfg || echo "$c failed"; done

@@ -8,7 +8,7 @@ nonisolated struct DeviceSayMessage: Codable, Equatable, Sendable {
   var sessionID: String { String(conversation.prefix { $0 != ":" }) }
 }
 
-nonisolated enum DeviceSayObstacle: String, Codable, Equatable, Sendable {
+nonisolated enum DeviceSayObstacle: String, Error, Codable, Equatable, Sendable {
   case waiting
   case notRunning
   /// Claude hasn't said what it is doing, as before a folder is trusted.
@@ -17,6 +17,11 @@ nonisolated enum DeviceSayObstacle: String, Codable, Equatable, Sendable {
   case toolsKeepComing
   case outOfTime
   case anotherMessage
+  /// The screen doesn't show Claude's prompt as Kage knows it.
+  case promptUnreadable
+  /// One stands in the prompt and one is set aside. Claude keeps only one of them when another text comes.
+  case twoDrafts
+  case promptDiffers
   case empty
   case command
   case tooLong
@@ -25,6 +30,8 @@ nonisolated enum DeviceSayObstacle: String, Codable, Equatable, Sendable {
 nonisolated enum DeviceSayOutcome: Codable, Equatable, Sendable {
   case typedAndReturned
   case notTyped(DeviceSayObstacle)
+  /// No word was typed, but the keys that clear the prompt were: a mark may stand in it and a draft may be set aside.
+  case keysOnly(DeviceSayObstacle)
   case standsInPrompt(DeviceSayObstacle)
 }
 

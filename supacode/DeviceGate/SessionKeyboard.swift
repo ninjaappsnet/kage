@@ -18,6 +18,11 @@ nonisolated struct SessionKeyboard {
   /// yet when a connection closes.
   func askForAnAnswer() -> Bool { send(ZmxMessage(tag: ZmxMessage.Tag.info, payload: Data())) }
 
+  /// Answered in the same order, with what the visible screen shows.
+  func askForTheScreen(styled: Bool) -> Bool {
+    send(ZmxMessage(tag: ZmxMessage.Tag.capture, payload: Data([styled ? 1 : 0]) + Data(count: 7)))
+  }
+
   mutating func read() -> [ZmxMessage]? {
     guard let data = DeviceSessionWatch.read(server), !data.isEmpty else { return nil }
     printed.append(data)

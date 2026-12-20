@@ -1,0 +1,151 @@
+import Foundation
+
+/// Claude Code's prompt as the text of its screen shows it, measured on 2.1.353: it stands between two lines that begin
+/// with ──, its first row begins with ❯, in shell mode with !, every other one with two spaces. Of a prompt taller than
+/// the screen only the end is in sight.
+nonisolated struct ClaudePrompt: Equatable, Sendable {
+  nonisolated enum Mode: Equatable, Sendable {
+    case words
+    case shell
+  }
+
+  nonisolated enum SetAside: Equatable, Sendable {
+    case nothing
+    case draft
+    /// An open list stands where the screen would say it.
+    case hidden
+  }
+
+  var rows: [String]
+  var isWhole: Bool
+  /// nil when neither the first row nor the one under the prompt says it, or when they disagree.
+  var mode: Mode?
+  var setAside: SetAside
+  /// Claude's own grey words in an empty prompt. Only a styled screen tells them apart.
+  var isSuggestion = false
+}
+
+nonisolated extension ClaudePrompt {
+  private static let line = "──"
+  private static let lineOverHiddenRows = "─── ↑"
+  private static let marker: Character = "❯"
+  private static let shellMarker: Character = "!"
+  private static let sign = "draft stashed"
+  private static let hints = ["ctrl+y to paste", "esc again to clear", "/effort"]
+
+  init?(screen: String) {
+    let styled = screen.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
+    let lines = styled.map(Self.plain)
+    guard let end = lines.lastIndex(where: { $0.hasPrefix(Self.line) }) else { return nil }
+    let under = Self.mode(under: lines[(end + 1)...])
+    var rows: [String] = []
+    var first: Character?
+    var top = end
+    while top > 0, first == nil, !lines[top - 1].hasPrefix(Self.line) {
+      top -= 1
+      let row = lines[top]
+      if let start = row.first, start == Self.marker || start == Self.shellMarker,
+        top == 0 || lines[top - 1].hasPrefix(Self.line)
+      {
+        first = start
+        rows.insert(String(row.dropFirst().drop(while: \.isWhitespace)), at: 0)
+      } else {
+        guard row.isEmpty || row.hasPrefix("  ") else { return nil }
+        rows.insert(String(row.dropFirst(2)), at: 0)
+      }
+    }
+    let upperLine = top > 0 ? lines[top - 1] : nil
+    let hidesRows = upperLine?.hasPrefix(Self.lineOverHiddenRows) ?? (first == nil)
+    guard first != nil || hidesRows else { return nil }
+    self.rows = rows
+    isWhole = first != nil && !hidesRows
+    mode =
+      switch first {
+      case nil: under
+      case Self.shellMarker: under == .words ? nil : .shell
+      default: under == .shell ? nil : hidesRows ? under : .words
+      }
+    isSuggestion = first != nil && Self.isSuggestion(styled[top])
+    let above = top > 1 ? lines[top - 2].trimmingCharacters(in: .whitespaces) : ""
+    let below = lines[(end + 1)...]
+    if above.contains(Self.sign) || below.contains(where: { $0.contains(Self.sign) }) {
+      setAside = .draft
+    } else {
+      let hasNoListAbove = above.isEmpty || Self.hints.contains { above.contains($0) }
+      let hasNoListBelow = under != nil || below.contains { $0.hasPrefix("  paste again to expand") }
+      setAside = hasNoListAbove && hasNoListBelow && mode != nil ? .nothing : .hidden
+    }
+  }
+
+  private static func mode(under rows: ArraySlice<String>) -> Mode? {
+    if rows.contains(where: { $0.hasPrefix("  ! for shell mode") }) { return .shell }
+    return rows.contains { $0.hasPrefix("  ⏸ ") || $0.hasPrefix("  ⏵⏵ ") } ? .words : nil
+  }
+
+  private static func plain(_ line: Substring) -> String {
+    let text = line.contains("\u{1B}") ? String(line).replacing(style, with: "") : String(line)
+    return String(text.reversed().drop(while: \.isWhitespace).reversed())
+  }
+
+  private static func isSuggestion(_ row: Substring) -> Bool {
+    row.firstMatch(of: /^(?:\x1B\[[0-9;]*m)*[❯!]\xA0(?:\x1B\[[0-9;]*m)*\x1B\[2m/) != nil
+  }
+
+  /// Every kind of escape sequence: zmx ends a styled screen with ESC(B, which is neither a style nor a place.
+  private static var style: Regex<Substring> {
+    /\x1B\[[0-?]*[ -\/]*[@-~]|\x1B\][^\x07\x1B]*(?:\x07|\x1B\\)|\x1B[ -\/]*[0-Z\\^-~]/
+  }
+}
+
+nonisolated extension ClaudePrompt {
+  /// What stands in it, without white space, which Claude and the width of the screen change.
+  var text: String { isSuggestion ? "" : String(rows.joined().filter { !$0.isWhitespace }) }
+
+  /// Whether the prompt holds these words and nothing else, as far as it is in sight.
+  func holds(_ typed: TypedWords, toTheEnd: Bool) -> Bool {
+    var shown = TypedWords()
+    shown.append(rows.joined(separator: "\n"))
+    if isWhole { return mode == .words && shown.letters == typed.letters }
+    guard toTheEnd ? mode == .words : mode != .shell else { return false }
+    if shown.letters.isEmpty { return typed.lineEnds >= rows.count - 1 }
+    return typed.letters.suffix(shown.letters.count) == shown.letters[...]
+  }
+}
+
+/// Words as they can be compared with a screen: without white space, accents and letters that can't be seen. zmx writes
+/// out only the first of several wide letters of one emoji, so a run of emoji counts as one.
+nonisolated struct TypedWords: Equatable, Sendable {
+  private static let emoji: Unicode.Scalar = "\u{1F600}"
+  private(set) var letters: [Unicode.Scalar] = []
+  private(set) var lineEnds = 0
+
+  mutating func append(_ text: some StringProtocol) {
+    for scalar in String(text).decomposedStringWithCanonicalMapping.unicodeScalars {
+      if scalar.properties.isWhitespace {
+        if scalar == "\n" { lineEnds += 1 }
+        continue
+      }
+      lineEnds = 0
+      guard !Self.isIgnored(scalar) else { continue }
+      guard Self.isEmoji(scalar) else {
+        letters.append(scalar)
+        continue
+      }
+      if letters.last != Self.emoji { letters.append(Self.emoji) }
+    }
+  }
+
+  private static func isIgnored(_ scalar: Unicode.Scalar) -> Bool {
+    switch scalar.properties.generalCategory {
+    case .control, .format, .nonspacingMark, .enclosingMark: true
+    default: ["\u{3164}", "\u{115F}", "\u{1160}"].contains(scalar)
+    }
+  }
+
+  private static func isEmoji(_ scalar: Unicode.Scalar) -> Bool {
+    switch scalar.value {
+    case 0x1F000...0x1FAFF, 0x203C, 0x2049, 0x2194, 0x27A1: true
+    default: scalar.properties.generalCategory == .otherSymbol
+    }
+  }
+}

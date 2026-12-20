@@ -1,10 +1,17 @@
 supacode/DeviceGate/DeviceSayTyping.swift	^nonisolated struct DeviceSayTyping	^}$
+supacode/DeviceGate/DeviceSayKeys.swift	^nonisolated struct DeviceSayKeys	^}$
+supacode/DeviceGate/ClaudePrompt.swift	^nonisolated struct ClaudePrompt	^}$
+supacode/DeviceGate/ClaudePrompt.swift	^nonisolated extension ClaudePrompt	^}$
+supacode/DeviceGate/ClaudePrompt.swift	^  var text:	^  var text:|^$
+supacode/DeviceGate/ClaudePrompt.swift	^  func holds\(	^  }$
+supacode/DeviceGate/ClaudePrompt.swift	^nonisolated struct TypedWords	^}$
 supacode/DeviceGate/ClaudeLook.swift	^nonisolated struct ClaudeLook	^}$
 supacode/DeviceGate/ClaudeLook.swift	^nonisolated enum TerminalInput	^}$
 supacode/DeviceGate/ClaudeReports.swift	^nonisolated struct ClaudeReports	^}$
 supacode/DeviceGate/DeviceSay.swift	^  func run\(	^  }$
 supacode/DeviceGate/DeviceSay.swift	^  private func answer\(	^  }$
 supacode/DeviceGate/DeviceSay.swift	^  private func catchUp\(	^  }$
+supacode/DeviceGate/DeviceSay.swift	^  private func screen\(	^  }$
 supacode/DeviceGate/DeviceSay.swift	^  private func readSession\(	^  }$
 supacode/DeviceGate/DeviceSayTurn.swift	^  func begin\(	^  }$
 supacode/DeviceGate/DeviceSayText.swift	^nonisolated extension DeviceSayText	^}$

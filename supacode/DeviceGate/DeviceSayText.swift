@@ -54,15 +54,13 @@ nonisolated struct DeviceSayText: Equatable, Sendable {
 }
 
 nonisolated extension DeviceSayText {
-  /// As measured on Claude Code 2.1.353: Space and Ctrl+S set aside what stands in the prompt. In an empty prompt
-  /// they bring back what was set aside before, so Ctrl+U and Backspace delete up to 16 lines of it and leave shell
-  /// mode. Ctrl+Y brings back what they deleted.
-  private static let settingAside = Data([0x20, 0x13] + Array(repeating: 0x15, count: 31) + [0x7F])
-  static let pressingReturn = Data([0x0D])
+  nonisolated private struct Limits {
+    var bytes: Int
+    var units: Int
+  }
 
-  /// From 64 bytes on Claude reads keys as text. 60 were measured to work.
-  private static let first = Limits(
-    bytes: 60 - settingAside.count - pasteStart.count - pasteEnd.count, units: 700)
+  /// With a key before it, as measured on Claude Code 2.1.353: from 64 bytes on it reads keys as text.
+  private static let first = Limits(bytes: 44, units: 700)
   /// Claude marks a paste of more than 800 characters or of three line ends as pasted material. The terminal holds
   /// 1,022 bytes, and a longer write can look taken before it is.
   private static let others = Limits(bytes: 900 - pasteStart.count - pasteEnd.count, units: 700)
@@ -70,21 +68,16 @@ nonisolated extension DeviceSayText {
   private static let pasteStart = Data("\u{1B}[200~".utf8)
   private static let pasteEnd = Data("\u{1B}[201~".utf8)
 
-  nonisolated private struct Limits {
-    var bytes: Int
-    var units: Int
-  }
+  static func pasted(_ piece: String) -> Data { pasteStart + Data(piece.utf8) + pasteEnd }
 
   /// The space in front keeps ! from starting a shell command. Without the one at the end a backslash turns the
   /// Return into a line end, and after @ and a path the Return only closes Claude's list of files.
-  var writes: [Data] {
+  var pieces: [String] {
     var rest = Substring(" " + words + " ")
-    var writes = [Self.settingAside + Self.pasted(Self.piece(of: &rest, within: Self.first))]
-    while !rest.isEmpty { writes.append(Self.pasted(Self.piece(of: &rest, within: Self.others))) }
-    return writes
+    var pieces = [String(Self.piece(of: &rest, within: Self.first))]
+    while !rest.isEmpty { pieces.append(String(Self.piece(of: &rest, within: Self.others))) }
+    return pieces
   }
-
-  private static func pasted(_ piece: Substring) -> Data { pasteStart + Data(piece.utf8) + pasteEnd }
 
   private static func piece(of rest: inout Substring, within limits: Limits) -> Substring {
     var (bytes, units, lineEnds) = (0, 0, 0)
