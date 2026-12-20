@@ -8,8 +8,13 @@
    Assumed, because it was measured (FACTS.md): what a hook prints counts only for
    the request it was started for and only while that one is open. An answer at the
    Mac may leave the hook waiting, so Kage may never hear of it.
+   Which Kage has the tab:
+     tab      mine: the Kage the app talks to has it. other: another running Kage says it
+              has it too. moves: how often that changed
    Kage's hook, one process for each request:
-     hook     asks: started, not yet connected. waits: its connection to Kage is open
+     hook     asks: started. found: a Kage said the tab is its own. waits: its connection
+              to Kage is open. elsewhere: it told another Kage
+     found    which Kage said "mine", in which run, and whether it was the only one
      pipe     an answer Kage wrote into the connection that the hook hasn't read. It
               outlives Kage
    Kage:
@@ -28,14 +33,14 @@
               says about it, and how often it was sent *)
 EXTENDS Integers, Sequences, FiniteSets, TLC
 
-CONSTANTS MaxRequests, MaxTaps, MaxRuns, MaxTries, Guards
+CONSTANTS MaxRequests, MaxTaps, MaxRuns, MaxTries, MaxMoves, Guards
 
-VARIABLES prompt, took, hook, pipe, kage, frame, wire, back, list, card, aim, taps, handed
+VARIABLES prompt, took, hook, pipe, kage, frame, wire, back, list, card, aim, taps, handed, tab, found
 
 claude == <<prompt, took>>
 between == <<frame, wire, back>>
 phone == <<list, card, aim, taps>>
-vars == <<claude, hook, pipe, kage, between, phone, handed>>
+vars == <<claude, hook, pipe, kage, between, phone, handed, tab, found>>
 
 Requests == 1..MaxRequests
 Has(g) == g \in Guards
@@ -58,6 +63,8 @@ Init ==
   /\ frame = NoFrame /\ wire = {} /\ back = {}
   /\ list = {} /\ card = NoCard /\ aim = Still /\ taps = <<>>
   /\ handed = {}
+  /\ tab = [mine |-> TRUE, other |-> FALSE, moves |-> 0]
+  /\ found = [r \in Requests |-> [at |-> "none", run |-> 0, alone |-> FALSE]]
 
 (* Claude and the person at the Mac *)
 
@@ -66,15 +73,15 @@ Asks ==
        /\ prompt[r] = "none" /\ \A q \in Requests : q < r => prompt[q] # "none"
        /\ Cardinality(Open) < 2
        /\ prompt' = [prompt EXCEPT ![r] = "open"] /\ hook' = [hook EXCEPT ![r] = "asks"]
-  /\ UNCHANGED <<took, pipe, kage, between, phone, handed>>
+  /\ UNCHANGED <<took, pipe, kage, between, phone, handed, tab, found>>
 
 MacAnswers(r) ==
   /\ prompt[r] = "open" /\ prompt' = [prompt EXCEPT ![r] = "mac"]
-  /\ UNCHANGED <<took, hook, pipe, kage, between, phone, handed>>
+  /\ UNCHANGED <<took, hook, pipe, kage, between, phone, handed, tab, found>>
 
 ClaudeEnds ==
   /\ Open # {} /\ prompt' = [r \in Requests |-> IF prompt[r] = "open" THEN "over" ELSE prompt[r]]
-  /\ UNCHANGED <<took, hook, pipe, kage, between, phone, handed>>
+  /\ UNCHANGED <<took, hook, pipe, kage, between, phone, handed, tab, found>>
 
 (* The hook *)
 
@@ -83,50 +90,74 @@ Prints(r, answer) ==
   THEN prompt' = [prompt EXCEPT ![r] = "hook"] /\ took' = [took EXCEPT ![r] = answer]
   ELSE UNCHANGED claude
 
+\* The hook sends the surface id alone and learns which running Kages say the tab is theirs.
+HookFinds(r) ==
+  /\ hook[r] = "asks"
+  /\ LET says == (IF kage.isUp /\ tab.mine THEN {"main"} ELSE {}) \cup (IF tab.other THEN {"other"} ELSE {})
+     IN /\ says # {} /\ (Has("oneOwner") => Cardinality(says) = 1)
+        /\ \E at \in says : found' = [found EXCEPT ![r] = [at |-> at, run |-> kage.run, alone |-> Cardinality(says) = 1]]
+  /\ hook' = [hook EXCEPT ![r] = "found"]
+  /\ UNCHANGED <<claude, pipe, kage, between, phone, handed, tab>>
+
+\* The content goes only to the Kage that said "mine"; a Kage that quit since is a socket nobody answers.
+HookTellsOther(r) ==
+  /\ hook[r] = "found" /\ found[r].at = "other" /\ tab.other
+  /\ hook' = [hook EXCEPT ![r] = "elsewhere"]
+  /\ UNCHANGED <<claude, pipe, kage, between, phone, handed, tab, found>>
+
 HookConnects(r) ==
-  /\ hook[r] = "asks" /\ kage.isUp
+  /\ hook[r] = "found" /\ found[r].at = "main" /\ kage.isUp /\ kage.run = found[r].run
+  /\ Has("asksAgain") => tab.mine
   /\ LET id == IF Has("ownIds") THEN r ELSE kage.count + 1
          \* What the app will show: the hook's input, or what Claude's screen and state say just then.
          shows == IF Has("shownIsAsked") \/ Open = {} THEN r ELSE Max(Open)
      IN kage' = [kage EXCEPT !.count = @ + 1, !.open = @ \cup {[id |-> id, req |-> r, shows |-> shows]}]
   /\ hook' = [hook EXCEPT ![r] = "waits"]
-  /\ UNCHANGED <<claude, pipe, between, phone, handed>>
+  /\ UNCHANGED <<claude, pipe, between, phone, handed, tab, found>>
 
 \* For whatever reason, at any time: Claude ended it, Claude no longer waits, Kage is gone or refused, time is up.
 HookEnds(r) ==
-  /\ hook[r] \in {"asks", "waits"} /\ pipe[r] = NoTap
+  /\ hook[r] \in {"asks", "found", "waits", "elsewhere"} /\ pipe[r] = NoTap
   /\ hook' = [hook EXCEPT ![r] = "ended"]
   /\ Prints(r, IF Has("silentEnd") THEN NoTap ELSE Nobody)
-  /\ UNCHANGED <<pipe, kage, between, phone, handed>>
+  /\ UNCHANGED <<pipe, kage, between, phone, handed, tab, found>>
 
 HookReads(r) ==
   /\ hook[r] = "waits" /\ pipe[r] # NoTap
   /\ hook' = [hook EXCEPT ![r] = "ended"] /\ pipe' = [pipe EXCEPT ![r] = NoTap]
   /\ Prints(r, pipe[r])
-  /\ UNCHANGED <<kage, between, phone, handed>>
+  /\ UNCHANGED <<kage, between, phone, handed, tab, found>>
 
 HookIsKilled(r) ==
   /\ hook[r] = "waits" /\ pipe[r] # NoTap
   /\ hook' = [hook EXCEPT ![r] = "ended"] /\ pipe' = [pipe EXCEPT ![r] = NoTap]
-  /\ UNCHANGED <<claude, kage, between, phone, handed>>
+  /\ UNCHANGED <<claude, kage, between, phone, handed, tab, found>>
 
 (* Kage *)
+
+TabLeaves ==
+  /\ tab.mine /\ tab.moves < MaxMoves /\ tab' = [tab EXCEPT !.mine = FALSE, !.moves = @ + 1]
+  /\ UNCHANGED <<claude, hook, pipe, kage, between, phone, handed, found>>
+
+OtherHasTheTab ==
+  /\ ~tab.other /\ tab.moves < MaxMoves /\ tab' = [tab EXCEPT !.other = TRUE, !.moves = @ + 1]
+  /\ UNCHANGED <<claude, hook, pipe, kage, between, phone, handed, found>>
 
 HookIsGone == {x \in kage.open : hook[x.req] = "ended"}
 
 KageNotices ==
   /\ Has("goesWithItsHook") /\ HookIsGone # {}
   /\ kage' = [kage EXCEPT !.open = @ \ HookIsGone]
-  /\ UNCHANGED <<claude, hook, pipe, between, phone, handed>>
+  /\ UNCHANGED <<claude, hook, pipe, between, phone, handed, tab, found>>
 
 KageQuits ==
   /\ kage.isUp /\ kage.run < MaxRuns
   /\ kage' = [kage EXCEPT !.isUp = FALSE, !.count = 0, !.open = {}, !.answers = {}]
-  /\ UNCHANGED <<claude, hook, pipe, between, phone, handed>>
+  /\ UNCHANGED <<claude, hook, pipe, between, phone, handed, tab, found>>
 
 KageStarts ==
   /\ ~kage.isUp /\ kage' = [kage EXCEPT !.isUp = TRUE, !.run = @ + 1]
-  /\ UNCHANGED <<claude, hook, pipe, between, phone, handed>>
+  /\ UNCHANGED <<claude, hook, pipe, between, phone, handed, tab, found>>
 
 \* A connection that was made to an earlier run of Kage is not in kage.open any more.
 Asked(id) ==
@@ -140,19 +171,19 @@ Reply(m, kind) == IF m.mute THEN back ELSE back \cup {[tap |-> m.tap, kind |-> k
 Receives(m) ==
   /\ m \in wire /\ wire' = wire \ {m}
   /\ LET earlier == {a \in kage.answers : a.id = m.id}
-         found == Asked(m.id)
+         asked == Asked(m.id)
      IN IF earlier # {} /\ Has("onceOnly")
         THEN /\ back' = Reply(m, IF \E a \in earlier : a.tap = m.tap THEN "sent" ELSE "other")
-             /\ UNCHANGED <<pipe, kage, handed>>
-        ELSE IF \E x \in found : CanHandOver(x)
-        THEN \E x \in found :
+             /\ UNCHANGED <<pipe, kage, handed, tab, found>>
+        ELSE IF \E x \in asked : CanHandOver(x)
+        THEN \E x \in asked :
                /\ pipe' = IF hook[x.req] = "waits" THEN [pipe EXCEPT ![x.req] = m.tap] ELSE pipe
                /\ handed' = handed \cup {[req |-> x.req, tap |-> m.tap, isRead |-> hook[x.req] = "waits"]}
                /\ kage' = [kage EXCEPT !.open = IF Has("onceOnly") THEN @ \ {x} ELSE @,
                                        !.answers = @ \cup {[id |-> m.id, tap |-> m.tap]}]
                /\ back' = Reply(m, "sent")
-        ELSE back' = Reply(m, "closed") /\ UNCHANGED <<pipe, kage, handed>>
-  /\ UNCHANGED <<claude, hook, frame, phone>>
+        ELSE back' = Reply(m, "closed") /\ UNCHANGED <<pipe, kage, handed, tab, found>>
+  /\ UNCHANGED <<claude, hook, frame, phone, tab, found>>
 
 (* The connections. An answer can be lost on the way, reach Kage after all, or be taken with its reply lost. *)
 
@@ -160,22 +191,22 @@ AnswerBreaks(m, isLost) ==
   /\ m \in wire /\ ~m.mute
   /\ wire' = (wire \ {m}) \cup IF isLost THEN {} ELSE {[m EXCEPT !.mute = TRUE]}
   /\ back' = back \cup {[tap |-> m.tap, kind |-> "lost"]}
-  /\ UNCHANGED <<claude, hook, pipe, kage, frame, phone, handed>>
+  /\ UNCHANGED <<claude, hook, pipe, kage, frame, phone, handed, tab, found>>
 
 ReplyIsLost(a) ==
   /\ a \in back /\ a.kind # "lost" /\ back' = (back \ {a}) \cup {[a EXCEPT !.kind = "lost"]}
-  /\ UNCHANGED <<claude, hook, pipe, kage, frame, wire, phone, handed>>
+  /\ UNCHANGED <<claude, hook, pipe, kage, frame, wire, phone, handed, tab, found>>
 
 Records == {[id |-> x.id, shows |-> x.shows] : x \in kage.open}
 
 Lists ==
   /\ frame = NoFrame /\ Records # list
   /\ frame' = Records
-  /\ UNCHANGED <<claude, hook, pipe, kage, wire, back, phone, handed>>
+  /\ UNCHANGED <<claude, hook, pipe, kage, wire, back, phone, handed, tab, found>>
 
 ListIsLost ==
   /\ frame # NoFrame /\ frame' = NoFrame
-  /\ UNCHANGED <<claude, hook, pipe, kage, wire, back, phone, handed>>
+  /\ UNCHANGED <<claude, hook, pipe, kage, wire, back, phone, handed, tab, found>>
 
 (* The app and the person holding it *)
 
@@ -190,25 +221,25 @@ ListArrives ==
   /\ card' = IF card # NoCard /\ card.id \in Ids(list') THEN card
              ELSE IF card # NoCard /\ Has("keepsItsPlace") THEN [card EXCEPT !.isLive = FALSE]
              ELSE IF list' = {} THEN NoCard ELSE First(list')
-  /\ UNCHANGED <<claude, hook, pipe, kage, wire, back, aim, taps, handed>>
+  /\ UNCHANGED <<claude, hook, pipe, kage, wire, back, aim, taps, handed, tab, found>>
 
 \* The person puts a closed card away; the next one takes the place only now.
 PutsAway ==
   /\ card # NoCard /\ ~card.isLive
   /\ card' = IF list = {} THEN NoCard ELSE First(list)
-  /\ UNCHANGED <<claude, hook, pipe, kage, between, list, aim, taps, handed>>
+  /\ UNCHANGED <<claude, hook, pipe, kage, between, list, aim, taps, handed, tab, found>>
 
 Aims ==
   /\ aim' = IF card = NoCard THEN Else ELSE card.shows
   /\ aim' # aim /\ (card = NoCard \/ card.isLive)
-  /\ UNCHANGED <<claude, hook, pipe, kage, between, list, card, taps, handed>>
+  /\ UNCHANGED <<claude, hook, pipe, kage, between, list, card, taps, handed, tab, found>>
 
 \* In 0.7 s a finger that was on its way to what stood there before has come down.
 Settles ==
   /\ card # NoCard /\ ~card.isSettled
   /\ card' = [card EXCEPT !.isSettled = TRUE]
   /\ aim' = IF aim = card.shows THEN aim ELSE Still
-  /\ UNCHANGED <<claude, hook, pipe, kage, between, list, taps, handed>>
+  /\ UNCHANGED <<claude, hook, pipe, kage, between, list, taps, handed, tab, found>>
 
 IsDone(t) == t.says \in {"notSent", "unknown", "other"}
 
@@ -219,7 +250,7 @@ TapLands ==
                 /\ \A i \in DOMAIN taps : taps[i].id = card.id => IsDone(taps[i])
              THEN Append(taps, [id |-> card.id, meant |-> aim, says |-> "held", tries |-> 0])
              ELSE taps
-  /\ UNCHANGED <<claude, hook, pipe, kage, between, list, card, handed>>
+  /\ UNCHANGED <<claude, hook, pipe, kage, between, list, card, handed, tab, found>>
 
 \* The connection for answers opens only now, so time passes between the tap and this.
 Sends(i) ==
@@ -228,7 +259,7 @@ Sends(i) ==
   /\ LET id == IF Has("boundAtTheTap") \/ card = NoCard THEN taps[i].id ELSE card.id
      IN /\ wire' = wire \cup {[tap |-> i, id |-> id, try |-> taps[i].tries + 1, mute |-> FALSE]}
         /\ taps' = [taps EXCEPT ![i].says = "sending", ![i].tries = @ + 1]
-  /\ UNCHANGED <<claude, hook, pipe, kage, frame, back, list, card, aim, handed>>
+  /\ UNCHANGED <<claude, hook, pipe, kage, frame, back, list, card, aim, handed, tab, found>>
 
 Says(tap, kind) ==
   CASE kind = "sent" -> IF Has("onlySent") THEN "sent" ELSE "answered"
@@ -240,12 +271,13 @@ Says(tap, kind) ==
 ReplyArrives(a) ==
   /\ a \in back /\ back' = back \ {a}
   /\ taps' = [taps EXCEPT ![a.tap].says = Says(taps[a.tap], a.kind)]
-  /\ UNCHANGED <<claude, hook, pipe, kage, frame, wire, list, card, aim, handed>>
+  /\ UNCHANGED <<claude, hook, pipe, kage, frame, wire, list, card, aim, handed, tab, found>>
 
 Next ==
   \/ Asks \/ ClaudeEnds
   \/ \E r \in Requests : MacAnswers(r) \/ HookConnects(r) \/ HookEnds(r) \/ HookReads(r) \/ HookIsKilled(r)
-  \/ KageNotices \/ KageQuits \/ KageStarts
+  \/ \E r \in Requests : HookFinds(r) \/ HookTellsOther(r)
+  \/ KageNotices \/ KageQuits \/ KageStarts \/ TabLeaves \/ OtherHasTheTab
   \/ \E m \in wire : Receives(m) \/ AnswerBreaks(m, TRUE) \/ AnswerBreaks(m, FALSE)
   \/ \E a \in back : ReplyIsLost(a) \/ ReplyArrives(a)
   \/ Lists \/ ListIsLost \/ ListArrives
@@ -280,6 +312,9 @@ ClosedCardsClose ==
     => \/ ENABLED KageNotices
        \/ /\ card.id \notin Ids(After(Records))
           /\ frame # NoFrame \/ Records # list
+
+\* A Kage is told a question only for a tab it has, and only when no other Kage said "mine" too.
+ToldOnlyItsOwner == [][\A x \in kage'.open \ kage.open : tab.mine /\ found[x.req].alone]_<<kage, tab, found>>
 
 \* Nothing takes the place of a card that still has its buttons.
 ReadInPeace == [][card # NoCard /\ card'.id # card.id => ~card.isLive]_card

@@ -13,6 +13,7 @@ description: Model-checks how a question of Claude is answered from the iOS app 
 - **SaysOnlyWhatIsKnown.** Harm: the app says an answer arrived, or didn't, when nobody can know it.
 - **ClosedCardsClose.** Harm: a card keeps its buttons after its hook ended.
 - **ReadInPeace.** Harm: a new question takes the place of the one being read.
+- **ToldOnlyItsOwner.** Harm: a question reaches a Kage that doesn't have the tab (two Kages said "mine", or the tab moved on between "mine" and the question), and another Mac's or another window's devices answer it.
 
 ## Run
 
@@ -21,7 +22,7 @@ sh formal/ios-chat-answer/tlc.sh formal/ios-chat-answer/Answer.tla formal/ios-ch
   && sh formal/ios-chat-answer/drift.sh check formal/ios-chat-answer/covers.tsv
 ```
 
-Exit 0: the properties hold in the model and the covered code is unchanged since the model was last confirmed. TLC exit 1 prints a counterexample; drift exit 3 means covered code changed. TLC takes about four minutes with `TLC_WORKERS=4`. `sh formal/ios-chat-answer/guards.sh <folder for the logs>` leaves out one guard of the design at a time and fails when a property doesn't notice.
+Exit 0: the properties hold in the model and the covered code is unchanged since the model was last confirmed. TLC exit 1 prints a counterexample; drift exit 3 means covered code changed. TLC takes about twenty minutes with `TLC_WORKERS=4`. `sh formal/ios-chat-answer/guards.sh <folder for the logs>` leaves out one guard of the design at a time and fails when a property doesn't notice.
 
 ## What it covers
 
@@ -29,7 +30,7 @@ Exit 0: the properties hold in the model and the covered code is unchanged since
 
 ## Bounds and assumptions
 
-See `Answer.cfg`: two requests, two taps (of one device or two), two runs of Kage, one resend. Assumed because it was measured, and checked against the installed Claude Code by `scripts/check-claude-answers.sh`: what a hook prints counts only for the request it was started for and only while that one is open, and an answer at the Mac may leave the hook waiting. The hook may end at any moment for any reason. Not in the model: time, typing being locked (`verify-model-ios-typing-lock`), and which requests the hook leaves alone (`ClaudeRequestHookTests`).
+See `Answer.cfg`: two requests, two taps (of one device or two), two runs of Kage, one resend, one move of the tab (it leaves Kage, or another Kage has it). Assumed because it was measured, and checked against the installed Claude Code by `scripts/check-claude-answers.sh`: what a hook prints counts only for the request it was started for and only while that one is open, and an answer at the Mac may leave the hook waiting. The hook may end at any moment for any reason. Not in the model: time, typing being locked (`verify-model-ios-typing-lock`), and which requests the hook leaves alone (`ClaudeRequestHookTests`).
 
 ## Real bug or modelling error
 

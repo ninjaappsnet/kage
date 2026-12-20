@@ -23,6 +23,8 @@ staysUnknown INVARIANT SaysOnlyWhatIsKnown
 goesWithItsHook INVARIANT ClosedCardsClose
 wholeLists INVARIANT ClosedCardsClose
 keepsItsPlace PROPERTY ReadInPeace
+oneOwner PROPERTY ToldOnlyItsOwner
+asksAgain PROPERTY ToldOnlyItsOwner
 '
 
 [[ $# -gt 0 && "$1" != -* ]] || { usage; exit 2; }
