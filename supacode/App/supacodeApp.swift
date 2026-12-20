@@ -91,6 +91,7 @@ final class SupacodeAppDelegate: NSObject, NSApplicationDelegate {
     MainWindowWatch.run(appStore)
     DeviceAccessLaunchSweep.run { appStore.send(.deviceSettings(.sweepOnLaunch)) }
     PushLaunch.run()
+    ClaudeAnswersFolderSync.run()
   }
 
   func applicationDidBecomeActive(_ notification: Notification) {
