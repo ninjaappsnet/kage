@@ -41,6 +41,7 @@ One tab; a question, a permission and a finished turn, two events; two devices; 
 - The outbox file can be written. Apple's "gone" is in it from the step that reads the answer (`goneKept`), reaches devices.json in a step of its own, whenever devices.lock is free, and nothing is sent to any device before that (`goneFirst`).
 - Claude reports a state once, and a different one as soon as a prompt is answered (measured with 2.1.353 on 2026-12-19); the same report comes again only where a tab changes between its live terminal and the watcher of a sleeping one. zmx replays no reports.
 - Apple merges notifications with equal collapse ids on the device.
+- Which of Apple's reasons counts as "later", "never" or "gone" is not in the model; `PushPayloadTests` goes through Apple's table.
 
 Not in the model: a question answered while Kage isn't running (it is still sent after Kage starts), reports made while Kage isn't running or during that change of a tab, two identical reports with nothing between them (Claude asking for the same permission twice in one answer), the order in which Apple delivers, which notification an offline device keeps, how long anything takes, texts, encryption and the key. An error behaves like a finished turn.
 
