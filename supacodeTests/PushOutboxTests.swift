@@ -176,7 +176,7 @@ struct PushOutboxTests {
     #expect(bench.sent.value.count == 1)
   }
 
-  @Test(.dependencies) func goneStoredOnceTheLockIsFree() async throws {
+  @Test(.dependencies) func goneFirst() async throws {
     let clock = bench.clock
     bench.reply.setValue { _, _ in
       try? await clock.sleep(for: .seconds(1))
@@ -194,7 +194,7 @@ struct PushOutboxTests {
     #expect(bench.sent.value.count == 1)
   }
 
-  @Test(.dependencies) func goneIsRememberedWhenKageQuitsBeforeTheLockIsFree() async throws {
+  @Test(.dependencies) func goneKept() async throws {
     let clock = bench.clock
     bench.reply.setValue { _, _ in
       try? await clock.sleep(for: .seconds(1))
@@ -315,7 +315,7 @@ struct PushOutboxTests {
     let model = folder.deletingLastPathComponent().appending(path: "formal/ios-push/Push.cfg")
     let line = try String(contentsOf: model, encoding: .utf8).split(separator: "\n").first { $0.contains("Guards =") }
     let guards = try #require(line).matches(of: /"(\w+)"/).map { String($0.1) }
-    #expect(guards.count == 21)
+    #expect(guards.count == 23)
     let tests = try ["PushOutboxTests.swift", "PushEventTests.swift"]
       .map { try String(contentsOf: folder.appending(path: $0), encoding: .utf8) }.joined()
     for name in guards { #expect(tests.contains("func \(name)("), "\(name)") }

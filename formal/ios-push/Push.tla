@@ -17,6 +17,9 @@
      disk       the same in the outbox file, written in the same main-actor step
      reading    a finished turn whose text is still looked up, 2 seconds at most
      tried      sent at least once by the running Kage
+     ended      registrations Apple ended that devices.json still may hold. Kept
+                in the outbox file from the step that reads the answer, because
+                devices.lock may be taken then
      reg        a device's registration in ~/.kage/devices.json, which the gate
                 and "kage host device remove" write too, under devices.lock;
                 0: none. Every registering makes a new one, also with the
@@ -37,13 +40,13 @@ EXTENDS Naturals, FiniteSets, TLC
 CONSTANTS Devices, News, MaxEvents, MaxWaits, MaxRegs, MaxTrouble, MaxQuits, Guards
 
 VARIABLES claude, standing, heard, seen, answered,
-          mem, disk, busy, reading, tried, targets, made, old, slept,
+          mem, disk, busy, reading, tried, ended, targets, made, old, slept,
           reg, regs, removed, off,
           wire, back, shown, running, quits, trouble, sent,
           forGood, saidGone, wrong
 
 tab == <<claude, standing, heard, seen, answered>>
-outbox == <<mem, disk, busy, reading, tried>>
+outbox == <<mem, disk, busy, reading, tried, ended>>
 events == <<targets, made, old, slept>>
 registry == <<reg, regs, removed, off>>
 apple == <<wire, back, shown>>
@@ -60,7 +63,7 @@ Questions == {"question", "permission"}
 
 Init ==
   /\ claude = "quiet" /\ standing = 0 /\ heard = TRUE /\ seen = "quiet" /\ answered = {}
-  /\ mem = {} /\ disk = {} /\ busy = {} /\ reading = {} /\ tried = {}
+  /\ mem = {} /\ disk = {} /\ busy = {} /\ reading = {} /\ tried = {} /\ ended = {}
   /\ targets = {} /\ made = 0 /\ old = {} /\ slept = {}
   /\ reg \in [Devices -> 0..1] /\ regs = reg /\ removed = {} /\ off = {}
   /\ wire = {} /\ back = {} /\ shown = {}
@@ -126,7 +129,7 @@ Reports(report) ==
           /\ wrong' = IF wanted /\ ~makes THEN wrong \cup {"missed"} ELSE wrong
           /\ seen' = IF onMac /\ ~Has("judgedWhenShown") THEN seen ELSE report
   /\ Ends
-  /\ UNCHANGED <<tried, old, slept, registry, shown, run, forGood, saidGone>>
+  /\ UNCHANGED <<tried, ended, old, slept, registry, shown, run, forGood, saidGone>>
 
 \* The same report once more, the tab no longer on the Mac's screen.
 ReportsAgain ==
@@ -140,7 +143,7 @@ HasText(e) ==
   /\ running /\ e \in reading
   /\ reading' = reading \ {e}
   /\ disk' = IF Has("storedFirst") THEN disk ELSE disk \cup {p \in mem : p[1] = e}
-  /\ UNCHANGED <<tab, mem, busy, tried, events, registry, apple, run, ghosts>>
+  /\ UNCHANGED <<tab, mem, busy, tried, ended, events, registry, apple, run, ghosts>>
 
 (* Events go to Apple *)
 
@@ -156,12 +159,13 @@ TooOld(e) == e \in old \ slept
 Earlier(p) == {o \in mem : o[2] = p[2] /\ o[1] < p[1]}
 Later(p) == {o \in tried : o[2] = p[2] /\ o[1] > p[1]}
 
-\* One main-actor step while Kage holds devices.lock: read the registration,
-\* check the age, hand the request to the system.
+\* One main-actor step while Kage holds devices.lock: store what Apple ended,
+\* read the registration, check the age, hand the request to the system.
 Send(p) ==
   /\ running /\ p \in mem /\ p \notin busy /\ p[1] \notin reading
   /\ Has("ageAtSend") => ~TooOld(p[1])
   /\ Has("readAtSend") => reg[p[2]] # 0
+  /\ Has("goneFirst") => ended = {}
   /\ Has("inOrder") => \A o \in Earlier(p) : o \in tried \/ TooOld(o[1])
   /\ LET r == IF Has("readAtSend") THEN reg[p[2]] ELSE 1
      IN /\ wire' = wire \cup {[p |-> p, r |-> r, c |-> CollapseId(p), n |-> FreeNumber(p),
@@ -177,7 +181,7 @@ Send(p) ==
   /\ busy' = busy \cup {p} /\ tried' = tried \cup {p}
   /\ sent' = IF Has("oneId") THEN sent ELSE [sent EXCEPT ![p] = @ + 1]
   /\ disk' = IF Has("keptUntilAnswered") THEN disk ELSE disk \ {p}
-  /\ UNCHANGED <<tab, mem, reading, events, registry, back, shown, running, quits, trouble,
+  /\ UNCHANGED <<tab, mem, reading, ended, events, registry, back, shown, running, quits, trouble,
                  forGood, saidGone>>
 
 Shows(q) == shown' = shown \cup {<<q.p, q.c>>}
@@ -208,9 +212,7 @@ Settle(p) ==
   IN /\ mem' = mem \ over
      /\ disk' = IF Has("endStored") THEN disk \ over ELSE disk
 
-\* One main-actor step that ends with the outbox file. "gone" goes there too and
-\* on to devices.json once devices.lock is free; nothing is sent to that
-\* registration from this step on, also after a restart.
+\* One main-actor step that ends with the outbox file.
 Answer(a) ==
   LET p == a.q.p
       d == p[2]
@@ -224,10 +226,17 @@ Answer(a) ==
      ELSE IF a.kind = "later" /\ p \in mem
      THEN disk' = disk \cup {p} /\ UNCHANGED mem
      ELSE UNCHANGED <<mem, disk>>
-  /\ reg' = IF /\ a.kind = "gone" /\ Has("goneStored")
-               /\ Has("goneNamesRegistration") => reg[d] = a.q.r
-            THEN [reg EXCEPT ![d] = 0] ELSE reg
-  /\ UNCHANGED <<tab, reading, tried, events, regs, removed, off, wire, shown, run, wrong>>
+  /\ ended' = IF a.kind = "gone" /\ Has("goneStored") THEN ended \cup {<<d, a.q.r>>} ELSE ended
+  /\ UNCHANGED <<tab, reading, tried, events, registry, wire, shown, run, wrong>>
+
+\* Kage gets devices.lock, at once or after whoever held it: devices.json first,
+\* then the outbox file.
+StoreGone(g) ==
+  /\ running /\ g \in ended
+  /\ ended' = ended \ {g}
+  /\ reg' = IF Has("goneNamesRegistration") => reg[g[1]] = g[2]
+            THEN [reg EXCEPT ![g[1]] = 0] ELSE reg
+  /\ UNCHANGED <<tab, mem, disk, busy, reading, tried, events, regs, removed, off, apple, run, ghosts>>
 
 Expecting(p) == \E q \in Requests(p) : q.awaited
 
@@ -238,14 +247,14 @@ NoAnswer(p) ==
   /\ busy' = busy \ {p}
   /\ wire' = {StopAwaiting({p}, q) : q \in wire}
   /\ back' = {[a EXCEPT !.q = StopAwaiting({p}, a.q)] : a \in back}
-  /\ UNCHANGED <<tab, mem, disk, reading, tried, events, registry, shown, running, quits, sent, ghosts>>
+  /\ UNCHANGED <<tab, mem, disk, reading, tried, ended, events, registry, shown, running, quits, sent, ghosts>>
 
 Forget(p) ==
   /\ running /\ p \in mem /\ (TooOld(p[1]) \/ p[2] \in removed)
   /\ mem' = mem \ {p} /\ disk' = disk \ {p} /\ busy' = busy \ {p}
   /\ wire' = {StopAwaiting({p}, q) : q \in wire}
   /\ back' = {[a EXCEPT !.q = StopAwaiting({p}, a.q)] : a \in back}
-  /\ UNCHANGED <<tab, reading, tried, events, registry, shown, run, ghosts>>
+  /\ UNCHANGED <<tab, reading, tried, ended, events, registry, shown, run, ghosts>>
 
 (* Time, devices, Kage *)
 
@@ -285,6 +294,7 @@ Quit ==
   /\ running' = FALSE /\ quits' = quits + 1 /\ Troubled
   /\ heard' = FALSE /\ seen' = IF Has("seenForgotten") THEN "nothing" ELSE seen
   /\ mem' = {} /\ busy' = {} /\ back' = {} /\ reading' = {} /\ tried' = {}
+  /\ ended' = IF Has("goneKept") THEN ended ELSE {}
   /\ wire' = {[q EXCEPT !.awaited = FALSE, !.heard = FALSE] : q \in wire}
   /\ UNCHANGED <<claude, standing, answered, disk, events, registry, shown, sent, ghosts>>
 
@@ -292,13 +302,14 @@ Launch ==
   /\ ~running
   /\ running' = TRUE
   /\ mem' = IF Has("resumed") THEN disk ELSE {}
-  /\ UNCHANGED <<tab, disk, busy, reading, tried, events, registry, apple, quits, trouble, sent, ghosts>>
+  /\ UNCHANGED <<tab, disk, busy, reading, tried, ended, events, registry, apple, quits, trouble, sent, ghosts>>
 
 KageOrAppleGoesOn ==
   \/ \E p \in mem : Send(p) \/ Forget(p)
   \/ \E p \in busy : NoAnswer(p)
   \/ \E q \in wire : Apple(q)
   \/ \E a \in back : Answer(a)
+  \/ \E g \in ended : StoreGone(g)
   \/ \E e \in reading : HasText(e)
   \/ Launch
 

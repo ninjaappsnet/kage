@@ -9,7 +9,7 @@ description: Model-checks how this Mac sends Claude's news to paired iPhones and
 
 - **NoNewsIsMissed.** Harm: the phone stays silent though Claude waits.
 - **NoNewsIsToldTwice, AtMostOneNotificationPerDevice.** Harm: the same question comes twice, or one the person already saw on the Mac.
-- **NothingIsSentToARemovedDevice, NothingIsSentToADeviceThatTurnedItOff, NothingIsSentAfterAppleSaidGone.** Harm: text of a session goes to a device that must not get it any more.
+- **NothingIsSentToARemovedDevice, NothingIsSentToADeviceThatTurnedItOff, NothingIsSentAfterAppleSaidGone.** Harm: text of a session goes to a device that must not get it any more. Apple's "gone" holds from the step that reads it, also while somebody else has devices.lock and over a restart of Kage.
 - **NothingOldIsSent, NothingIsSentAboutAnAnsweredQuestion.** Harm: last night's question in the morning, or one that was answered on the Mac.
 - **NothingIsSentAfterAppleAnsweredForGood.** Apple took it, or refused it in a way no repeat can mend; that holds over a restart of Kage too. Harm: a swiped notification comes back.
 - **NoEventIsForgotten, ItIsSentUntilAppleConfirms.** Harm: a failed send or a restart of Kage loses a question.
@@ -38,6 +38,7 @@ The model was made before the code. `covers.tsv` lists the regions: all of `Push
 One tab; a question, a permission and a finished turn, two events; two devices; two events to one device or one event to two; three mishaps in all (a request or answer lost, late or refused, a device registered, turned off or removed, Kage quitting once). `Guards` names the checks the design rests on. Assumed:
 
 - Judging a report, reading the devices, sealing the message for each and writing the outbox file are one main-actor step. So are reading a registration under devices.lock, sealing again when its key is new, and handing the request to the system.
+- The outbox file can be written. Apple's "gone" is in it from the step that reads the answer (`goneKept`), reaches devices.json in a step of its own, whenever devices.lock is free, and nothing is sent to any device before that (`goneFirst`).
 - Claude reports a state once, and a different one as soon as a prompt is answered (measured with 2.1.353 on 2026-12-19); the same report comes again only where a tab changes between its live terminal and the watcher of a sleeping one. zmx replays no reports.
 - Apple merges notifications with equal collapse ids on the device.
 
