@@ -7,3 +7,5 @@ supacode-cli/Commands/HostClaudeRequestCommand.swift	^  private func kageOfThisT
 supacode-cli/Commands/HostClaudeRequestCommand.swift	^  private func reply\(of	^  }$
 supacode-cli/Commands/HostClaudeRequestCommand.swift	^  private func waitsForAnAnswer	^  }$
 supacode/Features/ClaudeRequests/ClaudeWaits.swift	^final class ClaudeWaits	^}$
+supacode/DeviceGate/DeviceClaudeRequests.swift	^nonisolated struct DeviceClaudeRequests \{	^}$
+supacode/DeviceGate/HostGateClaudeRequests.swift	^nonisolated struct HostGateClaudeRequests	^}$
