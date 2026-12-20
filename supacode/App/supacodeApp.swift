@@ -90,6 +90,7 @@ final class SupacodeAppDelegate: NSObject, NSApplicationDelegate {
     HostRepositoryLaunchRecovery.run(appStore)
     MainWindowWatch.run(appStore)
     DeviceAccessLaunchSweep.run { appStore.send(.deviceSettings(.sweepOnLaunch)) }
+    PushLaunch.run()
   }
 
   func applicationDidBecomeActive(_ notification: Notification) {

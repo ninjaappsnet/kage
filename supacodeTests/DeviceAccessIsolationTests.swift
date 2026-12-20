@@ -10,7 +10,7 @@ struct DeviceAccessIsolationTests {
   private static let repositoryRoot = URL(filePath: #filePath, directoryHint: .notDirectory)
     .deletingLastPathComponent().deletingLastPathComponent()
   private static let featureFolder = repositoryRoot.appending(path: "supacode/Features/DeviceAccess")
-  private static let liveClientFile = "DeviceAccessClient.swift"
+  private static let liveClientFiles = ["DeviceAccessClient.swift", "PushLive.swift"]
   private static let diskTokens = [
     "DeviceRegistry", "DevicePairing(", "DevicePairingHostInfo", "DevicePaths", "FileManager", "NSHomeDirectory",
     "homeDirectory", "authorized_keys", ".ssh", ".kage", "Data(contentsOf", "write(to", "DeviceAccessLive", "liveValue",
@@ -90,7 +90,9 @@ struct DeviceAccessIsolationTests {
   }
 
   @Test func onlyTheLiveClientFileTouchesDisk() throws {
-    let files = try Self.swiftFiles(in: Self.featureFolder).filter { $0.lastPathComponent != Self.liveClientFile }
+    let files = try Self.swiftFiles(in: Self.featureFolder).filter {
+      !Self.liveClientFiles.contains($0.lastPathComponent)
+    }
     #expect(files.count >= 4)
     for file in files {
       let source = try String(contentsOf: file, encoding: .utf8)
@@ -104,7 +106,7 @@ struct DeviceAccessIsolationTests {
     let folders = ["supacode/Features", "supacode/App", "supacode/Clients", "supacode/Domain"]
     for folder in folders {
       for file in try Self.swiftFiles(in: Self.repositoryRoot.appending(path: folder)) {
-        guard file.lastPathComponent != Self.liveClientFile else { continue }
+        guard !Self.liveClientFiles.contains(file.lastPathComponent) else { continue }
         let source = try String(contentsOf: file, encoding: .utf8)
         for token in [
           "DeviceRegistry(", "DevicePairing(", "DevicePairingHostInfo.", "DeviceAccessLive", "DeviceAccessClient.live",
@@ -133,6 +135,16 @@ struct DeviceAccessIsolationTests {
         #expect(words.intersection(names).sorted() == [], "\(file.lastPathComponent)")
       }
     }
+  }
+
+  @Test func theListOfDevicesLeavesOutWhereNotificationsGo() async throws {
+    let host = try DeviceGateHost()
+    defer { host.shutdown() }
+    let device = try host.addDevice()
+    try DeviceRegistry(paths: host.paths).changePush(.register(PushPhone().address()), of: device.id)
+    let live = DeviceAccessLive(
+      home: host.paths.home, cliPath: "/opt/kage", host: DeviceAccessLive.app.host, isRemoteLoginOn: { _ in true })
+    #expect(try await live.client.devices() == [device])
   }
 
   @Test func theLaunchSweepSkipsTheTestHost() {
