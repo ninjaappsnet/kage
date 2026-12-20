@@ -248,8 +248,25 @@ struct PushOutboxTests {
     #expect(try texts() == ["Finished", "API Error"])
   }
 
-  @Test(.dependencies) func goneNamesRegistration() async throws {
-    answer(after: 5, ApplePushReply(status: 410, reason: "Unregistered"))
+  @Test(.dependencies, arguments: ["Unregistered", "SomethingNew", nil])
+  func every410EndsTheRegistrationItWasSentForAndNoOther(_ reason: String?) async throws {
+    bench.devices.append(try other.device(other.registration()))
+    let ended = phone.token
+    bench.reply.setValue { request, _ in
+      request.token == ended ? ApplePushReply(status: 410, reason: reason) : PushBench.taken
+    }
+    await bench.say(.question)
+    #expect(bench.devices.map { $0.push?.token } == [nil, other.token])
+    #expect(bench.devices.map(\.pushEnd) == [DevicePushEnd(reason: reason ?? "410", date: PushBench.start), nil])
+    await bench.say(.claude(.working), .permission)
+    await bench.pass(600)
+    #expect(bench.sent.value.filter { $0.token == ended }.count == 1)
+    #expect(bench.sent.value.filter { $0.token == other.token }.count == 2)
+  }
+
+  @Test(.dependencies, arguments: ["Unregistered", "SomethingNew", nil])
+  func goneNamesRegistration(_ reason: String?) async throws {
+    answer(after: 5, ApplePushReply(status: 410, reason: reason))
     await bench.say(.question)
     var renewed = phone
     renewed.token = PushPhone().token
