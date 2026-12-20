@@ -151,13 +151,18 @@ nonisolated enum DeviceGateAction: String, Sendable, CaseIterable {
     case .fit: Self.fit(arguments)
     case .say: Self.session(arguments).map { .say(session: $0) }
     case .image: arguments.count == 1 ? DeviceImageFormat(rawValue: arguments[0]).map { .image($0) } : nil
-    case .startTab: arguments.count == 2 ? Self.tab(arguments).map { .startTab(worktreeID: $0, tabID: $1) } : nil
-    case .closeTab: arguments.count == 2 ? Self.tab(arguments).map { .closeTab(worktreeID: $0, tabID: $1) } : nil
+    case .startTab, .closeTab: tab(arguments)
     case .newTab: Self.newTab(arguments)
     case .readNotifications: Self.readNotifications(arguments)
     case .pullRequest: Self.pullRequest(arguments)
     case .registerPush, .turnOffPush: push(arguments)
     }
+  }
+
+  private func tab(_ arguments: [String]) -> DeviceGateRequest? {
+    guard arguments.count == 2, let (worktreeID, tabID) = Self.tab(arguments) else { return nil }
+    return self == .startTab
+      ? .startTab(worktreeID: worktreeID, tabID: tabID) : .closeTab(worktreeID: worktreeID, tabID: tabID)
   }
 
   private func push(_ arguments: [String]) -> DeviceGateRequest? {
