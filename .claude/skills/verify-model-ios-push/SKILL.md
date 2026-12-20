@@ -1,6 +1,6 @@
 ---
 name: verify-model-ios-push
-description: Model-checks how this Mac sends Claude's news to paired iPhones and iPads through Apple (reports of a tab become events, the outbox file, repeats, late answers, devices registered again, turned off or removed, Kage quitting, the Mac asleep) with TLA+, and checks the model still matches the code. Run it after changing the judge of Claude's status reports, PushOutbox, how Apple's answers are read, or the push part of a device's record.
+description: Model-checks how this Mac sends Claude's news to paired iPhones and iPads through Apple (reports of a tab become events, the outbox file, repeats, late answers, devices registered again, turned off or removed, Kage quitting, the Mac asleep) with TLA+, and checks the model still matches the code. Run it after changing PushJudge, PushOutbox, PushCenter, PushStorage, PushLaunch, ApplePushVerdict (how Apple's answers are read), the push part of DeviceRegistry, DevicePushOutboxFile, or where WorktreeContentHost hands Claude's reports over.
 ---
 
 # Verify the notification model
@@ -25,11 +25,13 @@ bash formal/ios-push/tlc.sh formal/ios-push/Push.tla formal/ios-push/Push.cfg \
 
 Exit 0: the properties hold in the model and the covered code is unchanged since the model was last confirmed. TLC exit 1 prints a counterexample; drift exit 3 means covered code changed. TLC takes two to three minutes with `TLC_WORKERS=4`.
 
+Then the real outbox: `PushOutboxTests` has a test named after each guard the outbox keeps, `PushEventTests` one for each guard of the judge (`everyGuardOfTheModelHasATestOfItsName` compares them with `Push.cfg`), and `everyOrderKeepsThePromises` runs the real `PushOutbox` through every order of reports, registrations, Apple's answers, a busy lock, sleep and a restart, up to its bound (`PushOutboxExplorer.swift`). `longWalksKeepThePromises` takes 2,000 random walks with more events and mishaps than that bound has room for. The explorer leaves permissions out (the outbox treats them as questions) and how old an event is when it compares two states; a state it can't stop finding new versions of means that something in the outbox grows without end.
+
 After changing the model itself, also run `bash formal/ios-push/guards.sh <empty folder>` (about two minutes): it leaves out one guard of the design at a time and expects TLC to find the harm. Add a line there for every new guard.
 
 ## What it covers
 
-The model was made before the code, so `covers.tsv` is empty and `drift.sh check` passes without saying anything. Whoever writes the code lists its regions there (the judge of the reports in `WorktreeContentHost`'s path, `PushOutbox`, the reading of Apple's answers, the push part of `DeviceRegistry`), confirms each step of the model against them, and runs `drift.sh record` from the repository root. When `drift.sh check` exits 3, read the changed regions, update the model if the behaviour changed (formal-verify skill, maintain branch), run TLC, and only then record. Never record to make the check pass without reading the change.
+The model was made before the code. `covers.tsv` lists the regions: all of `PushJudge`, `PushEntry`, `PushOutbox` and `PushCenter`; `PushStorage.live` and `PushLaunch`; how Apple's answers are read and how a request is started; the push part of `DeviceRegistry` and the outbox file; and in `WorktreeContentHost` the two places a report comes in, with what they hand over. When `drift.sh check` exits 3, read the changed regions, update the model if the behaviour changed (formal-verify skill, maintain branch), run TLC, and only then `drift.sh record` from the repository root. Never record to make the check pass without reading the change.
 
 ## Bounds and assumptions
 
@@ -43,4 +45,4 @@ Not in the model: a question answered while Kage isn't running (it is still sent
 
 ## Real bug or modelling error
 
-Replay the counterexample against the code step by step, in `PushOutboxTests` once they exist. A step the code, Apple or Claude Code can't take is a model error: fix the model. Otherwise it is a real bug: report the steps and the harm; don't change product code unless asked.
+Replay the counterexample against the code step by step in `PushOutboxTests`, with `PushBench`: its clock moves only when told, `asleep` moves the date alone, and `answers` and `reply` say what Apple does. A step the code, Apple or Claude Code can't take is a model error: fix the model. Otherwise it is a real bug: report the steps and the harm; don't change product code unless asked.

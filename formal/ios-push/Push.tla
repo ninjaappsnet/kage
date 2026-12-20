@@ -208,8 +208,9 @@ Settle(p) ==
   IN /\ mem' = mem \ over
      /\ disk' = IF Has("endStored") THEN disk \ over ELSE disk
 
-\* One main-actor step. "gone" is written to devices.json under devices.lock,
-\* the rest to the outbox file.
+\* One main-actor step that ends with the outbox file. "gone" goes there too and
+\* on to devices.json once devices.lock is free; nothing is sent to that
+\* registration from this step on, also after a restart.
 Answer(a) ==
   LET p == a.q.p
       d == p[2]
