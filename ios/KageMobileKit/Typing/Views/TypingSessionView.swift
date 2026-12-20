@@ -53,7 +53,7 @@ final class TypingKeyboard {
   weak var terminal: TerminalTypingView?
   weak var composeBar: UITextView?
   var coverChanged: (Bool) -> Void = { _ in }
-  private var isCovered: Bool?
+  private(set) var isCovered: Bool?
   private weak var setAside: UIView?
   private var isOffered = false
   private let hasHardwareKeyboard: () -> Bool
@@ -70,11 +70,11 @@ final class TypingKeyboard {
 
   func typeIntoTerminal() { terminal?.becomeFirstResponder() }
 
-  /// Tells when something covers the terminal, and leaves the hardware keyboard to it while it does. UIKit sends keys
-  /// to the first responder, also when that is under a sheet.
+  /// Tells when something covers the terminal, or the box of a chat, and leaves the hardware keyboard to it while it
+  /// does. UIKit sends keys to the first responder, also when that is under a sheet.
   func look() {
-    guard let terminal, terminal.window != nil else { return }
-    let covered = Presentations.cover(terminal)
+    guard let shown: UIView = terminal ?? composeBar, shown.window != nil else { return }
+    let covered = Presentations.cover(shown)
     if covered { setKeyboardAside() }
     if covered != isCovered {
       isCovered = covered

@@ -74,6 +74,48 @@ extension ChatSendTests {
   }
 
   @Test(.timeLimit(.minutes(1)))
+  func keysPressedWhileAFileCoversTheChatNeitherSendNorChangeTheDraft() async throws {
+    let chat = try await ShownChat()
+    try await chat.write("half a thought")
+    chat.app.send(.projects(.namedFileTapped(.scripted("/tmp/notes.txt", on: chat.app.paired.id))))
+    let files = chat.app.mac.namedFiles
+    try #require(await chat.window.becomes { files.asks.count == 1 })
+    files.answer(0, .success(.info(RemoteFileStatResult(kind: .file, size: 5, mtime: 0))))
+    try #require(await chat.window.becomes { files.asks.count == 2 })
+    files.answer(1, .success(.contents(Data("notes".utf8))))
+    try #require(await chat.reader.finds("notes") != nil, "\(chat.reader.labels)")
+    try KeyPresses.press(.enter, holding: .command, in: chat.window.window)
+    let isSent = await chat.window.becomes(within: 1) { !chat.app.typing.endpoints.isEmpty }
+    #expect(!isSent, "Command-Return sent the draft")
+    try KeyPresses.press(.enter, in: chat.window.window)
+    let box = try await chat.box()
+    let isChanged = await chat.window.becomes(within: 1) { box.text != "half a thought" }
+    #expect(!isChanged, "Return changed the draft to \(box.text ?? "nothing")")
+    #expect(chat.app.state.projects.drafts.values.first == "half a thought")
+    #expect(chat.app.state.projects.named != nil, "the file went away")
+
+    chat.app.send(.projects(.named(.dismiss)))
+    #expect(await chat.window.becomes { box.isFirstResponder }, "the box doesn't get the keyboard back")
+    try KeyPresses.press(.enter, holding: .command, in: chat.window.window)
+    #expect(await chat.goesOut())
+    #expect(chat.app.typing.said.map(\.message.text) == ["half a thought"])
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func nothingIsSentInTheMomentSomethingIsPresentedOverTheChat() async throws {
+    let chat = try await ShownChat()
+    try await chat.write("half a thought")
+    let box = try await chat.box()
+    try #require(await chat.window.becomes { box.send != nil })
+    let root = try #require(chat.window.window.rootViewController)
+    root.present(UIAlertController(title: "New", message: nil, preferredStyle: .alert), animated: false)
+    box.send?()
+    let isSent = await chat.window.becomes(within: 1) { !chat.app.typing.endpoints.isEmpty }
+    #expect(!isSent, "the draft was sent")
+    #expect(chat.app.state.projects.drafts.values.first == "half a thought")
+  }
+
+  @Test(.timeLimit(.minutes(1)))
   func aSentMessageBecomesTheConversationsOwnLine() async throws {
     let chat = try await ShownChat()
     try await chat.write("hello")

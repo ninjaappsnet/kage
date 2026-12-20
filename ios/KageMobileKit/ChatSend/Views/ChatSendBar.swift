@@ -9,6 +9,7 @@ struct ChatSendBar: View {
   let onOpenTerminal: () -> Void
 
   @State private var keyboard = TypingKeyboard()
+  @State private var passes: MainLoopPasses?
 
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
@@ -16,7 +17,7 @@ struct ChatSendBar: View {
       HStack(alignment: .bottom, spacing: 8) {
         ComposeBox(
           text: $draft, prompt: "Message Claude", keyboard: keyboard, startsSentencesLarge: true,
-          send: mayGo ? onSend : nil)
+          send: mayGo ? { sendUnlessCovered() } : nil)
         Button("Send", systemImage: "arrow.up", action: onSend)
           .labelStyle(.iconOnly)
           .fontWeight(.semibold)
@@ -30,9 +31,16 @@ struct ChatSendBar: View {
     .padding(.vertical, 8)
     .background(.bar, ignoresSafeAreaEdges: .bottom)
     .overlay(alignment: .top) { Divider() }
+    .onAppear { passes = MainLoopPasses { [keyboard] in keyboard.look() } }
+    .onDisappear { passes = nil }
     .onChange(of: notice) { _, notice in
       if let notice { AccessibilityNotification.Announcement(notice.text).post() }
     }
+  }
+
+  private func sendUnlessCovered() {
+    keyboard.look()
+    if keyboard.isCovered != true { onSend() }
   }
 
   private var mayGo: Bool { canSend && !draft.allSatisfy(\.isWhitespace) }

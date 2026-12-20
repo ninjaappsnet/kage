@@ -14,7 +14,7 @@ ios/KageMobileKit/Projects/ProjectsFeature+Typing.swift	^extension TypingLockFea
 ios/KageMobileKit/Projects/ProjectsFeature+Typing.swift	^extension ProjectsFeature\.State	08195b5a4d910e4e942ef48c65b74e41ab5858d64cfa7f88d9197c13701a6930
 ios/KageMobileKit/PullRequests/PullRequestsFeature.swift	^  func objection\(	b77e2e57140b145c93f9cde1bd15121ada5be583cd096c1a4933926233695efa
 ios/KageMobileKit/Projects/ProjectsFeature+Typing.swift	^extension MacConnectionFeature\.State	d0cc5c1fc35e6ce6fee9a25a32c9cb4ec8573644053a72dcbc13f167e626837b
-ios/KageMobileKit/Typing/Views/TypingSessionView.swift	^final class TypingKeyboard \{	58cd98b57721c8836192c023469a18bb49e816b53ffdb2445d14457705cd57ec
+ios/KageMobileKit/Typing/Views/TypingSessionView.swift	^final class TypingKeyboard \{	6c77875389e1fd8fc5e7a364d2651d044543349498f1fe7deeb3b09b2c5c5ff7
 ios/KageMobileKit/Typing/Views/Presentations.swift	^enum Presentations \{	073cf16aed0071739616ff67c770a8bb5de3bcdf6aea94745b504277728af34b
 ios/KageMobileKit/Typing/Views/TerminalTypingView.swift	^final class TerminalTypingView: UIView \{	fbea3698af8c7ac8aa8101c960923c5bbedbf99f4b115241225c930335f427e5
 ios/KageMobileKit/Typing/Views/TerminalTypingView+TextInput.swift	^extension TerminalTypingView: UITextInput \{	351204fd528a840c09ce0a8deb0bdc5bae9f09e802ffd2c0f4270154cb0c7121
