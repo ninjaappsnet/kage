@@ -85,6 +85,8 @@ nonisolated enum DeviceGateRequest: Equatable, Sendable {
   case readNotifications(worktreeID: String, notificationID: UUID?)
   /// The number is that of the pull request the user was asked about, not whichever one the worktree has by then.
   case pullRequest(worktreeID: String, number: Int, DevicePullRequestAction)
+  /// Changes the notifications of the device whose key asks, and of no other.
+  case push(DevicePushChange)
 
   static let protocolWord = "kage1"
   static let longestCommand = 4096
@@ -122,11 +124,14 @@ nonisolated enum DeviceGateAction: String, Sendable, CaseIterable {
   case newTab = "tab-new"
   case readNotifications = "notifications-read"
   case pullRequest = "pull-request"
+  case registerPush = "push-register"
+  case turnOffPush = "push-off"
 
   var neededAccess: DeviceAccess {
     switch self {
     case .snapshot, .watch, .chat, .files: .view
     case .attach, .type, .fit, .image, .startTab, .closeTab, .newTab, .readNotifications, .pullRequest: .typing
+    case .registerPush, .turnOffPush: .typing
     }
   }
 
@@ -145,6 +150,8 @@ nonisolated enum DeviceGateAction: String, Sendable, CaseIterable {
     case .newTab: Self.newTab(arguments)
     case .readNotifications: Self.readNotifications(arguments)
     case .pullRequest: Self.pullRequest(arguments)
+    case .registerPush: DevicePushAddress(arguments).map { .push(.register($0)) }
+    case .turnOffPush: arguments.isEmpty ? .push(.turnOff) : nil
     }
   }
 
@@ -228,12 +235,14 @@ nonisolated extension DeviceGateRequest {
     case .newTab: .newTab
     case .readNotifications: .readNotifications
     case .pullRequest: .pullRequest
+    case .push(.register): .registerPush
+    case .push(.turnOff): .turnOffPush
     }
   }
 
   var target: String? {
     switch self {
-    case .snapshot, .files, .image: nil
+    case .snapshot, .files, .image, .push: nil
     case .watch(let session), .chat(let session, _), .attach(let session), .type(let session),
       .fit(let session, _, _):
       session

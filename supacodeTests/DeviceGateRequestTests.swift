@@ -99,6 +99,7 @@ nonisolated struct DeviceGateRequestTests {
     #expect(
       typing == [
         "attach", "type", "fit", "image", "tab-start", "tab-close", "tab-new", "notifications-read", "pull-request",
+        "push-register", "push-off",
       ])
     #expect(DeviceGateRequest.parse("kage1 exec") == .failure(.unknownAction))
   }
