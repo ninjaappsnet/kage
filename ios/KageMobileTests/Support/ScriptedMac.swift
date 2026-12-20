@@ -248,7 +248,7 @@ final class ScriptedMac: Sendable {
       files: { self.files.client },
       named: { session, file in
         self.script.withLock { $0.named.append(NamedFile(session: session, file: file)) }
-        return self.namedFiles.client
+        return self.namedFiles.named
       },
       type: { _ in
         self.script.withLock { $0.problems.append("attaches over the view connection") }

@@ -26,7 +26,7 @@ struct FilePageContent: Equatable {
     isFormatted = hasSource && !state.showsSource
     notice = Self.notice(page, in: state).map { notice in
       var notice = notice
-      if page.shown != nil { notice.text = "Not live. " + notice.text }
+      if page.shown != nil, !page.isVideo { notice.text = "Not live. " + notice.text }
       return notice
     }
   }

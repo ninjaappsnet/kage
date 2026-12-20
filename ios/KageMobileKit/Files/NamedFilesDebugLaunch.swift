@@ -1,9 +1,11 @@
 #if DEBUG
   import ComposableArchitecture
   import Foundation
+  import UIKit
 
   /// Opens what a message in the chat on screen names when the app starts, so that a script can look at it without
-  /// tapping. The value is "<path the message names>|<path below it>|source"; the last two can be left out.
+  /// tapping. The value is "<path the message names>|<path below it>|source"; the last two can be left out, and
+  /// "landscape" in place of "source" turns the device on its side.
   public enum NamedFilesDebugLaunch {
     static let environmentKey = "KageDebugNamedFile"
 
@@ -18,7 +20,15 @@
         let below = places(parts.dropFirst().first ?? "", in: path)
         if !below.isEmpty { store.send(.projects(.named(.presented(.pathChanged(below))))) }
         store.send(.projects(.named(.presented(.showsSourceChanged(parts.last == "source")))))
+        if parts.last == "landscape" { turnOnItsSide() }
         return
+      }
+    }
+
+    @MainActor
+    private static func turnOnItsSide() {
+      for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+        scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight))
       }
     }
 
