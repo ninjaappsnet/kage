@@ -5,11 +5,12 @@ nonisolated extension DeviceGate {
   func serveNamedFiles(_ session: String, _ processID: pid_t?, log: DeviceGateLog) throws -> Int32 {
     guard claude(in: session, reported: processID) != nil else { throw DeviceGateRefusal.unknownTarget }
     var lines = DeviceRequestLines(input: STDIN_FILENO, longest: DeviceNamedFilesRequest.longestLine)
+    var played: Set<String> = []
     while let line = try lines.next() {
       guard let request = try? RemoteFileWire.decode(DeviceNamedFilesRequest.self, from: line) else {
         throw DeviceGateRefusal.malformed
       }
-      try FileHandle.standardOutput.write(contentsOf: answer(request, session, log) + Data("\n".utf8))
+      try FileHandle.standardOutput.write(contentsOf: answer(request, session, log, &played) + Data("\n".utf8))
     }
     return 0
   }
@@ -17,7 +18,10 @@ nonisolated extension DeviceGate {
   /// The folder "~/" stands for, the same in what the chat is sent and in what a request may open.
   var homePath: String { paths.home.path(percentEncoded: false).withoutLastSlash }
 
-  private func answer(_ request: DeviceNamedFilesRequest, _ session: String, _ log: DeviceGateLog) throws -> Data {
+  /// A video comes in hundreds of pieces: its playing is logged where it begins, not for every piece.
+  private func answer(
+    _ request: DeviceNamedFilesRequest, _ session: String, _ log: DeviceGateLog, _ played: inout Set<String>
+  ) throws -> Data {
     let action = DeviceGateAction.named.rawValue + " " + request.operation.rawValue
     if request.operation == .hello {
       try log.action(action)
@@ -26,7 +30,10 @@ nonisolated extension DeviceGate {
     do {
       let answer = try namedFiles(session).answer(request)
       if answer.isAllowed {
-        try log.action(action, target: [request.named, request.below].compactMap { $0 }.joined(separator: "/"))
+        let target = [request.named, request.below].compactMap { $0 }.joined(separator: "/")
+        let goesOn = request.offset != nil && request.version != nil && played.contains(target)
+        if !goesOn { try log.action(action, target: target) }
+        if request.offset != nil { played.insert(target) }
       } else {
         try log.refused(DeviceGateRefusal.unknownTarget.rawValue, action: action)
       }

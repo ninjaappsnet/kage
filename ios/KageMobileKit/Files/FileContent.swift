@@ -7,10 +7,14 @@ enum FileContent: Equatable, Sendable {
     case tooLongText
     case tooManyPixels(width: Int, height: Int)
     case neitherTextNorImage
+    case videoTooLarge
+    case otherVideo
+    case brokenVideo
   }
 
   case text(FileText)
   case image(FileImage)
+  case video(FileVideo)
   case notShown(size: Int64, Reason)
 
   static let largestText: Int64 = 2 << 20
@@ -36,6 +40,10 @@ enum FileContent: Equatable, Sendable {
 
   static func load(_ path: String, _ info: RemoteFileStatResult, from files: MacFiles) async throws -> FileContent {
     guard info.kind == .file else { throw RemoteFileError(code: .badRequest, message: "Not a file.") }
+    if let pieces = files.pieces {
+      if DeviceVideo.isNamedLikeOne(path) { return try await video(path, info, pieces: pieces) }
+      if FileVideo.isOfAnotherKind(path) { return .notShown(size: info.size, .otherVideo) }
+    }
     var size = info.size
     while let largest = largestRead(for: size) {
       do {
@@ -63,6 +71,9 @@ extension FileContent.Reason {
     case .tooLongText: "Text over 2 MB can't be shown."
     case .tooManyPixels(let width, let height): "An image of \(width) × \(height) pixels can't be shown."
     case .neitherTextNorImage: "Only text and images can be shown."
+    case .videoTooLarge: "Videos over 500 MB can't be played."
+    case .otherVideo: "Only MP4, MOV and M4V videos can be played."
+    case .brokenVideo: "This video is damaged or of a kind iOS can't play."
     }
   }
 }

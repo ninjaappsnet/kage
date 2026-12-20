@@ -19,13 +19,22 @@ final class MacFilesSessions: Sendable {
 
   func files(of source: MacFilesSource) -> MacFiles {
     let session = session(over: source.channel)
+    let pieces: MacFiles.Pieces = { video, bytes, version in
+      do {
+        let request = MacFilesRequest.piece(file: video, bytes: bytes, version: version)
+        return try await session.answer(request, of: source, as: DeviceVideoPiece.self)
+      } catch MacFilesProblem.unreadable {
+        throw MacFilesProblem.olderKage
+      }
+    }
     return MacFiles(
       list: { folder, showsHidden in
         let request = MacFilesRequest.list(folder: folder, showsHidden: showsHidden)
         return try await session.answer(request, of: source, as: RemoteFileListResult.self).entries
       },
       stat: { try await session.answer(.stat(path: $0), of: source, as: RemoteFileStatResult.self) },
-      read: { try await session.answer(.read(file: $0, largest: $1), of: source, as: RemoteFileReadResult.self) })
+      read: { try await session.answer(.read(file: $0, largest: $1), of: source, as: RemoteFileReadResult.self) },
+      pieces: source == .projects ? nil : pieces)
   }
 
   private func session(over channel: DeviceGateRequest) -> MacFilesSession {

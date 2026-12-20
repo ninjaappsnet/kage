@@ -1,10 +1,15 @@
 import Foundation
 
-/// A Mac's project files as its gate shows them to a paired device: they can be looked at, never changed.
+/// A Mac's files as its gate shows them to a paired device: they can be looked at, never changed.
 struct MacFiles: Sendable {
+  typealias Pieces =
+    @Sendable (_ video: String, _ bytes: Range<Int64>, _ version: String?) async throws -> DeviceVideoPiece
+
   var list: @Sendable (_ folder: String, _ showsHidden: Bool) async throws -> [RemoteFileListResult.Entry]
   var stat: @Sendable (_ path: String) async throws -> RemoteFileStatResult
   var read: @Sendable (_ file: String, _ largest: Int64) async throws -> RemoteFileReadResult
+  /// Nil where videos aren't played.
+  var pieces: Pieces?
 }
 
 /// Whose files a channel shows: those of the Mac's projects, or what one message of Claude names.
@@ -25,22 +30,25 @@ enum MacFilesRequest: Equatable, Sendable {
   case list(folder: String, showsHidden: Bool)
   case stat(path: String)
   case read(file: String, largest: Int64)
+  /// The version is nil for the first piece.
+  case piece(file: String, bytes: Range<Int64>, version: String?)
 
   func line(id: Int, of source: MacFilesSource = .projects) throws -> Data {
     let request: any Encodable =
       switch source {
-      case .projects: inProjects(id)
+      case .projects: try inProjects(id)
       case .named(_, let file): try below(file, id)
       }
     return try RemoteFileWire.encodeLine(request) + Data([MacFilesChannel.lineEnd])
   }
 
-  private func inProjects(_ id: Int) -> RemoteFileRequest {
+  private func inProjects(_ id: Int) throws -> RemoteFileRequest {
     switch self {
     case .hello: .hello(id: id)
     case .list(let folder, let showsHidden): .list(id: id, path: folder, showHidden: showsHidden)
     case .stat(let path): .stat(id: id, path: path)
     case .read(let file, let largest): .read(id: id, path: file, maxBytes: largest)
+    case .piece: throw RemoteFileError(code: .permission, message: "Only what Claude names can be played.")
     }
   }
 
@@ -50,6 +58,9 @@ enum MacFilesRequest: Equatable, Sendable {
     case .list(let folder, let showsHidden): .list(id: id, try named.place(of: folder), showHidden: showsHidden)
     case .stat(let path): .stat(id: id, try named.place(of: path))
     case .read(let file, let largest): .read(id: id, try named.place(of: file), maxBytes: largest)
+    case .piece(let file, let bytes, let version):
+      .piece(
+        id: id, try named.place(of: file), from: bytes.lowerBound, maxBytes: Int64(bytes.count), of: version)
     }
   }
 }
@@ -72,6 +83,7 @@ enum MacFilesProblem: LocalizedError, Equatable, Sendable {
   case refused(exitStatus: Int, reason: String)
   case unreadable
   case anotherProtocol
+  case olderKage
 
   var errorDescription: String? {
     switch self {
@@ -79,6 +91,7 @@ enum MacFilesProblem: LocalizedError, Equatable, Sendable {
     case .refused: "The Mac refused to show its files."
     case .unreadable: "The Mac's answer couldn't be read."
     case .anotherProtocol: "This Mac's Kage and this app don't match. Update both."
+    case .olderKage: "Update Kage on this Mac to see this."
     }
   }
 }

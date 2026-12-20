@@ -142,7 +142,7 @@ struct SlowConnectionTests {
 }
 
 extension PairedPhone {
-  fileprivate func overASlowNetwork() throws -> PairedPhone {
+  func overASlowNetwork() throws -> PairedPhone {
     var mac = mac
     mac.endpoint.port = try #require(
       Int(try String(contentsOf: bench.folder.appending(path: "slow-port"), encoding: .utf8)),
