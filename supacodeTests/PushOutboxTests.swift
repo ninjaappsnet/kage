@@ -1,0 +1,480 @@
+import Dependencies
+import DependenciesTestSupport
+import Foundation
+import Sharing
+import Testing
+
+@testable import supacode
+
+/// One test for each guard of `formal/ios-push/Push.tla` that the outbox has to keep, then every order up to a bound.
+@MainActor
+@Suite(.serialized)
+struct PushOutboxTests {
+  let phone = PushPhone()
+  let other = PushPhone()
+  let bench: PushBench
+
+  init() throws { bench = try PushBench(phone) }
+
+  private func answer(after seconds: Double, _ reply: ApplePushReply? = PushBench.taken) {
+    let clock = bench.clock
+    bench.reply.setValue { _, _ in
+      try? await clock.sleep(for: .seconds(seconds))
+      return reply
+    }
+  }
+
+  private func texts(_ phone: PushPhone? = nil) throws -> [String] {
+    try bench.messages(phone ?? self.phone).map(\.text)
+  }
+
+  private static let asked = "Which colour? (Red · Green)"
+
+  // MARK: - The guards.
+
+  @Test(.dependencies) func storedFirst() async throws {
+    answer(after: 60)
+    let clock = bench.clock
+    bench.answer.setValue { _ in
+      try? await clock.sleep(for: .seconds(1))
+      return "Painted."
+    }
+    await bench.say(.claude(.done))
+    #expect(bench.saved.count == 1 && bench.sent.value.isEmpty)
+    bench.launch()
+    await bench.settle()
+    #expect(try texts() == ["Finished"])
+  }
+
+  @Test(.dependencies) func keptUntilAnswered() async throws {
+    answer(after: 5)
+    await bench.say(.question)
+    #expect(bench.sent.value.count == 1)
+    #expect(bench.saved.first?.waiting.map(\.device) == [phone.id])
+    await bench.pass(5)
+    #expect(bench.saved.isEmpty)
+  }
+
+  @Test(.dependencies) func oneId() async throws {
+    bench.devices.append(try other.device(other.registration()))
+    bench.answers(nil, nil, nil, nil)
+    await bench.say(.question)
+    await bench.pass(15)
+    await bench.pass(30)
+    #expect(bench.sent.value.count == 6)
+    #expect(Set(bench.sent.value.map(\.collapseID)).count == 1)
+    #expect(Set(bench.sent.value.map(\.expiresAt)) == [PushBench.start.addingTimeInterval(3600)])
+  }
+
+  @Test(.dependencies) func idStored() async throws {
+    bench.answers(nil)
+    await bench.say(.question)
+    await bench.pass(3)
+    bench.launch()
+    await bench.settle()
+    #expect(bench.sent.value.count == 2)
+    #expect(Set(bench.sent.value.map(\.collapseID)).count == 1)
+    #expect(bench.sent.value.last?.expiresAt == PushBench.start.addingTimeInterval(3600))
+  }
+
+  @Test(.dependencies) func readAtSend() async throws {
+    bench.devices.append(try other.device(other.registration()))
+    bench.answers(nil, nil)
+    await bench.say(.question)
+    #expect(bench.sent.value.count == 2)
+    bench.devices.removeAll { $0.id == phone.id }
+    bench.change(other, nil)
+    await bench.pass(60)
+    #expect(bench.sent.value.count == 2)
+    var renewed = other
+    renewed.token = PushPhone().token
+    bench.change(other, renewed.registration(keyID: try #require(bench.saved.first?.waiting.first?.keyID)))
+    await bench.pass(120)
+    #expect(bench.sent.value.count == 3)
+    #expect(bench.sent.value.last?.token == renewed.token)
+    #expect(bench.saved.isEmpty)
+  }
+
+  @Test(.dependencies) func ageAtSend() async throws {
+    bench.reply.setValue { _, _ in nil }
+    await bench.say(.question)
+    await bench.pass(599)
+    let count = bench.sent.value.count
+    #expect(count == 8)
+    await bench.pass(60)
+    #expect(bench.sent.value.count == count)
+    #expect(bench.saved.isEmpty && bench.center.entries.isEmpty)
+  }
+
+  @Test(.dependencies) func countsSleep() async throws {
+    bench.reply.setValue { _, _ in nil }
+    await bench.say(.question)
+    #expect(bench.sent.value.count == 1)
+    bench.asleep.setValue(600)
+    bench.center.woke()
+    await bench.settle()
+    #expect(bench.sent.value.count == 1 && bench.saved.isEmpty)
+    await bench.say(.claude(.working), .question)
+    bench.asleep.setValue(0)
+    bench.center.woke()
+    await bench.settle()
+    #expect(bench.sent.value.count == 2 && bench.saved.isEmpty)
+  }
+
+  @Test(.dependencies) func inOrder() async throws {
+    let clock = bench.clock
+    bench.answer.setValue { _ in
+      try? await clock.sleep(for: .seconds(1))
+      return "Painted."
+    }
+    await bench.say(.claude(.done))
+    #expect(bench.sent.value.isEmpty)
+    await bench.say(.question)
+    #expect(try texts() == ["Finished", Self.asked])
+    await bench.pass(5)
+    #expect(bench.sent.value.count == 2)
+  }
+
+  @Test(.dependencies) func endStored() async throws {
+    await bench.say(.question)
+    #expect(bench.saved.isEmpty)
+    bench.launch()
+    await bench.pass(600)
+    #expect(bench.sent.value.count == 1)
+  }
+
+  @Test(.dependencies) func eachDevice() async throws {
+    bench.devices.append(try other.device(other.registration()))
+    let first = phone.id
+    bench.reply.setValue { request, _ in request.delivery.device == first ? PushBench.taken : nil }
+    await bench.say(.question)
+    #expect(bench.saved.first?.waiting.map(\.device) == [other.id])
+    await bench.pass(15)
+    #expect(bench.sent.value.filter { $0.delivery.device == phone.id }.count == 1)
+    #expect(bench.sent.value.filter { $0.delivery.device == other.id }.count == 2)
+  }
+
+  @Test(.dependencies) func lateCounts() async throws {
+    answer(after: 35)
+    await bench.say(.question)
+    await bench.pass(34)
+    #expect(bench.sent.value.count == 1 && bench.saved.count == 1)
+    await bench.pass(1)
+    #expect(bench.saved.isEmpty)
+    await bench.pass(600)
+    #expect(bench.sent.value.count == 1)
+  }
+
+  @Test(.dependencies) func goneStored() async throws {
+    bench.answers(ApplePushReply(status: 410, reason: "Unregistered"))
+    await bench.say(.question)
+    #expect(bench.devices.first?.push == nil)
+    #expect(bench.devices.first?.pushEnd == DevicePushEnd(reason: "Unregistered", date: PushBench.start))
+    bench.launch()
+    await bench.say(.claude(.working), .permission)
+    await bench.pass(600)
+    #expect(bench.sent.value.count == 1)
+  }
+
+  @Test(.dependencies) func goneStoredOnceTheLockIsFree() async throws {
+    let clock = bench.clock
+    bench.reply.setValue { _, _ in
+      try? await clock.sleep(for: .seconds(1))
+      return ApplePushReply(status: 410, reason: "Unregistered")
+    }
+    await bench.say(.question)
+    bench.isLocked = true
+    await bench.pass(1.5)
+    #expect(bench.devices.first?.push != nil)
+    await bench.say(.claude(.working), .permission)
+    bench.isLocked = false
+    await bench.pass(0.2)
+    #expect(bench.devices.first?.push == nil)
+    await bench.pass(60)
+    #expect(bench.sent.value.count == 1)
+  }
+
+  @Test(.dependencies) func goneIsRememberedWhenKageQuitsBeforeTheLockIsFree() async throws {
+    let clock = bench.clock
+    bench.reply.setValue { _, _ in
+      try? await clock.sleep(for: .seconds(1))
+      return ApplePushReply(status: 410, reason: "Unregistered")
+    }
+    await bench.say(.question)
+    bench.isLocked = true
+    await bench.pass(1.5)
+    bench.launch()
+    bench.isLocked = false
+    await bench.pass(60)
+    #expect(bench.sent.value.count == 1)
+    #expect(bench.devices.first?.push == nil)
+  }
+
+  @Test(.dependencies) func aDeviceThatIsOffIsNotAskedAboutAgainAndAgain() async throws {
+    let registration = try #require(bench.devices.first?.push)
+    bench.answer.setValue { _ in nil }
+    let clock = bench.clock
+    bench.reply.setValue { _, _ in
+      try? await clock.sleep(for: .seconds(1))
+      return nil
+    }
+    bench.isLocked = true
+    await bench.say(.claude(.done), .claude(.working), .claude(.error, nil, "API Error"))
+    bench.change(phone, nil)
+    bench.isLocked = false
+    await bench.pass(0.2)
+    #expect(bench.saved.count == 2)
+    let looked = bench.timesLooked
+    for _ in 0..<10 { await bench.say(.claude(.working), .claude(.idle)) }
+    #expect(bench.timesLooked == looked)
+    bench.change(phone, registration)
+    bench.answers()
+    await bench.pass(60)
+    #expect(try texts() == ["Finished", "API Error"])
+    #expect(bench.saved.isEmpty)
+  }
+
+  @Test(.dependencies) func goneNamesRegistration() async throws {
+    answer(after: 5, ApplePushReply(status: 410, reason: "Unregistered"))
+    await bench.say(.question)
+    var renewed = phone
+    renewed.token = PushPhone().token
+    let keyID = try #require(bench.devices.first?.push?.keyID)
+    bench.change(phone, renewed.registration(keyID: keyID))
+    bench.answers()
+    await bench.pass(5)
+    #expect(bench.devices.first?.push?.token == renewed.token)
+    #expect(bench.devices.first?.pushEnd == nil)
+    await bench.pass(15)
+    #expect(bench.sent.value.map(\.token) == [phone.token, renewed.token])
+    #expect(bench.saved.isEmpty)
+  }
+
+  @Test(.dependencies) func stopsWaiting() async throws {
+    answer(after: 3600)
+    await bench.say(.question)
+    await bench.pass(29)
+    #expect(bench.sent.value.count == 1)
+    await bench.pass(16)
+    #expect(bench.sent.value.count == 2)
+  }
+
+  @Test(.dependencies) func resumed() async throws {
+    bench.answers(nil)
+    await bench.say(.question)
+    let file = bench.saved
+    #expect(file.count == 1)
+    await bench.pass(5)
+    bench.launch()
+    await bench.settle()
+    #expect(try texts() == [Self.asked, Self.asked])
+    #expect(bench.saved.isEmpty)
+    bench.saved = file
+    bench.asleep.setValue(600)
+    bench.launch()
+    await bench.settle()
+    #expect(bench.sent.value.count == 2 && bench.saved.isEmpty)
+  }
+
+  @Test(.dependencies, arguments: [.claude(.working), .claude(.idle), .claude(.done)] as [ProgramStatusReport])
+  func answerEndsIt(_ answer: ProgramStatusReport) async throws {
+    bench.reply.setValue { _, _ in nil }
+    await bench.say(.question)
+    #expect(bench.saved.count == 1)
+    await bench.say(answer)
+    #expect(!bench.saved.contains { $0.kind == .question })
+    await bench.pass(120)
+    #expect(try texts().filter { $0 == Self.asked }.count == 1)
+  }
+
+  @Test(.dependencies) func aFinishedTurnGoesOutWhateverFollows() async throws {
+    bench.answers(nil, nil)
+    await bench.say(.claude(.done), .claude(.working), .claude(.error, nil, "API Error"), .claude(.idle))
+    #expect(bench.saved.map(\.kind) == [.finished, .failed])
+    await bench.pass(15)
+    #expect(try texts() == ["The answer", "API Error", "The answer", "API Error"])
+  }
+
+  /// The names the model is checked with have a test each, here or in `PushEventTests`.
+  @Test func everyGuardOfTheModelHasATestOfItsName() throws {
+    let folder = URL(filePath: #filePath).deletingLastPathComponent()
+    let model = folder.deletingLastPathComponent().appending(path: "formal/ios-push/Push.cfg")
+    let line = try String(contentsOf: model, encoding: .utf8).split(separator: "\n").first { $0.contains("Guards =") }
+    let guards = try #require(line).matches(of: /"(\w+)"/).map { String($0.1) }
+    #expect(guards.count == 21)
+    let tests = try ["PushOutboxTests.swift", "PushEventTests.swift"]
+      .map { try String(contentsOf: folder.appending(path: $0), encoding: .utf8) }.joined()
+    for name in guards { #expect(tests.contains("func \(name)("), "\(name)") }
+  }
+
+  // MARK: - When it is sent again.
+
+  @Test(.dependencies) func thePausesGrow() async throws {
+    bench.reply.setValue { _, _ in nil }
+    await bench.say(.question)
+    for (pause, count) in [
+      (14.9, 1), (0.1, 2), (29.9, 2), (0.1, 3), (59.9, 3), (0.1, 4), (119.9, 4), (0.1, 5), (120, 6),
+    ] {
+      await bench.pass(pause)
+      #expect(bench.sent.value.count == count, "\(pause)")
+    }
+  }
+
+  @Test(.dependencies) func applesTimeIsKept() async throws {
+    bench.answers(ApplePushReply(status: 429, reason: "TooManyRequests", retryAfter: "100"))
+    await bench.say(.question)
+    bench.center.woke()
+    await bench.pass(99)
+    #expect(bench.sent.value.count == 1)
+    await bench.pass(1)
+    #expect(bench.sent.value.count == 2)
+  }
+
+  @Test(.dependencies) func wakingAndTheNetworkDoNotWait() async throws {
+    bench.answers(nil)
+    await bench.say(.question)
+    await bench.pass(1)
+    bench.center.woke()
+    await bench.settle()
+    #expect(bench.sent.value.count == 2)
+  }
+
+  @Test(.dependencies) func aBusyLockIsTriedAgainSoon() async throws {
+    bench.isLocked = true
+    await bench.say(.question)
+    #expect(bench.sent.value.isEmpty)
+    bench.isLocked = false
+    await bench.pass(0.2)
+    #expect(bench.sent.value.count == 1)
+  }
+
+  // MARK: - The key of the device and the words.
+
+  @Test(.dependencies) func aDeviceWithANewKeyGetsTheWordsSealedAgain() async throws {
+    bench.answers(nil)
+    await bench.say(.question)
+    let old = try #require(bench.saved.first?.waiting.first?.body)
+    var renewed = phone
+    renewed.privateKey = PushPhone().privateKey
+    bench.change(phone, renewed.registration())
+    await bench.pass(15)
+    let request = try #require(bench.sent.value.last)
+    #expect(request.body != old)
+    #expect(throws: (any Error).self) { try phone.open(request.body) }
+    #expect(try renewed.open(request.body).text == Self.asked)
+  }
+
+  @Test(.dependencies, arguments: DevicePushKind.allCases)
+  func afterARestartANewKeyGetsTheKindAlone(_ kind: DevicePushKind) async throws {
+    bench.reply.setValue { _, _ in nil }
+    let reports: [DevicePushKind: ProgramStatusReport] = [
+      .question: .question, .permission: .permission, .finished: .claude(.done),
+      .failed: .claude(.error, nil, "API Error"),
+    ]
+    await bench.say(try #require(reports[kind]))
+    var renewed = phone
+    renewed.privateKey = PushPhone().privateKey
+    bench.change(phone, renewed.registration())
+    bench.launch()
+    await bench.settle()
+    let message = try renewed.open(try #require(bench.sent.value.last).body)
+    #expect(message == DevicePushMessage(kind: kind, tab: bench.tab.id, title: "Claude", text: kind.summary))
+  }
+
+  @Test(.dependencies) func theFileHoldsNoWordNoTokenAndNoKey() async throws {
+    bench.reply.setValue { _, _ in nil }
+    await bench.say(.question)
+    let file = try JSONEncoder().encode(bench.saved)
+    #expect(!HomeFiles.holds(file, phone.token) && !HomeFiles.holds(file, phone.publicKey))
+    #expect(!HomeFiles.holds(file, Data("Which colour".utf8)) && !HomeFiles.holds(file, Data("colours".utf8)))
+    #expect(file.range(of: Data(bench.tab.id.uuidString.utf8)) != nil)
+  }
+
+  @Test(.dependencies) func withoutADeviceNothingIsWritten() async throws {
+    bench.change(phone, nil)
+    await bench.say(.question, .claude(.done))
+    #expect(bench.saved.isEmpty && bench.sent.value.isEmpty)
+    #expect(bench.keyReads.value == 0)
+  }
+
+  // MARK: - Apple's key.
+
+  @Test(.dependencies) func withoutAKeyTheEventWaitsForOne() async throws {
+    let key = bench.key.value
+    bench.key.setValue(nil)
+    await bench.say(.question)
+    await bench.pass(60)
+    #expect(bench.sent.value.isEmpty && bench.saved.count == 1)
+    bench.key.setValue(key)
+    bench.center.keyChanged()
+    await bench.settle()
+    #expect(try texts() == [Self.asked])
+  }
+
+  @Test(.dependencies) func oneTokenServesForFiftyMinutes() async throws {
+    await bench.say(.question)
+    bench.asleep.setValue(49 * 60)
+    await bench.say(.claude(.working), .question)
+    #expect(Set(bench.tokens.value.map(\.text)).count == 1 && bench.keyReads.value == 1)
+    bench.asleep.setValue(50 * 60)
+    await bench.say(.claude(.working), .question)
+    #expect(Set(bench.tokens.value.map(\.text)).count == 2 && bench.sent.value.count == 3)
+  }
+
+  @Test(.dependencies) func anOldTokenIsMadeAnew() async throws {
+    bench.answers(ApplePushReply(status: 403, reason: "ExpiredProviderToken"))
+    await bench.say(.question)
+    await bench.pass(15)
+    #expect(bench.sent.value.count == 2 && bench.saved.isEmpty)
+    #expect(Set(bench.tokens.value.map(\.text)).count == 2)
+  }
+
+  @Test(.dependencies) func whatAppleSaysAboutTheKeyIsKept() async throws {
+    @Shared(.pushKeyAnswer) var answer
+    bench.answers(ApplePushReply(status: 403, reason: "InvalidProviderToken"))
+    await bench.say(.question)
+    #expect(answer == PushKeyAnswer(refusal: "InvalidProviderToken", date: PushBench.start))
+    await bench.pass(15)
+    #expect(answer == PushKeyAnswer(date: PushBench.start.addingTimeInterval(15)))
+    #expect(bench.logged == [])
+  }
+
+  @Test(.dependencies) func whatAppleDropsIsLoggedByItsReason() async throws {
+    bench.answers(ApplePushReply(status: 400, reason: "BadPriority"))
+    await bench.say(.question)
+    #expect(bench.logged == ["Apple took no notification: 400 BadPriority"])
+    #expect(bench.saved.isEmpty)
+    bench.answers(ApplePushReply(status: 400, reason: "Which colour? /x"))
+    await bench.say(.claude(.working), .question)
+    #expect(bench.logged.last == "Apple took no notification: 400 unknown")
+  }
+
+  @Test func theAnswerAboutTheKeyKeepsItsForm() {
+    for answer in [
+      PushKeyAnswer(date: PushBench.start), PushKeyAnswer(refusal: "InvalidProviderToken", date: PushBench.start),
+    ] {
+      #expect(PushKeyAnswer(rawValue: answer.rawValue) == answer)
+    }
+    #expect(PushKeyAnswer(rawValue: "") == nil)
+  }
+
+  // MARK: - Every order.
+
+  @Test(.timeLimit(.minutes(5)))
+  func everyOrderKeepsThePromises() async throws {
+    for (news, mishaps, devices) in [(2, 1, 1), (1, 2, 2)] {
+      let (states, problem) = try await PushOutboxExplorer.run(news: news, mishaps: mishaps, devices: devices)
+      #expect(problem == nil)
+      #expect(states > 5_000, "\(states)")
+    }
+  }
+
+  @Test(.timeLimit(.minutes(5)))
+  func longWalksKeepThePromises() async throws {
+    for seed in 0..<2_000 {
+      let problem = try PushOutboxExplorer.walk(seed: UInt64(seed), steps: 40)
+      #expect(problem == nil, "seed \(seed)")
+      await Task.yield()
+    }
+  }
+}
