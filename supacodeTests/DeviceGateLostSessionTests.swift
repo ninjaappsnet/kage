@@ -199,7 +199,8 @@ struct DeviceGateLostSessionTests {
   }
 }
 
-/// Answers one connection and is gone, its socket left behind.
+/// Lets one connection in and is gone, its socket left behind.
+/// It never accepts that connection, so nobody else gets into its queue of one.
 nonisolated private final class DyingZmxServer: Sendable {
   let hasAnswered = LockIsolated(false)
 
@@ -217,10 +218,10 @@ nonisolated private final class DyingZmxServer: Sendable {
     try #require(isBound && listen(listener, 1) == 0)
     let hasAnswered = hasAnswered
     Thread.detachNewThread {
-      let client = accept(listener, nil, nil)
+      var waiting = pollfd(fd: listener, events: Int16(POLLIN), revents: 0)
+      let isAsked = poll(&waiting, 1, -1) == 1
+      hasAnswered.setValue(isAsked)
       close(listener)
-      hasAnswered.setValue(client >= 0)
-      close(client)
     }
   }
 }
