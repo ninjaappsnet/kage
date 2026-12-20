@@ -159,6 +159,37 @@ extension NamedVideoTests {
     #expect(await app.window.becomes { player.currentItem == nil }, "it plays on after closing")
   }
 
+  @Test(.timeLimit(.minutes(2)))
+  func aVideoStillLoadingSaysSoAndItsNameCanBeReadOnTheBlack() async throws {
+    let served = ServedVideo(try await TestVideo(seconds: 20).data(), holdsAfter: 0)
+    let app = try AppWithMac()
+    let reader = AccessibilityClient(app.window)
+    app.mac.namedFiles.serve(served)
+    try #require(await app.connects(answering: .withClaude()))
+    app.open(MacSnapshot.firstTab)
+    try #require(await app.window.becomes { !app.mac.chats.isEmpty })
+    app.mac.sendChat(.opened(ChatPages(rows: [.assistant(text: "A clip")]).page(1...1)))
+    app.send(.projects(.namedFileTapped(.scripted("/tmp/clip.mp4", on: app.paired.id))))
+
+    #expect(await app.window.becomes { reader.labels.contains("Loading video") }, "\(reader.labels)")
+    let root = app.window.window.rootViewController
+    let player = try #require(Self.player(in: root)?.player)
+    let bar = try #require(Self.bar(named: "clip.mp4", in: root))
+    #expect(bar.traitCollection.userInterfaceStyle == .dark, "the name is black on black")
+
+    served.free()
+    #expect(await app.window.becomes(within: 20) { player.currentTime().seconds > 0.5 })
+    #expect(await app.window.becomes { !reader.labels.contains("Loading video") }, "it says so though it plays")
+    app.send(.projects(.named(.dismiss)))
+  }
+
+  private static func bar(named name: String, in controller: UIViewController?) -> UINavigationBar? {
+    guard let controller else { return nil }
+    if let bar = (controller as? UINavigationController)?.navigationBar, bar.topItem?.title == name { return bar }
+    return (controller.children + [controller.presentedViewController].compactMap(\.self)).lazy
+      .compactMap { Self.bar(named: name, in: $0) }.first
+  }
+
   private static func player(in controller: UIViewController?) -> AVPlayerViewController? {
     guard let controller else { return nil }
     if let player = controller as? AVPlayerViewController { return player }

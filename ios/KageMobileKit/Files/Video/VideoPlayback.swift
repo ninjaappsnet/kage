@@ -31,6 +31,14 @@ final class VideoPlayback {
 
   nonisolated deinit {}
 
+  /// True while the player wants to play and has nothing to show yet.
+  var waits: some Publisher<Bool, Never> {
+    player.publisher(for: \.timeControlStatus)
+      .map { $0 == .waitingToPlayAtSpecifiedRate }
+      .removeDuplicates()
+      .receive(on: DispatchQueue.main)
+  }
+
   func play() async {
     guard player.currentItem != nil else { return }
     if !hasSound {

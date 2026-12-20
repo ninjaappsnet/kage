@@ -1,4 +1,5 @@
 import AVKit
+import Combine
 import SwiftUI
 
 /// Plays a video from the Mac with the system's own player and its controls.
@@ -8,6 +9,7 @@ struct FileVideoView: View {
   let isOpen: Bool
   let onBroken: () -> Void
   @State private var playback: VideoPlayback
+  @State private var isWaiting = false
   @Environment(\.scenePhase) private var scenePhase
 
   init(video: FileVideo, isOpen: Bool, onBroken: @escaping () -> Void) {
@@ -19,6 +21,21 @@ struct FileVideoView: View {
     SystemPlayer(playback: playback)
       .background(.black)
       .accessibilityLabel(video.name.fileNameOnOneLine)
+      .overlay {
+        if isWaiting {
+          ProgressView()
+            .controlSize(.large)
+            .accessibilityLabel("Loading video")
+            .padding()
+            .background(.regularMaterial, in: .circle)
+            .environment(\.colorScheme, .dark)
+            .allowsHitTesting(false)
+            .transition(.opacity)
+        }
+      }
+      .onReceive(playback.waits) { waits in
+        withAnimation(waits ? .default.delay(0.3) : nil) { isWaiting = waits }
+      }
       .task {
         await playback.play()
         if await playback.breaks() { onBroken() }

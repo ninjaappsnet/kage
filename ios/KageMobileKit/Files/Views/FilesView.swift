@@ -37,6 +37,7 @@ private struct FilePageView: View {
     .refreshable { await store.send(.refreshed).finish() }
     .navigationTitle(place.name.fileNameOnOneLine)
     .navigationBarTitleDisplayMode(.inline)
+    .toolbarColorScheme(current?.isVideo == true ? .dark : nil, for: .navigationBar)
     .toolbar {
       ToolbarItem(placement: .topBarTrailing) {
         Menu("Options", systemImage: "ellipsis") {
