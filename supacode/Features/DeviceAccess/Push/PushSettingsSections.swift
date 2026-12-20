@@ -46,7 +46,7 @@ struct PushSettingsContent: View {
       Section("Who Gets Notifications") {
         ForEach(devices) { device in
           LabeledContent(device.name) {
-            Text(PushSettingsText.device(device.status))
+            Text(PushSettingsText.device(device.status, store.state.refusal(of: device)))
               .multilineTextAlignment(.trailing)
           }
         }
@@ -151,7 +151,7 @@ private struct PushKeyRow: View {
     HStack(alignment: .firstTextBaseline) {
       VStack(alignment: .leading, spacing: 2) {
         Text("Apple's key \(Text(key.keyID).monospaced()) of team \(Text(key.teamID).monospaced())")
-        Label(PushSettingsText.key(store.keyAnswer), systemImage: symbol)
+        Label(PushSettingsText.key(store.keyAnswer, lastRefusal: store.lastRefusal), systemImage: symbol)
           .font(.callout)
           .foregroundStyle(.secondary)
           .fixedSize(horizontal: false, vertical: true)
@@ -163,7 +163,10 @@ private struct PushKeyRow: View {
   }
 
   private var symbol: String {
-    guard let answer = store.keyAnswer else { return "questionmark.circle" }
-    return answer.refusal == nil ? "checkmark.circle" : "exclamationmark.triangle"
+    guard let answer = store.keyAnswer else {
+      return store.lastRefusal == nil ? "questionmark.circle" : "exclamationmark.triangle"
+    }
+    let works = answer.refusal == nil && (store.lastRefusal ?? .distantPast) < answer.date
+    return works ? "checkmark.circle" : "exclamationmark.triangle"
   }
 }

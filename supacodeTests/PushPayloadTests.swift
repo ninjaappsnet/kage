@@ -166,25 +166,44 @@ struct PushPayloadTests {
 
   // MARK: - Apple's answers.
 
+  /// Apple's page as of 2026-12-20: what it says about the request itself, or forbids.
+  private static let beyondRepair = [
+    400: [
+      "BadCollapseId", "BadExpirationDate", "BadMessageId", "BadPriority", "BadTopic", "DuplicateHeaders",
+      "InvalidPushType", "MissingDeviceToken", "MissingTopic", "PayloadEmpty", "TopicDisallowed",
+    ],
+    403: ["Forbidden"], 404: ["BadPath"], 405: ["MethodNotAllowed"], 413: ["PayloadTooLarge"],
+  ]
+
   @Test func everyAnswerOfApplesPageHasItsMeaning() {
     let now = PushBench.start
     func verdict(_ status: Int, _ reason: String? = nil, _ wait: String? = nil) -> ApplePushVerdict {
       ApplePushVerdict(ApplePushReply(status: status, reason: reason, retryAfter: wait), now: now)
     }
-    #expect(verdict(200).answer == .over && verdict(200).key == .accepted && !verdict(200).isDropped)
+    #expect(verdict(200).answer == .over && verdict(200).key == .accepted && verdict(200).refusal == nil)
     for (status, reason) in [
       (410, "Unregistered"), (410, "ExpiredToken"), (400, "BadDeviceToken"), (400, "DeviceTokenNotForTopic"),
     ] {
       #expect(verdict(status, reason).answer == .gone(reason: reason))
     }
-    for (status, reason) in [
-      (413, "PayloadTooLarge"), (403, "Forbidden"), (404, "BadPath"), (405, "MethodNotAllowed"),
-      (400, "BadCollapseId"), (400, "TopicDisallowed"),
-    ] {
-      #expect(verdict(status, reason).answer == .over && verdict(status, reason).isDropped, "\(reason)")
+    for (status, reasons) in Self.beyondRepair {
+      for reason in reasons {
+        #expect(verdict(status, reason).answer == .over && verdict(status, reason).refusal == reason, "\(reason)")
+        #expect(verdict(500, reason).answer == .later(nil), "\(reason)")
+      }
     }
+    for status in [400, 403, 404, 405, 410, 413, 418, 429, 500, 503] {
+      for reason in [nil, "IdleTimeout", "SomethingNew", "badtopic", "<html>"] {
+        #expect(verdict(status, reason).answer == .later(nil), "\(status) \(reason ?? "-")")
+        #expect(verdict(status, reason).refusal == nil, "\(status) \(reason ?? "-")")
+      }
+    }
+    #expect(verdict(400, "IdleTimeout", "40").answer == .later(now.addingTimeInterval(40)))
     #expect(verdict(403, "ExpiredProviderToken").key == .tokenIsOld)
-    for reason in ["InvalidProviderToken", "BadEnvironmentKeyInToken", "MissingProviderToken"] {
+    for reason in [
+      "BadCertificate", "BadCertificateEnvironment", "BadEnvironmentKeyIdInToken", "InvalidProviderToken",
+      "MissingProviderToken", "UnrelatedKeyIdInToken",
+    ] {
       #expect(verdict(403, reason).answer == .later(nil))
       #expect(verdict(403, reason).key == .refused(reason: reason))
     }

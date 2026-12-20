@@ -32,6 +32,42 @@ nonisolated extension SharedKey where Self == AppStorageKey<PushKeyAnswer?> {
   static var pushKeyAnswer: Self { appStorage("applePushKeyAnswer") }
 }
 
+/// The last notification of each device that Apple refused for good. One it takes for the same device ends that.
+nonisolated struct PushRefusals: RawRepresentable, Equatable, Sendable {
+  nonisolated struct Refusal: Equatable, Sendable {
+    var reason: String
+    var date: Date
+  }
+
+  private(set) var byDevice: [UUID: Refusal] = [:]
+
+  init() {}
+
+  init(rawValue: String) {
+    for entry in rawValue.split(separator: ",") {
+      let parts = entry.split(separator: " ").map(String.init)
+      guard parts.count == 3, let device = UUID(uuidString: parts[0]), let seconds = TimeInterval(parts[1]) else {
+        continue
+      }
+      byDevice[device] = Refusal(reason: parts[2], date: Date(timeIntervalSince1970: seconds))
+    }
+  }
+
+  var rawValue: String {
+    byDevice.map { "\($0.key.uuidString) \(Int($0.value.date.timeIntervalSince1970)) \($0.value.reason)" }
+      .sorted().joined(separator: ",")
+  }
+
+  subscript(device: UUID) -> Refusal? {
+    get { byDevice[device] }
+    set { byDevice[device] = newValue }
+  }
+}
+
+nonisolated extension SharedKey where Self == AppStorageKey<PushRefusals>.Default {
+  static var pushRefusals: Self { Self[.appStorage("applePushRefusals"), default: PushRefusals()] }
+}
+
 /// Where the outbox and the devices are kept.
 struct PushStorage {
   var devices: () throws -> [PairedDevice]
@@ -53,6 +89,7 @@ final class PushCenter {
   @Dependency(\.date) private var date
   @Dependency(\.uuid) private var uuid
   @Shared(.pushKeyAnswer) private var keyAnswer
+  @Shared(.pushRefusals) private var refusals
 
   private let storage: PushStorage
   private let log: (String) -> Void
@@ -170,9 +207,15 @@ final class PushCenter {
   private func arrived(_ reply: ApplePushReply?, to request: PushRequest, with used: ApplePushToken) {
     let verdict = ApplePushVerdict(reply, now: date.now)
     if used == token { learn(verdict.key) }
-    if verdict.isDropped { log("Apple took no notification: \(reply?.status ?? 0) \(Self.name(reply?.reason))") }
+    if verdict.answer == .over { remember(verdict.refusal, for: request.delivery.device) }
     outbox.answered(request, verdict.answer)
     goOn()
+  }
+
+  private func remember(_ refusal: String?, for device: UUID) {
+    if let refusal { log("Apple refused a notification: \(refusal)") }
+    let kept = refusal.map { PushRefusals.Refusal(reason: $0, date: date.now) }
+    if refusals[device] != kept { $refusals.withLock { $0[device] = kept } }
   }
 
   private func learn(_ verdict: ApplePushKeyVerdict) {
@@ -185,8 +228,8 @@ final class PushCenter {
   }
 
   /// Apple's reasons are single words; anything else doesn't come from Apple.
-  private static func name(_ reason: String?) -> String {
-    guard let reason, reason.count <= 64, reason.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }) else {
+  private static func name(_ reason: String) -> String {
+    guard reason.count <= 64, reason.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }) else {
       return "unknown"
     }
     return reason

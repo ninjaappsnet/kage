@@ -104,9 +104,21 @@ nonisolated enum ApplePushKeyVerdict: Equatable, Sendable {
 
 /// Apple's answers, after its page as of 2026-12-19.
 nonisolated struct ApplePushVerdict: Equatable, Sendable {
+  private static let beyondRepair: [Int: Set<String>] = [
+    400: [
+      "BadCollapseId", "BadExpirationDate", "BadMessageId", "BadPriority", "BadTopic", "DuplicateHeaders",
+      "InvalidPushType", "MissingDeviceToken", "MissingTopic", "PayloadEmpty", "TopicDisallowed",
+    ],
+    403: ["Forbidden"], 404: ["BadPath"], 405: ["MethodNotAllowed"], 413: ["PayloadTooLarge"],
+  ]
+  private static let endsRegistration: [Int: Set<String>] = [
+    400: ["BadDeviceToken", "DeviceTokenNotForTopic"], 410: ["ExpiredToken", "Unregistered"],
+  ]
+
   var answer: PushAnswer
   var key = ApplePushKeyVerdict.unknown
-  var isDropped = false
+  /// Why this notification never reaches the device.
+  var refusal: String?
 
   init(_ reply: ApplePushReply?, now: Date) {
     guard let reply else {
@@ -114,12 +126,17 @@ nonisolated struct ApplePushVerdict: Equatable, Sendable {
       return
     }
     let reason = reply.reason ?? "\(reply.status)"
+    if Self.beyondRepair[reply.status]?.contains(reason) == true {
+      (answer, refusal) = (.over, reason)
+      return
+    }
+    if Self.endsRegistration[reply.status]?.contains(reason) == true {
+      (answer, key) = (.gone(reason: reason), .accepted)
+      return
+    }
     switch (reply.status, reason) {
     case (200, _): (answer, key) = (.over, .accepted)
-    case (410, _), (400, "BadDeviceToken"), (400, "DeviceTokenNotForTopic"):
-      (answer, key) = (.gone(reason: reason), .accepted)
     case (403, "ExpiredProviderToken"): (answer, key) = (.later(nil), .tokenIsOld)
-    case (403, "Forbidden"), (400, _), (404, _), (405, _), (413, _): (answer, isDropped) = (.over, true)
     case (403, _): (answer, key) = (.later(nil), .refused(reason: reason))
     default: answer = .later(reply.retryAfter.flatMap { Self.date($0, now: now) })
     }

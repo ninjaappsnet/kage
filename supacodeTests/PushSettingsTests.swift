@@ -44,11 +44,13 @@ struct PushSettingsTests {
     await store.send(.teamIDChanged(" team-123456-789"))
     #expect(store.state.draft?.teamID == "TEAM123456" && store.state.draft?.isComplete == true)
     store.state.$keyAnswer.withLock { $0 = PushKeyAnswer(refusal: "InvalidProviderToken", date: .now) }
+    store.state.$refusals.withLock { $0[UUID()] = PushRefusals.Refusal(reason: "BadTopic", date: .now) }
     await store.send(.addTapped)
     await store.receive(\.added)
     await store.receive(\.loaded)
     #expect(added.value == ["AuthKey_ABC123DEFG.p8", "ABC123DEFG", "TEAM123456"])
     #expect(store.state.draft == nil && store.state.keyAnswer == nil)
+    #expect(store.state.refusals == PushRefusals())
     #expect(store.state.settings?.key == key)
     await store.skipInFlightEffects()
   }
@@ -114,9 +116,44 @@ struct PushSettingsTests {
     #expect(refused.hasPrefix("Apple refused it on Jan 15, 2027") && refused.contains("the team ID"))
     #expect(text(PushKeyAnswer(refusal: "Other", date: PushBench.start)).hasSuffix("Other."))
     let devices = [PushSettings.Device.Status.getsThem, .turnedOff, .ended(reason: "Unregistered")]
-    #expect(Set(devices.map(PushSettingsText.device)).count == 3)
+    #expect(Set(devices.map { PushSettingsText.device($0) }).count == 3)
     #expect(PushSettingsText.device(.getsThem) == "Gets notifications")
     #expect(PushSettingsText.device(.ended(reason: "Unregistered")).contains("Unregistered"))
+  }
+
+  @Test(.dependencies) func aRefusedNotificationIsSaidInWords() {
+    let (english, zone) = (Locale(identifier: "en_US"), TimeZone.gmt)
+    let refused = PushBench.start.addingTimeInterval(60)
+    func key(_ answer: PushKeyAnswer?) -> String {
+      PushSettingsText.key(answer, lastRefusal: refused, locale: english, timeZone: zone)
+    }
+    for answer in [nil, PushKeyAnswer(date: PushBench.start), PushKeyAnswer(date: refused)] {
+      #expect(!key(answer).contains("Works") && key(answer).contains("below"))
+    }
+    #expect(key(PushKeyAnswer(date: refused.addingTimeInterval(1))).hasPrefix("Works."))
+    #expect(key(PushKeyAnswer(refusal: "InvalidProviderToken", date: PushBench.start)).contains("the team ID"))
+    for (reason, words) in [
+      ("BadTopic", "may not send to the Kage app"), ("TopicDisallowed", "may not send to the Kage app"),
+      ("PayloadTooLarge", "too large"), ("Forbidden", "doesn't allow it"), ("BadPriority", "newer version of Kage"),
+    ] {
+      let refusal = PushRefusals.Refusal(reason: reason, date: refused)
+      let text = PushSettingsText.device(.getsThem, refusal, locale: english, timeZone: zone)
+      #expect(text.hasPrefix("Apple refused a notification on Jan 15, 2027"), "\(text)")
+      #expect(text.contains(words) && text.contains("(\(reason))"), "\(text)")
+    }
+  }
+
+  @Test(.dependencies) func onlyADeviceThatWantsThemShowsARefusal() {
+    let devices = [PushSettings.Device.Status.getsThem, .turnedOff, .ended(reason: "Unregistered")]
+      .map { PushSettings.Device(id: UUID(), name: "Phone", status: $0) }
+    var state = PushSettingsFeature.State()
+    state.settings = PushSettings(key: key, devices: devices)
+    for (index, device) in devices.enumerated() {
+      let date = PushBench.start.addingTimeInterval(Double(index))
+      state.$refusals.withLock { $0[device.id] = PushRefusals.Refusal(reason: "BadTopic", date: date) }
+    }
+    #expect(devices.map { state.refusal(of: $0) != nil } == [true, false, false])
+    #expect(state.lastRefusal == PushBench.start)
   }
 
   @Test func aDeviceSaysWhetherItGetsThem() throws {

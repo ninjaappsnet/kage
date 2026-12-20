@@ -290,15 +290,18 @@ struct PushOutboxTests {
     #expect(bench.sent.value.count == 2 && bench.saved.isEmpty)
   }
 
-  @Test(.dependencies, arguments: [.claude(.working), .claude(.idle), .claude(.done)] as [ProgramStatusReport])
-  func answerEndsIt(_ answer: ProgramStatusReport) async throws {
+  @Test(
+    .dependencies, arguments: [.question, .permission] as [ProgramStatusReport],
+    [.claude(.working), .claude(.idle), .claude(.done)] as [ProgramStatusReport])
+  func answerEndsIt(_ asked: ProgramStatusReport, _ answer: ProgramStatusReport) async throws {
     bench.reply.setValue { _, _ in nil }
-    await bench.say(.question)
+    await bench.say(asked)
     #expect(bench.saved.count == 1)
+    let text = try #require(try texts().first)
     await bench.say(answer)
-    #expect(!bench.saved.contains { $0.kind == .question })
+    #expect(!bench.saved.contains { [.question, .permission].contains($0.kind) })
     await bench.pass(120)
-    #expect(try texts().filter { $0 == Self.asked }.count == 1)
+    #expect(try texts().filter { $0 == text }.count == 1)
   }
 
   @Test(.dependencies) func aFinishedTurnGoesOutWhateverFollows() async throws {
@@ -341,6 +344,34 @@ struct PushOutboxTests {
     await bench.pass(99)
     #expect(bench.sent.value.count == 1)
     await bench.pass(1)
+    #expect(bench.sent.value.count == 2)
+  }
+
+  @Test(.dependencies, arguments: ["IdleTimeout", "SomethingNew", nil])
+  func aRefusalThatMayPassIsNoEnd(_ reason: String?) async throws {
+    @Shared(.pushRefusals) var refusals
+    bench.answers(ApplePushReply(status: 400, reason: reason), ApplePushReply(status: 400, reason: reason))
+    await bench.say(.question)
+    #expect(bench.saved.count == 1)
+    await bench.pass(45)
+    #expect(try texts() == [Self.asked, Self.asked, Self.asked])
+    #expect(bench.saved.isEmpty && refusals == PushRefusals())
+  }
+
+  @Test(.dependencies) func aWaitingEventOutlivesKageInTheRealFile() async throws {
+    let host = try DeviceGateHost()
+    defer { host.shutdown() }
+    let device = try host.addDevice()
+    try DeviceRegistry(paths: host.paths).changePush(.register(phone.address()), of: device.id)
+    bench.launch(storage: .live(home: host.paths.home))
+    bench.answers(nil)
+    await bench.say(.question)
+    #expect(bench.sent.value.count == 1)
+    bench.launch(storage: .live(home: host.paths.home))
+    await bench.settle()
+    #expect(bench.sent.value.count == 2 && Set(bench.sent.value.map(\.collapseID)).count == 1)
+    bench.launch(storage: .live(home: host.paths.home))
+    await bench.pass(600)
     #expect(bench.sent.value.count == 2)
   }
 
@@ -453,14 +484,22 @@ struct PushOutboxTests {
     #expect(bench.logged == [])
   }
 
-  @Test(.dependencies) func whatAppleDropsIsLoggedByItsReason() async throws {
-    bench.answers(ApplePushReply(status: 400, reason: "BadPriority"))
+  @Test(.dependencies) func whatAppleRefusesForGoodIsKeptForTheDevice() async throws {
+    @Shared(.pushKeyAnswer) var answer
+    @Shared(.pushRefusals) var refusals
+    let first = phone.id
+    bench.devices.append(try other.device(other.registration()))
+    bench.reply.setValue { request, _ in
+      request.delivery.device == first ? ApplePushReply(status: 400, reason: "BadTopic") : PushBench.taken
+    }
     await bench.say(.question)
-    #expect(bench.logged == ["Apple took no notification: 400 BadPriority"])
-    #expect(bench.saved.isEmpty)
-    bench.answers(ApplePushReply(status: 400, reason: "Which colour? /x"))
+    #expect(bench.logged == ["Apple refused a notification: BadTopic"])
+    #expect(bench.saved.isEmpty && bench.sent.value.count == 2)
+    #expect(answer == PushKeyAnswer(date: PushBench.start))
+    #expect(refusals.byDevice == [first: PushRefusals.Refusal(reason: "BadTopic", date: PushBench.start)])
+    bench.answers()
     await bench.say(.claude(.working), .question)
-    #expect(bench.logged.last == "Apple took no notification: 400 unknown")
+    #expect(refusals == PushRefusals())
   }
 
   @Test func theAnswerAboutTheKeyKeepsItsForm() {
@@ -470,6 +509,12 @@ struct PushOutboxTests {
       #expect(PushKeyAnswer(rawValue: answer.rawValue) == answer)
     }
     #expect(PushKeyAnswer(rawValue: "") == nil)
+    var refusals = PushRefusals()
+    #expect(PushRefusals(rawValue: refusals.rawValue) == refusals)
+    refusals[phone.id] = PushRefusals.Refusal(reason: "BadTopic", date: PushBench.start)
+    refusals[other.id] = PushRefusals.Refusal(reason: "PayloadTooLarge", date: PushBench.start)
+    #expect(PushRefusals(rawValue: refusals.rawValue).byDevice == refusals.byDevice && refusals.byDevice.count == 2)
+    #expect(PushRefusals(rawValue: "x, 1 2 3,").byDevice.isEmpty)
   }
 
   // MARK: - Every order.

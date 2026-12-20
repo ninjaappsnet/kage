@@ -73,7 +73,20 @@ struct PushSettingsFeature {
     var loadFailure: String?
     var draft: Draft?
     @Shared(.pushKeyAnswer) var keyAnswer
+    @Shared(.pushRefusals) var refusals
     @Presents var alert: AlertState<Action.Alert>?
+
+    /// What Apple refused for a device that still wants notifications.
+    func refusal(of device: PushSettings.Device) -> PushRefusals.Refusal? {
+      device.status == .getsThem ? refusals[device.id] : nil
+    }
+
+    var lastRefusal: Date? { settings?.devices.compactMap { refusal(of: $0)?.date }.max() }
+
+    mutating func forgetApplesAnswers() {
+      $keyAnswer.withLock { $0 = nil }
+      $refusals.withLock { $0 = PushRefusals() }
+    }
   }
 
   enum Action {
@@ -165,7 +178,7 @@ struct PushSettingsFeature {
 
       case .added(.success):
         state.draft = nil
-        state.$keyAnswer.withLock { $0 = nil }
+        state.forgetApplesAnswers()
         return .send(.task)
 
       case .added(.failure(let error)):
@@ -187,7 +200,7 @@ struct PushSettingsFeature {
         return .none
 
       case .removed(.success):
-        state.$keyAnswer.withLock { $0 = nil }
+        state.forgetApplesAnswers()
         return .send(.task)
       }
     }
@@ -218,20 +231,49 @@ extension AlertState where Action == PushSettingsFeature.Action.Alert {
 
 /// What Settings says about the key and the devices.
 nonisolated enum PushSettingsText {
-  static func key(_ answer: PushKeyAnswer?, locale: Locale = .current, timeZone: TimeZone = .current) -> String {
-    guard let answer else { return "Not used yet. The first notification shows whether Apple takes it." }
-    let style = Date.FormatStyle(date: .abbreviated, time: .shortened, locale: locale, timeZone: timeZone)
-    let when = answer.date.formatted(style)
-    guard let refusal = answer.refusal else { return "Works. Apple last took it on \(when)." }
-    return "Apple refused it on \(when): \(reason(refusal))"
+  static func key(
+    _ answer: PushKeyAnswer?, lastRefusal: Date? = nil, locale: Locale = .current, timeZone: TimeZone = .current
+  ) -> String {
+    func text(_ date: Date) -> String { when(date, locale, timeZone) }
+    guard let answer else {
+      return lastRefusal == nil
+        ? "Not used yet. The first notification shows whether Apple takes it."
+        : "Apple has taken no notification yet. Why is shown below, beside the device."
+    }
+    if let refusal = answer.refusal { return "Apple refused it on \(text(answer.date)): \(reason(refusal))" }
+    guard let lastRefusal, lastRefusal >= answer.date else {
+      return "Works. Apple last took it on \(text(answer.date))."
+    }
+    return "Apple last took a notification on \(text(answer.date)) and has refused one since. "
+      + "Why is shown below, beside the device."
   }
 
-  static func device(_ status: PushSettings.Device.Status) -> String {
+  static func device(
+    _ status: PushSettings.Device.Status, _ refusal: PushRefusals.Refusal? = nil, locale: Locale = .current,
+    timeZone: TimeZone = .current
+  ) -> String {
     switch status {
-    case .getsThem: "Gets notifications"
+    case .getsThem:
+      refusal.map {
+        "Apple refused a notification on \(when($0.date, locale, timeZone)): \(why($0.reason)) (\($0.reason))"
+      } ?? "Gets notifications"
     case .turnedOff: "Off. Turn notifications on in the Kage app on the device."
     case .ended(let reason):
       "Off: Apple no longer reaches the app there (\(reason)). Open the Kage app on the device."
+    }
+  }
+
+  private static func when(_ date: Date, _ locale: Locale, _ timeZone: TimeZone) -> String {
+    date.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: locale, timeZone: timeZone))
+  }
+
+  private static func why(_ reason: String) -> String {
+    switch reason {
+    case "BadTopic", "TopicDisallowed", "MissingTopic":
+      "the key may not send to the Kage app. Make one in the developer account that signs the app."
+    case "PayloadTooLarge": "it was too large."
+    case "Forbidden": "Apple doesn't allow it with this key."
+    default: "Kage sent it in a way Apple doesn't understand. Look for a newer version of Kage."
     }
   }
 
