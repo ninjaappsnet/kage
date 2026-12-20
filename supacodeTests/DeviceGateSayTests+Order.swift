@@ -197,6 +197,19 @@ extension DeviceGateSayTests {
     #expect(bench.written.map(Bench.text).prefix(3) == [".", ",", "\u{7F}\u{7F}\u{13};"])
   }
 
+  @Test func anOldScreenThatHappensToEndInTheMarkIsNoProof() {
+    let bench = Bench()
+    bench.draws = { writes in
+      switch writes.count {
+      case 0: Bench.screen(of: "")
+      case 1: Bench.screen(of: "a draft,")
+      default: Bench.prompt(of: "what really stands there", after: writes)
+      }
+    }
+    #expect(bench.type("hello", after: ".") == .typedAndReturned)
+    #expect(bench.written.map(Bench.text).prefix(4) == [",", ";", ":", "\u{7F}\u{7F}\u{7F}\u{13}."])
+  }
+
   @Test func aScreenThatStaysOldGetsMarksOnly() {
     let bench = Bench()
     bench.draws = { _ in Bench.screen(of: "what stood there before.") }
