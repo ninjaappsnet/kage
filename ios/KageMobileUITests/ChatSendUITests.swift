@@ -57,6 +57,8 @@ final class ChatSendUITests: XCTestCase {
 
     ask("take-typing-key")
     ask("drop-connections")
+    _ = line("Not live").waitForExistence(timeout: 5)
+    XCTAssertTrue(line("Not live").waitForNonExistence(timeout: 60), "the Mac never came back")
     open("friendlier greeting")
     sleep(5)
     write("hello")
@@ -67,7 +69,7 @@ final class ChatSendUITests: XCTestCase {
   }
 
   override func tearDown() async throws {
-    if testRun?.hasSucceeded == false { picture("failed") }
+    if (testRun?.totalFailureCount ?? 0) > 0 { picture("failed") }
   }
 
   private var box: XCUIElement { app.textViews["Message"].firstMatch }
