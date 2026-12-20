@@ -38,7 +38,7 @@ struct DeviceGateSSHServer {
     let stream = try DeviceGateStream(
       Self.ssh,
       arguments(access, ["-M", "-N", "-o", "ControlPersist=no"], control: controlPath(name)) + ["127.0.0.1"],
-      environment: host.processEnvironment(), lifetime: 15)
+      environment: host.processEnvironment(), lifetime: 180)
     var isReady = false
     for _ in 0..<200 where !isReady {
       let check = try await host.run(
