@@ -170,13 +170,14 @@ class Model:
 class Session:
     """Claude Code in a terminal of its own, its home and all it writes in a temporary folder."""
 
-    def __init__(self, broken, timeout=86400):
+    def __init__(self, broken, timeout=86400, kage_on=True):
         self.broken = broken
+        self.kage_on = kage_on
         self.folder = tempfile.mkdtemp(prefix="kage-answers.", dir="/private/tmp")
         self.home, self.work = self.folder + "/home", self.folder + "/work"
         self.config = self.home + "/.claude"
         self.pid, self.terminal, self.shown = None, None, b""
-        for folder in (self.config, self.work, self.folder + "/Kage App/bin"):
+        for folder in (self.config, self.work):
             os.makedirs(folder)
         self.model = Model()
         if broken == "no-model":
@@ -202,13 +203,25 @@ class Session:
         os.rename(path + "~", path)
 
     def kage_plugin(self):
-        """The folder Kage ships, beside a stand-in for its command, under a path with a space as an app can have."""
-        folder = self.folder + "/Kage App/ClaudeAnswers"
+        """The folder Kage keeps in its home as Kage writes it, with a stand-in for its command, under a path with a
+        space as a home can have. Its hook is there only while the switch is on."""
+        self.kage = self.folder + "/Kage Home/.kage/claude-answers"
         if not os.path.isfile(PLUGIN + "/hooks/hooks.json"):
             raise CannotRun("Kage's plugin folder is missing: " + os.path.normpath(PLUGIN))
-        shutil.copytree(PLUGIN, folder)
-        os.symlink(HERE + "/hook.py", self.folder + "/Kage App/bin/supacode")
-        return folder
+        shutil.copytree(PLUGIN + "/.claude-plugin", self.kage + "/.claude-plugin")
+        os.makedirs(self.kage + "/bin")
+        os.symlink(HERE + "/hook.py", self.kage + "/bin/supacode")
+        if self.kage_on or self.broken == "on-at-start":
+            self.turn(True)
+        return self.kage
+
+    def turn(self, on):
+        """What Kage does when the switch changes: writes the hook in, or takes it out."""
+        if on and not os.path.isdir(self.kage + "/hooks"):
+            shutil.copytree(PLUGIN + "/hooks", self.kage + "/hooks~")
+            os.rename(self.kage + "/hooks~", self.kage + "/hooks")
+        elif not on:
+            shutil.rmtree(self.kage + "/hooks", ignore_errors=True)
 
     def other_plugin(self, timeout):
         """The same for every other tool, which Kage's own leaves alone."""
@@ -490,6 +503,58 @@ def helper(session):
     expect(not session.ran("made"), "nothing ran")
 
 
+TROUBLE = (b"rror", b"ailed", b"nvalid", b"lugin")
+
+
+def trouble(text):
+    return [text[max(0, at - 40):at + 40].decode("utf8", "replace") for word in TROUBLE for at in [text.find(word)]
+            if at >= 0]
+
+
+def quiet_question(session, what):
+    """Claude's own prompt for a question, with no hook started and nothing said about plugins or errors."""
+    session.how(AskUserQuestion={"wait": True})
+    before, hooks = len(session.shown), len(session.notes("asked"))
+    tool = questions(COLOUR)
+    session.say([tool])
+    expect(until(session.is_waiting, 20), what + ": Claude's own prompt opens")
+    time.sleep(3)
+    expect(len(session.notes("asked")) == hooks, what + ": no hook is started")
+    expect(not trouble(session.text(before)), what + ": nothing is said about it: %r" % trouble(session.text(before)))
+    session.key(b"\x1b")
+    expect(until(lambda: session.state("status") == "idle", 10), "Esc ends the question")
+
+
+def kage_off(session):
+    """Kage's folder without its hook, as while the switch is off: Claude Code loads it without a word."""
+    session.start()
+    expect(not trouble(session.text()), "nothing is said at the start: %r" % trouble(session.text()))
+    quiet_question(session, "Kage's folder without its hook")
+
+
+def loaded_at_start(session):
+    """A running Claude keeps the hooks it started with: turning the switch on gives it none, off takes none."""
+    session.start()
+    before = len(session.shown)
+    session.turn(True)
+    time.sleep(6)
+    expect(not trouble(session.text(before)), "turning on says nothing: %r" % trouble(session.text(before)))
+    quiet_question(session, "a Claude started while the switch was off")
+    on = Session(session.broken, kage_on=True)
+    try:
+        on.start().how(AskUserQuestion={"print": ""})
+        before = len(on.shown)
+        on.turn(False)
+        time.sleep(6)
+        expect(not trouble(on.text(before)), "turning off says nothing: %r" % trouble(on.text(before)))
+        on.say([questions(COLOUR)])
+        expect(until(on.is_waiting, 20), "a Claude started while the switch was on still opens its prompt")
+        expect(not trouble(on.text(before)), "and says nothing: %r" % trouble(on.text(before)))
+        on.key(b"\x1b")
+    finally:
+        on.close()
+
+
 def stand_in(session):
     """Without the stand-in model nothing counts as checked."""
     session.start()
@@ -509,14 +574,19 @@ FACTS = {
     "helper": (helper, "waits"),
     "plugin-folder": (question_refused, "no-plugin"),
     "stand-in-answers": (stand_in, "no-model"),
+    "kage-off": (kage_off, "on-at-start"),
+    "loaded-at-start": (loaded_at_start, "on-at-start"),
 }
+
+STARTS_OFF = ("kage-off", "loaded-at-start")
 
 
 def check(fact, is_red):
     look, broken = FACTS[fact]
     session = None
     try:
-        session = Session(broken if is_red else None, timeout=2 if fact == "late" else 86400)
+        session = Session(
+            broken if is_red else None, timeout=2 if fact == "late" else 86400, kage_on=fact not in STARTS_OFF)
         look(session)
         return None
     except (Changed, CannotRun) as problem:
