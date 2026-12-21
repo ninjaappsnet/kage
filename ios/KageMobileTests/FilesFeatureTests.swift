@@ -118,7 +118,7 @@ struct FilesFeatureTests {
 
   @Test
   func aFileTooLargeOrOfNoKindTheAppShowsSaysSo() async {
-    let phone = await NamedPhone("/tmp/movie.mov")
+    let phone = await NamedPhone("/tmp/picture.png")
     await phone.answer(0, .info(.init(kind: .file, size: 30_000_000, mtime: 0)))
     #expect(phone.content?.shown == .file(.notShown(size: 30_000_000, .tooLarge)))
     #expect(phone.asks.count == 1, "a file too large is read")
