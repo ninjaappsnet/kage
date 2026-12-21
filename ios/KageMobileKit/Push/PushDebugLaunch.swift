@@ -1,13 +1,15 @@
 #if DEBUG
   import ComposableArchitecture
   import Foundation
+  import UIKit
   import UserNotifications
 
   /// Shows the notification settings, a tap on a notification or one as iOS shows it when the app starts, so that a
   /// script can take pictures of them without tapping.
   public enum PushDebugLaunch {
-    /// "settings", "on", "open|<tab>", "gone-mac", or "notify|<tab>|<kind>" for a notification as the extension makes
-    /// it, 5 seconds later, sealed for the key the Mac has, else a new one.
+    /// "settings", "on", "open|<tab>", "gone-mac", "notify|<tab>|<kind>" for a notification as the extension makes
+    /// it, 5 seconds later, or "seal|<tab>" for what a Mac would send, put on the pasteboard for `simctl push`; both
+    /// sealed for the key the Mac has, else a new one.
     static let key = "KageDebugPush"
 
     @MainActor
@@ -38,6 +40,11 @@
           else { return }
           let kind = parts.dropFirst(2).first.flatMap(DevicePushKind.init(rawValue:)) ?? .question
           await notify(sample(kind, tab: tab), sealedFor: key)
+        case "seal":
+          guard let tab = parts.dropFirst().first.flatMap(UUID.init(uuidString:)),
+            let key = try projects.push.keys[mac.id] ?? PushKeys.live?.make(for: mac.id)
+          else { return }
+          UIPasteboard.general.string = try simulatorPayload(sample(.question, tab: tab), sealedFor: key)
         default:
           return
         }
@@ -54,6 +61,13 @@
         case .failed: "API Error: the server couldn't be reached."
         }
       return DevicePushMessage(kind: kind, tab: tab, title: "app · make the greeting friendlier", text: text)
+    }
+
+    private static func simulatorPayload(_ message: DevicePushMessage, sealedFor key: PushKey) throws -> String? {
+      let body = try DevicePushBody.sealed(message, for: key.publicKey)
+      guard var payload = try JSONSerialization.jsonObject(with: body) as? [String: Any] else { return nil }
+      payload["Simulator Target Bundle"] = Bundle.main.bundleIdentifier
+      return String(bytes: try JSONSerialization.data(withJSONObject: payload), encoding: .utf8)
     }
 
     /// Runs the message through what the notification extension does, and shows the result as iOS would.
