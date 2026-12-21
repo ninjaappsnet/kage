@@ -18,6 +18,7 @@ cutOffAnswers ForgetFinishes
 sparesOwn NoAnswerIsCutOffByTheGate
 forgetFirst NothingIsServedAfterTheRemoval
 recordFirst NothingIsServedAfterTheRemoval
+viewRefusalCounts AnAlertHasAReason
 '
 
 [[ $# -gt 0 && "$1" != -* ]] || { usage; exit 2; }
