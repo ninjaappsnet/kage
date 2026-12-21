@@ -68,6 +68,28 @@ nonisolated struct KageSocketFallbackTests {
     #expect(steps.launches == 1)
   }
 
+  @Test func aTestHostGetsAFolderOfItsOwnAndARealKageTheSharedOne() {
+    let testHost = AgentHookSocketServer.defaultLocation(
+      environment: ["XCTestConfigurationFilePath": "/x"], uid: 501, pid: 7
+    )
+    #expect(testHost.path == "/tmp/kage-test-host-501-7/pid-7")
+    #expect(!testHost.isSharedWithCLI)
+    let real = AgentHookSocketServer.defaultLocation(environment: [:], uid: 501, pid: 7)
+    #expect(real.path == "/tmp/supacode-501/pid-7")
+    #expect(real.isSharedWithCLI)
+  }
+
+  @MainActor @Test func aServerOfATestHostNeverListensInTheSharedFolders() throws {
+    let server = AgentHookSocketServer()
+    defer { server.shutdown() }
+    let path = try #require(server.socketPath)
+    let environmentFolder = ProcessInfo.processInfo.environment["KAGE_SOCKET_DIRECTORY"]
+    let shared = ["/tmp/supacode-\(getuid())/"] + [environmentFolder].compactMap { $0 }.map { $0 + "/" }
+    for folder in shared {
+      #expect(!path.hasPrefix(folder), "\(path) is inside \(folder)")
+    }
+  }
+
   @Test func aSocketFolderThatCantBeReadIsAnErrorAndNothingIsLaunched() throws {
     var steps = Steps(discovered: .failure(Unreadable()))
     #expect(throws: Unreadable.self) { try steps.choose([:]) }

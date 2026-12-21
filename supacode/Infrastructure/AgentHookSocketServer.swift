@@ -18,6 +18,7 @@ private nonisolated let socketLogger = SupaLogger("AgentHookSocket")
 @MainActor
 final class AgentHookSocketServer {
   private(set) var socketPath: String?
+  private var ownedDirectory: String?
 
   /// Cancellation flag for the accept-loop thread; shared by reference so the
   /// thread never retains `self`.
@@ -32,14 +33,21 @@ final class AgentHookSocketServer {
   init(socketPathOverride: String? = nil) {
     let directory: String
     let path: String
+    let sharesFolderWithCLI: Bool
     if let socketPathOverride {
       path = socketPathOverride
       directory = (socketPathOverride as NSString).deletingLastPathComponent
+      sharesFolderWithCLI = false
     } else {
-      let uid = getuid()
-      let pid = ProcessInfo.processInfo.processIdentifier
-      directory = "/tmp/supacode-\(uid)"
-      path = "\(directory)/pid-\(pid)"
+      let location = Self.defaultLocation(
+        environment: ProcessInfo.processInfo.environment,
+        uid: getuid(),
+        pid: ProcessInfo.processInfo.processIdentifier
+      )
+      directory = location.directory
+      path = location.path
+      sharesFolderWithCLI = location.isSharedWithCLI
+      if !sharesFolderWithCLI { ownedDirectory = location.directory }
     }
 
     do {
@@ -53,12 +61,30 @@ final class AgentHookSocketServer {
       return
     }
 
-    if socketPathOverride == nil {
+    if sharesFolderWithCLI {
       Self.pruneStaleSocketFiles(in: directory)
     }
     unlink(path)
     guard startListening(path: path) else { return }
     socketPath = path
+  }
+
+  nonisolated static let testHostVariable = "XCTestConfigurationFilePath"
+
+  nonisolated struct Location: Equatable {
+    let directory: String
+    let path: String
+    let isSharedWithCLI: Bool
+  }
+
+  nonisolated static func defaultLocation(
+    environment: [String: String],
+    uid: uid_t,
+    pid: pid_t
+  ) -> Location {
+    let isTestHost = environment[testHostVariable] != nil
+    let directory = isTestHost ? "/tmp/kage-test-host-\(uid)-\(pid)" : "/tmp/supacode-\(uid)"
+    return Location(directory: directory, path: "\(directory)/pid-\(pid)", isSharedWithCLI: !isTestHost)
   }
 
   /// Removes socket files left behind by processes that are no longer running.
@@ -91,6 +117,9 @@ final class AgentHookSocketServer {
     if let socketPath {
       unlink(socketPath)
     }
+    if let ownedDirectory {
+      rmdir(ownedDirectory)
+    }
   }
 
   func shutdown() {
@@ -103,6 +132,9 @@ final class AgentHookSocketServer {
       unlink(socketPath)
     }
     socketPath = nil
+    if let ownedDirectory {
+      rmdir(ownedDirectory)
+    }
   }
 
   // MARK: - Socket lifecycle.
