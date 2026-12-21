@@ -193,8 +193,8 @@ public struct ProjectsFeature {
     } message: {
       TextState(
         """
-        Its projects disappear from this device until you pair again. To stop this device from connecting at all, \
-        remove it on the Mac too, in Settings → iPhone & iPad.
+        Its projects disappear from this device, and \(name) removes this device: it can't connect to \(name) or \
+        get its notifications until you pair again.
         """)
     }
   }

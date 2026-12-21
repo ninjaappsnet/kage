@@ -183,8 +183,7 @@ struct NotificationReadTests {
   func readsOfAForgottenMacAreForgottenWithIt() async throws {
     let phone = try await unlocked()
     await phone.markRead(Self.first)
-    await phone.phone.send(.projects(.forgetTapped(phone.phone.studio.id)))
-    await phone.phone.send(.projects(.alert(.presented(.forgetConfirmed(phone.phone.studio.id)))))
+    await phone.phone.forget()
     #expect(phone.projects.unread.reads == [:])
     #expect(phone.unread.count == 0)
     await phone.markRead(Self.second)

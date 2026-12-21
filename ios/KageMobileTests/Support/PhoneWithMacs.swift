@@ -24,6 +24,7 @@ final class PhoneWithMacs {
       ProjectsFeature()
     } withDependencies: { [screens, clock] in
       $0.continuousClock = clock
+      $0.uuid = .incrementing
       $0.deviceKeys = DeviceKeysClient(keys: { ScriptedMac.deviceKeys })
       $0.macLink = MacLinkClient(open: { endpoint, key in
         guard let mac = byAddress[endpoint.hostKeys] ?? nil else { throw KageSSHError.unreachable }

@@ -24,8 +24,10 @@ struct PushState: Equatable {
   var settings: PairedMac.ID?
   var permission = PushPermission.notAsked
   var changes: [PairedMac.ID: Change] = [:]
-  /// Macs whose turning off was asked for by forgetting them.
+  /// Macs being forgotten: their removal is on its way to them.
   var forgetting: Set<PairedMac.ID> = []
+  /// Macs being forgotten that couldn't confirm the removal, with the name to say so under.
+  var unconfirmed: [PairedMac.ID: String] = [:]
   var problems: [PairedMac.ID: String] = [:]
   /// The connection of each Mac in which the app last told it something by itself.
   var tried: [PairedMac.ID: Int] = [:]
@@ -92,6 +94,7 @@ struct PushPresenter: Reducer {
         }).first
       else { return .none }
       state.push.changes[mac] = nil
+      if request == .forgetThisDevice { return forgetAnswered(mac, result, &state) }
       let outcome = ActionOutcome(result, lockedBecause: state.typing.problem)
       return answered(mac, request, outcome, &state)
 
@@ -106,10 +109,19 @@ struct PushPresenter: Reducer {
       return .none
 
     case .forgetFinished(let mac, .success):
+      state.push.forgetting.remove(mac)
+      if let name = state.push.unconfirmed.removeValue(forKey: mac) {
+        state.report(ForgetAnswer.mayStillHaveAccess(name))
+      }
       state.push.keys[mac] = nil
       state.push.changes[mac] = nil
       state.push.problems[mac] = nil
       if state.push.settings == mac { state.push.settings = nil }
+      return .none
+
+    case .forgetFinished(let mac, .failure):
+      state.push.forgetting.remove(mac)
+      state.push.unconfirmed[mac] = nil
       return .none
 
     default:
@@ -151,10 +163,9 @@ struct PushPresenter: Reducer {
       return tell(mac, .push(.turnOff), &state)
 
     case .forgetConfirmed(let mac):
-      guard state.push.keys[mac] != nil else { return .send(.forgetTold(mac)) }
-      state.push.forgetting.insert(mac)
+      guard state.push.forgetting.insert(mac).inserted else { return .none }
       state.push.changes[mac] = nil
-      return tell(mac, .push(.turnOff), &state)
+      return tell(mac, .forgetThisDevice, &state)
 
     case .keyStored(_, .success):
       return .none
@@ -260,7 +271,6 @@ struct PushPresenter: Reducer {
     _ state: inout ProjectsFeature.State
   ) -> Effect<ProjectsFeature.Action> {
     let name = state.macs[id: mac]?.shownName ?? ""
-    let isForgetting = state.push.forgetting.remove(mac) != nil
     switch (request, outcome) {
     case (.push(.register(let address)), .carriedOut):
       guard var key = state.push.keys[mac] else { return .none }
@@ -276,14 +286,10 @@ struct PushPresenter: Reducer {
       return remove(mac, &state)
 
     case (.push(.turnOff), .carriedOut):
-      return .concatenate(remove(mac, &state), isForgetting ? .send(.forgetTold(mac)) : .none)
+      return remove(mac, &state)
 
     case (.push(.turnOff), _):
       state.push.tried[mac] = state.macs[id: mac]?.generation
-      guard !isForgetting else {
-        state.report(PushSettingsContent.stillSendingAlert(name))
-        return .concatenate(remove(mac, &state), .send(.forgetTold(mac)))
-      }
       guard var key = state.push.keys[mac] else { return .none }
       key.isTurningOff = true
       return store(key, &state)
@@ -291,6 +297,16 @@ struct PushPresenter: Reducer {
     default:
       return .none
     }
+  }
+
+  /// Forget finishes on whatever the answer is. Its key for notifications goes too.
+  private func forgetAnswered(
+    _ mac: PairedMac.ID, _ result: Result<KageSSHOutput, any Error>, _ state: inout ProjectsFeature.State
+  ) -> Effect<ProjectsFeature.Action> {
+    if let connection = state.macs[id: mac], ForgetAnswer(result, of: connection) == .unconfirmed {
+      state.push.unconfirmed[mac] = connection.shownName
+    }
+    return .concatenate(remove(mac, &state), .send(.forgetTold(mac)))
   }
 
   private func store(_ key: PushRecord, _ state: inout ProjectsFeature.State) -> Effect<ProjectsFeature.Action> {
@@ -442,18 +458,6 @@ struct PushSettingsContent: Equatable {
       ButtonState(role: .cancel) { TextState("OK") }
     } message: {
       TextState(reason)
-    }
-  }
-
-  static func stillSendingAlert(_ name: String) -> AlertState<ProjectsFeature.Action.Alert> {
-    AlertState {
-      TextState("\(name) May Still Send Notifications")
-    } actions: {
-      ButtonState(role: .cancel) { TextState("OK") }
-    } message: {
-      TextState(
-        "Kage couldn't tell \(name) to stop. Its notifications go on until you remove this device on \(name), in "
-          + "Kage's Settings → iPhone & iPad.")
     }
   }
 }

@@ -1,0 +1,15 @@
+ios/KageMobileKit/Push/PushFeature.swift	^    case \.typing\(\.delegate\(\.actionAnswered\(let id, let result\)\)\):	0ba0bd94ff2165ffa3c30c7c417a171082cdfcd12a968329427bfa27a22fb0b8
+ios/KageMobileKit/Push/PushFeature.swift	^    case \.forgetFinished\(let mac, \.success\):	7635823ddcbfd91691cd3639749422165b7bc4ca9aeb9df5cfbbbffcb7e0b4c6
+ios/KageMobileKit/Push/PushFeature.swift	^    case \.forgetFinished\(let mac, \.failure\):	ac9797100c7ffbec94ad3f4b17f782f82d3ccb81a62cb3d1a24a8e1cf0854b0b
+ios/KageMobileKit/Push/PushFeature.swift	^    case \.forgetConfirmed\(let mac\):	1da54025e696141cf57989a154b23e01ad911298b862cad9482cbda6b693dafe
+ios/KageMobileKit/Push/PushFeature.swift	^  private func forgetAnswered\(	c7ea9d166208c9902422d61b8642c7de0a0bb0c05dbddbcee436677445e9ea18
+ios/KageMobileKit/Push/PushFeature.swift	^  private func tell\(	8345e102cf699688c9d15c27764fc5f3ae408ffb10e54e69689b83efbc245dd8
+ios/KageMobileKit/Push/ForgetMac.swift	^import 	3581c373c88d167a2f6ab59d548ce4191319f0cb662ee725bd668e07c41745c3
+ios/KageMobileKit/Projects/ProjectsFeature.swift	^      case \.alert\(\.presented\(\.forgetConfirmed\(let id\)\)\):	9b8784a7da58803d0783cd17053dafd12c401c8fe36337d2341cbf0876cad140
+ios/KageMobileKit/Projects/ProjectsFeature.swift	^      case \.forgetTold\(let id\):	531ca139013c86053b51bcaf7b50d41d345122d41f8e9d102d9930df975ede6a
+supacode/DeviceGate/DeviceForget.swift	^import 	e3f566f7e231415e542d9bdac29eb8c5bb2f82511e22424ca3dc83bbc8b7c232
+supacode/DeviceGate/DeviceRegistry.swift	^  func endConnections\(	38920f40aa5243bacdc543974654376daa5ecc3a8b03a3431ce3c1c52ea8c850
+supacode/DeviceGate/DeviceRegistry.swift	^  func record\(	df20074ddea7529be52f4a5a86ecf6d07e8e7a36f75692db9421b1cea5a399d9
+supacode/DeviceGate/DeviceRegistry.swift	^  func connect\(	ba048f337c27670e1615a40b3425b71d7c6e9262d576d368153a578e7b2614f3
+supacode-cli/Commands/HostGateCommand.swift	^  private func answerAboutItself\(	4628a2a3fd972b59d5012e31fd5291192a702c238b8a73260931ddae840f7e7d
+supacode-cli/Commands/HostGateCommand.swift	^  private func forgetThisDevice\(	da55c6be2d8812b25e5c004a8f2cf9fe10d5837412d07708afe162d242f81427
