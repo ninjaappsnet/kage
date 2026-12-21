@@ -199,9 +199,9 @@ nonisolated struct DeviceRegistry: Sendable {
     try? FileManager.default.removeItem(at: paths.connections(id).appending(path: "gate-\(process).json"))
   }
 
-  func endConnections(_ id: UUID) {
+  func endConnections(_ id: UUID, sparing spared: Set<ProcessIdentity> = []) {
     let folder = paths.connections(id)
-    end(Set(connectionFiles(in: folder).flatMap(\.identities)))
+    end(Set(connectionFiles(in: folder).flatMap(\.identities)).subtracting(spared))
     try? FileManager.default.removeItem(at: folder)
   }
 

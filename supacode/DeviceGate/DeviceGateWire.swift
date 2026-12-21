@@ -70,7 +70,7 @@ nonisolated extension DeviceGateRequest {
       [worktreeID] + (notificationID.map { [$0.uuidString] } ?? [])
     case .pullRequest(let worktreeID, let number, let action): [worktreeID, String(number), action.rawValue]
     case .push(.register(let address)): address.arguments
-    case .push(.turnOff): []
+    case .push(.turnOff), .forgetThisDevice: []
     }
   }
 }
