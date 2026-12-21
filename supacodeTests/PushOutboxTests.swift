@@ -335,7 +335,7 @@ struct PushOutboxTests {
     let model = folder.deletingLastPathComponent().appending(path: "formal/ios-push/Push.cfg")
     let line = try String(contentsOf: model, encoding: .utf8).split(separator: "\n").first { $0.contains("Guards =") }
     let guards = try #require(line).matches(of: /"(\w+)"/).map { String($0.1) }
-    #expect(guards.count == 23)
+    #expect(guards.count == 25)
     let tests = try ["PushOutboxTests.swift", "PushEventTests.swift"]
       .map { try String(contentsOf: folder.appending(path: $0), encoding: .utf8) }.joined()
     for name in guards { #expect(tests.contains("func \(name)("), "\(name)") }
@@ -361,6 +361,30 @@ struct PushOutboxTests {
     await bench.pass(99)
     #expect(bench.sent.value.count == 1)
     await bench.pass(1)
+    #expect(bench.sent.value.count == 2)
+  }
+
+  @Test(.dependencies, arguments: ["0", "Fri, 15 Jan 2027 07:59:00 GMT"])
+  func reachedIsNone(_ wait: String) async throws {
+    let later = ApplePushReply(status: 429, reason: "TooManyRequests", retryAfter: wait)
+    bench.answers(later, later, later, later)
+    await bench.say(.question)
+    #expect(bench.sent.value.count == 1)
+    for (pause, count) in [
+      (14.9, 1), (0.1, 2), (29.9, 2), (0.1, 3), (59.9, 3), (0.1, 4), (119.9, 4), (0.1, 5), (120, 5),
+    ] {
+      await bench.pass(pause)
+      #expect(bench.sent.value.count == count, "\(wait) \(pause)")
+    }
+  }
+
+  @Test(.dependencies) func wakingEndsThePauseAfterATimeAlreadyReached() async throws {
+    bench.answers(ApplePushReply(status: 429, reason: "TooManyRequests", retryAfter: "0"))
+    await bench.say(.question)
+    await bench.pass(1)
+    #expect(bench.sent.value.count == 1)
+    bench.center.woke()
+    await bench.settle()
     #expect(bench.sent.value.count == 2)
   }
 
