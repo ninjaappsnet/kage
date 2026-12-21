@@ -218,6 +218,7 @@ struct PushPresenter: Reducer {
       return register(mac, key, token, &state)
 
     case .keyMade(let mac, .failure):
+      guard state.push.changes[mac] == .makingKey else { return .none }
       state.push.changes[mac] = nil
       state.push.problems[mac] = PushSettingsContent.keychainFailed
       return .none

@@ -152,6 +152,16 @@ struct ForgetMacTests {
   }
 
   @Test(.timeLimit(.minutes(2)))
+  func aKeyForNotificationsThatFailsLateLeavesTheRemovalOnItsWay() async throws {
+    let phone = try await PushSettingsTests.arrived()
+    await forget(phone)
+    await phone.push(.keyMade(phone.studio.id, .failure(DeviceKeyStoreError.accessControl)))
+    await phone.after { phone.typing.accept() }
+    await phone.after { phone.typing.answerRun(.success(.carriedOut)) }
+    try await expectQuiet(phone)
+  }
+
+  @Test(.timeLimit(.minutes(2)))
   func theOtherMacIsLeftAlone() async throws {
     let phone = try await PushSettingsTests.arrived()
     await forget(phone)
