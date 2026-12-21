@@ -84,6 +84,9 @@ extension DeviceSayObstacle {
       notice(
         "Not sent: Kage can't read or save on the Mac what it typed there last. Its disk may be full.",
         offersTerminal: true)
+    case .whiteSpace:
+      notice(
+        "Not sent: Claude's prompt on the Mac holds empty lines or spaces. Clear it there first.", offersTerminal: true)
     case .empty: notice("There is nothing to send.")
     case .command: notice("Messages that begin with / are commands. Type them in the terminal.", offersTerminal: true)
     case .tooLong:
@@ -109,7 +112,7 @@ extension DeviceSayObstacle {
     case .otherConversation: "Claude changed the conversation while it was typed."
     case .toolsKeepComing: "Claude started one tool after another."
     case .promptUnreadable: "Kage couldn't read the prompt any more."
-    case .twoDrafts, .promptDiffers: "The prompt didn't show it alone."
+    case .twoDrafts, .promptDiffers, .whiteSpace: "The prompt didn't show it alone."
     case .markUnknown: "Kage couldn't save on the Mac what it typed there last."
     case .outOfTime, .anotherMessage, .empty, .command, .tooLong: "Claude took too long to take it."
     }

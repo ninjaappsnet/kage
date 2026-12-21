@@ -32,6 +32,7 @@ struct TalkingClaude {
     case getsShellModeAtTheMac
     case getsAFileAtTheMac
     case getsACommandAtTheMac
+    case getsSpacesAtTheMac
     case setsTheSameAsideAtTheMac
     case takesNothingForElevenSeconds
   }
@@ -168,6 +169,7 @@ struct TalkingClaude {
       getsShellModeAtTheMac => sub { $bang = 1 },
       getsAFileAtTheMac => sub { $box .= 'look at @/etc/hosts' },
       getsACommandAtTheMac => sub { $box .= '/mod' },
+      getsSpacesAtTheMac => sub { $box .= '   ' },
       setsTheSameAsideAtTheMac => sub { $stash = [$bang, $box . $behind] },
       takesNothingForElevenSeconds => sub { sleep 11 },
     );
@@ -243,18 +245,23 @@ struct TalkingClaude {
       }
     }
 
+    sub cells { my $letter = shift; return $letter =~ /^[\x20-\x7e]/ ? 1 : 2 * (() = $letter =~ /[^\p{M}\p{Cf}]/g) }
     sub wrapped {
-      my ($width, @rows) = shift;
-      for my $line (split /\n/, decode('UTF-8', $box . $behind), -1) {
+      my ($width, $text, @rows) = @_;
+      for my $line (split /\n/, decode('UTF-8', $text), -1) {
         my ($row, $used) = ('', 0); $line =~ s/\t/    /g;
         for my $letter ($line =~ /(\X)/g) {
-          my $cells = $letter =~ /^[\x20-\x7e]/ ? 1 : 2 * (() = $letter =~ /[^\p{M}\p{Cf}]/g);
-          if ($used + $cells > $width) { push @rows, $row; ($row, $used) = ('', 0) }
-          $row .= $letter; $used += $cells;
+          if ($used + cells($letter) > $width) { push @rows, $row; ($row, $used) = ('', 0) }
+          $row .= $letter; $used += cells($letter);
         }
         push @rows, $row;
       }
       return @rows ? @rows : ('');
+    }
+    sub cursor {
+      my $width = shift; my @before = wrapped($width, $box); my $used = 0;
+      $used += cells($_) for $before[-1] =~ /(\X)/g;
+      return ($#before, 3 + $used);
     }
     sub picture {
       my ($rows, $columns) = split ' ', `stty size`; my $line = "\x{2500}" x $columns;
@@ -267,19 +274,23 @@ struct TalkingClaude {
         @under = $layout eq 'fullscreen' ? ($mode) : @list if @list;
         $under[0] =~ s/^  \S+ [\w ]+?(?=  |$)/  paste again to expand/ if $box =~ /^\[Pasted text #\d+ \+\d+ lines\]\z/;
         @under = () if $layout eq 'withoutItsLastRow';
-        my @prompt = wrapped($columns - 4); my ($top, $room) = ($line, $rows - 8);
+        my @prompt = wrapped($columns - 4, $box . $behind); my ($top, $room) = ($line, $rows - 8);
+        my ($at, $column) = cursor($columns - 4);
         my $grey = $box . $behind eq '' ? decode('UTF-8', $suggestion) : '';
         $prompt[0] = "\e[0m\e[2m$grey\e[0m" if $grey ne '';
         $_ = "  $_" for @prompt; my $first = ($bang ? '!' : "\x{276F}") . "\x{A0}";
         if ($layout eq 'fullscreen' and @prompt > $room) {
-          my $more = @prompt - $room; @prompt = @prompt[$more .. $#prompt]; $first = '  ' if !$bang;
+          my $more = @prompt - $room; @prompt = @prompt[$more .. $#prompt]; $first = '  ' if !$bang; $at -= $more;
           $top = "\x{2500}\x{2500}\x{2500} \x{2191} $more more "; $top .= "\x{2500}" x ($columns - length $top);
         }
         $prompt[0] =~ s/^  /$first/;
         my $over = $layout eq 'fullscreen' && !$stash && time - $restored < 4 ? ' ' x 20 . 'draft restored' : '';
         $over = $list[-1] if @list and $layout eq 'fullscreen';
         @screen = ("\x{23FA} What Claude said before.", $over, $top, @prompt, $line, @under);
-        splice @screen, 0, @screen - $rows if @screen > $rows;
+        my $place = $at < 0 ? -1 : 3 + $at;
+        if (@screen > $rows) { $place -= @screen - $rows; splice @screen, 0, @screen - $rows }
+        my $cursor = $place < 0 ? '' : "\e[" . ($place + 1) . ";${column}H";
+        return encode('UTF-8', "\e[H\e[2J" . join("\r\n", @screen) . $cursor . "\e(B");
       }
       return encode('UTF-8', "\e[H\e[2J" . join("\r\n", @screen) . "\e(B");
     }

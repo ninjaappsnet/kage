@@ -70,6 +70,14 @@ final class ChatSendUITests: XCTestCase {
     picture("c-mark-unknown")
     ask("mend-marks")
 
+    open("empty lines")
+    write("And the docs")
+    tap(app.buttons["Send"])
+    XCTAssertTrue(
+      line("Not sent: Claude's prompt on the Mac holds").waitForExistence(timeout: 60), "white space isn't told")
+    XCTAssertEqual(box.value as? String, "And the docs")
+    picture("d-white-space")
+
     ask("take-typing-key")
     ask("drop-connections")
     _ = line("Not live").waitForExistence(timeout: 5)

@@ -32,16 +32,20 @@ nonisolated struct SayMarks: Equatable, Sendable {
 }
 
 nonisolated extension SayMarks {
-  /// The letters of the prompt that are in sight, without white space. Only the end of a tall one is.
+  /// The letters of the prompt that are in sight, without white space, and whether white space stands there too. Only
+  /// the end of a tall one is in sight.
   nonisolated struct Sight: Equatable, Sendable {
-    static let empty = Sight(letters: [], isWhole: true)
+    static let empty = Sight(letters: [], isWhole: true, hasWhiteSpace: false)
 
     var letters: [Unicode.Scalar]
     var isWhole: Bool
+    var hasWhiteSpace: Bool
 
     /// White space in sight says nothing about the rows that are not.
-    var isEmpty: Bool { isWhole && letters.isEmpty }
-    var isALoneMark: Bool { isWhole && letters.count == 1 && SayMarks.all.contains(letters[0]) }
+    var isEmpty: Bool { isWhole && letters.isEmpty && !hasWhiteSpace }
+    var isALoneMark: Bool { isWhole && !hasWhiteSpace && letters.count == 1 && SayMarks.all.contains(letters[0]) }
+    /// Ctrl+S can't set this aside.
+    var isOnlyWhiteSpace: Bool { isWhole && letters.isEmpty && hasWhiteSpace }
 
     /// One letter more or less can move a row of a tall prompt out of sight or into it.
     func isSame(as other: Sight) -> Bool {
@@ -58,5 +62,6 @@ nonisolated extension SayMarks.Sight {
   init(_ prompt: ClaudePrompt) {
     letters = prompt.letters
     isWhole = prompt.isWhole
+    hasWhiteSpace = prompt.showsWhiteSpace
   }
 }

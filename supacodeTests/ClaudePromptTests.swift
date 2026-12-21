@@ -44,7 +44,7 @@ struct ClaudePromptTests {
       standing(["\u{0E33}a", "\u{0E33}b", "c \u{0E33}"])),
     Screen(
       "the same in shell mode, with a space before it", ["", line, "!\u{A0} \u{0E33}a", "  \u{0E33}b", line, shell],
-      standing(["\u{0E33}a", "\u{0E33}b"], .shell)),
+      standing([" \u{0E33}a", "\u{0E33}b"], .shell)),
     Screen("shell", ["", line, "!\u{A0}ls", "  -l", line, shell], standing(["ls", "-l"], .shell)),
     Screen("set aside", ["", line, "❯", line, words + sign], standing([""], .words, .draft)),
     Screen("set aside, narrow", ["", line, "❯\u{A0}a", line, words, sign], standing(["a"], .words, .draft)),
@@ -117,10 +117,55 @@ struct ClaudePromptTests {
         words,
       ],
       standing(["ul"])),
+    Screen("spaces before a mark", ["", line, "❯\u{A0}   ,", line, words], standing(["   ,"])),
+    Screen(
+      "the cursor after spaces, as zmx ends a styled screen",
+      ["", line, "❯", line, words + "\u{1B}[3;6H\u{1B}[0m\u{1B}(B"],
+      ClaudePrompt(rows: [""], isWhole: true, mode: .words, setAside: .nothing, cursorIsAfterWhiteSpace: true)),
+    Screen(
+      "the cursor after spaces in an empty row",
+      ["", line, "❯", "", line, words + "\u{1B}[4;5H\u{1B}[0m\u{1B}(B"],
+      ClaudePrompt(rows: ["", ""], isWhole: true, mode: .words, setAside: .nothing, cursorIsAfterWhiteSpace: true)),
+    Screen(
+      "the cursor at the start", ["", line, "❯", line, words + "\u{1B}[3;3H\u{1B}[0m\u{1B}(B"], standing([""])),
+    Screen(
+      "the cursor behind a letter", ["", line, "❯\u{A0}a", line, words + "\u{1B}[3;6H\u{1B}[0m\u{1B}(B"],
+      standing(["a"])),
     Screen("a question", ["", "  Do you want to proceed?", "  ❯ 1. Yes", "    2. No"], nil),
     Screen("something else over the line", ["", "Esc to close", line, words], nil),
     Screen("nothing", [""], nil),
   ]
+
+  nonisolated static let blank = [
+    ("empty rows", ["", line, "❯", "", "", line, words], false),
+    ("one empty row", ["", line, "❯", "", line, words], false),
+    ("spaces before a mark", ["", line, "❯\u{A0}   ,", line, words], false),
+    ("spaces before the cursor", ["", line, "❯", line, words + "\u{1B}[3;6H\u{1B}[0m"], false),
+    ("empty", ["", line, "❯", line, words + "\u{1B}[3;3H\u{1B}[0m"], true),
+    ("a suggestion", ["", line, "❯\u{A0}\u{1B}[0m\u{1B}[2mwrite a poem\u{1B}[0m", line, words], true),
+    ("a lone shell sign over an empty row", ["", line, "!", "", line, shell], true),
+    ("a lone shell sign before spaces", ["", line, "!", line, shell + "\u{1B}[3;6H\u{1B}[0m"], true),
+  ]
+
+  @Test(arguments: blank)
+  func whiteSpaceInThePromptIsSomethingThatStandsThere(_ name: String, _ lines: [String], _ isEmpty: Bool) throws {
+    let prompt = try #require(ClaudePrompt(screen: lines.joined(separator: "\r\n")), "\(name)")
+    #expect(SayMarks.Sight(prompt).isEmpty == isEmpty, "\(name)")
+    #expect(!SayMarks.Sight(prompt).isALoneMark, "\(name)")
+  }
+
+  @Test(arguments: ["❯\u{A0}\n  .", "❯\u{A0}   .", "❯\u{A0}.\n"])
+  func aMarkWithWhiteSpaceBesideItIsNoLoneMark(_ rows: String) throws {
+    let screen =
+      ["", Self.line] + rows.split(separator: "\n", omittingEmptySubsequences: false).map(String.init) + [
+        Self.line, Self.words,
+      ]
+    let prompt = try #require(ClaudePrompt(screen: screen.joined(separator: "\r\n")))
+    #expect(!SayMarks.Sight(prompt).isALoneMark)
+    let alone = try #require(
+      ClaudePrompt(screen: ["", Self.line, "❯\u{A0}.", Self.line, Self.words].joined(separator: "\r\n")))
+    #expect(SayMarks.Sight(alone).isALoneMark)
+  }
 
   @Test(arguments: screens)
   func thePromptIsReadAsClaudeDrawsIt(_ screen: Screen) {

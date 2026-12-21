@@ -23,6 +23,8 @@ nonisolated struct ClaudePrompt: Equatable, Sendable {
   var setAside: SetAside
   /// Claude's own grey words in an empty prompt. Only a styled screen tells them apart.
   var isSuggestion = false
+  /// Only a styled screen says where the cursor is.
+  var cursorIsAfterWhiteSpace = false
 }
 
 nonisolated extension ClaudePrompt {
@@ -49,7 +51,8 @@ nonisolated extension ClaudePrompt {
         top == 0 || lines[top - 1].hasPrefix(Self.line)
       {
         first = start
-        rows.insert(String(row.dropFirst().drop(while: \.properties.isWhitespace)), at: 0)
+        let text = row.dropFirst()
+        rows.insert(String(text.first?.properties.isWhitespace == true ? text.dropFirst() : text), at: 0)
       } else {
         guard row.isEmpty || row.starts(with: Self.indent) else { return nil }
         rows.insert(String(row.dropFirst(Self.indent.count)), at: 0)
@@ -67,6 +70,12 @@ nonisolated extension ClaudePrompt {
       default: under == .shell ? nil : hidesRows ? under : .words
       }
     isSuggestion = first != nil && Self.isSuggestion(styled[top])
+    cursorIsAfterWhiteSpace =
+      Self.cursor(in: screen).map { place in
+        let row = place.row - 1 - top
+        return rows.indices.contains(row) && rows[row].unicodeScalars.allSatisfy(\.properties.isWhitespace)
+          && place.column - 1 > Self.indent.count
+      } ?? false
     let above = top > 1 ? lines[top - 2].trimmingCharacters(in: .whitespaces) : ""
     let below = lines[(end + 1)...]
     if above.contains(Self.sign) || below.contains(where: { $0.contains(Self.sign) }) {
@@ -89,6 +98,13 @@ nonisolated extension ClaudePrompt {
     return String(text.unicodeScalars[...last])
   }
 
+  /// zmx ends a styled screen with the cursor's place, and Claude Code 2.1.353 puts it where the next letter goes.
+  private static func cursor(in screen: String) -> (row: Int, column: Int)? {
+    guard let place = screen.matches(of: /\x1B\[(\d+);(\d+)H/).last, let row = Int(place.1), let column = Int(place.2)
+    else { return nil }
+    return (row, column)
+  }
+
   private static func isSuggestion(_ row: Substring) -> Bool {
     row.firstMatch(of: /^(?:\x1B\[[0-9;]*m)*[❯!]\xA0(?:\x1B\[[0-9;]*m)*\x1B\[2m/) != nil
   }
@@ -103,6 +119,14 @@ nonisolated extension ClaudePrompt {
   /// What stands in it, without white space, which Claude and the width of the screen change.
   var letters: [Unicode.Scalar] {
     isSuggestion ? [] : rows.joined().unicodeScalars.filter { !$0.properties.isWhitespace }
+  }
+
+  /// Whether white space stands in the prompt: rows below the first, spaces in a row or before the cursor. Leaving
+  /// shell mode takes it away with the !.
+  var showsWhiteSpace: Bool {
+    guard !isSuggestion, mode != .shell else { return false }
+    return rows.count > 1 || cursorIsAfterWhiteSpace
+      || rows.contains { $0.unicodeScalars.contains(where: \.properties.isWhitespace) }
   }
 
   /// Whether the prompt holds these words and nothing else, as far as it is in sight.

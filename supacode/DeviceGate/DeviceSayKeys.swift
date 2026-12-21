@@ -22,7 +22,7 @@ nonisolated struct DeviceSayKeys {
   private static let mostClearings = 4
   private static let backspace: UInt8 = 0x7F
   /// Ctrl+S sets aside what stands in the prompt. In one with nothing but white space it brings back what was set
-  /// aside.
+  /// aside, or does nothing.
   private static let settingAside = Data([0x13])
   /// Leaves shell mode when nothing but marks stands behind the !.
   private static let leavingShellMode = Data([0x15, backspace])
@@ -75,7 +75,7 @@ nonisolated struct DeviceSayKeys {
     let sight = SayMarks.Sight(prompt)
     if !sight.isEmpty {
       switch prompt.setAside {
-      case .nothing: break
+      case .nothing: guard !sight.isOnlyWhiteSpace else { return .lookAgain(.whiteSpace) }
       case .hidden: return .lookAgain(.promptUnreadable)
       case .draft: guard prompt.mode == .words, sight.isALoneMark else { return .lookAgain(.twoDrafts) }
       }
@@ -98,7 +98,9 @@ nonisolated struct DeviceSayKeys {
       }
     }
     switch prompt.setAside {
-    case .nothing: return clear(with: Self.backspaces(count) + Self.settingAside, orLeave: others, count)
+    case .nothing:
+      guard !others.isOnlyWhiteSpace else { return takeBack(count, to: others, .whiteSpace) }
+      return clear(with: Self.backspaces(count) + Self.settingAside, orLeave: others, count)
     case .hidden: return .lookAgain(.promptUnreadable)
     case .draft:
       guard prompt.mode == .words, others.isALoneMark else { return takeBack(count, to: others, .twoDrafts) }

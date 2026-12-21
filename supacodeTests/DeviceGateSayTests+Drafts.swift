@@ -187,4 +187,52 @@ extension DeviceGateSayTests {
       #expect(try await isKept(setAside, by: claude), "\(claude.prompt) \(claude.setAside)")
     }
   }
+
+  nonisolated private static let whiteSpace = ["\n\n", "\n", "   ", "  \n  "]
+
+  @Test(.timeLimit(.minutes(2)), arguments: whiteSpace, ["first", "!: first"])
+  func whiteSpaceInThePromptOverADraftSetAsideIsASecondDraft(_ standing: String, _ setAside: String) async throws {
+    let drafts = Drafts(standing: standing, setAside: setAside)
+    try await talk(draft: standing, setAside: setAside) { (claude, channel) async throws in
+      #expect(try await channel.say("hello") == "notTyped twoDrafts")
+      #expect(try await areUntouched(drafts, by: claude), "\(claude.prompt.debugDescription) \(claude.setAside)")
+      #expect(claude.typed.isEmpty, "\(claude.typed.debugDescription)")
+      #expect(!claude.typed.contains("\u{13}"))
+      #expect(claude.messages.isEmpty && claude.commands.isEmpty)
+    }
+  }
+
+  @Test(.timeLimit(.minutes(2)), arguments: whiteSpace)
+  func whiteSpaceAloneInThePromptIsKeptAndNothingIsTyped(_ standing: String) async throws {
+    try await talk(draft: standing) { (claude, channel) async throws in
+      #expect(try await channel.say("hello") == "notTyped whiteSpace")
+      #expect(try await areUntouched(Drafts(standing: standing), by: claude), "\(claude.prompt.debugDescription)")
+      #expect(claude.typed.isEmpty, "\(claude.typed.debugDescription)")
+      #expect(!claude.typed.contains("\u{13}"))
+      #expect(claude.messages.isEmpty && claude.commands.isEmpty)
+    }
+  }
+
+  @Test(.timeLimit(.minutes(2)))
+  func spacesTypedAtTheMacRightBeforeTheFirstKeyAreKeptAndNothingIsTyped() async throws {
+    try await talk(at: [TalkingClaude.beforeTheKeys: .getsSpacesAtTheMac]) { (claude, channel) async throws in
+      #expect(try await channel.say("hello") == "notTyped whiteSpace")
+      #expect(try await areUntouched(Drafts(standing: "   "), by: claude), "\(claude.prompt.debugDescription)")
+      #expect(claude.typed == ".\u{7F}", "the mark is taken back: \(claude.typed.debugDescription)")
+      #expect(claude.messages.isEmpty && claude.commands.isEmpty)
+    }
+  }
+
+  @Test(.timeLimit(.minutes(2)), arguments: ["first", "!: first"])
+  func spacesTypedAtTheMacRightBeforeTheFirstKeyOverADraftSetAsideAreTakenForASecondDraft(
+    _ setAside: String
+  ) async throws {
+    try await talk(setAside: setAside, at: [TalkingClaude.beforeTheKeys: .getsSpacesAtTheMac]) {
+      (claude, channel) async throws in
+      #expect(try await channel.say("hello") == "notTyped twoDrafts")
+      #expect(try await areUntouched(Drafts(standing: "   ", setAside: setAside), by: claude), "\(claude.prompt)")
+      #expect(claude.typed == ".\u{7F}", "the mark is taken back: \(claude.typed.debugDescription)")
+      #expect(claude.messages.isEmpty && claude.commands.isEmpty)
+    }
+  }
 }

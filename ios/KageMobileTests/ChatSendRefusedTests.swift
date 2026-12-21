@@ -25,6 +25,7 @@ struct ChatSendRefusedTests {
     Reason(obstacle: .twoDrafts, words: "two drafts"),
     Reason(obstacle: .promptDiffers, words: "changed"),
     Reason(obstacle: .markUnknown, words: "can't read or save"),
+    Reason(obstacle: .whiteSpace, words: "empty lines or spaces. Clear it there"),
     Reason(obstacle: .command, words: "begin with /"),
     Reason(obstacle: .tooLong, words: "100 lines", offersTerminal: false),
   ]
@@ -45,7 +46,7 @@ struct ChatSendRefusedTests {
   }
 
   @Test(arguments: [
-    DeviceSayObstacle.waiting, .notRunning, .promptUnreadable, .promptDiffers, .twoDrafts, .markUnknown,
+    DeviceSayObstacle.waiting, .notRunning, .promptUnreadable, .promptDiffers, .twoDrafts, .markUnknown, .whiteSpace,
   ])
   func aMessageOfWhichOnlyTheKeysBeforeItWereTypedIsBackAndSaysWhatTheyMayHaveLeft(
     _ obstacle: DeviceSayObstacle

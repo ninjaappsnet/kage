@@ -22,8 +22,10 @@
    The constants in Guards name the checks the design rests on; Send.cfg has them all.
    Extras adds what needs a small configuration of its own: "lags", a screen that shows the prompt as it was
    (Drawing.cfg, and Late.cfg with two messages), "types", a person who types at the Mac while a message goes
-   in (Typing.cfg), "two", a draft that stands while another one is set aside (Drafts.cfg, Late.cfg), and
-   "dies", a gate that ends at any moment without a word (Late.cfg). *)
+   in (Typing.cfg), "two", a draft that stands while another one is set aside (Drafts.cfg, Late.cfg),
+   "dies", a gate that ends at any moment without a word (Late.cfg), and "blank", a prompt that holds only white
+   space (empty rows or spaces), which Ctrl+S can't set aside (Drafts.cfg), and "spaces", white space that the person
+   at the Mac types before the first words of a message (Typing.cfg). *)
 EXTENDS Naturals, Sequences, FiniteSets
 
 CONSTANTS Messages, Parts, MaxChannels, MaxPrompts, MaxMoves, MaxClaudes, Guards, Extras
@@ -66,6 +68,9 @@ App == <<channel, opened, left, state, text, home, viewed, seen>>
 Channels == 1..MaxChannels
 Conversations == {1, 2}
 Draft == <<0, 0>>
+\* White space only: no letter shows it. Ctrl+S doesn't set it aside, and with a draft set aside it brings that one
+\* back in its place (measured on 2.1.353, hold/screen/white-24-80.log).
+Blank == <<0, 5>>
 NoPrompt == [stage |-> "none", reported |-> FALSE]
 NoKeys == [backs |-> 0, sets |-> FALSE, mark |-> 0]
 Idle == [at |-> "idle", m |-> 0, part |-> 0, own |-> <<>>, base |-> <<>>, key |-> NoKeys, claude |-> 0, known |-> {}]
@@ -83,12 +88,14 @@ EndOf(b) ==
   ELSE LET x == b[Len(b)] IN CASE x[1] = 0 -> IF x = Draft THEN 2 ELSE x[2] [] x[2] = Parts -> 1 [] OTHER -> 0
 Without(b, n) == SubSeq(b, 1, IF Len(b) > n THEN Len(b) - n ELSE 0)
 EndsInMarks(b, n) == \A i \in 1..Len(b) : i > Len(b) - n => IsMark(b[i])
+Inked(b) == SelectSeq(b, LAMBDA x : x # Blank)
+OnlyBlank(b) == b # <<>> /\ Inked(b) = <<>>
 
 Init ==
   /\ has = "claude" /\ claude = 1 /\ current = 1 /\ moves = 0
   /\ prompt = NoPrompt /\ prompts = 0
-  /\ \E standing, aside \in {<<>>, <<Draft>>} :
-       /\ standing = <<>> \/ aside = <<>> \/ "two" \in Extras
+  /\ \E standing \in {<<>>, <<Draft>>} \cup (IF "blank" \in Extras THEN {<<Blank>>} ELSE {}), aside \in {<<>>, <<Draft>>} :
+       /\ standing = <<>> \/ aside = <<>> \/ "two" \in Extras \/ standing = <<Blank>>
        /\ box = standing /\ stash = aside /\ drawn = [box |-> standing, aside |-> aside # <<>>]
   /\ coming = <<>> /\ line = {} /\ ran = FALSE
   /\ queued = <<>> /\ rows = [c \in Conversations |-> <<>>] /\ keys = <<>>
@@ -162,14 +169,16 @@ Returns ==
   \/ stash # <<>> /\ box' = <<>> /\ UNCHANGED stash
 
 PersonSends ==
-  /\ has = "claude" /\ prompt = NoPrompt /\ NothingHalfTyped /\ Typing = {} /\ box # <<>>
+  /\ has = "claude" /\ prompt = NoPrompt /\ NothingHalfTyped /\ Typing = {} /\ Inked(box) # <<>>
   /\ queued' = Append(queued, Given(box)) /\ Returns
   /\ UNCHANGED <<has, claude, current, moves, prompt, prompts, line, ran, rows>>
 
 \* Letters typed at the Mac while a message goes in.
 PersonTypes ==
   /\ "types" \in Extras /\ has = "claude" /\ prompt = NoPrompt /\ prompts < MaxPrompts
-  /\ box' = Append(box, Draft) /\ prompts' = prompts + 1
+  /\ \E typed \in {Draft} \cup (IF "spaces" \in Extras /\ \A c \in DOMAIN loop : loop[c].part = 0 THEN {Blank} ELSE {}) :
+       box' = Append(box, typed)
+  /\ prompts' = prompts + 1
   /\ UNCHANGED <<has, claude, current, moves, prompt, stash, line, ran, queued, rows>>
 
 Environment ==
@@ -177,8 +186,11 @@ Environment ==
      \/ Moves \/ PutsIntoConversation \/ Ends \/ Starts \/ Stops \/ PersonSends \/ PersonTypes
   /\ UNCHANGED <<keys, loop, used, written, asked, answer, App>>
 
-\* Ctrl+S sets aside what stands in the prompt; in an empty prompt it brings back what was set aside.
-Toggled(b) == IF b # <<>> THEN [box |-> <<>>, stash |-> b] ELSE [box |-> stash, stash |-> <<>>]
+\* Ctrl+S sets aside what stands in the prompt; in one with nothing but white space it brings back what was set aside.
+Toggled(b) ==
+  IF Inked(b) # <<>> THEN [box |-> <<>>, stash |-> b]
+  ELSE IF stash # <<>> THEN [box |-> stash, stash |-> <<>>]
+  ELSE [box |-> b, stash |-> stash]
 
 (* What one write does, in this order: Backspaces, Ctrl+S, the mark, or a part of the message behind them. Part 0 holds
    no words. *)
@@ -202,7 +214,7 @@ Takes ==
               /\ box' = Append(Without(box, key.backs), <<key.m, key.part>>)
               /\ UNCHANGED <<stash, prompt, line, ran, queued>>
          [] has = "claude" /\ prompt.stage \in {"none", "reported"} /\ key.part > Parts ->
-              /\ IF box = <<>> THEN UNCHANGED <<box, stash, queued>>
+              /\ IF Inked(box) = <<>> THEN UNCHANGED <<box, stash, queued>>
                  ELSE queued' = Append(queued, Given(box)) /\ Returns
               /\ UNCHANGED <<prompt, line, ran>>
   /\ UNCHANGED <<has, claude, current, moves, prompts, rows, loop, used, written, asked, answer, App>>
@@ -255,34 +267,41 @@ Calm == ~left /\ prompts = 0 /\ moves = 0 /\ claude = 1 /\ has = "claude"
    prompt: then the marks are taken back and nothing is typed. *)
 Following(e) == (e % 4) + 1
 NextMark ==
-  LET next == IF Has("rotates") THEN Following(used) ELSE 1 IN IF next = EndOf(drawn.box) THEN Following(next) ELSE next
+  LET next == IF Has("rotates") THEN Following(used) ELSE 1 IN IF next = EndOf(Inked(drawn.box)) THEN Following(next) ELSE next
 
 LoneMark(b) == Len(b) = 1 /\ IsMark(b[1])
 Writing(backs, sets, mark) == [says |-> "write", key |-> [backs |-> backs, sets |-> sets, mark |-> mark]]
 FirstWords(backs) == [says |-> "words", key |-> [NoKeys EXCEPT !.backs = backs]]
 Wait == [says |-> "again", key |-> NoKeys]
 TwoDrafts(b) == b # <<>> /\ drawn.aside /\ Has("oneDraft")
+\* What the gate reads of the screen: white space too, once it looks for it.
+Read(b) == IF Has("whiteSpace") THEN b ELSE Inked(b)
 
+\* White space alone can't be set aside, so nothing is typed into it.
 FirstKeys ==
-  IF TwoDrafts(drawn.box) /\ ~LoneMark(drawn.box) THEN Wait
+  LET b == Read(drawn.box) IN
+  IF TwoDrafts(b) /\ ~LoneMark(b) THEN Wait
+  ELSE IF OnlyBlank(b) THEN Wait
   ELSE IF Has("markFirst") THEN Writing(0, FALSE, NextMark)
-  ELSE Writing(IF TwoDrafts(drawn.box) THEN 1 ELSE 0, TRUE, NextMark)
+  ELSE Writing(IF TwoDrafts(b) THEN 1 ELSE 0, TRUE, NextMark)
 
+\* The screen is later when its letters are: white space doesn't take part in that proof.
 AfterAMark(own, base) ==
   LET mark == own[Len(own)]
-      isLater == drawn.box = Append(base, Mark(mark))
-      stands == Without(drawn.box, Len(own)) IN
+      isLater == Inked(drawn.box) = Append(Inked(base), Mark(mark))
+      stands == Without(Read(drawn.box), Len(own)) IN
   IF ~Has("screen") THEN FirstWords(Len(own))
   ELSE IF ~isLater /\ Has("mark") THEN
-    IF EndOf(drawn.box) = mark /\ Len(own) < 4 THEN Writing(0, FALSE, NextMark) ELSE Wait
+    IF EndOf(Inked(drawn.box)) = mark /\ Len(own) < 4 THEN Writing(0, FALSE, NextMark) ELSE Wait
   ELSE IF stands = <<>> THEN FirstWords(Len(own))
+  ELSE IF OnlyBlank(stands) THEN Writing(Len(own), FALSE, 0)
   ELSE IF ~TwoDrafts(stands) THEN Writing(Len(own), TRUE, NextMark)
   ELSE IF LoneMark(stands) THEN Writing(Len(own) + 1, FALSE, NextMark)
   ELSE Writing(Len(own), FALSE, 0)
 
 \* After the first words, and before the Return, the prompt has to hold what was typed so far and nothing else.
 AfterWords(c) ==
-  IF ~Has("screenLater") \/ drawn.box = Words(loop[c].m, loop[c].part) THEN [says |-> "words", key |-> NoKeys] ELSE Wait
+  IF ~Has("screenLater") \/ Inked(drawn.box) = Words(loop[c].m, loop[c].part) THEN [says |-> "words", key |-> NoKeys] ELSE Wait
 
 TakesBack(c) == loop[c].own # <<>> /\ loop[c].key.mark = 0
 Chosen(c) ==
