@@ -218,7 +218,7 @@ struct PushRegistrationTests {
     #expect(again.id == phone.studio.id)
     #expect(try push.keys.key(for: phone.studio.id) != nil)
     await phone.arrive()
-    #expect(!phone.pushSettings(phone.studio).isOn, "pairing again told the Mac nothing yet")
+    #expect(phone.pushSettings(phone.studio).isOn, "pairing again turned the switch off")
     await phone.push(.tokenArrived(.token(2)))
     await phone.type(.used)
     await phone.letTypingConnect()
