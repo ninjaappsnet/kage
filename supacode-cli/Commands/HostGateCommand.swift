@@ -157,7 +157,7 @@ nonisolated struct DeviceGate {
   private static func terminalRefusal(_ action: DeviceGateAction, isTerminal: Bool) -> DeviceGateRefusal? {
     switch action {
     case .attach: isTerminal ? nil : .needsTerminal
-    case .type: isTerminal ? .malformed : nil
+    case .type, .say: isTerminal ? .malformed : nil
     default: nil
     }
   }
@@ -190,6 +190,7 @@ nonisolated struct DeviceGate {
       var fit = try DeviceSessionFit(socketPath: sessionPath(session), size)
       try fit.run()
       return 0
+    case .say(let session, let processID): return try say(session, processID)
     case .saveImage(let format):
       print(try DeviceImageInbox().save(format, from: .standardInput))
       return 0
@@ -233,6 +234,17 @@ nonisolated struct DeviceGate {
       lastRow: lastRow, input: STDIN_FILENO, output: STDOUT_FILENO,
       refused: { try log.refused(DeviceGateRefusal.unknownTarget.rawValue, action: action) })
     switch try chat.run() {
+    case .left, .ended: return 0
+    case .malformed: throw DeviceGateRefusal.malformed
+    }
+  }
+
+  private func say(_ session: String, _ processID: pid_t?) throws -> Int32 {
+    let say = try DeviceSay(
+      socketPath: sessionPath(session),
+      findClaude: { claude(in: session, reported: processID) },
+      turn: DeviceSayTurn(session, in: paths.folder), input: STDIN_FILENO, output: STDOUT_FILENO)
+    switch try say.run() {
     case .left, .ended: return 0
     case .malformed: throw DeviceGateRefusal.malformed
     }

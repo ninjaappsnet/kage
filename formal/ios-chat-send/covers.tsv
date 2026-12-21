@@ -1,0 +1,31 @@
+supacode/DeviceGate/DeviceSayTyping.swift	^nonisolated struct DeviceSayTyping	^}$
+supacode/DeviceGate/DeviceSayKeys.swift	^nonisolated struct DeviceSayKeys	^}$
+supacode/DeviceGate/ClaudePrompt.swift	^nonisolated struct ClaudePrompt	^}$
+supacode/DeviceGate/ClaudePrompt.swift	^nonisolated extension ClaudePrompt	^}$
+supacode/DeviceGate/ClaudePrompt.swift	^  var letters:	^  }$
+supacode/DeviceGate/SayMarks.swift	^nonisolated struct SayMarks	^}$
+supacode/DeviceGate/SayMarks.swift	^nonisolated extension SayMarks 	^}$
+supacode/DeviceGate/SayMarks.swift	^nonisolated extension SayMarks\.Sight	^}$
+supacode/DeviceGate/ClaudePrompt.swift	^  func holds\(	^  }$
+supacode/DeviceGate/ClaudePrompt.swift	^nonisolated struct TypedWords	^}$
+supacode/DeviceGate/ClaudeLook.swift	^nonisolated struct ClaudeLook	^}$
+supacode/DeviceGate/ClaudeLook.swift	^nonisolated enum TerminalInput	^}$
+supacode/DeviceGate/ClaudeReports.swift	^nonisolated struct ClaudeReports	^}$
+supacode/DeviceGate/DeviceSay.swift	^  func run\(	^  }$
+supacode/DeviceGate/DeviceSay.swift	^  private func answer\(	^  }$
+supacode/DeviceGate/DeviceSay.swift	^  private func catchUp\(	^  }$
+supacode/DeviceGate/DeviceSay.swift	^  private func screen\(	^  }$
+supacode/DeviceGate/DeviceSay.swift	^  private func readSession\(	^  }$
+supacode/DeviceGate/DeviceSayTurn.swift	^  func begin\(	^  }$
+supacode/DeviceGate/DeviceSayTurn.swift	^  var lastMark:	^  }$
+supacode/DeviceGate/DeviceSayTurn.swift	^  func keep\(	^  }$
+supacode/DeviceGate/DeviceSayText.swift	^nonisolated extension DeviceSayText	^}$
+supacode/DeviceGate/SessionKeyboard.swift	^nonisolated struct SessionKeyboard	^}$
+ios/KageMobileKit/ChatSend/ChatSendPresenter.swift	^struct ChatSendPresenter	^}$
+ios/KageMobileKit/ChatSend/ChatSendPresenter.swift	^extension ProjectsFeature\.State	^}$
+ios/KageMobileKit/ChatSend/SentMessage+Rows.swift	^extension ChatSendState	^}$
+ios/KageMobileKit/ChatSend/SentMessage+Rows.swift	^extension SentMessage 	^}$
+ios/KageMobileKit/ChatSend/SentMessage+Rows.swift	^private struct SaidWords	^}$
+ios/KageMobileKit/ChatSend/ChatSendWords.swift	^enum SayAnswer	^}$
+ios/KageMobileKit/Connection/SessionSaying.swift	^enum SessionSaying	^}$
+ios/KageMobileKit/Connection/SessionSaying.swift	^private final class SessionSayingHandler	^}$

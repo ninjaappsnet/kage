@@ -36,7 +36,7 @@ TLC checks the model, never the Swift code: a green TLC run says nothing about a
 - `Answer`: `RemoteKageRepositoryOperations.answered`. `Poll`: `applySnapshot`, which reads a missing entry as pruned only from a snapshot fetched after the answer (`answeredGeneration` against `fetchGenerations`; the model's atomic Poll is that guard).
 - `Expire` / `Prune`: `requestLifetime` (24 h) and `retention` (7 days). The model merges the two; that is sound only while `retention >= requestLifetime`, so a pruned operation is always one the host would no longer start.
 
-Bounds: at most one lost request or answer, one restart of each Mac. Left out: a host crash in the second between the reply and the journal write (the entry is lost; its job never started, so nothing ran, but a copy of the request still in flight could then start it after this Mac reported failed); the host's user removing the project afterwards; an old host (`needsUpdate`, final and outside the protocol); clock skew between the Macs beyond the 24 h window (a viewer clock more than 24 h behind makes every request expire: safe, it reports failed, but wrong); several targets (operations aimed at different folders don't interact except through `Busy`, which only fails the later one).
+Bounds: at most one lost request or answer, one restart of each Mac. Left out: a host crash in the second between the reply and the journal write (the entry is lost; its job never started, so nothing ran, but a copy of the request still in flight could then start it after this Mac reported failed); the host's user removing the project afterwards, or while its registration reads the projects (the removal stays, and this Mac still shows "added"); an old host (`needsUpdate`, final and outside the protocol); clock skew between the Macs beyond the 24 h window (a viewer clock more than 24 h behind makes every request expire: safe, it reports failed, but wrong); several targets (operations aimed at different folders don't interact except through `Busy`, which only fails the later one).
 
 Covered regions (`covers.tsv`) and the model actions they implement (a whole-file region shows as `(^import )` in drift's message):
 
@@ -45,12 +45,12 @@ Covered regions (`covers.tsv`) and the model actions they implement (a whole-fil
 | `HostRepositoryJournal.swift` (whole file) | `Deliver` (`receive`, `failure(for:)`), `Finish` (`cloneFinished`), `Register` (`registered`), `HostRestart` (`recoverAfterLaunch`), `Prune` (`prune`), `Expire` (`requestLifetime`) |
 | `HostRepositoryOperationsFeature.swift` (whole file) | `Finish` (clone effect), job start in `Deliver` |
 | `HostRepositoryRuntime.swift` (whole file) | `Deliver` (refusal of `Invalid`, the reply carrying the entry), `HostRestart` (launch recovery) |
-| `HostRepositoryRegistration.swift` `register` / `saveRoot` | `Register` (success, or failure with the roots put back) |
+| `HostRepositoryRegistration.swift` `register` / `saveRoot` | `Register` (success, or failure with the roots put back; what changes on the host while it reads is `formal/worktree-refresh`) |
 | `RemoteKageRepositoryOperation.swift` (whole file) | `Answer` (`answered`), `Poll` (`applySnapshot`), `ViewerRestart` (`restartedAfterLaunch`) |
 | `RemoteKageFeature+RepositoryOperations.swift` (whole file) | `Send`, `Retry`, `Timeout` |
 | `RemoteKageFeature.swift` snapshot hook, `fetchSnapshot` | `Poll` (which snapshots count: fetch generations) |
 | `RemoteKageFeature.swift` `.task` arm | `ViewerRestart` (`.resume` at launch) |
-| `supacodeApp.swift` `HostRepositoryLaunchRecovery.run` call | `HostRestart` (recovery at launch) |
+| `supacodeApp.swift` from `.appLaunched` to the `HostRepositoryLaunchRecovery.run` call | `HostRestart` (recovery at launch) |
 | `RemoteKageRepositoryCommand.swift` (whole file) | `Send` (the command line), `Answer` / `Timeout` (what counts as an answer) |
 
 ## When it fails

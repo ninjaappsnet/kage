@@ -8,11 +8,18 @@ struct ChatView: View {
   let tab: ProjectsFeature.OpenTab
 
   var body: some View {
-    let content = ChatContent(store.state)
+    let content = ChatContent(store.state).with(messages)
     VStack(spacing: 0) {
       place(content)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-      if let status = content.status { ChatStatusBar(status: status, onOpenTerminal: openTerminal) }
+      if let status = content.status, notice?.offersTerminal != true {
+        ChatStatusBar(status: status, isLast: !hasBox, onOpenTerminal: openTerminal)
+      }
+      if hasBox {
+        ChatSendBar(
+          notice: notice, draft: draft, canSend: projects.state.canSendMessage(in: tab),
+          onSend: { projects.send(.chatSend(.sendTapped(tab))) }, onOpenTerminal: openTerminal)
+      }
     }
     .navigationTitle(content.title)
     .navigationBarTitleDisplayMode(.inline)
@@ -28,7 +35,8 @@ struct ChatView: View {
     case .lines:
       ChatLines(
         store: store.scope(state: \.chat, action: \.chat), lines: content.lines, hasOlder: content.hasOlder,
-        reachesUnder: content.status == nil ? .all : [.top, .horizontal], onOpenFile: open)
+        reachesUnder: content.status == nil && !hasBox ? .all : [.top, .horizontal], sent: sentActions,
+        onOpenFile: open)
     case .loading:
       ProgressView("Loading the chat…")
     case .empty:
@@ -43,6 +51,25 @@ struct ChatView: View {
           .buttonStyle(.borderedProminent)
       }
     }
+  }
+
+  private var hasBox: Bool { store.chat.rows != nil || !draft.wrappedValue.isEmpty }
+
+  private var draft: Binding<String> {
+    Binding(get: { projects.drafts[tab] ?? "" }, set: { projects.send(.draftChanged(tab, $0)) })
+  }
+
+  private var notice: ChatSendState.Notice? { projects.chatSend.notices[tab] }
+
+  private var messages: [ChatLine] {
+    let mayGoAgain = projects.state.canSendMessage(in: tab)
+    return projects.chatSend.messages(in: tab).map { ChatLine($0, mayGoAgain: mayGoAgain) }
+  }
+
+  private var sentActions: SentMessageActions {
+    SentMessageActions(
+      sendAgain: { projects.send(.chatSend(.sendAgainTapped($0))) },
+      remove: { projects.send(.chatSend(.removeTapped($0))) }, openTerminal: openTerminal)
   }
 
   private func openTerminal() { store.send(.faceChosen(.terminal)) }
@@ -72,7 +99,7 @@ struct TabFaceSwitch: ToolbarContent {
   }
 }
 
-private struct OpenTerminalButton: View {
+struct OpenTerminalButton: View {
   let action: () -> Void
 
   var body: some View {
@@ -83,6 +110,8 @@ private struct OpenTerminalButton: View {
 
 private struct ChatStatusBar: View {
   let status: ChatContent.Status
+  /// Nothing else is under it.
+  let isLast: Bool
   let onOpenTerminal: () -> Void
 
   var body: some View {
@@ -100,7 +129,7 @@ private struct ChatStatusBar: View {
     }
     .chatWidth()
     .padding(.vertical, 10)
-    .background(.bar, ignoresSafeAreaEdges: .bottom)
+    .background(.bar, ignoresSafeAreaEdges: isLast ? .bottom : [])
     .overlay(alignment: .top) { Divider() }
   }
 

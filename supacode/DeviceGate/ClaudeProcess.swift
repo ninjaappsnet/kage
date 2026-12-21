@@ -18,14 +18,16 @@ nonisolated struct ClaudeProcess: Sendable {
     }
   }
 
-  var sessionID: String? {
+  var sessionID: String? { file?.sessionID }
+
+  var file: ClaudeSessionFile? {
     let path = folder + "/sessions/\(identity.pid).json"
     let descriptor = open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
     guard let file = ClaudeConversationFile(descriptor: descriptor), let size = file.stamp?.size,
       size <= Self.largestSessionFile, let session = ClaudeSessionFile(file.read(0..<size), pid: identity.pid),
       session.startedAt.map(isAfterStart) != false
     else { return nil }
-    return session.sessionID
+    return session
   }
 
   private static let largestSessionFile: Int64 = 1 << 20

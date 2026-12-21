@@ -28,6 +28,7 @@ public struct ProjectsFeature {
     var alertQueue = AlertQueue()
     var unread = UnreadState()
     var pullRequests = PullRequestsState()
+    var chatSend = ChatSendState()
     var push = PushState()
 
     public init() {}
@@ -62,6 +63,7 @@ public struct ProjectsFeature {
     case alertQueue(AlertQueueAction)
     case unread(UnreadAction)
     case pullRequests(PullRequestsAction)
+    case chatSend(ChatSendAction)
     case push(PushAction)
     case forgetTold(PairedMac.ID)
 
@@ -144,7 +146,7 @@ public struct ProjectsFeature {
         else { return .none }
         return next.isHeldBack ? .send(.macs(.element(id: next.id, action: .earlierEntryGone))) : .none
 
-      case .tabs, .alertQueue, .unread, .pullRequests, .push:
+      case .tabs, .alertQueue, .unread, .pullRequests, .chatSend, .push:
         return .none
 
       case .alert, .macs, .filesTapped, .files, .namedFileTapped, .named, .typing:
@@ -157,6 +159,7 @@ public struct ProjectsFeature {
     TabsPresenter()
     UnreadPresenter()
     PullRequestsPresenter()
+    ChatSendPresenter()
     PushPresenter()
     Scope(state: \.typing, action: \.typing) { TypingLockFeature() }
     Reduce { state, _ in

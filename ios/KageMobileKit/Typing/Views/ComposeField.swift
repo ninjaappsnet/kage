@@ -7,6 +7,7 @@ struct ComposeField: UIViewRepresentable {
 
   @Binding var text: String
   let keyboard: TypingKeyboard
+  var startsSentencesLarge = false
   /// What Command-Return does; nil while nothing can be sent.
   let send: (() -> Void)?
 
@@ -22,7 +23,7 @@ struct ComposeField: UIViewRepresentable {
     view.smartQuotesType = .no
     view.smartDashesType = .no
     view.smartInsertDeleteType = .no
-    view.autocapitalizationType = .none
+    view.autocapitalizationType = startsSentencesLarge ? .sentences : .none
     view.accessibilityLabel = "Message"
     view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
     return view

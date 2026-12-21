@@ -54,7 +54,8 @@ nonisolated extension DeviceGateRequest {
   private var arguments: [String] {
     switch self {
     case .snapshot, .files: []
-    case .watch(let session), .named(let session), .attach(let session), .type(let session): [session]
+    case .watch(let session), .named(let session), .attach(let session), .type(let session), .say(let session):
+      [session]
     case .chat(let session, let lastRow): [session] + (lastRow?.arguments ?? [])
     case .fit(let session, let rows, let columns): [session, String(rows), String(columns)]
     case .image(let format): [format.rawValue]

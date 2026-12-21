@@ -46,7 +46,7 @@ nonisolated extension ZmxMessage {
     return ZmxMessage(tag: Tag.resize, payload: Data(sides))
   }
 
-  fileprivate var shellProcess: pid_t? {
+  var shellProcess: pid_t? {
     guard payload.count >= 12 else { return nil }
     return [UInt8](payload)[8..<12].reversed().reduce(0) { $0 << 8 | pid_t($1) }
   }

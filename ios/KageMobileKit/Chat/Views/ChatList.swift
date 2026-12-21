@@ -84,6 +84,7 @@ final class ChatCollectionView: UICollectionView {
   private static let olderHeight: CGFloat = 44
   private static let margin: CGFloat = 12
   private static let endTolerance: CGFloat = 24
+  private static let nudge: CGFloat = 30
 
   var lineID: (IndexPath) -> ChatLine.ID? = { _ in nil }
   var path: (ChatLine.ID) -> IndexPath? = { _ in nil }
@@ -93,6 +94,7 @@ final class ChatCollectionView: UICollectionView {
   private var anchor = Anchor.end
   private var isArranging = false
   private var isKeepingPlace = false
+  private var isHeld = false
   private var told: Place?
 
   init() {
@@ -100,6 +102,7 @@ final class ChatCollectionView: UICollectionView {
     backgroundColor = .clear
     alwaysBounceVertical = true
     allowsSelection = false
+    keyboardDismissMode = .interactive
     contentInset = UIEdgeInsets(top: Self.margin, left: 0, bottom: Self.margin, right: 0)
     older.hidesWhenStopped = true
     addSubview(older)
@@ -140,10 +143,12 @@ final class ChatCollectionView: UICollectionView {
   func hold(_ line: ChatLine.ID) {
     guard let top = top(of: line) else { return }
     anchor = .line(line, top: top - contentOffset.y)
+    isHeld = true
   }
 
   func goToEnd() {
     anchor = .end
+    isHeld = false
     setNeedsLayout()
   }
 
@@ -156,7 +161,7 @@ final class ChatCollectionView: UICollectionView {
     tell()
   }
 
-  private var isFollowingFinger: Bool { isTracking || isDecelerating }
+  private var isFollowingFinger: Bool { isTracking || isDragging || isDecelerating }
 
   private func arrange() {
     for _ in 1...8 {
@@ -182,6 +187,8 @@ final class ChatCollectionView: UICollectionView {
   }
 
   private func rememberPlace() {
+    guard !isNudgedWhileHeld else { return }
+    isHeld = false
     guard contentOffset.y < endOffset - Self.endTolerance else {
       anchor = .end
       return
@@ -192,6 +199,12 @@ final class ChatCollectionView: UICollectionView {
     }
     guard let first, let line = lineID(first), let top = top(of: line) else { return }
     anchor = .line(line, top: top - contentOffset.y)
+  }
+
+  /// UIKit scrolls a line that VoiceOver opens away from the edge, by up to 22 points at the end of the list.
+  private var isNudgedWhileHeld: Bool {
+    guard isHeld, !isFollowingFinger, let wantedOffset else { return false }
+    return abs(wantedOffset - contentOffset.y) < Self.nudge
   }
 
   private func tell() {

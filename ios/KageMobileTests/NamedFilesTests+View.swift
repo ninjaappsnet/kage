@@ -248,6 +248,7 @@ extension NamedFilesTests {
     let window = try ShownWindow(
       ChatLines(
         store: store, lines: lines, hasOlder: false, reachesUnder: .all,
+        sent: SentMessageActions(sendAgain: { _ in }, remove: { _ in }, openTerminal: {}),
         onOpenFile: { opened.files.append(($0, $1)) }))
     return (window, AccessibilityClient(window))
   }
