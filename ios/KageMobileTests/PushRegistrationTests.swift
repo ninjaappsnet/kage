@@ -214,12 +214,26 @@ struct PushRegistrationTests {
   }
 
   @Test(.timeLimit(.minutes(2)))
-  func aTurnOnTheAppEndedBeforeTheMacAnsweredIsTakenBackAfterTheRelaunch() async throws {
-    let push = PushBench()
-    let phone = try TypingPhone(push: push)
-    _ = try push.keys.make(for: phone.studio.id)
+  func aTurnOnTheAppEndedBeforeTheMacAnsweredRegistersAgainAfterTheRelaunch() async throws {
+    let before = try TypingPhone()
+    await before.arrive()
+    await before.push(.switchChanged(before.studio.id, true))
+    await before.push(.tokenArrived(.token(1)))
+    await before.letTypingConnect()
+    #expect(before.requests.count == 1, "the turn-on never reached the Mac")
+    let key = try before.push.keys.all().first
+
+    let phone = try TypingPhone(relaunching: before)
     await phone.arrive()
-    try await Self.expectsOneOffThenNothingMore(phone)
+    #expect(!phone.pushSettings(phone.studio).isOn)
+    await phone.push(.tokenArrived(.token(1)))
+    await phone.type(.used)
+    await phone.letTypingConnect()
+    #expect(phone.requests == [phone.register(.token(1), key: key)].compactMap(\.self), "the turn-on was taken back")
+    await phone.after { phone.typing.answerRun(.success(.carriedOut)) }
+    #expect(phone.pushSettings(phone.studio).isOn)
+    #expect(
+      try phone.pushRecords.record(for: phone.studio.id)?.told == PushTold(token: .token(1), environment: .development))
   }
 
   @Test(.timeLimit(.minutes(2)))

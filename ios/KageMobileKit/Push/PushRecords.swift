@@ -47,13 +47,17 @@ struct PushRecords: Sendable {
   }
 
   private static let owedOff = PairedMacPush(told: nil, isTurningOff: true)
+  private static let turningOn = PairedMacPush(told: nil, isTurningOff: false)
 
   func record(for mac: UUID) throws -> PushRecord? { try all().first { $0.mac == mac } }
 
-  /// The Mac's record, with a key made when it has none.
+  /// The Mac's record, with a key made when it has none. A Mac with no push state gets a turn-on record before its
+  /// key, so a key with no record can only be left by an older app.
   func make(for mac: UUID) throws -> PushRecord {
+    let stored = try macs.macs().first { $0.id == mac }?.push
+    if stored == nil { try macs.setPush(Self.turningOn, for: mac) }
     let key = try keys.make(for: mac)
-    return PushRecord(key: key, push: try macs.macs().first { $0.id == mac }?.push)
+    return PushRecord(key: key, push: stored ?? Self.turningOn)
   }
 
   func save(_ record: PushRecord) throws { try macs.setPush(record.push, for: record.mac) }

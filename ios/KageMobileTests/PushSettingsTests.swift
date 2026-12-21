@@ -94,6 +94,7 @@ struct PushSettingsTests {
     #expect(!settings.isChanging)
     #expect(settings.note == "Studio didn't turn on notifications: This Mac couldn't carry out the request.")
     #expect(try phone.push.keys.all() == [])
+    #expect(try phone.list.macs().first { $0.id == phone.studio.id }?.push == nil)
   }
 
   @Test(.timeLimit(.minutes(2)))

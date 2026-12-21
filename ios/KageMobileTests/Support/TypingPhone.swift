@@ -36,10 +36,15 @@ final class TypingPhone {
   private let actions = LockIsolated(0)
 
   /// A hosted phone's store is made by the app, as a view can only show one of those; it counts and answers nothing.
-  init(isHosted: Bool = false, push: PushBench = PushBench()) throws {
+  /// Relaunching an earlier phone keeps what it stored: its paired-Mac list and its push keys.
+  init(isHosted: Bool = false, push: PushBench = PushBench(), relaunching earlier: TypingPhone? = nil) throws {
+    let push = earlier?.push ?? push
     self.push = push
-    let list = PairedMacList(keychain: MemoryMacsKeychain().client, service: "test")
-    let (studio, mini) = (try list.add(.studio()), try list.add(.studio("mini")))
+    let list = earlier?.list ?? PairedMacList(keychain: MemoryMacsKeychain().client, service: "test")
+    let (studio, mini) =
+      if let earlier { (earlier.studio, earlier.mini) } else {
+        (try list.add(.studio()), try list.add(.studio("mini")))
+      }
     let views = [studio.id: ScriptedMac(), mini.id: ScriptedMac()]
     let typing = ScriptedTyping(ScriptedMac.deviceKeys)
     (self.list, self.studio, self.mini, self.views, self.typing) = (list, studio, mini, views, typing)
