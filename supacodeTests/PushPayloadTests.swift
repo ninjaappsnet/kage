@@ -264,6 +264,20 @@ struct PushPayloadTests {
     #expect(ApplePushVerdict(nil, now: now).answer == .later(nil))
   }
 
+  @Test func aTimeAlreadyReachedIsNoTime() {
+    let now = PushBench.start
+    func wait(_ retryAfter: String) -> PushAnswer {
+      ApplePushVerdict(ApplePushReply(status: 429, reason: "TooManyRequests", retryAfter: retryAfter), now: now).answer
+    }
+    for reached in [
+      "0", "-0", "0.0", "-5", "inf", "nan", "Fri, 15 Jan 2027 08:00:00 GMT", "Fri, 15 Jan 2027 07:59:00 GMT",
+    ] {
+      #expect(wait(reached) == .later(nil), "\(reached)")
+    }
+    #expect(wait("1") == .later(now.addingTimeInterval(1)))
+    #expect(wait("Fri, 15 Jan 2027 08:00:01 GMT") == .later(now.addingTimeInterval(1)))
+  }
+
   @Test func aProviderTokenIsUsedFor50Minutes() throws {
     let token = try ApplePushToken(key: MadeUpAppleKey.make(), now: PushBench.start)
     #expect(token.isGood(at: PushBench.start))

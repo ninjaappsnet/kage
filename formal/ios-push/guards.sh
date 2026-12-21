@@ -35,6 +35,8 @@ resumed NoEventIsForgotten
 answerEndsIt NothingIsSentAboutAnAnsweredQuestion
 goneKept NothingIsSentAfterAppleSaidGone
 goneFirst NothingIsSentAfterAppleSaidGone
+applesTimeIsKept TryAgainWaitsForAPause
+reachedIsNone TryAgainWaitsForAPause
 '
 
 [[ $# -gt 0 && "$1" != -* ]] || { usage; exit 2; }
