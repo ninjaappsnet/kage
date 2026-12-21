@@ -335,7 +335,7 @@ struct PushOutboxTests {
     let model = folder.deletingLastPathComponent().appending(path: "formal/ios-push/Push.cfg")
     let line = try String(contentsOf: model, encoding: .utf8).split(separator: "\n").first { $0.contains("Guards =") }
     let guards = try #require(line).matches(of: /"(\w+)"/).map { String($0.1) }
-    #expect(guards.count == 25)
+    #expect(guards.count == 27)
     let tests = try ["PushOutboxTests.swift", "PushEventTests.swift"]
       .map { try String(contentsOf: folder.appending(path: $0), encoding: .utf8) }.joined()
     for name in guards { #expect(tests.contains("func \(name)("), "\(name)") }
@@ -583,5 +583,54 @@ struct PushOutboxTests {
       #expect(problem == nil, "seed \(seed)")
       await Task.yield()
     }
+  }
+}
+
+extension PushOutboxTests {
+  private func twoRecordsOfOnePhone(in host: DeviceGateHost) throws -> (old: PairedDevice, new: PairedDevice) {
+    (try host.addDevice(name: "Phone"), try host.addDevice(name: "Phone"))
+  }
+
+  private var samePhoneWithNewKeys: PushPhone {
+    var again = PushPhone()
+    again.token = phone.token
+    return again
+  }
+
+  @Test(.dependencies) func takesOver() async throws {
+    let host = try DeviceGateHost()
+    defer { host.shutdown() }
+    let (old, new) = try twoRecordsOfOnePhone(in: host)
+    let registry = DeviceRegistry(paths: host.paths)
+    try registry.changePush(.register(phone.address()), of: old.id)
+    try registry.changePush(.register(samePhoneWithNewKeys.address()), of: new.id)
+    bench.launch(storage: .live(home: host.paths.home))
+    await bench.say(.question)
+    #expect(bench.sent.value.map(\.delivery.device) == [new.id], "one event reached the phone twice")
+
+    try registry.changePush(.register(phone.address()), of: old.id)
+    await bench.say(.claude(.working), .permission)
+    #expect(bench.sent.value.map(\.delivery.device) == [new.id, old.id])
+  }
+
+  @Test(.dependencies) func keptWithOldRecord() async throws {
+    let host = try DeviceGateHost()
+    defer { host.shutdown() }
+    let (old, new) = try twoRecordsOfOnePhone(in: host)
+    let registry = DeviceRegistry(paths: host.paths)
+    try registry.changePush(.register(phone.address()), of: old.id)
+    bench.launch(storage: .live(home: host.paths.home))
+    bench.answers(nil)
+    await bench.say(.question)
+    #expect(bench.sent.value.map(\.delivery.device) == [old.id])
+
+    try registry.changePush(.register(samePhoneWithNewKeys.address()), of: new.id)
+    await bench.pass(120)
+    #expect(bench.sent.value.map(\.delivery.device) == [old.id], "sent again through the record that lost the token")
+
+    try registry.changePush(.register(phone.address()), of: old.id)
+    await bench.pass(120)
+    #expect(bench.sent.value.count > 1)
+    #expect(bench.sent.value.allSatisfy { $0.delivery.device == old.id }, "handed to the record that took it over")
   }
 }

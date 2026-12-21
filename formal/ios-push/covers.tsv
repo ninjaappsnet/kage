@@ -13,4 +13,5 @@ supacode/Features/DeviceAccess/Push/WorktreeContentHost+ClaudeNews.swift	^extens
 supacode/Features/Terminal/BusinessLogic/WorktreeContentHost.swift	^  func handleProgramStatus\(	^  }$
 supacode/Features/Terminal/BusinessLogic/WorktreeContentHost.swift	^  func handleProgramStatusPromptReturned\(	^  }$
 supacode/DeviceGate/DevicePushRegistration.swift	^nonisolated extension DeviceRegistry	^}$
+supacode/DeviceGate/DevicePushRegistration.swift	^nonisolated extension \[PairedDevice\]	^}$
 supacode/DeviceGate/DevicePushRegistration.swift	^nonisolated struct DevicePushOutboxFile	^}$
