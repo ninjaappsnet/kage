@@ -5,6 +5,7 @@ import SwiftUI
 @main
 struct KageMobileApp: App {
   @MainActor static let store = AppFeature.store(deviceName: UIDevice.current.name)
+  @UIApplicationDelegateAdaptor(PushAppDelegate.self) private var pushDelegate
 
   var body: some Scene {
     WindowGroup {
@@ -30,6 +31,7 @@ struct KageMobileApp: App {
       await NewsDebugLaunch.deliver(to: store)
       await ChatDebugLaunch.deliver(to: store)
       await NamedFilesDebugLaunch.deliver(to: store)
+      await PushDebugLaunch.deliver(to: store)
     #endif
   }
 }

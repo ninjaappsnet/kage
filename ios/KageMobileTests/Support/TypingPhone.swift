@@ -28,6 +28,7 @@ final class TypingPhone {
   let mini: PairedMac
   let clock = SplitClock()
   let list: PairedMacList
+  let push: PushBench
   let store: StoreOf<AppFeature>
   private let now = LockIsolated(TypingPhone.start)
   private let signed = LockIsolated<[BiometricPass]>([])
@@ -35,13 +36,19 @@ final class TypingPhone {
   private let actions = LockIsolated(0)
 
   /// A hosted phone's store is made by the app, as a view can only show one of those; it counts and answers nothing.
-  init(isHosted: Bool = false) throws {
-    let list = PairedMacList(keychain: MemoryMacsKeychain().client, service: "test")
-    let (studio, mini) = (try list.add(.studio()), try list.add(.studio("mini")))
+  /// Relaunching an earlier phone keeps what it stored: its paired-Mac list and its push keys.
+  init(isHosted: Bool = false, push: PushBench = PushBench(), relaunching earlier: TypingPhone? = nil) throws {
+    let push = earlier?.push ?? push
+    self.push = push
+    let list = earlier?.list ?? PairedMacList(keychain: MemoryMacsKeychain().client, service: "test")
+    let (studio, mini) =
+      if let earlier { (earlier.studio, earlier.mini) } else {
+        (try list.add(.studio()), try list.add(.studio("mini")))
+      }
     let views = [studio.id: ScriptedMac(), mini.id: ScriptedMac()]
     let typing = ScriptedTyping(ScriptedMac.deviceKeys)
     (self.list, self.studio, self.mini, self.views, self.typing) = (list, studio, mini, views, typing)
-    let prepare: (inout DependencyValues) -> Void = { [biometrics, clock, now, signed] in
+    let prepare: (inout DependencyValues) -> Void = { [biometrics, clock, now, signed, push] in
       $0.biometrics = biometrics.client
       $0.continuousClock = clock
       $0.alertClock = clock.alerts
@@ -63,6 +70,8 @@ final class TypingPhone {
         return try await view.clientWithoutKeys.open(endpoint, key)
       })
       $0.terminalScreens = RecordedScreens().clientThatEncodes
+      $0.pushKeys = push.keys
+      $0.pushNotifications = push.client
     }
     let deviceName = "Contract iPhone"
     guard !isHosted else {
@@ -86,6 +95,7 @@ final class TypingPhone {
   nonisolated deinit {}
 
   var state: AppFeature.State { store.withState { $0 } }
+  var pushRecords: PushRecords { PushRecords(keys: push.keys, macs: list) }
   var typingState: TypingLockFeature.State { state.projects.typing }
   var content: TypingContent { TypingContent(typingState) }
   var answered: [Answered] { answers.value }

@@ -40,6 +40,15 @@ public struct PairedMacList: Sendable {
     try change { macs in macs.removeAll { $0.id == id } }
   }
 
+  /// Keeps what this device told a Mac about its notifications in that Mac's record; a Mac no longer listed is left
+  /// alone.
+  public func setPush(_ push: PairedMacPush?, for id: PairedMac.ID) throws {
+    try change { macs in
+      guard let index = macs.firstIndex(where: { $0.id == id }) else { return }
+      macs[index].push = push
+    }
+  }
+
   private func stored() throws -> (isThere: Bool, macs: [PairedMac]) {
     guard let data = try keychain.read(service, Self.account) else { return (false, []) }
     do {
