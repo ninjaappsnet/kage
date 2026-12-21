@@ -36,28 +36,22 @@ public struct PushRecord: Equatable, Sendable {
 }
 
 /// Reads and keeps the push records: the keys in the item the notification part reads, the rest in the paired-Mac
-/// list. A key whose Mac record has no push state (an older app rewrote the list) owes that Mac an "off".
+/// list.
 struct PushRecords: Sendable {
   var keys: PushKeys
   var macs: PairedMacList
 
   func all() throws -> [PushRecord] {
-    let pushes = Dictionary(try macs.macs().compactMap { mac in mac.push.map { (mac.id, $0) } }) { first, _ in first }
-    return try keys.all().map { PushRecord(key: $0, push: pushes[$0.mac] ?? Self.owedOff) }
+    let pushes = Dictionary(try macs.macs().map { ($0.id, $0.push) }) { first, _ in first }
+    return try keys.all().map { PushRecord(key: $0, push: pushes[$0.mac] ?? nil) }
   }
-
-  private static let owedOff = PairedMacPush(told: nil, isTurningOff: true)
-  private static let turningOn = PairedMacPush(told: nil, isTurningOff: false)
 
   func record(for mac: UUID) throws -> PushRecord? { try all().first { $0.mac == mac } }
 
-  /// The Mac's record, with a key made when it has none. A Mac with no push state gets a turn-on record before its
-  /// key, so a key with no record can only be left by an older app.
+  /// The Mac's record, with a key made when it has none.
   func make(for mac: UUID) throws -> PushRecord {
-    let stored = try macs.macs().first { $0.id == mac }?.push
-    if stored == nil { try macs.setPush(Self.turningOn, for: mac) }
     let key = try keys.make(for: mac)
-    return PushRecord(key: key, push: stored ?? Self.turningOn)
+    return PushRecord(key: key, push: try macs.macs().first { $0.id == mac }?.push)
   }
 
   func save(_ record: PushRecord) throws { try macs.setPush(record.push, for: record.mac) }

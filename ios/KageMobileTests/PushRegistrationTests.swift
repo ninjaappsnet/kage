@@ -165,13 +165,12 @@ struct PushRegistrationTests {
     #expect(phone.requests == [])
   }
 
-  static func owingOff(listRewrittenByAnOlderApp: Bool) async throws -> TypingPhone {
+  static func owingOff() async throws -> TypingPhone {
     let push = PushBench()
     let phone = try TypingPhone(push: push)
     var record = try push.stored(phone.studio, told: .token(1), .development, in: phone.list)
     record.isTurningOff = true
     try phone.pushRecords.save(record)
-    if listRewrittenByAnOlderApp { try phone.list.setPush(nil, for: phone.studio.id) }
     await phone.arrive()
     #expect(!phone.pushSettings(phone.studio).isOn)
     await phone.push(.tokenArrived(.token(1)))
@@ -182,35 +181,8 @@ struct PushRegistrationTests {
 
   @Test(.timeLimit(.minutes(2)))
   func aTurningOffThatCouldntReachTheMacIsToldOnTheNextUse() async throws {
-    let phone = try await Self.owingOff(listRewrittenByAnOlderApp: false)
+    let phone = try await Self.owingOff()
     #expect(phone.requests == [.push(.turnOff)])
-  }
-
-  @Test(.timeLimit(.minutes(2)))
-  func aKeyWhoseMacRecordAnOlderAppRewroteWithoutItsNotificationsOwesTheMacAnOff() async throws {
-    let phone = try await Self.owingOff(listRewrittenByAnOlderApp: true)
-    #expect(phone.requests == [.push(.turnOff)], "registered again what the person had turned off")
-    if phone.typing.runsInFlight > 0 { await phone.after { phone.typing.answerRun(.success(.carriedOut)) } }
-    #expect(!phone.pushSettings(phone.studio).isOn)
-    #expect(try phone.pushRecords.record(for: phone.studio.id) == nil, "the key stayed after the Mac took the off")
-    #expect(phone.biometrics.asked == 1)
-  }
-
-  static func expectsOneOffThenNothingMore(_ phone: TypingPhone) async throws {
-    #expect(!phone.pushSettings(phone.studio).isOn)
-    await phone.push(.tokenArrived(.token(1)))
-    await phone.type(.used)
-    await phone.letTypingConnect()
-    #expect(phone.requests == [.push(.turnOff)])
-    if phone.typing.runsInFlight > 0 { await phone.after { phone.typing.answerRun(.success(.carriedOut)) } }
-    #expect(!phone.pushSettings(phone.studio).isOn)
-    #expect(try phone.pushRecords.record(for: phone.studio.id) == nil, "the key stayed after the Mac took the off")
-    await phone.type(.used)
-    await phone.push(.tokenArrived(.token(2)))
-    await phone.type(.used)
-    await phone.waitForConnections(.seconds(2))
-    #expect(phone.requests == [.push(.turnOff)], "told the Mac something after the off")
-    #expect(!phone.pushSettings(phone.studio).isOn)
   }
 
   @Test(.timeLimit(.minutes(2)))
@@ -237,13 +209,23 @@ struct PushRegistrationTests {
   }
 
   @Test(.timeLimit(.minutes(2)))
-  func notificationsThatWereOnAreTurnedOffOnceAnOlderAppRewroteTheList() async throws {
+  func aMacPairedAgainRegistersAgainOnTheNextUseAndKeepsItsKey() async throws {
     let push = PushBench()
     let phone = try TypingPhone(push: push)
-    try push.stored(phone.studio, told: .token(1), .development, in: phone.list)
-    try phone.list.setPush(nil, for: phone.studio.id)
+    let studio = try push.stored(phone.studio, told: .token(1), .development, in: phone.list)
+    let again = try phone.list.add(
+      PairedMac(id: UUID(), macName: phone.studio.macName, endpoint: phone.studio.endpoint, pairedAt: .now))
+    #expect(again.id == phone.studio.id)
+    #expect(try push.keys.key(for: phone.studio.id) != nil)
     await phone.arrive()
-    try await Self.expectsOneOffThenNothingMore(phone)
+    #expect(!phone.pushSettings(phone.studio).isOn, "pairing again told the Mac nothing yet")
+    await phone.push(.tokenArrived(.token(2)))
+    await phone.type(.used)
+    await phone.letTypingConnect()
+    #expect(phone.requests == [phone.register(.token(2), key: studio)].compactMap(\.self))
+    if phone.typing.runsInFlight > 0 { await phone.after { phone.typing.answerRun(.success(.carriedOut)) } }
+    #expect(phone.pushSettings(phone.studio).isOn)
+    #expect(try push.keys.key(for: phone.studio.id) != nil, "the key went")
   }
 
   @Test
