@@ -101,6 +101,10 @@ struct PushPresenter: Reducer {
     case .typing(.surroundingsChanged):
       return state.typing.lock == .unlocked ? .none : .send(.push(.used))
 
+    case .macPaired(let mac, _):
+      if mac.push?.registersAgain == true { state.push.keys[mac.id]?.registersAgain = true }
+      return .none
+
     case .forgetFinished(let mac, .success):
       state.push.keys[mac] = nil
       state.push.changes[mac] = nil
@@ -262,6 +266,7 @@ struct PushPresenter: Reducer {
       guard var key = state.push.keys[mac] else { return .none }
       key.told = PushTold(token: address.token, environment: address.environment)
       key.isTurningOff = false
+      key.registersAgain = false
       return store(key, &state)
 
     case (.push(.register), .failed(let reason)), (.push(.register), .unknown(let reason)):
@@ -365,7 +370,7 @@ struct PushPresenter: Reducer {
       }
       guard let token = state.push.token else { continue }
       let environment = notifications.environment()
-      guard key.told != PushTold(token: token, environment: environment) else { continue }
+      guard key.registersAgain || key.told != PushTold(token: token, environment: environment) else { continue }
       state.push.tried[mac.id] = mac.generation
       return register(mac.id, key, token, &state)
     }

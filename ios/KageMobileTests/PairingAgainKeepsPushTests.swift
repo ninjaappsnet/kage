@@ -41,7 +41,8 @@ extension PairingFeatureTests {
     await store.receive(\.delegate)
     let stored = try list.macs()
     #expect(stored.map(\.id) == [other.id, listed.id])
-    #expect(stored.last?.push == push)
+    #expect(stored.last?.push?.told == push?.told)
+    #expect(stored.last?.push?.isTurningOff == push?.isTurningOff)
   }
 }
 
@@ -91,6 +92,62 @@ extension PushRegistrationTests {
     await phone.type(.used)
     await phone.letTypingConnect()
     #expect(phone.requests == [.push(.turnOff)])
+  }
+}
+
+extension PushRegistrationTests {
+  @Test(.timeLimit(.minutes(2)))
+  func aMacPairedAgainWhoseNotificationsWereOnRegistersAgainOnTheNextUseWithTheSameToken() async throws {
+    let push = PushBench()
+    let before = try TypingPhone(push: push)
+    let studio = try push.stored(before.studio, told: .token(1), .development, in: before.list)
+    _ = try Self.pairedAgain(before, before.studio)
+    let phone = try TypingPhone(relaunching: before)
+    await phone.arrive()
+    #expect(phone.pushSettings(phone.studio).isOn)
+    await phone.push(.tokenArrived(.token(1)))
+    await phone.type(.used)
+    await phone.letTypingConnect()
+    #expect(phone.requests == [phone.register(.token(1), key: studio)].compactMap(\.self))
+    #expect(phone.pushSettings(phone.studio).isOn)
+    if phone.typing.runsInFlight > 0 { await phone.after { phone.typing.answerRun(.success(.carriedOut)) } }
+    #expect(phone.pushSettings(phone.studio).isOn)
+
+    let later = try TypingPhone(relaunching: phone)
+    await later.arrive()
+    await later.push(.tokenArrived(.token(1)))
+    await later.type(.used)
+    await later.waitForConnections(.seconds(30))
+    #expect(later.requests == [], "registered again once the Mac had taken it")
+    #expect(later.pushSettings(later.studio).isOn)
+  }
+
+  @Test(.timeLimit(.minutes(2)))
+  func aMacPairedAgainWhileTheAppRunsRegistersAgainOnTheNextUseWithTheSameToken() async throws {
+    let phone = try await PushSettingsTests.arrived()
+    await PushSettingsTests.turnedOn(phone, phone.studio)
+    let key = try phone.push.keys.key(for: phone.studio.id)
+    let asked = phone.requests.count
+    let again = try Self.pairedAgain(phone, phone.studio)
+    await phone.send(.projects(.macPaired(again, .studio())))
+    await phone.viewReturns(studio: .studio())
+    await phone.type(.used)
+    await phone.letTypingConnect()
+    #expect(Array(phone.requests.dropFirst(asked)) == [phone.register(.token(1), key: key)].compactMap(\.self))
+    #expect(phone.pushSettings(phone.studio).isOn)
+  }
+}
+
+extension PushRegistrationTests {
+  @Test
+  func aStoredPushWithoutTheRegisterAgainMarkReadsAsItWasAndIsWrittenWithoutIt() throws {
+    let push = PairedMacPush(told: PushTold(token: .token(1), environment: .development))
+    let written = try #require(String(bytes: try JSONEncoder().encode(push), encoding: .utf8))
+    #expect(!written.contains("registersAgain"))
+    #expect(try JSONDecoder().decode(PairedMacPush.self, from: Data(written.utf8)) == push)
+    #expect(push.pairedAgain.registersAgain == true)
+    let owed = PairedMacPush(told: push.told, isTurningOff: true)
+    #expect(owed.pairedAgain == owed)
   }
 }
 

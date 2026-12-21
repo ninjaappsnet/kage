@@ -32,7 +32,7 @@ public struct PairedMacList: Sendable {
       }
       var again = mac
       again.id = macs[index].id
-      again.push = macs[index].push
+      again.push = macs[index].push?.pairedAgain
       macs[index] = again
       return again
     }
