@@ -73,9 +73,10 @@ nonisolated struct DeviceSayKeys {
 
   private mutating func begin(_ prompt: ClaudePrompt) -> Choice {
     let sight = SayMarks.Sight(prompt)
+    guard !sight.isOnlyWhiteSpace else { return .lookAgain(.whiteSpace) }
     if !sight.isEmpty {
       switch prompt.setAside {
-      case .nothing: guard !sight.isOnlyWhiteSpace else { return .lookAgain(.whiteSpace) }
+      case .nothing: break
       case .hidden: return .lookAgain(.promptUnreadable)
       case .draft: guard prompt.mode == .words, sight.isALoneMark else { return .lookAgain(.twoDrafts) }
       }
@@ -97,10 +98,9 @@ nonisolated struct DeviceSayKeys {
       case nil: return .lookAgain(.promptUnreadable)
       }
     }
+    guard !others.isOnlyWhiteSpace else { return takeBack(count, to: others, .whiteSpace) }
     switch prompt.setAside {
-    case .nothing:
-      guard !others.isOnlyWhiteSpace else { return takeBack(count, to: others, .whiteSpace) }
-      return clear(with: Self.backspaces(count) + Self.settingAside, orLeave: others, count)
+    case .nothing: return clear(with: Self.backspaces(count) + Self.settingAside, orLeave: others, count)
     case .hidden: return .lookAgain(.promptUnreadable)
     case .draft:
       guard prompt.mode == .words, others.isALoneMark else { return takeBack(count, to: others, .twoDrafts) }
