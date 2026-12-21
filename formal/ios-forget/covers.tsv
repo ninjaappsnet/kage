@@ -1,0 +1,7 @@
+ios/KageMobileKit/Push/PushFeature.swift	^    case \.forgetConfirmed\(let mac\)	^$
+ios/KageMobileKit/Push/PushFeature.swift	^    case \(\.forgetDevice, 	^$
+ios/KageMobileKit/Projects/ProjectsFeature.swift	^      case \.forgetTold\(	^$
+ios/KageMobileKit/Projects/ProjectsFeature.swift	^      case \.alert\(\.presented\(\.forgetConfirmed	^$
+ios/KageMobileKit/Push/ForgetMac.swift	^import 	^#never-matches#$
+supacode/DeviceGate/DeviceForget.swift	^import 	^#never-matches#$
+supacode-cli/Commands/HostGateCommand.swift	^  private func forgetThisDevice\(	^  }$
