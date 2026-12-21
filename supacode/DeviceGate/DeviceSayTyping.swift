@@ -51,7 +51,7 @@ nonisolated struct DeviceSayTyping {
       let shown: String
       switch screen(isFirst, deadline) {
       case .success(let screen): shown = screen
-      case .failure(.outOfTime): return .stopped(keys.outcome(unread?.obstacle ?? heldBack ?? .outOfTime))
+      case .failure(.outOfTime): return .stopped(keys.outcome(heldBack ?? unread?.obstacle ?? .outOfTime))
       case .failure(let obstacle): return .stopped(keys.outcome(obstacle))
       }
       if isFirst, !isWanted() { return .unwanted }

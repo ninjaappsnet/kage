@@ -171,6 +171,32 @@ extension DeviceGateSayTests {
     #expect(bench.written.count == look - 1)
   }
 
+  @Test(arguments: [5, 50, 100, 200, 300])
+  func toolsThatComeAfterAnUnreadablePromptAndKeepComingAreTheReason(_ screenTakes: Int) {
+    let bench = Bench()
+    bench.screenTakes = .milliseconds(screenTakes)
+    bench.draws = { $0.count >= 2 ? "" : Bench.prompt(after: $0) }
+    bench.atScreen = { [weak bench] count in
+      guard let bench, count >= 4 else { return }
+      bench.reportedAt = bench.now
+    }
+    #expect(bench.type(Self.twoPieces) == .standsInPrompt(.toolsKeepComing))
+    #expect(bench.written.count == 2)
+  }
+
+  @Test(arguments: [5, 50, 100, 200, 300])
+  func aPromptUnreadableAfterToolsThatStoppedIsTheReason(_ screenTakes: Int) {
+    let bench = Bench()
+    bench.screenTakes = .milliseconds(screenTakes)
+    bench.draws = { $0.count >= 2 ? "" : Bench.prompt(after: $0) }
+    bench.atScreen = { [weak bench] count in
+      guard let bench, count == 3 else { return }
+      bench.reportedAt = bench.now
+    }
+    #expect(bench.type(Self.twoPieces) == .standsInPrompt(.promptUnreadable))
+    #expect(bench.written.count == 2)
+  }
+
   @Test(arguments: [0, 1, 2])
   func aTerminalThatTakesNothingEndsItWithinTheTimeItIsGiven(_ writes: Int) {
     let bench = Bench()
