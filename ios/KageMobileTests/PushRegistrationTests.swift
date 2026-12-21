@@ -196,6 +196,42 @@ struct PushRegistrationTests {
     #expect(phone.biometrics.asked == 1)
   }
 
+  static func expectsOneOffThenNothingMore(_ phone: TypingPhone) async throws {
+    #expect(!phone.pushSettings(phone.studio).isOn)
+    await phone.push(.tokenArrived(.token(1)))
+    await phone.type(.used)
+    await phone.letTypingConnect()
+    #expect(phone.requests == [.push(.turnOff)])
+    if phone.typing.runsInFlight > 0 { await phone.after { phone.typing.answerRun(.success(.carriedOut)) } }
+    #expect(!phone.pushSettings(phone.studio).isOn)
+    #expect(try phone.pushRecords.record(for: phone.studio.id) == nil, "the key stayed after the Mac took the off")
+    await phone.type(.used)
+    await phone.push(.tokenArrived(.token(2)))
+    await phone.type(.used)
+    await phone.waitForConnections(.seconds(2))
+    #expect(phone.requests == [.push(.turnOff)], "told the Mac something after the off")
+    #expect(!phone.pushSettings(phone.studio).isOn)
+  }
+
+  @Test(.timeLimit(.minutes(2)))
+  func aTurnOnTheAppEndedBeforeTheMacAnsweredIsTakenBackAfterTheRelaunch() async throws {
+    let push = PushBench()
+    let phone = try TypingPhone(push: push)
+    _ = try push.keys.make(for: phone.studio.id)
+    await phone.arrive()
+    try await Self.expectsOneOffThenNothingMore(phone)
+  }
+
+  @Test(.timeLimit(.minutes(2)))
+  func notificationsThatWereOnAreTurnedOffOnceAnOlderAppRewroteTheList() async throws {
+    let push = PushBench()
+    let phone = try TypingPhone(push: push)
+    try push.stored(phone.studio, told: .token(1), .development, in: phone.list)
+    try phone.list.setPush(nil, for: phone.studio.id)
+    await phone.arrive()
+    try await Self.expectsOneOffThenNothingMore(phone)
+  }
+
   @Test
   func theEnvironmentIsTheOneTheProvisioningProfileNamesElseProductionAndInTheSimulatorDevelopment() {
     func profile(_ environment: String) -> Data {
