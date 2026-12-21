@@ -43,16 +43,21 @@ struct DeviceForgetSSHTests {
     defer { server.stop() }
     let shared = try await server.sharedConnection(.typing, "c-forget")
     defer { shared.stop() }
+    let other = try await server.sharedConnection(.view, "c-forget-view")
+    defer { other.stop() }
     let over = server.arguments(.typing, [], control: server.controlPath("c-forget")) + ["127.0.0.1"]
+    let overOther = server.arguments(.view, [], control: server.controlPath("c-forget-view")) + ["127.0.0.1"]
 
     let removal = try await server.host.run(Self.ssh, over + [Self.request])
     #expect(removal.status == 0, "\(removal)")
     #expect(removal.output == DeviceSelfRemoval.answer + "\n")
-    let start = ContinuousClock.now
-    let late = try await server.host.run(Self.ssh, over + ["kage1 snapshot"])
-    #expect(late.status != 0, "\(late)")
-    #expect(!late.output.contains(DeviceGateHost.session))
-    let ended = try #require(await shared.exit())
-    #expect(ended.instant - start < .seconds(2))
+    for (connection, arguments) in [(shared, over), (other, overOther)] {
+      let start = ContinuousClock.now
+      let late = try await server.host.run(Self.ssh, arguments + ["kage1 snapshot"])
+      #expect(late.status != 0, "\(late)")
+      #expect(!late.output.contains(DeviceGateHost.session))
+      let ended = try #require(await connection.exit())
+      #expect(ended.instant - start < .seconds(2))
+    }
   }
 }
