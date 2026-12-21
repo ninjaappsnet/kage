@@ -381,6 +381,8 @@ struct PushSettingsContent: Equatable {
   var name: String
   var isOn: Bool
   var isChanging: Bool
+  /// What a change is waiting for while it lasts.
+  var progress: String?
   var explanation: String
   var note: String?
 
@@ -390,6 +392,13 @@ struct PushSettingsContent: Equatable {
     let key = state.push.keys[mac]
     isOn = key?.told != nil && key?.isTurningOff == false
     isChanging = state.push.changes[mac] != nil
+    progress =
+      switch state.push.changes[mac] {
+      case .none: nil
+      case .askingPermission: "Waiting for iOS…"
+      case .makingKey, .waitingForToken: "Waiting for Apple…"
+      case .telling: "Waiting for \(name)…"
+      }
     explanation = Self.explanation(name)
     note = state.push.problems[mac] ?? (key?.isTurningOff == true && !isChanging ? Self.notReached(name) : nil)
   }

@@ -17,10 +17,10 @@ struct PushSettingsView: View {
           }
           .disabled(content.isChanging)
           .help("Turn notifications from \(content.name) on or off")
-          if content.isChanging {
+          if let progress = content.progress {
             HStack(spacing: 8) {
               ProgressView()
-              Text("Waiting for \(content.name)…")
+              Text(progress)
                 .foregroundStyle(.secondary)
             }
           }

@@ -40,8 +40,10 @@ struct PushSettingsTests {
     let phone = try await Self.arrived()
     await phone.push(.switchChanged(phone.studio.id, true))
     #expect(phone.pushSettings(phone.studio).isChanging)
+    #expect(phone.pushSettings(phone.studio).progress == "Waiting for Apple…")
     #expect(phone.requests == [], "registered before Apple gave a token")
     await phone.push(.tokenArrived(.token(1)))
+    #expect(phone.pushSettings(phone.studio).progress == "Waiting for Studio…")
     await phone.after { phone.typing.accept() }
     let key = try phone.push.keys.key(for: phone.studio.id)
     #expect(key != nil, "no key before registering")
