@@ -55,6 +55,21 @@ final class ChatSendUITests: XCTestCase {
     XCTAssertTrue(app.buttons["Show Chat"].waitForExistence(timeout: 20))
     tap(app.buttons["Show Chat"])
 
+    open("stops after a key")
+    write("Yes, go on")
+    tap(app.buttons["Send"])
+    XCTAssertTrue(line("Not sent: Claude is waiting").waitForExistence(timeout: 60), "the question isn't told")
+    XCTAssertTrue(text("may stand in the prompt").exists, "what the keys may have left isn't told")
+    picture("b-keys-only")
+
+    ask("spoil-marks")
+    open("two thoughts")
+    write("And the tests")
+    tap(app.buttons["Send"])
+    XCTAssertTrue(line("Not sent: Kage can't read or save").waitForExistence(timeout: 60), "the lost mark isn't told")
+    picture("c-mark-unknown")
+    ask("mend-marks")
+
     ask("take-typing-key")
     ask("drop-connections")
     _ = line("Not live").waitForExistence(timeout: 5)
@@ -79,12 +94,19 @@ final class ChatSendUITests: XCTestCase {
     return app.descendants(matching: .any).matching(says).firstMatch
   }
 
+  private func text(_ part: String) -> XCUIElement {
+    let says = NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", part, part)
+    return app.descendants(matching: .any).matching(says).firstMatch
+  }
+
   private func open(_ title: String) {
     let isInTab = app.buttons["Show Terminal"].exists || app.buttons["Show Chat"].exists
     if UIDevice.current.userInterfaceIdiom == .phone, isInTab {
       tap(app.navigationBars.buttons.element(boundBy: 0))
     }
-    tap(app.staticTexts[title].firstMatch)
+    let row = app.staticTexts[title].firstMatch
+    for _ in 0..<6 where !(row.waitForExistence(timeout: 10) && row.isHittable) { app.swipeUp() }
+    tap(row)
     XCTAssertTrue(box.waitForExistence(timeout: 30), "\(title) has no message box")
   }
 
