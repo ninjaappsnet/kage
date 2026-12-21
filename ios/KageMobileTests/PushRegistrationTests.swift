@@ -165,6 +165,37 @@ struct PushRegistrationTests {
     #expect(phone.requests == [])
   }
 
+  static func owingOff(listRewrittenByAnOlderApp: Bool) async throws -> TypingPhone {
+    let push = PushBench()
+    let phone = try TypingPhone(push: push)
+    var record = try push.stored(phone.studio, told: .token(1), .development, in: phone.list)
+    record.isTurningOff = true
+    try phone.pushRecords.save(record)
+    if listRewrittenByAnOlderApp { try phone.list.setPush(nil, for: phone.studio.id) }
+    await phone.arrive()
+    #expect(!phone.pushSettings(phone.studio).isOn)
+    await phone.push(.tokenArrived(.token(1)))
+    await phone.type(.used)
+    await phone.letTypingConnect()
+    return phone
+  }
+
+  @Test(.timeLimit(.minutes(2)))
+  func aTurningOffThatCouldntReachTheMacIsToldOnTheNextUse() async throws {
+    let phone = try await Self.owingOff(listRewrittenByAnOlderApp: false)
+    #expect(phone.requests == [.push(.turnOff)])
+  }
+
+  @Test(.timeLimit(.minutes(2)))
+  func aKeyWhoseMacRecordAnOlderAppRewroteWithoutItsNotificationsOwesTheMacAnOff() async throws {
+    let phone = try await Self.owingOff(listRewrittenByAnOlderApp: true)
+    #expect(phone.requests == [.push(.turnOff)], "registered again what the person had turned off")
+    if phone.typing.runsInFlight > 0 { await phone.after { phone.typing.answerRun(.success(.carriedOut)) } }
+    #expect(!phone.pushSettings(phone.studio).isOn)
+    #expect(try phone.pushRecords.record(for: phone.studio.id) == nil, "the key stayed after the Mac took the off")
+    #expect(phone.biometrics.asked == 1)
+  }
+
   @Test
   func theEnvironmentIsTheOneTheProvisioningProfileNamesElseProductionAndInTheSimulatorDevelopment() {
     func profile(_ environment: String) -> Data {

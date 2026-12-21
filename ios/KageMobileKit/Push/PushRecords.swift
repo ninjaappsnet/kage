@@ -36,15 +36,17 @@ public struct PushRecord: Equatable, Sendable {
 }
 
 /// Reads and keeps the push records: the keys in the item the notification part reads, the rest in the paired-Mac
-/// list.
+/// list. A key whose Mac record has no push state (an older app rewrote the list) owes that Mac an "off".
 struct PushRecords: Sendable {
   var keys: PushKeys
   var macs: PairedMacList
 
   func all() throws -> [PushRecord] {
-    let pushes = Dictionary(try macs.macs().map { ($0.id, $0.push) }) { first, _ in first }
-    return try keys.all().map { PushRecord(key: $0, push: pushes[$0.mac] ?? nil) }
+    let pushes = Dictionary(try macs.macs().compactMap { mac in mac.push.map { (mac.id, $0) } }) { first, _ in first }
+    return try keys.all().map { PushRecord(key: $0, push: pushes[$0.mac] ?? Self.owedOff) }
   }
+
+  private static let owedOff = PairedMacPush(told: nil, isTurningOff: true)
 
   func record(for mac: UUID) throws -> PushRecord? { try all().first { $0.mac == mac } }
 
