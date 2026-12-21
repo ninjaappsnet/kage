@@ -33,9 +33,11 @@ struct PushRegistrationTests {
     await phone.arrive()
     #expect(phone.push.tokensAsked == 1, "a launch with notifications on asks Apple for the token")
     await phone.push(.tokenArrived(.token(2)))
+    await phone.type(.used)
     await phone.after { phone.typing.accept() }
     #expect(phone.requests == [phone.register(.token(2), key: studio)].compactMap(\.self))
     await phone.after { phone.typing.answerRun(.success(.carriedOut)) }
+    await phone.type(.used)
     await phone.letTypingConnect()
     #expect(Array(phone.requests.dropFirst()) == [phone.register(.token(2), key: mini)].compactMap(\.self))
     await phone.after { phone.typing.answerRun(.success(.carriedOut)) }
@@ -62,6 +64,7 @@ struct PushRegistrationTests {
     phone.push.environment(.production)
     await phone.arrive()
     await phone.push(.tokenArrived(.token(1)))
+    await phone.type(.used)
     await phone.after { phone.typing.accept() }
     #expect(phone.requests.first == phone.register(.token(1), .production, key: studio))
   }
@@ -98,6 +101,7 @@ struct PushRegistrationTests {
     let (phone, studio) = (bench.phone, bench.studio)
     await phone.arrive()
     await phone.push(.tokenArrived(.token(2)))
+    await phone.type(.used)
     await phone.after { phone.typing.accept() }
     await phone.after { phone.typing.answerRun(.failure(KageSSHError.unreachable)) }
     await phone.letTypingConnect()
@@ -109,9 +113,56 @@ struct PushRegistrationTests {
 
     await phone.after { phone.view(phone.studio).end() }
     await phone.viewReturns(studio: .studio())
+    await phone.type(.used)
     await phone.letTypingConnect()
     #expect(phone.requests.filter { $0 == phone.register(.token(2), key: studio) }.count == 2)
     #expect(Self.registered(phone.requests.last) == .token(2))
+  }
+
+  @Test(.timeLimit(.minutes(2)))
+  func registeringAgainWaitsForTheNextTouchAndNeverPutsOffTypingsLock() async throws {
+    let bench = try Self.phone(told: .token(1))
+    let (phone, studio) = (bench.phone, bench.studio)
+    await phone.arrive()
+    let lastUse = phone.state.projects.typing.lastUse
+    phone.suspend(for: .seconds(60))
+    await phone.push(.tokenArrived(.token(2)))
+    await phone.waitForConnections(.seconds(2))
+    #expect(phone.requests == [], "registered while nobody touched the device")
+    #expect(phone.state.projects.typing.lastUse == lastUse, "putting off typing's lock")
+
+    await phone.type(.used)
+    await phone.letTypingConnect()
+    #expect(phone.requests.first == phone.register(.token(2), key: studio))
+  }
+
+  @Test(.timeLimit(.minutes(2)))
+  func registeringAgainNeverAsksForTypingsFaceIDOnceItsFiveMinutesAreOver() async throws {
+    let phone = try Self.phone(told: .token(1)).phone
+    await phone.arrive()
+    phone.suspend(for: .seconds(6 * 60))
+    await phone.push(.tokenArrived(.token(2)))
+    await phone.type(.used)
+    await phone.waitForConnections(.seconds(2))
+    #expect(phone.requests == [])
+    #expect(phone.biometrics.asked == 1, "asked for a Face ID by itself")
+    #expect(phone.state.projects.typing.lock == .locked)
+  }
+
+  @Test(.timeLimit(.minutes(2)))
+  func aMacTypingRestsOnIsNeverDialledAgainByItself() async throws {
+    let push = PushBench()
+    let phone = try TypingPhone(push: push)
+    _ = try push.stored(phone.studio, told: .token(1), .development)
+    await phone.arriveReady()
+    await phone.after { phone.typing.end() }
+    #expect(phone.state.projects.typing.resting[phone.studio.id] != nil)
+    let connections = phone.typing.endpoints.count
+    await phone.push(.tokenArrived(.token(2)))
+    await phone.type(.used)
+    await phone.waitForConnections(.seconds(2))
+    #expect(phone.typing.endpoints.count == connections, "dialled a Mac typing rests on")
+    #expect(phone.requests == [])
   }
 
   @Test

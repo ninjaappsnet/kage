@@ -30,6 +30,8 @@ struct PushState: Equatable {
   /// The connection of each Mac in which the app last told it something by itself.
   var tried: [PairedMac.ID: Int] = [:]
   var tap: Tap?
+  /// Set in the step right after a use typing has seen, the only step in which the app tells a Mac by itself.
+  var mayTellByItself = false
   /// A tab opened from a notification, to be shown as the chat once its Mac shows it.
   var chat: Chat?
 
@@ -54,8 +56,8 @@ public enum PushAction: Sendable {
   case permissionAnswered(PairedMac.ID, Bool)
   case keyMade(PairedMac.ID, Result<PushKey, any Error>)
   case keyStored(PairedMac.ID, Result<PushKey?, any Error>)
-  /// Typing may have been unlocked: this presenter sees an action before typing has taken it.
-  case typingSettled
+  /// The person used the app, and typing has taken that use: this presenter sees an action before typing does.
+  case used
 }
 
 struct PushPresenter: Reducer {
@@ -90,8 +92,11 @@ struct PushPresenter: Reducer {
       let outcome = ActionOutcome(result, lockedBecause: state.typing.problem)
       return answered(mac, request, outcome, &state)
 
-    case .typing(.faceIDAnswered), .typing(.surroundingsChanged):
-      return .send(.push(.typingSettled))
+    case .typing(.used), .typing(.typeTapped), .typing(.faceIDAnswered):
+      return .send(.push(.used))
+
+    case .typing(.surroundingsChanged):
+      return state.typing.lock == .unlocked ? .none : .send(.push(.used))
 
     case .forgetFinished(let mac, .success):
       state.push.keys[mac] = nil
@@ -144,7 +149,11 @@ struct PushPresenter: Reducer {
       state.push.changes[mac] = nil
       return tell(mac, .push(.turnOff), &state)
 
-    case .keyStored(_, .success), .typingSettled:
+    case .keyStored(_, .success):
+      return .none
+
+    case .used:
+      state.push.mayTellByItself = true
       return .none
 
     case .keyStored(let mac, .failure):
@@ -290,10 +299,12 @@ struct PushPresenter: Reducer {
     }
   }
 
-  /// What the app does by itself once nothing else stands in the way: open a tapped notification, register again
-  /// with a new token, and tell a Mac that its notifications were turned off.
+  /// What the app does by itself once nothing else stands in the way: open a tapped notification, and, right after
+  /// a use, register again with a new token or tell a Mac that its notifications were turned off.
   private func carryOn(_ state: inout ProjectsFeature.State) -> Effect<ProjectsFeature.Action> {
-    .merge(openTapped(&state), showChat(&state), tellByItself(&state))
+    let effects = Effect.merge(openTapped(&state), showChat(&state), tellByItself(&state))
+    state.push.mayTellByItself = false
+    return effects
   }
 
   private func openTapped(_ state: inout ProjectsFeature.State) -> Effect<ProjectsFeature.Action> {
@@ -338,11 +349,12 @@ struct PushPresenter: Reducer {
 
   private func tellByItself(_ state: inout ProjectsFeature.State) -> Effect<ProjectsFeature.Action> {
     let typing = state.typing
-    guard state.isAllowed, state.isOnScreen, typing.lock == .unlocked, typing.waiting == nil,
+    guard state.push.mayTellByItself, state.isAllowed, state.isOnScreen, typing.lock == .unlocked,
+      typing.waiting == nil,
       typing.running.isEmpty, !state.push.isTelling
     else { return .none }
     for mac in state.macs where mac.phase == .connected && !mac.isForgotten && state.push.changes[mac.id] == nil {
-      guard typing.served == nil || typing.served?.mac == mac.id else { continue }
+      guard typing.resting[mac.id] == nil, typing.served == nil || typing.served?.mac == mac.id else { continue }
       guard let key = state.push.keys[mac.id], state.push.tried[mac.id] != mac.generation else { continue }
       if key.isTurningOff {
         state.push.tried[mac.id] = mac.generation

@@ -141,7 +141,8 @@ struct PushSettingsTests {
 
     await phone.after { phone.view(phone.studio).end() }
     await phone.viewReturns(studio: .studio())
-    if phone.typing.connection?.stage != .open { await phone.after { phone.typing.accept() } }
+    await phone.type(.used)
+    await phone.letTypingConnect()
     #expect(phone.requests.count == asked + 1)
     #expect(phone.requests.last == .push(.turnOff))
     await phone.after { phone.typing.answerRun(.success(.carriedOut)) }
