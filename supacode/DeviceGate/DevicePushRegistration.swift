@@ -25,6 +25,13 @@ nonisolated extension PairedDevice {
   }
 }
 
+nonisolated extension [PairedDevice] {
+  /// One record at most holds a token: the one that registered with it last.
+  func takingOver(_ token: Data, for id: UUID) -> [PairedDevice] {
+    map { $0.id != id && $0.push?.token == token ? $0.withoutPush : $0 }
+  }
+}
+
 nonisolated extension DeviceRegistry {
   func changePush(_ change: DevicePushChange, of id: UUID, makeID: () -> UUID = UUID.init) throws {
     try locked {
@@ -40,6 +47,7 @@ nonisolated extension DeviceRegistry {
         contents.devices[index].push = DevicePushRegistration(
           registrationID: makeID(), token: address.token, environment: address.environment,
           publicKey: address.publicKey, keyID: sameKey ?? makeID())
+        contents.devices = contents.devices.takingOver(address.token, for: id)
       case .turnOff: contents.devices[index].push = nil
       }
       try save(contents)

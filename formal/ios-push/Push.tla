@@ -24,6 +24,12 @@
                 and "kage host device remove" write too, under devices.lock;
                 0: none. Every registering makes a new one, also with the
                 same token
+     oneInstall both records are of one install of the app, so they register
+                with one token: a device paired again with new keys whose old
+                record is still there
+     taken      records whose registration another record took over by
+                registering with its token
+     handed     deliveries handed to Apple, as event and record
      wire       requests Apple has not dealt with yet; they outlive Kage
      back       Apple's answers on their way; they end with the Kage that asked
      shown      notifications on a device by event and collapse id; Apple
@@ -50,19 +56,19 @@ CONSTANTS Devices, News, MaxEvents, MaxWaits, MaxRegs, MaxTrouble, MaxQuits, Gua
 
 VARIABLES claude, standing, heard, seen, answered,
           mem, disk, busy, reading, tried, ended, targets, made, old, slept,
-          reg, regs, removed, off,
+          reg, regs, removed, off, oneInstall, taken,
           wire, back, shown, running, quits, trouble, sent,
-          forGood, saidGone, wrong,
+          forGood, saidGone, wrong, handed,
           pausing, applesTime, owed, owedApple
 
 tab == <<claude, standing, heard, seen, answered>>
 outbox == <<mem, disk, busy, reading, tried, ended>>
 events == <<targets, made, old, slept>>
-registry == <<reg, regs, removed, off>>
+registry == <<reg, regs, removed, off, oneInstall, taken>>
 apple == <<wire, back, shown>>
 run == <<running, quits, trouble, sent>>
 restOfRun == <<running, quits, sent>>
-ghosts == <<forGood, saidGone, wrong>>
+ghosts == <<forGood, saidGone, wrong, handed>>
 waits == <<pausing, applesTime, owed, owedApple>>
 vars == <<tab, outbox, events, registry, apple, run, ghosts, waits>>
 
@@ -76,11 +82,13 @@ Init ==
   /\ claude = "quiet" /\ standing = 0 /\ heard = TRUE /\ seen = "quiet" /\ answered = {}
   /\ mem = {} /\ disk = {} /\ busy = {} /\ reading = {} /\ tried = {} /\ ended = {}
   /\ targets = {} /\ made = 0 /\ old = {} /\ slept = {}
-  /\ reg \in [Devices -> 0..1] /\ regs = reg /\ removed = {} /\ off = {}
+  /\ oneInstall \in BOOLEAN
+  /\ reg \in [Devices -> 0..1] /\ (oneInstall => \E d \in Devices : reg[d] = 0)
+  /\ regs = reg /\ removed = {} /\ off = {} /\ taken = {}
   /\ wire = {} /\ back = {} /\ shown = {}
   /\ running = TRUE /\ quits = 0 /\ trouble = 0
   /\ sent = [p \in Pairs |-> 0]
-  /\ forGood = {} /\ saidGone = {} /\ wrong = {}
+  /\ forGood = {} /\ saidGone = {} /\ wrong = {} /\ handed = {}
   /\ pausing = {} /\ applesTime = {} /\ owed = {} /\ owedApple = {}
 
 Troubled == trouble < MaxTrouble /\ trouble' = trouble + 1
@@ -141,14 +149,15 @@ Reports(report) ==
           /\ wrong' = IF wanted /\ ~makes THEN wrong \cup {"missed"} ELSE wrong
           /\ seen' = IF onMac /\ ~Has("judgedWhenShown") THEN seen ELSE report
   /\ Ends
-  /\ UNCHANGED <<tried, ended, old, slept, registry, shown, run, forGood, saidGone, waits>>
+  /\ UNCHANGED <<tried, ended, old, slept, registry, shown, run, forGood, saidGone, handed, waits>>
 
 \* The same report once more, the tab no longer on the Mac's screen.
 ReportsAgain ==
   /\ running /\ heard /\ claude \in News /\ ~Same(claude, seen)
   /\ \E d \in Devices : reg[d] # 0
   /\ wrong' = wrong \cup {"twice"} /\ seen' = claude
-  /\ UNCHANGED <<claude, standing, heard, answered, outbox, events, registry, apple, run, forGood, saidGone, waits>>
+  /\ UNCHANGED <<claude, standing, heard, answered, outbox, events, registry, apple, run, forGood, saidGone, handed,
+                 waits>>
 
 \* The text is found, or 2 seconds are over.
 HasText(e) ==
@@ -191,6 +200,8 @@ Send(p) ==
              \cup (IF p[1] \in answered THEN {"answered"} ELSE {})
              \cup (IF p \notin tried /\ Later(p) # {} THEN {"order"} ELSE {})
              \cup (IF p \in owed THEN {"no pause"} ELSE {})
+             \cup (IF oneInstall /\ \E o \in handed : o[1] = p[1] /\ o[2] # p[2] THEN {"install twice"} ELSE {})
+  /\ handed' = handed \cup {p}
   /\ busy' = busy \cup {p} /\ tried' = tried \cup {p}
   /\ sent' = IF Has("oneId") THEN sent ELSE [sent EXCEPT ![p] = @ + 1]
   /\ disk' = IF Has("keptUntilAnswered") THEN disk ELSE disk \ {p}
@@ -250,7 +261,7 @@ Answer(a) ==
      ELSE UNCHANGED <<mem, disk>>
   /\ IF a.kind = "later" /\ p \in mem THEN TryAgain(p) ELSE UNCHANGED waits
   /\ ended' = IF a.kind = "gone" /\ Has("goneStored") THEN ended \cup {<<d, a.q.r>>} ELSE ended
-  /\ UNCHANGED <<tab, reading, tried, events, registry, wire, shown, run, wrong>>
+  /\ UNCHANGED <<tab, reading, tried, events, registry, wire, shown, run, wrong, handed>>
 
 \* Kage gets devices.lock, at once or after whoever held it: devices.json first,
 \* then the outbox file.
@@ -259,7 +270,8 @@ StoreGone(g) ==
   /\ ended' = ended \ {g}
   /\ reg' = IF Has("goneNamesRegistration") => reg[g[1]] = g[2]
             THEN [reg EXCEPT ![g[1]] = 0] ELSE reg
-  /\ UNCHANGED <<tab, mem, disk, busy, reading, tried, events, regs, removed, off, apple, run, ghosts, waits>>
+  /\ UNCHANGED <<tab, mem, disk, busy, reading, tried, events, regs, removed, off, oneInstall, taken, apple, run, ghosts,
+                 waits>>
 
 \* Kage's pause or Apple's time is over.
 WaitIsOver(p) ==
@@ -286,6 +298,21 @@ NoAnswer(p) ==
   /\ back' = {[a EXCEPT !.q = StopAwaiting({p}, a.q)] : a \in back}
   /\ UNCHANGED <<tab, mem, disk, reading, tried, ended, events, registry, shown, running, quits, sent, ghosts, waits>>
 
+\* The record that took the token over, the only one of its install that holds it.
+Taker(d) == {y \in Devices \ {d} : reg[y] # 0}
+Movable(p) == p[2] \in taken /\ reg[p[2]] = 0 /\ Taker(p[2]) # {}
+
+\* What a design that hands a waiting event to the record that took the token over
+\* would do. This one keeps it with the old record, where it waits for that record
+\* to register again, or until it is 10 minutes old.
+Move(p) ==
+  /\ ~Has("keptWithOldRecord") /\ running /\ p \in mem /\ p \notin busy /\ Movable(p)
+  /\ LET q == <<p[1], CHOOSE y \in Taker(p[2]) : TRUE>>
+     IN /\ mem' = (mem \ {p}) \cup {q}
+        /\ disk' = IF p \in disk THEN (disk \ {p}) \cup {q} ELSE disk
+        /\ targets' = (targets \ {p}) \cup {q}
+  /\ UNCHANGED <<tab, busy, reading, tried, ended, made, old, slept, registry, apple, run, ghosts, waits>>
+
 Forget(p) ==
   /\ running /\ p \in mem /\ (TooOld(p[1]) \/ p[2] \in removed)
   /\ mem' = mem \ {p} /\ disk' = disk \ {p} /\ busy' = busy \ {p}
@@ -308,23 +335,27 @@ TenMinutesPass(e) ==
        slept' = IF asleep THEN slept \cup {e} ELSE slept
   /\ UNCHANGED <<tab, outbox, targets, made, registry, apple, run, ghosts, waits>>
 
+\* Under devices.lock, in one write of devices.json before the device is answered:
+\* another record of the install that holds the token loses its registration.
 Register(d) ==
   /\ d \notin removed /\ regs[d] < MaxRegs /\ Matters(d)
+  /\ LET others == IF Has("takesOver") /\ oneInstall THEN Taker(d) ELSE {}
+     IN /\ reg' = [x \in Devices |-> IF x = d THEN regs[d] + 1 ELSE IF x \in others THEN 0 ELSE reg[x]]
+        /\ taken' = (taken \ {d}) \cup others
   /\ regs' = [regs EXCEPT ![d] = @ + 1]
-  /\ reg' = [reg EXCEPT ![d] = regs[d] + 1]
   /\ off' = off \ {d} /\ Troubled
-  /\ UNCHANGED <<tab, outbox, events, removed, apple, restOfRun, ghosts, waits>>
+  /\ UNCHANGED <<tab, outbox, events, removed, oneInstall, apple, restOfRun, ghosts, waits>>
 
 TurnOff(d) ==
   /\ reg[d] # 0 /\ Matters(d)
   /\ reg' = [reg EXCEPT ![d] = 0] /\ off' = off \cup {d} /\ Troubled
-  /\ UNCHANGED <<tab, outbox, events, regs, removed, apple, restOfRun, ghosts, waits>>
+  /\ UNCHANGED <<tab, outbox, events, regs, removed, oneInstall, taken, apple, restOfRun, ghosts, waits>>
 
 Remove(d) ==
   /\ d \notin removed /\ Matters(d)
   /\ removed' = removed \cup {d} /\ off' = off \ {d}
   /\ reg' = [reg EXCEPT ![d] = 0] /\ Troubled
-  /\ UNCHANGED <<tab, outbox, events, regs, apple, restOfRun, ghosts, waits>>
+  /\ UNCHANGED <<tab, outbox, events, regs, oneInstall, taken, apple, restOfRun, ghosts, waits>>
 
 Quit ==
   /\ running /\ quits < MaxQuits /\ (Room \/ Open # {})
@@ -343,7 +374,7 @@ Launch ==
   /\ UNCHANGED <<tab, disk, busy, reading, tried, ended, events, registry, apple, quits, trouble, sent, ghosts, waits>>
 
 KageOrAppleGoesOn ==
-  \/ \E p \in mem : Send(p) \/ Forget(p)
+  \/ \E p \in mem : Send(p) \/ Forget(p) \/ Move(p)
   \/ \E p \in busy : NoAnswer(p)
   \/ \E q \in wire : Apple(q)
   \/ \E a \in back : Answer(a)
@@ -393,7 +424,12 @@ NoEventIsForgotten ==
   \A p \in targets : Over(p) \/ p \in (IF running THEN mem ELSE disk)
 
 ARegistrationEndsOnlyWhenItsOwnTokenIsGone ==
-  \A d \in Devices : reg[d] = 0 => regs[d] = 0 \/ d \in removed \cup off \/ <<d, regs[d]>> \in saidGone
+  \A d \in Devices :
+    reg[d] = 0 => regs[d] = 0 \/ d \in removed \cup off \cup taken \/ <<d, regs[d]>> \in saidGone
+
+\* Harm: every event reaches the phone twice, once through a record it left behind.
+OneRecordHoldsAToken == oneInstall => \E d \in Devices : reg[d] = 0
+OneEventReachesAnInstallOnce == "install twice" \notin wrong
 
 ItIsSentUntilAppleConfirms ==
   ENABLED KageOrAppleGoesOn \/ \A p \in targets : Over(p) \/ reg[p[2]] = 0
