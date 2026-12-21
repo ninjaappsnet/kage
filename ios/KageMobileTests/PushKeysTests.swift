@@ -48,14 +48,21 @@ struct PushKeysTests {
   }
 
   @Test
-  func whatTheAppToldAMacIsKeptBesideItsKey() throws {
-    let keys = PushKeys(keychain: MemoryPushKeychain().client, service: "test", group: "shared")
-    var key = try keys.make(for: studio)
-    key.told = PushKey.Told(token: Data(repeating: 7, count: 32), environment: .development)
-    key.isTurningOff = true
-    try keys.save(key)
+  func whatTheAppToldAMacIsReadBackBesideItsKeyAndGoesWithIt() throws {
+    let list = PairedMacList(keychain: MemoryMacsKeychain().client, service: "test")
+    let mac = try list.add(.studio())
+    let records = PushRecords(
+      keys: PushKeys(keychain: MemoryPushKeychain().client, service: "test", group: "shared"), macs: list)
+    var record = try records.make(for: mac.id)
+    record.told = PushTold(token: Data(repeating: 7, count: 32), environment: .development)
+    record.isTurningOff = true
+    try records.save(record)
 
-    #expect(try keys.key(for: studio) == key)
+    #expect(try records.record(for: mac.id) == record)
+    #expect(try list.macs().first?.push == record.push)
+    try records.remove(mac.id)
+    #expect(try records.record(for: mac.id) == nil)
+    #expect(try list.macs().first?.push == nil)
   }
 
   @Test
@@ -100,5 +107,63 @@ struct PushKeysTests {
     #expect(
       attributes[kSecAttrAccessible as String] as? String == kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly as String)
     #expect(attributes[kSecAttrSynchronizable as String] as? Bool != true)
+  }
+}
+
+extension PushKeysTests {
+  /// Only the key may be in the item the notification part reads after the first unlock: what the app told a Mac is
+  /// in that Mac's record in the paired-Mac list, readable only while this device is unlocked.
+  @MainActor
+  @Suite(.serialized, .onMainSerialExecutor)
+  struct Stored {
+    private struct OlderPairedMac: Decodable {
+      var id: UUID
+      var macName: String
+      var endpoint: MacEndpoint
+      var pairedAt: Date
+    }
+
+    private static func sharedFields(_ phone: TypingPhone) throws -> [Set<String>] {
+      try phone.push.keychain.items.map { item in
+        Set(try #require(JSONSerialization.jsonObject(with: item.data) as? [String: Any]).keys)
+      }
+    }
+
+    private static func listed(_ phone: TypingPhone) throws -> Data {
+      try #require(try phone.list.keychain.read(phone.list.service, PairedMacList.account))
+    }
+
+    private static func push(of mac: PairedMac, in phone: TypingPhone) throws -> [String: Any]? {
+      let records = try #require(JSONSerialization.jsonObject(with: try listed(phone)) as? [[String: Any]])
+      let record = try #require(records.first { $0["id"] as? String == mac.id.uuidString })
+      return record["push"] as? [String: Any]
+    }
+
+    @Test(.timeLimit(.minutes(2)))
+    func theSharedItemHoldsTheKeyAloneAndWhatTheMacWasToldIsInItsRecordInThePairedMacList() async throws {
+      let phone = try await PushSettingsTests.arrived()
+      await PushSettingsTests.turnedOn(phone, phone.studio)
+
+      #expect(try Self.sharedFields(phone) == [["mac", "privateKey"]])
+      let told = try #require(try Self.push(of: phone.studio, in: phone)?["told"] as? [String: Any])
+      #expect(told["token"] as? String == Data.token(1).base64EncodedString())
+      #expect(told["environment"] as? String == DevicePushEnvironment.development.rawValue)
+      #expect(try Self.push(of: phone.mini, in: phone) == nil)
+
+      await phone.push(.switchChanged(phone.studio.id, false))
+      await phone.after { phone.typing.answerRun(.failure(KageSSHError.unreachable)) }
+      #expect(try Self.sharedFields(phone) == [["mac", "privateKey"]])
+      #expect(try Self.push(of: phone.studio, in: phone)?["isTurningOff"] as? Bool == true)
+    }
+
+    @Test(.timeLimit(.minutes(2)))
+    func anOlderAppStillReadsTheListOfMacsWithWhatTheyWereToldInIt() async throws {
+      let phone = try await PushSettingsTests.arrived()
+      await PushSettingsTests.turnedOn(phone, phone.studio)
+
+      let older = try JSONDecoder().decode([OlderPairedMac].self, from: try Self.listed(phone))
+      #expect(older.map(\.id) == [phone.studio.id, phone.mini.id])
+      #expect(older.map(\.macName) == [phone.studio.macName, phone.mini.macName])
+    }
   }
 }

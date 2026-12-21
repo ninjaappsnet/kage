@@ -36,13 +36,13 @@
           store.send(.projects(.push(.opened(PushNotificationText.Tap(mac: UUID(), tab: UUID())))))
         case "notify":
           guard let tab = parts.dropFirst().first.flatMap(UUID.init(uuidString:)),
-            let key = try projects.push.keys[mac.id] ?? PushKeys.live?.make(for: mac.id)
+            let key = try projects.push.keys[mac.id]?.key ?? PushKeys.live?.make(for: mac.id)
           else { return }
           let kind = parts.dropFirst(2).first.flatMap(DevicePushKind.init(rawValue:)) ?? .question
           await notify(sample(kind, tab: tab), sealedFor: key)
         case "seal":
           guard let tab = parts.dropFirst().first.flatMap(UUID.init(uuidString:)),
-            let key = try projects.push.keys[mac.id] ?? PushKeys.live?.make(for: mac.id)
+            let key = try projects.push.keys[mac.id]?.key ?? PushKeys.live?.make(for: mac.id)
           else { return }
           UIPasteboard.general.string = try simulatorPayload(sample(.question, tab: tab), sealedFor: key)
         default:

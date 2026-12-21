@@ -24,15 +24,16 @@ final class PushBench: Sendable {
 
   func environment(_ environment: DevicePushEnvironment) { script.withLock { $0.environment = environment } }
 
-  /// A key for the Mac, as a launch before this one left it.
+  /// A key for the Mac and what it was told, as a launch before this one left them.
   @discardableResult
-  func stored(_ mac: PairedMac, told token: Data?, _ environment: DevicePushEnvironment = .development) throws
-    -> PushKey
-  {
-    var key = try keys.make(for: mac.id)
-    key.told = token.map { PushKey.Told(token: $0, environment: environment) }
-    try keys.save(key)
-    return key
+  func stored(
+    _ mac: PairedMac, told token: Data?, _ environment: DevicePushEnvironment = .development, in list: PairedMacList
+  ) throws -> PushRecord {
+    let records = PushRecords(keys: keys, macs: list)
+    var record = try records.make(for: mac.id)
+    record.told = token.map { PushTold(token: $0, environment: environment) }
+    try records.save(record)
+    return record
   }
 
   var client: PushNotificationsClient {
@@ -69,5 +70,9 @@ extension TypingPhone {
     guard let key, let address = DevicePushAddress(token: token, environment: place, publicKey: key.publicKey)
     else { return nil }
     return .push(.register(address))
+  }
+
+  func register(_ token: Data, _ place: DevicePushEnvironment = .development, key: PushRecord?) -> DeviceGateRequest? {
+    register(token, place, key: key?.key)
   }
 }

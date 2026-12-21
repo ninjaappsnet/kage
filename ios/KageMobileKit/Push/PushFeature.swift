@@ -17,7 +17,7 @@ struct PushState: Equatable {
     var asked: Int?
   }
 
-  var keys: [PairedMac.ID: PushKey] = [:]
+  var keys: [PairedMac.ID: PushRecord] = [:]
   var isRead = false
   var token: Data?
   /// The Mac whose notification settings are shown.
@@ -51,17 +51,18 @@ public enum PushAction: Sendable {
   case tokenFailed(String)
   case opened(PushNotificationText.Tap)
   case forgetConfirmed(PairedMac.ID)
-  case keysRead(Result<[PushKey], any Error>)
+  case keysRead(Result<[PushRecord], any Error>)
   case permissionRead(PushPermission)
   case permissionAnswered(PairedMac.ID, Bool)
-  case keyMade(PairedMac.ID, Result<PushKey, any Error>)
-  case keyStored(PairedMac.ID, Result<PushKey?, any Error>)
+  case keyMade(PairedMac.ID, Result<PushRecord, any Error>)
+  case keyStored(PairedMac.ID, Result<PushRecord?, any Error>)
   /// The person used the app, and typing has taken that use: this presenter sees an action before typing does.
   case used
 }
 
 struct PushPresenter: Reducer {
   @Dependency(\.pushKeys) var pushKeys
+  @Dependency(\.pairedMacList) var pairedMacList
   @Dependency(\.pushNotifications) var notifications
   @Dependency(\.uuid) var uuid
 
@@ -72,6 +73,8 @@ struct PushPresenter: Reducer {
     }
   }
 
+  private var pushRecords: PushRecords { PushRecords(keys: pushKeys, macs: pairedMacList) }
+
   private func reduce(_ state: inout ProjectsFeature.State, _ action: ProjectsFeature.Action) -> Effect<
     ProjectsFeature.Action
   > {
@@ -80,7 +83,7 @@ struct PushPresenter: Reducer {
       return reduce(action, &state)
 
     case .macsRead:
-      return .run { [pushKeys] send in await send(.push(.keysRead(Result { try pushKeys.all() }))) }
+      return .run { [pushRecords] send in await send(.push(.keysRead(Result { try pushRecords.all() }))) }
 
     case .typing(.delegate(.actionAnswered(let id, let result))):
       guard
@@ -117,8 +120,8 @@ struct PushPresenter: Reducer {
       let known = Set(state.macs.ids)
       state.push.keys = Dictionary(keys.filter { known.contains($0.mac) }.map { ($0.mac, $0) }) { first, _ in first }
       let stale = keys.map(\.mac).filter { !known.contains($0) }
-      let removing = Effect<ProjectsFeature.Action>.run { [pushKeys] _ in
-        for mac in stale { try? pushKeys.remove(mac) }
+      let removing = Effect<ProjectsFeature.Action>.run { [pushRecords] _ in
+        for mac in stale { try? pushRecords.remove(mac) }
       }
       return state.push.keys.isEmpty ? removing : .merge(removing, askForToken())
 
@@ -187,7 +190,7 @@ struct PushPresenter: Reducer {
       }
       state.push.changes[mac] = .makingKey
       return .merge(
-        .run { [pushKeys] send in await send(.push(.keyMade(mac, Result { try pushKeys.make(for: mac) }))) },
+        .run { [pushRecords] send in await send(.push(.keyMade(mac, Result { try pushRecords.make(for: mac) }))) },
         askForToken())
 
     case .keyMade(let mac, .success(let key)):
@@ -230,7 +233,7 @@ struct PushPresenter: Reducer {
   }
 
   private func register(
-    _ mac: PairedMac.ID, _ key: PushKey, _ token: Data, _ state: inout ProjectsFeature.State
+    _ mac: PairedMac.ID, _ key: PushRecord, _ token: Data, _ state: inout ProjectsFeature.State
   ) -> Effect<ProjectsFeature.Action> {
     guard let address = key.address(token: token, environment: notifications.environment()) else {
       state.push.changes[mac] = nil
@@ -257,7 +260,7 @@ struct PushPresenter: Reducer {
     switch (request, outcome) {
     case (.push(.register(let address)), .carriedOut):
       guard var key = state.push.keys[mac] else { return .none }
-      key.told = PushKey.Told(token: address.token, environment: address.environment)
+      key.told = PushTold(token: address.token, environment: address.environment)
       key.isTurningOff = false
       return store(key, &state)
 
@@ -285,17 +288,17 @@ struct PushPresenter: Reducer {
     }
   }
 
-  private func store(_ key: PushKey, _ state: inout ProjectsFeature.State) -> Effect<ProjectsFeature.Action> {
+  private func store(_ key: PushRecord, _ state: inout ProjectsFeature.State) -> Effect<ProjectsFeature.Action> {
     state.push.keys[key.mac] = key
-    return .run { [pushKeys] send in
-      await send(.push(.keyStored(key.mac, Result { try pushKeys.save(key) }.map { key })))
+    return .run { [pushRecords] send in
+      await send(.push(.keyStored(key.mac, Result { try pushRecords.save(key) }.map { key })))
     }
   }
 
   private func remove(_ mac: PairedMac.ID, _ state: inout ProjectsFeature.State) -> Effect<ProjectsFeature.Action> {
     state.push.keys[mac] = nil
-    return .run { [pushKeys] send in
-      await send(.push(.keyStored(mac, Result { try pushKeys.remove(mac) }.map { nil })))
+    return .run { [pushRecords] send in
+      await send(.push(.keyStored(mac, Result { try pushRecords.remove(mac) }.map { nil })))
     }
   }
 
@@ -362,7 +365,7 @@ struct PushPresenter: Reducer {
       }
       guard let token = state.push.token else { continue }
       let environment = notifications.environment()
-      guard key.told != PushKey.Told(token: token, environment: environment) else { continue }
+      guard key.told != PushTold(token: token, environment: environment) else { continue }
       state.push.tried[mac.id] = mac.generation
       return register(mac.id, key, token, &state)
     }
@@ -413,7 +416,7 @@ struct PushSettingsContent: Equatable {
 
   static func notReached(_ name: String) -> String {
     "Kage couldn't reach \(name), so its notifications go on until Kage can tell it, or until you remove this "
-      + "device on \(name)."
+      + "device on \(name), in Kage's Settings → iPhone & iPad."
   }
 
   static func noToken(_ reason: String) -> String { "iOS gave Kage no address for notifications. \(reason)" }

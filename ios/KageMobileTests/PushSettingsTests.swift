@@ -55,7 +55,7 @@ struct PushSettingsTests {
     #expect(!phone.pushSettings(phone.studio).isChanging)
     #expect(!phone.pushSettings(phone.mini).isOn)
     #expect(
-      try phone.push.keys.key(for: phone.studio.id)?.told == PushKey.Told(token: .token(1), environment: .development))
+      try phone.pushRecords.record(for: phone.studio.id)?.told == PushTold(token: .token(1), environment: .development))
     #expect(try phone.push.keys.key(for: phone.mini.id) == nil)
     #expect(phone.requests.count == 1)
     #expect(phone.biometrics.asked == 1, "typing was unlocked by the app's Face ID")
@@ -136,9 +136,10 @@ struct PushSettingsTests {
     #expect(
       settings.note
         == "Kage couldn't reach Studio, so its notifications go on until Kage can tell it, or until you remove "
-        + "this device on Studio."
+        + "this device on Studio, in Kage's Settings → iPhone & iPad."
     )
-    #expect(try phone.push.keys.key(for: phone.studio.id)?.isTurningOff == true, "the key went before the Mac knew")
+    #expect(
+      try phone.pushRecords.record(for: phone.studio.id)?.isTurningOff == true, "the key went before the Mac knew")
     let asked = phone.requests.count
 
     await phone.after { phone.view(phone.studio).end() }
@@ -164,7 +165,7 @@ struct PushSettingsTests {
     #expect(phone.requests.last.map { if case .push(.register) = $0 { true } else { false } } == true)
     await phone.after { phone.typing.answerRun(.success(.carriedOut)) }
     #expect(phone.pushSettings(phone.studio).isOn)
-    #expect(try phone.push.keys.key(for: phone.studio.id)?.isTurningOff == false)
+    #expect(try phone.pushRecords.record(for: phone.studio.id)?.isTurningOff == false)
   }
 
   @Test(.timeLimit(.minutes(2)))

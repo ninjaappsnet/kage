@@ -90,6 +90,7 @@ final class TypingPhone {
   nonisolated deinit {}
 
   var state: AppFeature.State { store.withState { $0 } }
+  var pushRecords: PushRecords { PushRecords(keys: push.keys, macs: list) }
   var typingState: TypingLockFeature.State { state.projects.typing }
   var content: TypingContent { TypingContent(typingState) }
   var answered: [Answered] { answers.value }

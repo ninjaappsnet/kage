@@ -69,19 +69,11 @@ struct PushKeychain: Sendable {
   }
 }
 
-/// What the app keeps for one Mac whose notifications are on, or whose turning off hasn't reached it yet.
+/// The key that opens one Mac's notifications, and nothing else: the item it is kept in is readable after the first
+/// unlock, by the app and its notification part.
 public struct PushKey: Codable, Equatable, Sendable {
-  struct Told: Codable, Equatable, Sendable {
-    var token: Data
-    var environment: DevicePushEnvironment
-  }
-
   var mac: UUID
   var privateKey: Data
-  /// The token and environment that Mac was last told and took.
-  var told: Told?
-  /// Turning off couldn't be told to that Mac yet.
-  var isTurningOff = false
 
   var publicKey: Data {
     (try? Curve25519.KeyAgreement.PrivateKey(rawRepresentation: privateKey))?.publicKey.rawRepresentation ?? Data()

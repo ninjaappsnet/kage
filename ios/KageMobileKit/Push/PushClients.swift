@@ -61,14 +61,14 @@ extension PushKeys: DependencyKey {
 }
 
 extension DependencyValues {
-  var pushNotifications: PushNotificationsClient {
-    get { self[PushNotificationsClient.self] }
-    set { self[PushNotificationsClient.self] = newValue }
-  }
-
   var pushKeys: PushKeys {
     get { self[PushKeys.self] }
     set { self[PushKeys.self] = newValue }
+  }
+
+  var pushNotifications: PushNotificationsClient {
+    get { self[PushNotificationsClient.self] }
+    set { self[PushNotificationsClient.self] = newValue }
   }
 }
 

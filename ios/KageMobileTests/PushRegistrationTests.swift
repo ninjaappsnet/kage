@@ -9,15 +9,15 @@ import Testing
 struct PushRegistrationTests {
   struct Bench {
     let phone: TypingPhone
-    let studio: PushKey
-    let mini: PushKey
+    let studio: PushRecord
+    let mini: PushRecord
   }
 
   static func phone(told token: Data?, _ environment: DevicePushEnvironment = .development) throws -> Bench {
     let push = PushBench()
     let phone = try TypingPhone(push: push)
-    let studio = try push.stored(phone.studio, told: token, environment)
-    let mini = try push.stored(phone.mini, told: token, environment)
+    let studio = try push.stored(phone.studio, told: token, environment, in: phone.list)
+    let mini = try push.stored(phone.mini, told: token, environment, in: phone.list)
     return Bench(phone: phone, studio: studio, mini: mini)
   }
 
@@ -42,9 +42,9 @@ struct PushRegistrationTests {
     #expect(Array(phone.requests.dropFirst()) == [phone.register(.token(2), key: mini)].compactMap(\.self))
     await phone.after { phone.typing.answerRun(.success(.carriedOut)) }
 
-    let told = PushKey.Told(token: .token(2), environment: .development)
-    #expect(try phone.push.keys.key(for: phone.studio.id)?.told == told)
-    #expect(try phone.push.keys.key(for: phone.mini.id)?.told == told)
+    let told = PushTold(token: .token(2), environment: .development)
+    #expect(try phone.pushRecords.record(for: phone.studio.id)?.told == told)
+    #expect(try phone.pushRecords.record(for: phone.mini.id)?.told == told)
     #expect(phone.biometrics.asked == 1)
   }
 
@@ -109,7 +109,7 @@ struct PushRegistrationTests {
     await phone.waitForConnections(.seconds(30))
     let studioAsked = phone.requests.filter { $0 == phone.register(.token(2), key: studio) }.count
     #expect(studioAsked == 1, "asked again without a new connection")
-    #expect(try phone.push.keys.key(for: phone.studio.id)?.told?.token == .token(1))
+    #expect(try phone.pushRecords.record(for: phone.studio.id)?.told?.token == .token(1))
 
     await phone.after { phone.view(phone.studio).end() }
     await phone.viewReturns(studio: .studio())
@@ -153,7 +153,7 @@ struct PushRegistrationTests {
   func aMacTypingRestsOnIsNeverDialledAgainByItself() async throws {
     let push = PushBench()
     let phone = try TypingPhone(push: push)
-    _ = try push.stored(phone.studio, told: .token(1), .development)
+    _ = try push.stored(phone.studio, told: .token(1), .development, in: phone.list)
     await phone.arriveReady()
     await phone.after { phone.typing.end() }
     #expect(phone.state.projects.typing.resting[phone.studio.id] != nil)
