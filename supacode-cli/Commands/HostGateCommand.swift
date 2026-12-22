@@ -181,7 +181,7 @@ nonisolated struct DeviceGate {
   private static func terminalRefusal(_ action: DeviceGateAction, isTerminal: Bool) -> DeviceGateRefusal? {
     switch action {
     case .attach: isTerminal ? nil : .needsTerminal
-    case .type, .say: isTerminal ? .malformed : nil
+    case .type, .say, .requests, .answer: isTerminal ? .malformed : nil
     default: nil
     }
   }
@@ -215,6 +215,8 @@ nonisolated struct DeviceGate {
       try fit.run()
       return 0
     case .say(let session, let processID): return try say(session, processID)
+    case .claudeRequests(let session, let processID): return try listClaudeRequests(session, processID, kage, log)
+    case .answerClaude(let session): return try answerClaude(session, kage, log)
     case .saveImage(let format):
       print(try DeviceImageInbox().save(format, from: .standardInput))
       return 0
@@ -272,6 +274,29 @@ nonisolated struct DeviceGate {
     case .left, .ended: return 0
     case .malformed: throw DeviceGateRefusal.malformed
     }
+  }
+
+  private func listClaudeRequests(
+    _ session: String, _ processID: pid_t?, _ kage: RunningKage, _ log: DeviceGateLog
+  ) throws -> Int32 {
+    do {
+      try claudeRequests(session, processID: processID, kage: kage).serveList()
+      return 0
+    } catch DeviceGateRefusal.kageNotRunning {
+      return try unavailable(.kageNotRunning, log, DeviceGateAction.requests.rawValue)
+    }
+  }
+
+  private func answerClaude(_ session: String, _ kage: RunningKage, _ log: DeviceGateLog) throws -> Int32 {
+    let reply = try claudeRequests(session, processID: nil, kage: kage).takeAnswer()
+    if reply != .sent { try log.refused(reply.rawValue, action: DeviceGateAction.answer.rawValue) }
+    return 0
+  }
+
+  private func claudeRequests(_ session: String, processID: pid_t?, kage: RunningKage) -> HostGateClaudeRequests {
+    HostGateClaudeRequests(
+      session: session, kage: { ClaudeRequestSocket.ask($0, at: kage.socket, $1, timeoutSeconds: 5) },
+      claude: ClaudeStateWatch { claude(in: session, reported: processID) })
   }
 
   func claude(in session: String, reported processID: pid_t?) -> ClaudeProcess? {

@@ -102,12 +102,12 @@ nonisolated struct DeviceGateRequestTests {
   @Test func theActionListIsExactlyTheAgreedOne() {
     let view = DeviceGateAction.allCases.filter { $0.neededAccess == .view }.map(\.rawValue)
     let typing = DeviceGateAction.allCases.filter { $0.neededAccess == .typing }.map(\.rawValue)
-    #expect(view == ["snapshot", "watch", "chat", "named", "files"])
+    #expect(view == ["snapshot", "watch", "chat", "named", "files", "requests"])
     #expect(
       typing == [
         "attach", "type", "fit", "say", "image", "tab-start", "tab-close", "tab-new", "notifications-read",
         "pull-request",
-        "push-register", "push-off", "forget-device",
+        "push-register", "push-off", "forget-device", "answer",
       ])
     #expect(DeviceGateRequest.parse("kage1 exec") == .failure(.unknownAction))
   }
