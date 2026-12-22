@@ -121,6 +121,20 @@ extension ChatStartRefusedTests {
     }
     #expect(isBetween, "\(places)")
   }
+
+  @Test(.timeLimit(.minutes(1)))
+  func theStartingPlaceStandsInTheMiddle() async throws {
+    let (app, reader) = try await openedByHand()
+    let window = app.window.window
+    window.frame = try #require(window.windowScene).effectiveGeometry.coordinateSpace.bounds
+    app.mac.sendChat(.starting(DeviceClaudeStart(because: .shellBusy)))
+    var place = CGRect.null
+    let isInTheMiddle = await app.window.becomes(within: 10) {
+      place = reader.element("Open Terminal")?.accessibilityFrame ?? .null
+      return abs(place.midX - window.bounds.midX) <= 1
+    }
+    #expect(isInTheMiddle, "\(place) in \(window.bounds)")
+  }
 }
 
 extension UIView {

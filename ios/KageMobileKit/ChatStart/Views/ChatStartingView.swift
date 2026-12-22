@@ -33,6 +33,7 @@ struct ChatStartingView: View {
           .multilineTextAlignment(.center)
       }
     }
+    .frame(maxWidth: .infinity)
     .chatWidth()
   }
 }
