@@ -48,6 +48,7 @@ extension ChatSendState.Notice {
   }
 
   static let sendIt = nothingSent("Tap Send once Claude is ready.")
+  static let readyNow = nothingSent("Tap Send to send it.")
   /// Said of a message that was on its way without a tap.
   static let somethingCameBetween = "Something came between. Tap Send to send it."
 
