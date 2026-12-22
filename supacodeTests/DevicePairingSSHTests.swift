@@ -165,6 +165,7 @@ struct DevicePairingSSHTests {
     case .image: .image(.png)
     case .startTab, .closeTab: Self.tabRequest(action, worktreeID: worktreeID, tabID: tabID)
     case .newTab: .newTab(worktreeID: worktreeID, tabID: UUID(), .shell)
+    case .startClaude: .startClaude(worktreeID: worktreeID, tabID: tabID, accountID: "work")
     case .readNotifications: .readNotifications(worktreeID: worktreeID, notificationID: nil)
     case .pullRequest: .pullRequest(worktreeID: worktreeID, number: 1, .merge)
     case .registerPush, .turnOffPush, .forgetDevice: try Self.ownDeviceRequest(action)

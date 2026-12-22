@@ -61,12 +61,18 @@ nonisolated enum HostSnapshotBuilder {
     var pullRequestsByWorktree: [Worktree.ID: ForgePullRequest] = [:]
     var repositoryOperations: [HostSnapshot.RepositoryOperation]?
     var homePath: String?
+    var claudeAccountsFile: ClaudeAccountsFile?
   }
 
   static func claudeProcess(
     _ agent: SkillAgent, pids: Set<pid_t>, parent: (pid_t) -> pid_t? = ClaudeProcessInspector.parentPID(of:)
   ) -> pid_t? {
     agent == .claude ? ClaudeLaunchReplay.rootPID(of: pids, parent: parent) : nil
+  }
+
+  private static func newTabAccount(in worktree: Worktree, _ file: ClaudeAccountsFile) -> String {
+    let root = ClaudeAccountEnvironment.normalizedPath(worktree.repositoryRootURL.path(percentEncoded: false))
+    return file.resolvedAccount(tabID: nil, repositoryRootPath: root).id
   }
 
   static func build(_ inputs: Inputs) -> HostSnapshot {
@@ -109,7 +115,8 @@ nonisolated enum HostSnapshotBuilder {
             branch: entry.worktree.name,
             unreadNotificationCount: notifications?.unreadCount ?? 0,
             notifications: wireNotifications(notifications?.notifications ?? [], tabs: tabs),
-            pullRequest: inputs.pullRequestsByWorktree[entry.worktree.id].map(wirePullRequest)
+            pullRequest: inputs.pullRequestsByWorktree[entry.worktree.id].map(wirePullRequest),
+            newTabClaudeAccountID: inputs.claudeAccountsFile.map { newTabAccount(in: entry.worktree, $0) }
           )
         }
       )

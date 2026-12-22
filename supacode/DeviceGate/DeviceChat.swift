@@ -33,6 +33,24 @@ nonisolated struct DeviceChat {
     self.output = FileHandle(fileDescriptor: output, closeOnDealloc: false)
   }
 
+  /// Says why there is no Claude to follow until there is one. Nil once there is.
+  mutating func wait(for search: inout DeviceClaudeSearch) -> End? {
+    var said: DeviceClaudeStart?
+    while true {
+      switch search.next(at: now()) {
+      case .ready(let claude):
+        isRunning = { claude.identity.isRunning }
+        lookup = ClaudeConversationLookup(claude)
+        return nil
+      case .starting(let start) where start != said:
+        guard send(.starting(start)) else { return .left }
+        said = start
+      case .starting: break
+      }
+      if let end = listen(for: Self.pollInterval) { return end }
+    }
+  }
+
   mutating func run() throws -> End {
     var isEnding = false
     while true {

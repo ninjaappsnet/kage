@@ -29,6 +29,11 @@ nonisolated struct KageWireRoundTripTests {
         session: "supa-0b6c3f0e-52b5-4b52-9e57-0e6d6a2b9a11",
         lastRow: DeviceChatLastRow(
           conversation: "0b6c3f0e:12:34:9E3C1A2B", upTo: .max, mark: String(repeating: "0a", count: 32))),
+      .chat(session: "supa-0b6c3f0e-52b5-4b52-9e57-0e6d6a2b9a11", reportsStart: true),
+      .chat(
+        session: "supa-0b6c3f0e-52b5-4b52-9e57-0e6d6a2b9a11",
+        lastRow: DeviceChatLastRow(conversation: "starting", upTo: 1, mark: String(repeating: "0a", count: 32)),
+        reportsStart: true),
       .named(session: "supa-0b6c3f0e-52b5-4b52-9e57-0e6d6a2b9a11"),
       .attach(session: "supa-0b6c3f0e-52b5-4b52-9e57-0e6d6a2b9a11"),
       .type(session: "supa-0b6c3f0e-52b5-4b52-9e57-0e6d6a2b9a11"),
@@ -41,6 +46,7 @@ nonisolated struct KageWireRoundTripTests {
         .startTab(worktreeID: worktree, tabID: tab), .closeTab(worktreeID: worktree, tabID: tab),
         .newTab(worktreeID: worktree, tabID: tab, .shell), .newTab(worktreeID: worktree, tabID: tab, .claude),
         .newTab(worktreeID: worktree, tabID: tab, .claudeAccount("Work Account+1/ü")),
+        .startClaude(worktreeID: worktree, tabID: tab, accountID: "Work Account+1/ü"),
         .readNotifications(worktreeID: worktree, notificationID: nil),
         .readNotifications(worktreeID: worktree, notificationID: notification),
       ] + DevicePullRequestAction.allCases.map { .pullRequest(worktreeID: worktree, number: 150, $0) }
@@ -234,7 +240,9 @@ nonisolated struct KageWireRoundTripTests {
     .details(
       DeviceChatDetails(
         conversation: "c", toolUseID: "t1", path: nil, input: "", diff: nil, output: nil, isCut: false)),
-    .unreadable, .ended,
+    .unreadable, .ended, .starting(DeviceClaudeStart()),
+    .starting(DeviceClaudeStart(because: .asks, words: "trust \"this\"\nfolder ü")),
+    .starting(DeviceClaudeStart(because: .shellBusy)),
   ]
 
   @Test(arguments: chatFrames)
@@ -244,6 +252,19 @@ nonisolated struct KageWireRoundTripTests {
     #expect(line.count { $0 == UInt8(ascii: "\n") } == 1)
     try #require(!line.isEmpty)
     #expect(try DeviceChatWire.frame(line.dropLast()) == frame)
+  }
+
+  @Test
+  func aReasonThisVersionDoesNotKnowIsNone() throws {
+    let line = Data(#"{"starting":{"_0":{"because":"moonPhase","words":"w"}}}"#.utf8)
+    #expect(try DeviceChatWire.frame(line) == .starting(DeviceClaudeStart(words: "w")))
+  }
+
+  @Test(arguments: [DeviceClaudeTab.Phase.open, .closed])
+  func whatBecameOfATabParsesBackFromOneLine(_ phase: DeviceClaudeTab.Phase) throws {
+    let line = try DeviceClaudeTab(tab: phase).line()
+    #expect(line == Data("{\"tab\":\"\(phase.rawValue)\"}\n".utf8))
+    #expect(try DeviceClaudeTab.decode(line).tab == phase)
   }
 
   @Test

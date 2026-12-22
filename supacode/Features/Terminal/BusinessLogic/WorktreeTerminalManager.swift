@@ -2345,3 +2345,11 @@ final class WorktreeTerminalManager {
     emitHasAnyTerminalSurfaceIfNeeded()
   }
 }
+
+extension WorktreeTerminalManager {
+  /// Opens a tab with this id that runs `command`, without showing or focusing it. False when there is none then.
+  func openTabBehind(in worktree: Worktree, id: UUID, command: String) -> Bool {
+    createTabAsync(in: worktree, runSetupScriptIfNew: false, initialInput: command, tabID: id, focusing: false)
+    return layoutState(for: worktree.id)?.layout.pane(containingTab: TabID(rawValue: id)) != nil
+  }
+}

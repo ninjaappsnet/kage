@@ -100,6 +100,9 @@ nonisolated struct HostSnapshot: Codable, Equatable, Sendable {
     /// The pull request the host shows for the worktree, nil when none (or
     /// from an older host; `unreadNotificationCount` tells the two apart).
     var pullRequest: PullRequest?
+    /// The Claude account a new tab here starts as unless another is picked, whatever the tab in front runs as.
+    /// Nil from an older host, which can't start Claude for a paired device.
+    var newTabClaudeAccountID: String?
   }
 
   /// One terminal notification on the host (`WorktreeTerminalNotification`).

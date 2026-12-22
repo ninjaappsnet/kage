@@ -35,6 +35,11 @@ final class DeviceGateHost {
   nonisolated let listed: LockIsolated<HostSnapshot>
   nonisolated let beforeSnapshot = LockIsolated<(@Sendable () async -> Void)?>(nil)
   nonisolated let replies = LockIsolated<[String: [String: String]]>([:])
+  nonisolated let refusals = LockIsolated<[String: String]>([:])
+  /// Queries this Kage takes and hangs up on without an answer.
+  nonisolated let breaksOff = LockIsolated<Set<String>>([])
+  /// The account a new tab of each worktree gets, as the snapshot of a Kage that can start Claude for a device says it.
+  nonisolated let newTabAccounts = LockIsolated<[String: String]>([:])
   private let server: AgentHookSocketServer
 
   nonisolated let socketName: String
@@ -50,9 +55,11 @@ final class DeviceGateHost {
     try #require(server.socketPath == socket)
     let project = projectPath ?? root.appending(path: projectFolder).path(percentEncoded: false)
     listed = LockIsolated(Self.snapshot(project: project))
-    server.onQuery = { [queries, answersSnapshot, beforeSnapshot, listed, replies] resource, params, client in
+    server.onQuery = {
+      [queries, answersSnapshot, beforeSnapshot, listed, replies, refusals, breaksOff, newTabAccounts]
+      resource, params, client in
       if resource == "host-snapshot" {
-        let json = (try? HostSnapshotBuilder.encodeJSON(listed.value)) ?? ""
+        let json = Self.json(listed.value, newTabAccounts: newTabAccounts.value)
         let reply: @Sendable () -> Void = {
           AgentHookSocketServer.sendQueryResponse(clientFD: client, data: answersSnapshot.value ? [["json": json]] : [])
         }
@@ -64,6 +71,13 @@ final class DeviceGateHost {
         return
       }
       queries.withValue { $0.append(params.merging(["resource": resource]) { _, new in new }) }
+      if breaksOff.value.contains(resource) {
+        close(client)
+        return
+      }
+      if let refusal = refusals.value[resource] {
+        return AgentHookSocketServer.sendCommandResponse(clientFD: client, ok: false, error: refusal)
+      }
       AgentHookSocketServer.sendQueryResponse(clientFD: client, data: replies.value[resource].map { [$0] } ?? [])
     }
     server.onCommand = { [commands, acceptsCommands] url, client in
@@ -93,6 +107,22 @@ final class DeviceGateHost {
       "ZMX_DIR": root.appending(path: "z").path(percentEncoded: false),
       "SSH_CONNECTION": "100.64.0.9 50000 100.64.0.1 22",
     ]
+  }
+
+  nonisolated private static func json(_ snapshot: HostSnapshot, newTabAccounts: [String: String]) -> String {
+    let json = (try? HostSnapshotBuilder.encodeJSON(snapshot)) ?? ""
+    guard !newTabAccounts.isEmpty,
+      var whole = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any],
+      let repositories = whole["repositories"] as? [[String: Any]]
+    else { return json }
+    whole["repositories"] = repositories.map { repository in
+      let worktrees = (repository["worktrees"] as? [[String: Any]] ?? []).map { worktree in
+        guard let account = (worktree["id"] as? String).flatMap({ newTabAccounts[$0] }) else { return worktree }
+        return worktree.merging(["newTabClaudeAccountID": account]) { _, new in new }
+      }
+      return repository.merging(["worktrees": worktrees]) { _, new in new }
+    }
+    return (try? JSONSerialization.data(withJSONObject: whole)).flatMap { String(data: $0, encoding: .utf8) } ?? json
   }
 
   nonisolated static func snapshot(project: String) -> HostSnapshot {

@@ -43,7 +43,7 @@ nonisolated struct ChatViewer {
       from = page.from
       entries = page.entries + entries
     case .unreadable: self = ChatViewer(isUnreadable: true, problems: problems)
-    case .details, .ended: problems.append("\(frame)")
+    case .details, .ended, .starting: problems.append("\(frame)")
     }
   }
 

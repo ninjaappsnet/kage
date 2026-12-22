@@ -186,7 +186,7 @@ nonisolated struct DeviceGate {
     }
   }
 
-  private func unavailable(_ refusal: DeviceGateRefusal, _ log: DeviceGateLog, _ action: String) throws -> Int32 {
+  func unavailable(_ refusal: DeviceGateRefusal, _ log: DeviceGateLog, _ action: String) throws -> Int32 {
     try log.refused(refusal.rawValue, action: action)
     return fail(refusal.message, Exit.unavailable)
   }
@@ -201,7 +201,10 @@ nonisolated struct DeviceGate {
         socketPath: sessionPath(session), input: STDIN_FILENO, output: STDOUT_FILENO)
       watch.run()
       return 0
-    case .chat(let session, let processID, let lastRow): return try chat(session, processID, lastRow, log: log)
+    case .chat(let session, let processID, let lastRow, reportsStart: false):
+      return try chat(session, processID, lastRow, log: log)
+    case .chat(let session, let processID, let lastRow, reportsStart: true):
+      return try chatOfAStart(session, processID, lastRow, kage, log)
     case .serveNamedFiles(let session, let processID): return try serveNamedFiles(session, processID, log: log)
     case .serveFiles: return try serveFiles(json: kage.snapshot, log: log)
     case .attach(let session): return try attach(session)
@@ -221,6 +224,8 @@ nonisolated struct DeviceGate {
       print(try DeviceImageInbox().save(format, from: .standardInput))
       return 0
     case .runKage(let arguments): return try runKage(arguments, socket: kage.socket)
+    case .startClaude(let worktreeID, let tabID, let accountID):
+      return try startClaude(worktreeID, tabID, accountID, kage, log)
     }
   }
 
@@ -356,7 +361,7 @@ nonisolated struct DeviceGate {
     return cli.deletingLastPathComponent().deletingLastPathComponent().appending(path: path).path(percentEncoded: false)
   }
 
-  private func sessionPath(_ session: String) -> String { sessionFolder + "/" + session }
+  func sessionPath(_ session: String) -> String { sessionFolder + "/" + session }
 
   private var sessionFolder: String {
     if let folder = environment["ZMX_DIR"], !folder.isEmpty { return folder }
@@ -371,14 +376,14 @@ nonisolated struct DeviceGate {
     return folder
   }
 
-  private func refuse(_ refusal: DeviceGateRefusal, _ log: DeviceGateLog, _ action: String? = nil) throws -> Int32 {
+  func refuse(_ refusal: DeviceGateRefusal, _ log: DeviceGateLog, _ action: String? = nil) throws -> Int32 {
     try log.refused(refusal.rawValue, action: action)
     return refuse(refusal)
   }
 
   private func refuse(_ refusal: DeviceGateRefusal) -> Int32 { fail(refusal.message, Exit.refused) }
 
-  private func fail(_ message: String, _ status: Int32) -> Int32 {
+  func fail(_ message: String, _ status: Int32) -> Int32 {
     try? FileHandle.standardError.write(contentsOf: Data((message + "\n").utf8))
     return status
   }

@@ -26,6 +26,18 @@ struct HostClaudeTabRequestTests {
       ]) == .success(.restart(worktreeID: "/tmp/repo/feature", tabID: tabID, accountID: "work")))
   }
 
+  @Test func aStartForADeviceNamesTheFolderTheTabAndTheAccount() {
+    let start = [
+      "action": "open", "worktreeID": "%2Ftmp%2Frepo%2Ffeature", "tabID": tabID.uuidString, "accountID": "work",
+    ]
+    #expect(
+      HostClaudeTabRequest.parse(start)
+        == .success(.open(worktreeID: "/tmp/repo/feature", tabID: tabID, accountID: "work")))
+    for field in ["worktreeID", "tabID", "accountID"] {
+      #expect(HostClaudeTabRequest.parse(start.filter { $0.key != field }) == .failure(.missing(field)))
+    }
+  }
+
   @Test func malformedRequestsAreRefusedWithAReason() {
     #expect(HostClaudeTabRequest.parse(["action": "assign", "accountID": "work"]) == .failure(.missing("tabID")))
     #expect(

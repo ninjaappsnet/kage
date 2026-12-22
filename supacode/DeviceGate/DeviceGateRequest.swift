@@ -22,6 +22,7 @@ nonisolated enum DeviceGateRefusal: String, Error, Equatable, Sendable {
   case kageUnreadable
   case imageTooLarge
   case sessionTooOld
+  case unknownFolder
   case failed
 
   var message: String {
@@ -42,6 +43,7 @@ nonisolated enum DeviceGateRefusal: String, Error, Equatable, Sendable {
     case .sessionTooOld:
       "This session was started by an older Kage, so its size can't be changed from here. "
         + "Close and open the tab again on the Mac."
+    case .unknownFolder: "Kage has no such folder or Claude account any more."
     case .failed: "This Mac couldn't carry out the request."
     }
   }
@@ -71,7 +73,8 @@ nonisolated enum DeviceNewTab: Equatable, Sendable {
 nonisolated enum DeviceGateRequest: Equatable, Sendable {
   case snapshot
   case watch(session: String)
-  case chat(session: String, lastRow: DeviceChatLastRow? = nil)
+  /// With `reportsStart` also for a tab whose Claude is still to come. See ``DeviceClaudeStart``.
+  case chat(session: String, lastRow: DeviceChatLastRow? = nil, reportsStart: Bool = false)
   case named(session: String)
   case files
   case attach(session: String)
@@ -95,10 +98,13 @@ nonisolated enum DeviceGateRequest: Equatable, Sendable {
   case requests(session: String)
   /// One answer to one of those requests, by its id, and Kage's reply.
   case answer(session: String)
+  /// Starts Claude Code as that account in a new tab of the worktree. The same id never opens a second tab.
+  case startClaude(worktreeID: String, tabID: UUID, accountID: String)
 
   static let protocolWord = "kage1"
   static let longestCommand = 4096
   static let fittingSides = 2...1000
+  static let startWord = "starting"
 
   static func parse(_ command: String?) -> Result<DeviceGateRequest, DeviceGateRefusal> {
     guard let command, !command.isEmpty else { return .failure(.noCommand) }
@@ -139,6 +145,7 @@ nonisolated enum DeviceGateAction: String, Sendable, CaseIterable {
   case forgetDevice = "forget-device"
   case requests
   case answer
+  case startClaude = "claude-new"
 
   var neededAccess: DeviceAccess {
     switch self {
@@ -146,7 +153,7 @@ nonisolated enum DeviceGateAction: String, Sendable, CaseIterable {
     case .attach, .type, .fit, .say, .image, .startTab, .closeTab, .newTab, .readNotifications, .pullRequest: .typing
     case .registerPush, .turnOffPush, .forgetDevice: .typing
     case .requests: .view
-    case .answer: .typing
+    case .answer, .startClaude: .typing
     }
   }
 
@@ -162,6 +169,7 @@ nonisolated enum DeviceGateAction: String, Sendable, CaseIterable {
     case .readNotifications: Self.readNotifications(arguments)
     case .pullRequest: Self.pullRequest(arguments)
     case .registerPush, .turnOffPush: push(arguments)
+    case .startClaude: Self.startClaude(arguments)
     }
   }
 
@@ -214,12 +222,22 @@ nonisolated enum DeviceGateAction: String, Sendable, CaseIterable {
   }
 
   private static func chat(_ arguments: [String]) -> DeviceGateRequest? {
+    let reportsStart = [2, 5].contains(arguments.count) && arguments.last == DeviceGateRequest.startWord
+    let arguments = reportsStart ? arguments.dropLast() : arguments
     guard let session = session(Array(arguments.prefix(1))) else { return nil }
     switch arguments.count {
-    case 1: return .chat(session: session)
-    case 4: return DeviceChatLastRow(arguments.dropFirst()).map { .chat(session: session, lastRow: $0) }
+    case 1: return .chat(session: session, reportsStart: reportsStart)
+    case 4:
+      return DeviceChatLastRow(arguments.dropFirst()).map {
+        .chat(session: session, lastRow: $0, reportsStart: reportsStart)
+      }
     default: return nil
     }
+  }
+
+  private static func startClaude(_ arguments: [String]) -> DeviceGateRequest? {
+    guard arguments.count == 3, let (worktreeID, tabID) = tab(arguments) else { return nil }
+    return .startClaude(worktreeID: worktreeID, tabID: tabID, accountID: arguments[2])
   }
 
   private static func tab(_ arguments: [String]) -> (String, UUID)? {
@@ -280,17 +298,18 @@ nonisolated extension DeviceGateRequest {
     case .forgetThisDevice: .forgetDevice
     case .requests: .requests
     case .answer: .answer
+    case .startClaude: .startClaude
     }
   }
 
   var target: String? {
     switch self {
     case .snapshot, .files, .image, .push, .forgetThisDevice: nil
-    case .watch(let session), .chat(let session, _), .named(let session), .attach(let session), .type(let session),
+    case .watch(let session), .chat(let session, _, _), .named(let session), .attach(let session), .type(let session),
       .fit(let session, _, _), .say(let session), .requests(let session), .answer(let session):
       session
     case .startTab(let worktreeID, _), .closeTab(let worktreeID, _), .newTab(let worktreeID, _, _),
-      .readNotifications(let worktreeID, _), .pullRequest(let worktreeID, _, _):
+      .readNotifications(let worktreeID, _), .pullRequest(let worktreeID, _, _), .startClaude(let worktreeID, _, _):
       worktreeID
     }
   }
