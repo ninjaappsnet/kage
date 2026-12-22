@@ -46,7 +46,7 @@ final class ChatStartUITests: XCTestCase {
     XCTAssertTrue(box.waitForExistence(timeout: 10), "there is nowhere to write")
     write(message)
     tap(app.buttons["Send"])
-    XCTAssertTrue(text("Claude is starting…").waitForExistence(timeout: 60))
+    XCTAssertTrue(app.navigationBars["claude"].waitForExistence(timeout: 40), "the Mac never lists the new tab")
     ask("claude-asks")
     XCTAssertTrue(text("Nothing was sent. Claude asks something first").waitForExistence(timeout: 90), "it waits on")
     XCTAssertEqual(box.value as? String, message)
