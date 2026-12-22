@@ -260,6 +260,11 @@ nonisolated struct KageWireRoundTripTests {
     #expect(try DeviceChatWire.frame(line) == .starting(DeviceClaudeStart(words: "w")))
   }
 
+  @Test(arguments: StartedClaudeTabs.Phase.allCases)
+  func theGateReadsWhatKageSaysOfATab(_ phase: StartedClaudeTabs.Phase) throws {
+    #expect(DeviceClaudeTab.Phase(rawValue: phase.rawValue).map { "\($0)" } == "\(phase)")
+  }
+
   @Test(arguments: [DeviceClaudeTab.Phase.open, .closed])
   func whatBecameOfATabParsesBackFromOneLine(_ phase: DeviceClaudeTab.Phase) throws {
     let line = try DeviceClaudeTab(tab: phase).line()

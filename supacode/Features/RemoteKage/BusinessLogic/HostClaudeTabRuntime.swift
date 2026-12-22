@@ -54,7 +54,7 @@ enum HostClaudeTabRuntime {
   private static func open(
     _ tabID: UUID, in worktree: Worktree, as accountID: String, terminalManager: WorktreeTerminalManager,
     store: StoreOf<AppFeature>
-  ) -> DeviceClaudeTab.Phase? {
+  ) -> StartedClaudeTabs.Phase? {
     StartedClaudeTabs.open(tabID, exists: terminalManager.idExistsAnywhere(tabID)) {
       let accounts = store.withState { $0.claudeAccounts.$file }
       accounts.withLock { $0.tabAccountIDs[tabID.uuidString] = accountID }
@@ -67,7 +67,7 @@ enum HostClaudeTabRuntime {
   /// An open tab is answered once its session exists, so the device's next snapshot already shows it. Without a
   /// session the tab is still there.
   @MainActor
-  private static func answer(_ phase: DeviceClaudeTab.Phase, _ tabID: UUID, clientFD: Int32) {
+  private static func answer(_ phase: StartedClaudeTabs.Phase, _ tabID: UUID, clientFD: Int32) {
     @Dependency(\.continuousClock) var clock
     Task { @MainActor in
       if phase == .open {
