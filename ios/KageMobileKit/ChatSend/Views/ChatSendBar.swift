@@ -7,6 +7,9 @@ struct ChatSendBar: View {
   let canSend: Bool
   let onSend: () -> Void
   let onOpenTerminal: () -> Void
+  var onCoverChanged: (Bool) -> Void = { _ in }
+  /// Of the file that is open over the chat.
+  var path: String?
 
   @State private var keyboard = TypingKeyboard()
   @State private var passes: MainLoopPasses?
@@ -15,6 +18,7 @@ struct ChatSendBar: View {
     VStack(alignment: .leading, spacing: 10) {
       if let notice { ChatSendNotice(notice: notice, onOpenTerminal: onOpenTerminal) }
       HStack(alignment: .bottom, spacing: 8) {
+        if let path { InsertPathButton(path: path, keyboard: keyboard) }
         ComposeBox(
           text: $draft, prompt: "Message Claude", keyboard: keyboard, startsSentencesLarge: true,
           send: mayGo ? { sendUnlessCovered() } : nil)
@@ -31,7 +35,10 @@ struct ChatSendBar: View {
     .padding(.vertical, 8)
     .background(.bar, ignoresSafeAreaEdges: .bottom)
     .overlay(alignment: .top) { Divider() }
-    .onAppear { passes = MainLoopPasses { [keyboard] in keyboard.look() } }
+    .onAppear {
+      keyboard.coverChanged = onCoverChanged
+      passes = MainLoopPasses { [keyboard] in keyboard.look() }
+    }
     .onDisappear { passes = nil }
     .onChange(of: notice) { _, notice in
       if let notice { AccessibilityNotification.Announcement(notice.text).post() }
@@ -46,9 +53,10 @@ struct ChatSendBar: View {
   private var mayGo: Bool { canSend && !draft.allSatisfy(\.isWhitespace) }
 }
 
-private struct ChatSendNotice: View {
+struct ChatSendNotice: View {
   let notice: ChatSendState.Notice
-  let onOpenTerminal: () -> Void
+  /// Nil where there is no terminal to open.
+  let onOpenTerminal: (() -> Void)?
 
   var body: some View {
     ViewThatFits(in: .horizontal) {
@@ -75,7 +83,7 @@ private struct ChatSendNotice: View {
   }
 
   @ViewBuilder private var button: some View {
-    if notice.offersTerminal {
+    if notice.offersTerminal, let onOpenTerminal {
       OpenTerminalButton(action: onOpenTerminal)
         .buttonStyle(.bordered)
         .controlSize(.small)

@@ -83,6 +83,8 @@ public struct FilesFeature {
     var showsSource = false
     var pages: [Page]
     var requestsSent = 0
+    /// What was written in the tab's chat last has arrived while its file was open.
+    var saysSent = false
 
     init(_ worktree: Worktree) {
       (mac, tab, source) = (worktree.mac, nil, .projects)

@@ -33,8 +33,8 @@ enum ForgetAnswer: Equatable {
       ButtonState(role: .cancel) { TextState("OK") }
     } message: {
       TextState(
-        "Kage couldn't confirm that \(name) removed this device. Remove it there in Kage's Settings → iPhone & iPad "
-          + "→ Remove….")
+        "Kage couldn't confirm that \(name) removed this device. On \(name), open Kage's Settings → iPhone & iPad "
+          + "and choose Remove… for this device.")
     }
   }
 }

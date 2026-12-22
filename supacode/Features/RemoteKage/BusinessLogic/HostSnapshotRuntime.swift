@@ -58,7 +58,8 @@ enum HostSnapshotRuntime {
       repositoryOperations: HostSnapshotBuilder.repositoryOperations(
         journal: state.hostRepositoryOperations.journal, progress: state.hostRepositoryOperations.progress),
       homePath: HostRepositoryRegistration.standardized(
-        FileManager.default.homeDirectoryForCurrentUser.path(percentEncoded: false))
+        FileManager.default.homeDirectoryForCurrentUser.path(percentEncoded: false)),
+      claudeAccountsFile: state.claudeAccounts.file
     )
   }
 

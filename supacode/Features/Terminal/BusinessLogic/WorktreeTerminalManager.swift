@@ -797,9 +797,11 @@ final class WorktreeTerminalManager {
     }
     host.onProgramStatus = { [weak self] surfaceID, report in
       self?.emit(.programStatusReceived(surfaceID: surfaceID, report: report))
+      ClaudeWaits.shared.report(report, tab: surfaceID)
     }
     host.onProgramStatusPromptReturned = { [weak self] surfaceID in
       self?.emit(.programStatusPromptReturned(surfaceID: surfaceID))
+      ClaudeWaits.shared.promptReturned(tab: surfaceID)
     }
     host.onNotificationReceived = { [weak self] surfaceID, title, body, isViewed in
       self?.emit(
@@ -976,7 +978,8 @@ final class WorktreeTerminalManager {
     customTitle: String? = nil,
     focusing: Bool = true,
     anchor: UUID? = nil,
-    isInitialTab: Bool = false
+    isInitialTab: Bool = false,
+    workingDirectory: String? = nil
   ) {
     let host = host(for: worktree) { runSetupScriptIfNew }
     // Mint upfront so a title-only request still has a rename target, keeping
@@ -1004,7 +1007,7 @@ final class WorktreeTerminalManager {
       tabID: TabID(rawValue: mintedID),
       contentID: ContentID(rawValue: mintedID),
       title: "\(worktree.name) \(nextTabIndex(in: layout, prefix: worktree.name))",
-      content: .terminal(TerminalContentState(workingDirectory: nil, launch: launch)),
+      content: .terminal(TerminalContentState(workingDirectory: workingDirectory, launch: launch)),
       geometry: ContentRuntime.liveValue.spawnGeometry(near: inheritedFrom, fallback: inheritedFrom),
       select: focusing,
       inheritedFrom: inheritedFrom
@@ -2341,5 +2344,15 @@ final class WorktreeTerminalManager {
     // hasAny can only flip when this worktree's surface set actually changed,
     // which `projectionChanged` already implies.
     emitHasAnyTerminalSurfaceIfNeeded()
+  }
+}
+
+extension WorktreeTerminalManager {
+  /// Opens a tab with this id that runs `command`, without showing or focusing it. False when there is none then.
+  func openTabBehind(in worktree: Worktree, id: UUID, command: String) -> Bool {
+    createTabAsync(
+      in: worktree, runSetupScriptIfNew: false, initialInput: command, tabID: id, focusing: false,
+      workingDirectory: worktree.workingDirectory.path(percentEncoded: false))
+    return layoutState(for: worktree.id)?.layout.pane(containingTab: TabID(rawValue: id)) != nil
   }
 }

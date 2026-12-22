@@ -8,6 +8,8 @@ nonisolated enum HostClaudeTabRequest: Equatable, Sendable {
   case assign(tabID: UUID, accountID: String)
   /// Restart the tab under the account, without asking here: the viewer asked.
   case restart(worktreeID: String, tabID: UUID, accountID: String)
+  /// A paired device starts Claude in a new tab with this id. Asked again, it opens no second one.
+  case open(worktreeID: String, tabID: UUID, accountID: String)
 
   static let resource = "host-claude-tab"
 
@@ -27,7 +29,7 @@ nonisolated enum HostClaudeTabRequest: Equatable, Sendable {
 
   var accountID: String {
     switch self {
-    case .assign(_, let accountID), .restart(_, _, let accountID): accountID
+    case .assign(_, let accountID), .restart(_, _, let accountID), .open(_, _, let accountID): accountID
     }
   }
 
@@ -41,18 +43,21 @@ nonisolated enum HostClaudeTabRequest: Equatable, Sendable {
     func tabID() -> Result<UUID, Failure> {
       field("tabID").flatMap { UUID(uuidString: $0).map(Result.success) ?? .failure(.invalidTabID($0)) }
     }
+    func tab(_ request: (String, UUID, String) -> Self) -> Result<Self, Failure> {
+      field("worktreeID").flatMap { encoded in
+        tabID().flatMap { tabID in
+          field("accountID").map { request(encoded.removingPercentEncoding ?? encoded, tabID, $0) }
+        }
+      }
+    }
     let action = params["action"] ?? ""
     switch action {
     case "assign":
       return tabID().flatMap { tabID in field("accountID").map { .assign(tabID: tabID, accountID: $0) } }
     case "restart":
-      return field("worktreeID").flatMap { encoded in
-        tabID().flatMap { tabID in
-          field("accountID").map {
-            .restart(worktreeID: encoded.removingPercentEncoding ?? encoded, tabID: tabID, accountID: $0)
-          }
-        }
-      }
+      return tab(Self.restart)
+    case "open":
+      return tab(Self.open)
     default:
       return .failure(.unknownAction(action))
     }

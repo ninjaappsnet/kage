@@ -5,7 +5,7 @@ struct ProjectsView: View {
   @Bindable var store: StoreOf<ProjectsFeature>
 
   var body: some View {
-    let content = ProjectsContent(store.shownMacs)
+    let content = ProjectsContent(store.shownMacs, forgetting: store.push.forgetting)
     List(selection: $store.openTab.sending(\.tabOpened)) {
       UnreadEntry(store: store)
       ForEach(content.macs) { mac in
@@ -23,7 +23,9 @@ struct ProjectsView: View {
       Button("Add Mac", systemImage: "plus") { store.send(.addMacTapped) }
         .help("Pair with another Mac")
     }
-    .sheet(item: $store.scope(state: \.files, action: \.files)) { FilesView(store: $0) }
+    .sheet(item: $store.scope(state: \.files, action: \.files)) { files in
+      FilesView(store: files).alert($store.scope(state: \.alertOverNews, action: \.alert))
+    }
     .tabCommands(store)
     .modifier(WorktreeNews(store: store))
     .pushSettings(store)
@@ -59,6 +61,7 @@ private struct MacSection: View {
         Menu("Options for \(mac.name)", systemImage: "ellipsis.circle") {
           Button("Notifications…", systemImage: "bell", action: onNotifications)
           Button("Forget This Mac", systemImage: "trash", role: .destructive, action: onForget)
+            .disabled(mac.isForgetting)
         }
         .labelStyle(.iconOnly)
         .help("Notifications from \(mac.name), or forget it")
@@ -80,6 +83,8 @@ private struct ConnectionStatusRow: View {
           .font(.callout)
           .foregroundStyle(status.isStopped ? .primary : .secondary)
       }
+      .accessibilityElement(children: .ignore)
+      .accessibilityLabel(status.text)
       if status.isStopped {
         HStack {
           Button("Try Again", action: onTryAgain)

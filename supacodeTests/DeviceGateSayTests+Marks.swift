@@ -121,7 +121,7 @@ extension DeviceGateSayTests {
       #expect(try await channel.say("hello") == "typedAndReturned")
       #expect(try await arrived(["hello"], at: claude), "\(claude.messages)")
       #expect(claude.typed == ".\u{7F}\u{1B}[200~ hello \u{1B}[201~\r", "\(claude.typed.debugDescription)")
-      #expect(claude.prompt.isEmpty && claude.setAside.isEmpty)
+      #expect(try await claude.host.eventually { claude.prompt.isEmpty && claude.setAside.isEmpty })
     }
   }
 }

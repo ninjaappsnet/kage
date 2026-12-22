@@ -6,7 +6,8 @@ import NIOSSH
 struct MacLink: Sendable {
   var run: @Sendable (DeviceGateRequest) async throws -> KageSSHOutput
   var watch: @Sendable (_ session: String) -> AsyncThrowingStream<SessionFrame, any Error>
-  var chat: @Sendable (_ session: String, _ lastRow: DeviceChatLastRow?) -> MacChat
+  /// `reportsStart` asks the Mac to say why the session's Claude isn't ready yet, which only a newer Kage understands.
+  var chat: @Sendable (_ session: String, _ lastRow: DeviceChatLastRow?, _ reportsStart: Bool) -> MacChat
   var close: @Sendable () async -> Void
   var closed: @Sendable () async -> Void
   var files: @Sendable () -> MacFiles
@@ -20,6 +21,14 @@ struct MacLink: Sendable {
   var upload: @Sendable (_ format: DeviceImageFormat, _ image: Data) async throws -> String
   /// How many times anything moved on a channel the app opened, never counting a reply to ``LinkHeartbeat``.
   var traffic: @Sendable () -> Int
+  /// The whole lists of what the session's Claude asks through Kage's hook, each time it changed.
+  var requests: @Sendable (_ session: String) -> AsyncThrowingStream<ClaudeRequestList, any Error> = { _ in
+    AsyncThrowingStream { $0.finish(throwing: KageSSHError.closed) }
+  }
+  /// Sends one answer with `kage1 answer` and returns what the Mac wrote back, or its refusal.
+  var answer: @Sendable (_ session: String, _ answer: ClaudeRequestAnswer) async throws -> KageSSHOutput = { _, _ in
+    throw KageSSHError.closed
+  }
 }
 
 @DependencyClient

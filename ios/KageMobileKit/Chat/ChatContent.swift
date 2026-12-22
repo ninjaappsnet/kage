@@ -4,6 +4,8 @@ struct ChatContent: Equatable {
     case lines
     case loading
     case empty
+    /// The Claude of the tab isn't ready for a message, and why as far as the Mac knows.
+    case starting(String?)
     case unavailable(String)
   }
 
@@ -11,6 +13,7 @@ struct ChatContent: Equatable {
     var text: String
     var isWorking = false
     var offersTerminal = false
+    var isOfStart = false
   }
 
   var title: String
@@ -19,28 +22,41 @@ struct ChatContent: Equatable {
   var hasOlder: Bool
   /// What is said under the chat.
   var status: Status?
+  /// It says that Claude is starting, why it isn't ready as far as the Mac knows, and has a way to the terminal.
+  var tellsOfStart: Bool {
+    if case .starting = place { true } else { status?.isOfStart == true }
+  }
 
-  init(_ mac: MacConnectionFeature.State) {
+  /// With a card for what Claude asks, the chat doesn't send the person to the terminal for it.
+  init(_ mac: MacConnectionFeature.State, hasCard: @autoclosure () -> Bool = false) {
     let chat = mac.chat
+    let reason = chat.start?.because == .asks && hasCard() ? nil : chat.start?.reason
     title = mac.viewedTab?.title ?? "Chat"
     lines = chat.rows?.lines ?? []
     hasOlder = chat.rows?.hasOlder ?? false
+    let isStarting = chat.start != nil || mac.isWaitingForItsClaude
     if !lines.isEmpty {
-      (place, status) = (.lines, Self.status(mac))
-    } else if let problem = chat.problem {
+      (place, status) = (.lines, Self.status(mac, startsLate: reason))
+    } else if let problem = chat.problem, !(isStarting && problem.goesAwayOnceClaudeStarts) {
       place = .unavailable(problem.message)
     } else if let offline = Self.offline(mac) {
       (place, status) = (chat.rows == nil ? .loading : .empty, offline)
+    } else if isStarting {
+      place = .starting(reason)
     } else if chat.rows != nil, !hasOlder {
-      (place, status) = (.empty, Self.status(mac))
+      (place, status) = (.empty, Self.status(mac, startsLate: reason))
     } else {
       place = .loading
     }
   }
 
-  private static func status(_ mac: MacConnectionFeature.State) -> Status? {
+  private static func status(_ mac: MacConnectionFeature.State, startsLate reason: String?) -> Status? {
     if let problem = mac.chat.problem { return Status(text: problem.message, offersTerminal: true) }
     if let offline = offline(mac) { return offline }
+    if mac.chat.start != nil {
+      let text = ["Claude is starting…", reason].compactMap(\.self).joined(separator: " ")
+      return Status(text: text, isWorking: true, offersTerminal: true, isOfStart: true)
+    }
     guard mac.chat.channel?.hasOpened == true else { return Status(text: "Loading the chat…", isWorking: true) }
     return activity(mac.viewedTab?.claudeAgents.map(\.activity) ?? [])
   }
@@ -61,7 +77,17 @@ struct ChatContent: Equatable {
   }
 }
 
+extension MacConnectionFeature.State {
+  /// The tab on screen was opened for a conversation, and its Claude has never been ready.
+  fileprivate var isWaitingForItsClaude: Bool {
+    guard case .tab(let id) = viewed else { return false }
+    return isStartedChat(id) && chat.rows == nil
+  }
+}
+
 extension ChatFeature.Problem {
+  fileprivate var goesAwayOnceClaudeStarts: Bool { self == .failed || self == .noClaude }
+
   var message: String {
     switch self {
     case .ended: "Claude has ended."

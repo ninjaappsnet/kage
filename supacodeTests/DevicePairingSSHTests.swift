@@ -157,17 +157,15 @@ struct DevicePairingSSHTests {
     let tabID = try #require(UUID(uuidString: DeviceGateHost.tabID))
     return switch action {
     case .snapshot: .snapshot
-    case .watch: .watch(session: DeviceGateHost.session)
+    case .watch, .named, .attach, .type, .say, .requests, .answer:
+      try #require(action.request([DeviceGateHost.session]))
     case .chat: .chat(session: DeviceGateHost.session)
-    case .named: .named(session: DeviceGateHost.session)
     case .files: .files
-    case .attach: .attach(session: DeviceGateHost.session)
-    case .type: .type(session: DeviceGateHost.session)
     case .fit: .fit(session: DeviceGateHost.session, rows: 31, columns: 57)
-    case .say: .say(session: DeviceGateHost.session)
     case .image: .image(.png)
     case .startTab, .closeTab: Self.tabRequest(action, worktreeID: worktreeID, tabID: tabID)
     case .newTab: .newTab(worktreeID: worktreeID, tabID: UUID(), .shell)
+    case .startClaude: .startClaude(worktreeID: worktreeID, tabID: tabID, accountID: "work")
     case .readNotifications: .readNotifications(worktreeID: worktreeID, notificationID: nil)
     case .pullRequest: .pullRequest(worktreeID: worktreeID, number: 1, .merge)
     case .registerPush, .turnOffPush, .forgetDevice: try Self.ownDeviceRequest(action)

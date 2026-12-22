@@ -12,6 +12,8 @@ final class TalkingClaude {
     var conversation: String
     var other: String
     var told: [String]
+    /// What was said before, each as who said it and the words.
+    var rows: [[String]]
   }
 
   private struct Answer: Decodable {
@@ -20,32 +22,67 @@ final class TalkingClaude {
     var problem: String?
   }
 
-  let tab = UUID().uuidString
+  let tab: String
   let session: String
   private let bench: URL
   private let folder: URL
-  private let name = UUID().uuidString
+  private let name: String
+  private let pid: Int?
 
   nonisolated deinit {}
 
-  init(told: String...) async throws {
+  /// `after` is what the person wrote in its conversation before.
+  init(after written: String? = nil, told: String...) async throws {
+    (tab, name) = (UUID().uuidString, UUID().uuidString)
     session = "supa-" + tab.lowercased()
     bench = try KageE2E().folder
     let ask = Ask(
-      session: session, conversation: UUID().uuidString.lowercased(), other: UUID().uuidString.lowercased(), told: told)
+      session: session, conversation: UUID().uuidString.lowercased(), other: UUID().uuidString.lowercased(), told: told,
+      rows: written.map { [["user", $0]] } ?? [])
     let part = bench.appending(path: name + ".talk-part")
     try JSONEncoder().encode(ask).write(to: part)
     try FileManager.default.moveItem(at: part, to: bench.appending(path: name + ".talk-ask"))
-    let file = bench.appending(path: name + ".talk-answer")
-    let answered = await FileWatch.until(bench, within: 60) { FileManager.default.fileExists(atPath: file.path) }
-    try #require(answered, "talking-claude.py didn't answer within 60 s")
-    let answer = try JSONDecoder().decode(Answer.self, from: Data(contentsOf: file))
-    folder = URL(filePath: try #require(answer.folder, "\(answer.problem ?? "")"), directoryHint: .isDirectory)
-    let agent = MacTab.Agent(kind: "claude", activity: "idle", processID: answer.pid)
+    (folder, pid) = try await Self.answer(to: name, in: bench)
+    let agent = MacTab.Agent(kind: "claude", activity: "idle", processID: pid)
     try LiveSession.showTab(
       MacTab(
         id: tab, title: "talks", surfaceID: tab, zmxSession: session, isSessionRunning: true, agents: [agent]),
       in: bench)
+  }
+
+  /// The one the made-up Kage started in a tab it opened for a device.
+  init(startedIn tab: String) async throws {
+    (self.tab, name, session) = (tab, tab, "supa-" + tab.lowercased())
+    bench = try KageE2E().folder
+    (folder, pid) = try await Self.answer(to: name, in: bench)
+  }
+
+  private static func answer(to name: String, in bench: URL) async throws -> (folder: URL, pid: Int?) {
+    let file = bench.appending(path: name + ".talk-answer")
+    let answered = await FileWatch.until(bench, within: 60) { FileManager.default.fileExists(atPath: file.path) }
+    try #require(answered, "talking-claude.py didn't answer within 60 s")
+    let answer = try JSONDecoder().decode(Answer.self, from: Data(contentsOf: file))
+    let folder = URL(filePath: try #require(answer.folder, "\(answer.problem ?? "")"), directoryHint: .isDirectory)
+    return (folder, answer.pid)
+  }
+
+  /// Writes its state file, as Claude Code does.
+  func becomes(_ status: String) throws {
+    let pid = try #require(pid)
+    let startedAt = Int64(Date.now.timeIntervalSince1970 * 1000)
+    let state = #"""
+      {"pid":\#(pid),"sessionId":"\#(tab.lowercased())","startedAt":\#(startedAt),"status":"\#(status)"}
+      """#
+    let sessions = bench.appending(path: "h/.claude/sessions")
+    try Data(state.utf8).write(to: sessions.appending(path: "\(pid).json"), options: .atomic)
+  }
+
+  /// Kage knows that it waits for an answer, and in which words it asked.
+  func asks(_ words: String) throws {
+    let requests = bench.appending(path: "requests")
+    try FileManager.default.createDirectory(at: requests, withIntermediateDirectories: true)
+    let list = #"{"requests":[],"waiting":{"kind":"permission","words":"\#(words)"}}"#
+    try Data(list.utf8).write(to: requests.appending(path: "\(tab).json"), options: .atomic)
   }
 
   /// What was sent to it, without the spaces around it.

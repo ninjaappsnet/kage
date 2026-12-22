@@ -53,8 +53,9 @@ extension MacLink {
         let feed = SessionFeed(.watch(session: session), over: held)
         return AsyncThrowingStream { try await feed.next() }
       },
-      chat: { session, lastRow in
-        let feed = ChannelFeed<ChatFrameReader>(.chat(session: session, lastRow: lastRow), over: held)
+      chat: { session, lastRow, reportsStart in
+        let feed = ChannelFeed<ChatFrameReader>(
+          .chat(session: session, lastRow: lastRow, reportsStart: reportsStart), over: held)
         return MacChat(
           frames: AsyncThrowingStream { try await feed.next() },
           ask: { ask in (try? DeviceChatWire.line(ask)).map(feed.send) })
@@ -72,7 +73,16 @@ extension MacLink {
       upload: { format, image in
         try await ImageUpload.send(image, as: format, over: held, unanswered: unanswered)
       },
-      traffic: { connection.traffic.count })
+      traffic: { connection.traffic.count },
+      requests: { session in
+        let feed = ChannelFeed<ClaudeRequestsFrameReader>(.requests(session: session), over: held)
+        return AsyncThrowingStream { try await feed.next() }
+      },
+      answer: { session, answer in
+        try await held.value.run(
+          DeviceGateRequest.answer(session: session).command, unanswered: unanswered,
+          input: try DeviceClaudeRequestsWire.line(answer))
+      })
   }
 }
 

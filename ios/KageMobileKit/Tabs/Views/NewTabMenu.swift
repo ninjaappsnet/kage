@@ -27,6 +27,12 @@ private struct NewTabMenu: View {
   var body: some View {
     let menu = NewTabMenuContent(accounts: commands?.accounts(worktree.mac))
     Menu {
+      Section {
+        Button("New Conversation", systemImage: "bubble.left.and.text.bubble.right") {
+          commands?.newConversation(worktree.place)
+        }
+        .help("Write to a new Claude in \(worktree.name)")
+      }
       ForEach(menu.items) { item in
         Button(item.title, systemImage: item.systemImage) { commands?.newTab(worktree.mac, worktree.id, item.kind) }
           .help(help(item))

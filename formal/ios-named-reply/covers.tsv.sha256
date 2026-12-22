@@ -1,0 +1,5 @@
+ios/KageMobileKit/ChatSend/SayOverFile.swift	^extension ProjectsFeature\.State	cf3e96771e4523a7cb27027a4c7cf273154de03b04d7aca307e3fd64eeffb012
+ios/KageMobileKit/ChatSend/ChatSendPresenter.swift	^  func send\(	cba3fa8946b14df20ce4f10b6ac4f03a2bbed215073497256e24b95dcda5a2be
+ios/KageMobileKit/ChatSend/ChatSendPresenter.swift	^  private func hear\(	86732a50959d87f5496b5c11d3aad322cb8c7656f486238f9922ce5833d355b9
+ios/KageMobileKit/Files/FilesPresenter.swift	^struct FilesPresenter	8f0eee0b25b28c79bec14daba5134269861b85ccd8a95068e58f491a627079dd
+ios/KageMobileKit/Projects/ProjectsFeature+Typing.swift	^extension TypingLockFeature\.Surroundings	67959606dafeffce33e5827fe6091780f734604eb0b803270ef356cf9a80caae

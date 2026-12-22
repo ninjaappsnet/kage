@@ -17,12 +17,15 @@ struct ChatSendPresenter: Reducer {
   var body: some Reducer<State, Action> {
     Reduce { state, action in
       switch action {
-      case .chatSend(.sendTapped(let tab)):
-        return send(state.drafts[tab] ?? "", in: tab, &state)
+      case .chatSend(.sendTapped(let tab, let file)):
+        guard state.takesSend(over: file, in: tab) else { return .none }
+        return send(state.drafts[tab] ?? "", in: tab, over: file, &state)
 
-      case .chatSend(.sendAgainTapped(let id)):
-        guard let message = state.chatSend.message(id), message.phase.isOver else { return .none }
-        return send(message.text, in: message.tab, insteadOf: id, &state)
+      case .chatSend(.sendAgainTapped(let id, let file)):
+        guard let message = state.chatSend.message(id), message.phase.isOver,
+          state.takesSend(over: file, in: message.tab)
+        else { return .none }
+        return send(message.text, in: message.tab, over: file, insteadOf: id, &state)
 
       case .chatSend(.removeTapped(let id)):
         guard state.chatSend.message(id)?.phase.isOver == true else { return .none }
@@ -33,6 +36,7 @@ struct ChatSendPresenter: Reducer {
 
       case .draftChanged(let tab, _):
         state.chatSend.notices[tab] = nil
+        state.named?.saysSent = false
         return .none
 
       case .typing(.delegate(.actionAnswered(let id, let result))):
@@ -50,27 +54,35 @@ struct ChatSendPresenter: Reducer {
     }
   }
 
-  private func send(
-    _ text: String, in tab: ProjectsFeature.OpenTab, insteadOf old: SentMessage.ID? = nil, _ state: inout State
+  /// With a turn it goes out without a tap, only while typing stays unlocked since that turn.
+  func send(
+    _ text: String, in tab: ProjectsFeature.OpenTab, over file: FilesFeature.NamedFile? = nil,
+    insteadOf old: SentMessage.ID? = nil, turn: Int? = nil, _ state: inout State
   ) -> Effect<Action> {
     guard state.canSendMessage(in: tab), let mac = state.macs[id: tab.mac], let rows = mac.shownRows(of: tab.tab) else {
       return .none
     }
     let obstacle = DeviceSayText(text).obstacle
     guard obstacle != .empty else { return .none }
-    guard obstacle == nil, let session = mac.snapshot?.tab(tab.tab)?.runningSession else {
+    guard obstacle == nil, let session = mac.sayingSession(of: tab.tab) else {
       state.chatSend.notices[tab] = (obstacle ?? .notRunning).notice
       return .none
     }
+    if let file, let obstacle = state.sayObstacle(over: file) {
+      state.chatSend.notices[tab] = ChatSendState.Notice(text: obstacle)
+      return .none
+    }
     let message = SentMessage(
-      id: uuid(), tab: tab, conversation: rows.conversation, text: text, after: rows.upTo)
+      id: uuid(), tab: tab, conversation: file?.file.conversation ?? rows.conversation, over: file, text: text,
+      after: rows.upTo)
     let replacing = old.map { end($0, &state) } ?? .none
     if old == nil { state.drafts[tab] = nil }
     state.chatSend.notices[tab] = nil
+    state.named?.saysSent = false
     state.chatSend.messages.append(message)
     let action = TypingAction(
       id: message.id, mac: tab.mac, request: .say(session: session),
-      message: DeviceSayMessage(id: message.id, conversation: message.conversation, text: text))
+      message: DeviceSayMessage(id: message.id, conversation: message.conversation, text: text), turn: turn)
     return .concatenate(replacing, .send(.typing(.run(action))))
   }
 
@@ -93,7 +105,7 @@ struct ChatSendPresenter: Reducer {
     case .notSent(let notice):
       let written = state.drafts[message.tab]
       state.drafts[message.tab] = [message.text, written].compactMap(\.self).joined(separator: "\n")
-      state.chatSend.notices[message.tab] = notice
+      state.chatSend.notices[message.tab] = message.over == nil ? notice : notice.overAFile
       return end(id, &state)
     }
   }
@@ -123,6 +135,7 @@ struct ChatSendPresenter: Reducer {
       return .none
     }
     let over = state.chatSend.follow(rows, in: ProjectsFeature.OpenTab(mac: mac, tab: tab))
+    if !over.isEmpty, state.named?.tab == ProjectsFeature.OpenTab(mac: mac, tab: tab) { state.named?.saysSent = true }
     return .merge(over.map { .cancel(id: CancelID.patience($0)) })
   }
 
@@ -155,8 +168,12 @@ extension ProjectsFeature.State {
 }
 
 extension MacConnectionFeature.State {
-  fileprivate func shownRows(of tab: MacSnapshot.Tab.ID) -> ChatRows? {
+  func shownRows(of tab: MacSnapshot.Tab.ID) -> ChatRows? {
     chat.surroundings.place?.tab == tab ? chat.rows : nil
+  }
+
+  fileprivate func sayingSession(of tab: MacSnapshot.Tab.ID) -> String? {
+    isStartedChat(tab) ? chatSession(of: tab) : snapshot?.tab(tab)?.runningSession
   }
 
   fileprivate func isFollowing(_ tab: MacSnapshot.Tab.ID) -> Bool {

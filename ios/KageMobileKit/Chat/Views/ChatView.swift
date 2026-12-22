@@ -8,17 +8,23 @@ struct ChatView: View {
   let tab: ProjectsFeature.OpenTab
 
   var body: some View {
-    let content = ChatContent(store.state).with(messages)
+    let content = ChatContent(store.state, hasCard: projects.chatAnswer.card(in: tab)?.isLive == true)
+      .with(messages)
     VStack(spacing: 0) {
-      place(content)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-      if let status = content.status, notice?.offersTerminal != true {
-        ChatStatusBar(status: status, isLast: !hasBox, onOpenTerminal: openTerminal)
+      ChatAnswerRoom {
+        place(content)
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
+        ChatAnswerSlot(
+          projects: projects, tab: tab, tellsOfWaiting: !content.tellsOfStart, onOpenTerminal: openTerminal)
       }
-      if hasBox {
+      if let status = content.status, notice?.offersTerminal != true {
+        ChatStatusBar(status: status, isLast: !projects.state.hasMessageBox(in: tab), onOpenTerminal: openTerminal)
+      }
+      if projects.state.hasMessageBox(in: tab) {
         ChatSendBar(
           notice: notice, draft: draft, canSend: projects.state.canSendMessage(in: tab),
-          onSend: { projects.send(.chatSend(.sendTapped(tab))) }, onOpenTerminal: openTerminal)
+          onSend: { projects.send(.chatSend(.sendTapped(tab))) }, onOpenTerminal: openTerminal,
+          onCoverChanged: { projects.send(.chatStart(.coverChanged(tab, $0))) })
       }
     }
     .navigationTitle(content.title)
@@ -27,7 +33,9 @@ struct ChatView: View {
       TabFaceSwitch(store: store)
       SessionTabMenu(isListed: store.viewedTab != nil) { projects.send(.tabs(.closeTapped(tab))) }
     }
-    .sheet(item: $projects.scope(state: \.named, action: \.named)) { FilesView(store: $0) }
+    .sheet(item: $projects.scope(state: \.named, action: \.named)) {
+      NamedFilesView(files: $0, mac: store, projects: projects, tab: tab)
+    }
   }
 
   @ViewBuilder private func place(_ content: ChatContent) -> some View {
@@ -35,10 +43,16 @@ struct ChatView: View {
     case .lines:
       ChatLines(
         store: store.scope(state: \.chat, action: \.chat), lines: content.lines, hasOlder: content.hasOlder,
-        reachesUnder: content.status == nil && !hasBox ? .all : [.top, .horizontal], sent: sentActions,
+        reachesUnder: content.status == nil && !projects.state.hasMessageBox(in: tab) ? .all : [.top, .horizontal],
+        sent: sentActions,
         onOpenFile: open)
     case .loading:
       ProgressView("Loading the chat…")
+    case .starting(let reason):
+      ChatStartingView(
+        reason: untold(reason),
+        sendsWhenReady: projects.chatStart.start(of: tab)?.isWaiting == true,
+        onOpenTerminal: terminalNotOffered)
     case .empty:
       ContentUnavailableView("No messages yet.", systemImage: "bubble.left.and.text.bubble.right")
     case .unavailable(let reason):
@@ -53,13 +67,21 @@ struct ChatView: View {
     }
   }
 
-  private var hasBox: Bool { store.chat.rows != nil || !draft.wrappedValue.isEmpty }
-
   private var draft: Binding<String> {
     Binding(get: { projects.drafts[tab] ?? "" }, set: { projects.send(.draftChanged(tab, $0)) })
   }
 
   private var notice: ChatSendState.Notice? { projects.chatSend.notices[tab] }
+
+  private func untold(_ reason: String?) -> String? {
+    guard let reason, notice?.text.contains(reason) != true else { return nil }
+    return reason
+  }
+
+  private var terminalNotOffered: (() -> Void)? {
+    if notice?.offersTerminal == true { return nil }
+    return { openTerminal() }
+  }
 
   private var messages: [ChatLine] {
     let mayGoAgain = projects.state.canSendMessage(in: tab)

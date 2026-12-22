@@ -5,6 +5,7 @@ import SwiftUI
 @MainActor
 struct TabCommands {
   var accounts: (PairedMac.ID) -> [MacSnapshot.ClaudeAccount]?
+  var newConversation: (MacWorktree) -> Void
   var newTab: (PairedMac.ID, String, NewTabKind) -> Void
   var start: (ProjectsFeature.OpenTab) -> Void
   var close: (ProjectsFeature.OpenTab) -> Void
@@ -14,6 +15,7 @@ struct TabCommands {
 
   init(_ store: StoreOf<ProjectsFeature>) {
     accounts = { store.macs[id: $0]?.snapshot?.claudeAccounts }
+    newConversation = { store.send(.chatStart(.newTapped($0))) }
     newTab = { store.send(.tabs(.newTapped($0, worktree: $1, $2))) }
     start = { store.send(.tabs(.startTapped($0))) }
     close = { store.send(.tabs(.closeTapped($0))) }

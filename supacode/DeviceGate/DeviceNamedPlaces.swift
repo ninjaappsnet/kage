@@ -43,10 +43,7 @@ nonisolated struct DevicePlace: Equatable, Sendable {
     }
   }
 
-  /// A slash followed by a combining accent is one Character, but still a slash to the file system.
-  static func names(in path: String) -> [String] {
-    path.utf8.split(separator: UInt8(ascii: "/")).map { String(Substring($0)) }
-  }
+  static func names(in path: String) -> [String] { ClaudeNamedPath.names(in: path) }
 
   var isClosedByItself: Bool {
     switch folded.count {

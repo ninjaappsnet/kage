@@ -19,6 +19,8 @@ nonisolated struct DeviceGateSnapshot: Decodable, Equatable, Sendable {
     var tabs: [Tab]
     var notifications: [Identified]?
     var pullRequest: PullRequest?
+    /// Nil from a Kage that can't start Claude for a device.
+    var newTabClaudeAccountID: String?
   }
 
   nonisolated struct Tab: Decodable, Equatable, Sendable {
@@ -75,21 +77,25 @@ nonisolated struct DeviceGateSnapshot: Decodable, Equatable, Sendable {
 nonisolated enum DeviceGatePlan: Equatable, Sendable {
   case printSnapshot
   case watch(session: String)
-  case chat(session: String, processID: Int32?, lastRow: DeviceChatLastRow? = nil)
+  case chat(session: String, processID: Int32?, lastRow: DeviceChatLastRow? = nil, reportsStart: Bool = false)
   case serveNamedFiles(session: String, processID: Int32?)
   case serveFiles
   case attach(session: String)
   case type(session: String)
   case fit(session: String, DeviceTerminalSize)
   case say(session: String, processID: Int32?)
+  case claudeRequests(session: String, processID: Int32?)
+  case answerClaude(session: String)
   case saveImage(DeviceImageFormat)
   case runKage([String])
+  case startClaude(worktreeID: String, tabID: UUID, accountID: String)
 
   var session: String? {
     switch self {
-    case .watch(let session), .attach(let session), .type(let session), .fit(let session, _), .say(let session, _):
+    case .watch(let session), .attach(let session), .type(let session), .fit(let session, _), .say(let session, _),
+      .claudeRequests(let session, _), .answerClaude(let session):
       session
-    case .chat, .serveNamedFiles, .printSnapshot, .serveFiles, .saveImage, .runKage: nil
+    case .chat, .serveNamedFiles, .printSnapshot, .serveFiles, .saveImage, .runKage, .startClaude: nil
     }
   }
 }
@@ -104,7 +110,8 @@ nonisolated enum DeviceGatePolicy {
     {
       return .failure(.otherPullRequest)
     }
-    return plan(for: request, snapshot).map { .success($0) } ?? .failure(.unknownTarget)
+    let refusal: DeviceGateRefusal = request.action == .startClaude ? .unknownFolder : .unknownTarget
+    return plan(for: request, snapshot).map { .success($0) } ?? .failure(refusal)
   }
 
   private static func plan(for request: DeviceGateRequest, _ snapshot: DeviceGateSnapshot) -> DeviceGatePlan? {
@@ -112,9 +119,14 @@ nonisolated enum DeviceGatePolicy {
     case .snapshot: .printSnapshot
     case .files: .serveFiles
     case .image(let format): .saveImage(format)
-    case .watch, .attach, .type, .fit, .say: sessionPlan(request, snapshot)
-    case .chat(let session, let lastRow):
+    case .watch, .attach, .type, .fit, .say, .requests, .answer: sessionPlan(request, snapshot)
+    case .chat(let session, let lastRow, reportsStart: false):
       snapshot.claude(in: session).map { .chat(session: session, processID: $0.processID, lastRow: lastRow) }
+    case .chat(let session, let lastRow, reportsStart: true):
+      snapshot.hasSession(session)
+        ? .chat(
+          session: session, processID: snapshot.claude(in: session)?.processID, lastRow: lastRow, reportsStart: true)
+        : nil
     case .named(let session):
       snapshot.claude(in: session).map { .serveNamedFiles(session: session, processID: $0.processID) }
     case .startTab(let worktreeID, let tabID): tab("start", worktreeID, tabID, snapshot)
@@ -122,8 +134,18 @@ nonisolated enum DeviceGatePolicy {
     case .newTab(let worktreeID, let tabID, let kind): newTab(worktreeID, tabID, kind, snapshot)
     case .readNotifications(let worktreeID, let id): readNotifications(worktreeID, id, snapshot)
     case .pullRequest(let worktreeID, let number, let action): pullRequest(worktreeID, number, action, snapshot)
+    case .startClaude(let worktreeID, let tabID, let accountID): startClaude(worktreeID, tabID, accountID, snapshot)
     case .push, .forgetThisDevice: nil
     }
+  }
+
+  private static func startClaude(
+    _ worktreeID: String, _ tabID: UUID, _ accountID: String, _ snapshot: DeviceGateSnapshot
+  ) -> DeviceGatePlan? {
+    guard snapshot.worktree(worktreeID)?.newTabClaudeAccountID != nil,
+      snapshot.claudeAccounts?.contains(where: { $0.id == accountID }) == true
+    else { return nil }
+    return .startClaude(worktreeID: worktreeID, tabID: tabID, accountID: accountID)
   }
 
   private static func sessionPlan(_ request: DeviceGateRequest, _ snapshot: DeviceGateSnapshot) -> DeviceGatePlan? {
@@ -135,6 +157,9 @@ nonisolated enum DeviceGatePolicy {
       case .fit(let session, let rows, let columns):
         .fit(session: session, DeviceTerminalSize(rows: rows, columns: columns))
       case .say(let session): .say(session: session, processID: snapshot.claude(in: session)?.processID)
+      case .requests(let session):
+        .claudeRequests(session: session, processID: snapshot.claude(in: session)?.processID)
+      case .answer(let session): .answerClaude(session: session)
       default: nil
       }
     return plan?.session.map(snapshot.hasSession) == true ? plan : nil

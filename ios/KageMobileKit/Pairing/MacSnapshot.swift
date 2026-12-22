@@ -13,6 +13,8 @@ public struct MacSnapshot: Decodable, Equatable, Sendable {
     public var branch: String?
     public var tabs: [Tab] = []
     public var path: String?
+    /// The account of a Claude in a new tab there. Nil from a Kage that can't start one for a device.
+    var newTabClaudeAccountID: String?
     var news = News()
   }
 
@@ -63,6 +65,7 @@ extension MacSnapshot.Worktree: Decodable {
     case branch
     case tabs
     case path
+    case newTabClaudeAccountID
   }
 
   public init(from decoder: any Decoder) throws {
@@ -72,6 +75,7 @@ extension MacSnapshot.Worktree: Decodable {
       branch: try values.decodeIfPresent(String.self, forKey: .branch),
       tabs: try values.decodeIfPresent([MacSnapshot.Tab].self, forKey: .tabs) ?? [],
       path: try values.decodeIfPresent(String.self, forKey: .path))
+    newTabClaudeAccountID = try values.decodeIfPresent(String.self, forKey: .newTabClaudeAccountID)
     news = try MacSnapshot.News(from: decoder)
   }
 }

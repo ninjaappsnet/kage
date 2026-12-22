@@ -30,6 +30,8 @@ struct SentMessage: Equatable, Identifiable, Sendable {
   var id: UUID
   var tab: ProjectsFeature.OpenTab
   var conversation: String
+  /// The file it was written over.
+  var over: FilesFeature.NamedFile?
   var text: String
   /// Where the conversation ended when the message was written: only rows from there on can be it.
   var after: Int64
@@ -63,9 +65,9 @@ struct ChatSendState: Equatable {
 
 @CasePathable
 public enum ChatSendAction: Equatable, Sendable {
-  case sendTapped(ProjectsFeature.OpenTab)
+  case sendTapped(ProjectsFeature.OpenTab, over: FilesFeature.NamedFile? = nil)
   /// The message takes the place of the one that may have arrived or stands in the prompt.
-  case sendAgainTapped(UUID)
+  case sendAgainTapped(UUID, over: FilesFeature.NamedFile? = nil)
   case removeTapped(UUID)
   case patienceOver(UUID)
 }

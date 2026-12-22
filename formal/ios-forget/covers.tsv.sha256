@@ -4,7 +4,7 @@ ios/KageMobileKit/Push/PushFeature.swift	^    case \.forgetFinished\(let mac, \.
 ios/KageMobileKit/Push/PushFeature.swift	^    case \.forgetConfirmed\(let mac\):	1da54025e696141cf57989a154b23e01ad911298b862cad9482cbda6b693dafe
 ios/KageMobileKit/Push/PushFeature.swift	^  private func forgetAnswered\(	c7ea9d166208c9902422d61b8642c7de0a0bb0c05dbddbcee436677445e9ea18
 ios/KageMobileKit/Push/PushFeature.swift	^  private func tell\(	8345e102cf699688c9d15c27764fc5f3ae408ffb10e54e69689b83efbc245dd8
-ios/KageMobileKit/Push/ForgetMac.swift	^import 	3581c373c88d167a2f6ab59d548ce4191319f0cb662ee725bd668e07c41745c3
+ios/KageMobileKit/Push/ForgetMac.swift	^import 	004f97641ee569e3d38076db28951f70fcb15e3f8c466277e34e734e27659c4f
 ios/KageMobileKit/Projects/ProjectsFeature.swift	^      case \.alert\(\.presented\(\.forgetConfirmed\(let id\)\)\):	9b8784a7da58803d0783cd17053dafd12c401c8fe36337d2341cbf0876cad140
 ios/KageMobileKit/Projects/ProjectsFeature.swift	^      case \.forgetTold\(let id\):	531ca139013c86053b51bcaf7b50d41d345122d41f8e9d102d9930df975ede6a
 supacode/DeviceGate/DeviceForget.swift	^import 	e3f566f7e231415e542d9bdac29eb8c5bb2f82511e22424ca3dc83bbc8b7c232

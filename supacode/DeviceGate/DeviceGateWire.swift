@@ -54,9 +54,11 @@ nonisolated extension DeviceGateRequest {
   private var arguments: [String] {
     switch self {
     case .snapshot, .files: []
-    case .watch(let session), .named(let session), .attach(let session), .type(let session), .say(let session):
+    case .watch(let session), .named(let session), .attach(let session), .type(let session), .say(let session),
+      .requests(let session), .answer(let session):
       [session]
-    case .chat(let session, let lastRow): [session] + (lastRow?.arguments ?? [])
+    case .chat(let session, let lastRow, let reportsStart):
+      [session] + (lastRow?.arguments ?? []) + (reportsStart ? [DeviceGateRequest.startWord] : [])
     case .fit(let session, let rows, let columns): [session, String(rows), String(columns)]
     case .image(let format): [format.rawValue]
     case .startTab(let worktreeID, let tabID), .closeTab(let worktreeID, let tabID): [worktreeID, tabID.uuidString]
@@ -69,6 +71,7 @@ nonisolated extension DeviceGateRequest {
     case .readNotifications(let worktreeID, let notificationID):
       [worktreeID] + (notificationID.map { [$0.uuidString] } ?? [])
     case .pullRequest(let worktreeID, let number, let action): [worktreeID, String(number), action.rawValue]
+    case .startClaude(let worktreeID, let tabID, let accountID): [worktreeID, tabID.uuidString, accountID]
     case .push(.register(let address)): address.arguments
     case .push(.turnOff), .forgetThisDevice: []
     }

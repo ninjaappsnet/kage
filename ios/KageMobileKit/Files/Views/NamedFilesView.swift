@@ -1,0 +1,126 @@
+import ComposableArchitecture
+import SwiftUI
+
+/// What a message of Claude names, open over its chat, with the chat's message box under it.
+struct NamedFilesView: View {
+  let files: StoreOf<FilesFeature>
+  let mac: StoreOf<MacConnectionFeature>
+  @Bindable var projects: StoreOf<ProjectsFeature>
+  let tab: ProjectsFeature.OpenTab
+  @Environment(\.dismiss) private var dismiss
+
+  var body: some View {
+    VStack(spacing: 0) {
+      FilesView(store: files)
+      if let file = files.namedFile, projects.state.hasMessageBox(in: tab) {
+        let content = OverFileContent(projects.state, over: file)
+        OverFileNews(content: content, actions: actions(over: file), onShowChat: { dismiss() })
+        ChatSendBar(
+          notice: nil, draft: draft, canSend: content.canSend,
+          onSend: { projects.send(.chatSend(.sendTapped(tab, over: file))) }, onOpenTerminal: openTerminal,
+          path: files.openPath)
+      }
+    }
+    .presentationSizing(.page)
+    .presentationBackground(.background)
+    .alert($projects.scope(state: \.alertOverNews, action: \.alert))
+  }
+
+  private var draft: Binding<String> {
+    Binding(get: { projects.drafts[tab] ?? "" }, set: { projects.send(.draftChanged(tab, $0)) })
+  }
+
+  private func actions(over file: FilesFeature.NamedFile) -> SentMessageActions {
+    SentMessageActions(
+      sendAgain: { projects.send(.chatSend(.sendAgainTapped($0, over: file))) },
+      remove: { projects.send(.chatSend(.removeTapped($0))) }, openTerminal: openTerminal)
+  }
+
+  private func openTerminal() { mac.send(.faceChosen(.terminal)) }
+}
+
+/// What the chat under a file would show: that Claude asks, why nothing can be sent, and the messages on their way.
+private struct OverFileNews: View {
+  /// What is longer scrolls, so that the file keeps its room.
+  private static let tallest = 140.0
+
+  let content: OverFileContent
+  let actions: SentMessageActions
+  let onShowChat: () -> Void
+
+  var body: some View {
+    VStack(spacing: 0) {
+      if !content.isQuiet {
+        ScrollView { lines }
+          .scrollBounceBehavior(.basedOnSize)
+          .frame(maxHeight: Self.tallest)
+          .fixedSize(horizontal: false, vertical: true)
+          .background(.bar)
+          .overlay(alignment: .top) { Divider() }
+      }
+    }
+    .onChange(of: content.isSent) { _, isSent in
+      if isSent { AccessibilityNotification.Announcement("Sent").post() }
+    }
+  }
+
+  private var lines: some View {
+    VStack(alignment: .leading, spacing: 10) {
+      if let news = content.news { row(news) }
+      if let notice = content.notice { ChatSendNotice(notice: notice, onOpenTerminal: actions.openTerminal) }
+      ForEach(content.messages) { message in
+        VStack(alignment: .leading, spacing: 4) {
+          Text(DeviceSayText(message.text).words)
+            .font(.subheadline)
+            .lineLimit(1)
+          SentMessageStatus(message: message, mayGoAgain: content.canSend, actions: actions)
+        }
+      }
+      if content.isSent { note("Sent", systemImage: "checkmark") }
+      if let obstacle = content.pathObstacle { note(obstacle, systemImage: "info.circle") }
+    }
+    .chatWidth()
+    .padding(.vertical, 10)
+  }
+
+  private func note(_ text: String, systemImage: String) -> some View {
+    Label(text, systemImage: systemImage)
+      .font(.footnote)
+      .foregroundStyle(.secondary)
+      .fixedSize(horizontal: false, vertical: true)
+  }
+
+  private func row(_ news: OverFileContent.News) -> some View {
+    ViewThatFits(in: .horizontal) {
+      HStack(spacing: 12) {
+        text(news).lineLimit(1)
+        Spacer(minLength: 0)
+        button(news)
+      }
+      VStack(alignment: .leading, spacing: 8) {
+        text(news).fixedSize(horizontal: false, vertical: true)
+        button(news)
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+    }
+  }
+
+  private func text(_ news: OverFileContent.News) -> some View {
+    Text(news.text)
+      .font(.subheadline)
+  }
+
+  @ViewBuilder private func button(_ news: OverFileContent.News) -> some View {
+    switch news {
+    case .status:
+      OpenTerminalButton(action: actions.openTerminal)
+        .buttonStyle(.bordered)
+        .controlSize(.small)
+    case .asks, .otherConversation:
+      Button("Show Chat", action: onShowChat)
+        .buttonStyle(.bordered)
+        .controlSize(.small)
+        .help("Close the file and go back to the chat")
+    }
+  }
+}

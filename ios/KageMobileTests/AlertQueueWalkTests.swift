@@ -7,10 +7,12 @@ import Testing
 @MainActor
 @Suite(.serialized, .onMainSerialExecutor)
 struct AlertQueueWalkTests {
-  @Test(.timeLimit(.minutes(20)))
-  func inNoOrderOfAsksFailuresAnswersAndTakeBacksIsAnAlertLostOrShownOverAnotherOrHeldBackForGood() async throws {
+  @Test(.timeLimit(.minutes(20)), arguments: ExploredAlerts.News.allCases)
+  func inNoOrderOfAsksFailuresAnswersAndTakeBacksIsAnAlertLostOrShownOverAnotherOrHeldBackForGood(
+    _ news: ExploredAlerts.News
+  ) async throws {
     _ = try TypingPhone()
-    let walk = EventWalk { ExploredAlerts() }
+    let walk = EventWalk { ExploredAlerts(news) }
     try await walk.explore()
     #expect(walk.worlds.count >= 100)
     #expect(walk.steps >= 500)
@@ -105,7 +107,15 @@ final class ExploredAlerts: WalkedPhone {
     case leave
   }
 
+  /// What covers the projects and shows their alerts.
+  enum News: CaseIterable {
+    case unread
+    case namedFile
+    case projectFiles
+  }
+
   private let phone: TypingPhone
+  private let news: News
   private var isActive = false
   private var shown: AlertKind?
   private var waiting: [AlertKind] = []
@@ -118,7 +128,8 @@ final class ExploredAlerts: WalkedPhone {
   private var lastEvent: Event?
   private var titleBefore: String?
 
-  init() {
+  init(_ news: News) {
+    self.news = news
     guard let phone = try? TypingPhone() else { preconditionFailure("The list of Macs couldn't be made.") }
     self.phone = phone
   }
@@ -140,7 +151,7 @@ final class ExploredAlerts: WalkedPhone {
     var events: [Event] = []
     if isGapOpen { events.append(.gapElapses) }
     guard isOnScreen else { return events }
-    if count < 3 {
+    if count < (news == .unread ? 3 : 2) {
       if !has(.forgetQuestion) { events.append(.askForget) }
       if !has(.newTabFailure) { events.append(.failNewTab) }
       if !has(.forgetFailure) { events.append(.failForget) }
@@ -154,13 +165,20 @@ final class ExploredAlerts: WalkedPhone {
     return events
   }
 
+  private func comeBack() async {
+    await phone.arrive()
+    if news == .namedFile {
+      await phone.refresh(studio: studio)
+      await phone.send(.projects(.tabOpened(chat)))
+    }
+    (isActive, isOnScreen) = (true, true)
+  }
+
   func take(_ event: Event) async -> String? {
     lastEvent = event
     wasGapOpen = [.newsOpens, .newsCloses].contains(event) && isGapOpen
     switch event {
-    case .comeBack:
-      await phone.arrive()
-      (isActive, isOnScreen) = (true, true)
+    case .comeBack: await comeBack()
     case .askForget:
       await phone.send(.projects(.forgetTapped(phone.studio.id)))
       offer(.forgetQuestion)
@@ -174,10 +192,10 @@ final class ExploredAlerts: WalkedPhone {
       await phone.send(.projects(.forgetFinished(phone.studio.id, .failure(Refused()))))
       offer(.forgetFailure)
     case .tabLeaves:
-      await phone.refresh(studio: MacSnapshot.studio().removing(tab: MacSnapshot.firstTab))
+      await phone.refresh(studio: studio.removing(tab: MacSnapshot.firstTab))
       hasTab = false
     case .tabReturns:
-      await phone.refresh(studio: MacSnapshot.studio())
+      await phone.refresh(studio: studio)
       hasTab = true
     case .confirmClose:
       await phone.confirmClose(phone.firstTab)
@@ -200,7 +218,7 @@ final class ExploredAlerts: WalkedPhone {
       present()
     case .newsOpens, .newsCloses:
       isNewsShown = event == .newsOpens
-      await phone.send(.projects(.unread(.shownChanged(isNewsShown))))
+      await show(isNewsShown)
       if let moved = shown { waiting.insert(moved, at: 0) }
       shown = nil
       (isGapOpen, isGapLong) = (true, true)
@@ -210,6 +228,29 @@ final class ExploredAlerts: WalkedPhone {
       takeBackCloseQuestion()
     }
     return brokenPromise
+  }
+
+  private var studio: MacSnapshot {
+    news == .namedFile ? .withClaude(in: [MacSnapshot.secondTab]) : .studio()
+  }
+
+  private var chat: ProjectsFeature.OpenTab {
+    ProjectsFeature.OpenTab(mac: phone.studio.id, tab: MacSnapshot.secondTab)
+  }
+
+  private func show(_ isShown: Bool) async {
+    switch news {
+    case .unread: await phone.send(.projects(.unread(.shownChanged(isShown))))
+    case .namedFile where isShown:
+      var file = FilesFeature.NamedFile.scripted("/tmp/out", on: phone.studio.id)
+      file.tab = chat
+      await phone.send(.projects(.namedFileTapped(file)))
+    case .namedFile: await phone.send(.projects(.named(.dismiss)))
+    case .projectFiles where isShown:
+      let worktree = FilesFeature.Worktree(mac: phone.studio.id, name: "main", path: "/app")
+      await phone.send(.projects(.filesTapped(worktree)))
+    case .projectFiles: await phone.send(.projects(.files(.dismiss)))
+    }
   }
 
   private func offer(_ kind: AlertKind) {

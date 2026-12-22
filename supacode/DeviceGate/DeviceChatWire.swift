@@ -63,6 +63,8 @@ nonisolated enum DeviceChatFrame: Codable, Equatable, Sendable {
   case details(DeviceChatDetails)
   case unreadable
   case ended
+  /// Only for a device that asks with `starting`: no Claude there can take a message yet.
+  case starting(DeviceClaudeStart)
 }
 
 nonisolated enum DeviceChatAsk: Codable, Equatable, Sendable {

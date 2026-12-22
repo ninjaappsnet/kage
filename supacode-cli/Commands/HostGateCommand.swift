@@ -181,12 +181,12 @@ nonisolated struct DeviceGate {
   private static func terminalRefusal(_ action: DeviceGateAction, isTerminal: Bool) -> DeviceGateRefusal? {
     switch action {
     case .attach: isTerminal ? nil : .needsTerminal
-    case .type, .say: isTerminal ? .malformed : nil
+    case .type, .say, .requests, .answer: isTerminal ? .malformed : nil
     default: nil
     }
   }
 
-  private func unavailable(_ refusal: DeviceGateRefusal, _ log: DeviceGateLog, _ action: String) throws -> Int32 {
+  func unavailable(_ refusal: DeviceGateRefusal, _ log: DeviceGateLog, _ action: String) throws -> Int32 {
     try log.refused(refusal.rawValue, action: action)
     return fail(refusal.message, Exit.unavailable)
   }
@@ -201,7 +201,10 @@ nonisolated struct DeviceGate {
         socketPath: sessionPath(session), input: STDIN_FILENO, output: STDOUT_FILENO)
       watch.run()
       return 0
-    case .chat(let session, let processID, let lastRow): return try chat(session, processID, lastRow, log: log)
+    case .chat(let session, let processID, let lastRow, reportsStart: false):
+      return try chat(session, processID, lastRow, log: log)
+    case .chat(let session, let processID, let lastRow, reportsStart: true):
+      return try chatOfAStart(session, processID, lastRow, kage, log)
     case .serveNamedFiles(let session, let processID): return try serveNamedFiles(session, processID, log: log)
     case .serveFiles: return try serveFiles(json: kage.snapshot, log: log)
     case .attach(let session): return try attach(session)
@@ -215,10 +218,14 @@ nonisolated struct DeviceGate {
       try fit.run()
       return 0
     case .say(let session, let processID): return try say(session, processID)
+    case .claudeRequests(let session, let processID): return try listClaudeRequests(session, processID, kage, log)
+    case .answerClaude(let session): return try answerClaude(session, kage, log)
     case .saveImage(let format):
       print(try DeviceImageInbox().save(format, from: .standardInput))
       return 0
     case .runKage(let arguments): return try runKage(arguments, socket: kage.socket)
+    case .startClaude(let worktreeID, let tabID, let accountID):
+      return try startClaude(worktreeID, tabID, accountID, kage, log)
     }
   }
 
@@ -272,6 +279,29 @@ nonisolated struct DeviceGate {
     case .left, .ended: return 0
     case .malformed: throw DeviceGateRefusal.malformed
     }
+  }
+
+  private func listClaudeRequests(
+    _ session: String, _ processID: pid_t?, _ kage: RunningKage, _ log: DeviceGateLog
+  ) throws -> Int32 {
+    do {
+      try claudeRequests(session, processID: processID, kage: kage).serveList()
+      return 0
+    } catch DeviceGateRefusal.kageNotRunning {
+      return try unavailable(.kageNotRunning, log, DeviceGateAction.requests.rawValue)
+    }
+  }
+
+  private func answerClaude(_ session: String, _ kage: RunningKage, _ log: DeviceGateLog) throws -> Int32 {
+    let reply = try claudeRequests(session, processID: nil, kage: kage).takeAnswer()
+    if reply != .sent { try log.refused(reply.rawValue, action: DeviceGateAction.answer.rawValue) }
+    return 0
+  }
+
+  private func claudeRequests(_ session: String, processID: pid_t?, kage: RunningKage) -> HostGateClaudeRequests {
+    HostGateClaudeRequests(
+      session: session, kage: { ClaudeRequestSocket.ask($0, at: kage.socket, $1, timeoutSeconds: 5) },
+      claude: ClaudeStateWatch { claude(in: session, reported: processID) })
   }
 
   func claude(in session: String, reported processID: pid_t?) -> ClaudeProcess? {
@@ -331,7 +361,7 @@ nonisolated struct DeviceGate {
     return cli.deletingLastPathComponent().deletingLastPathComponent().appending(path: path).path(percentEncoded: false)
   }
 
-  private func sessionPath(_ session: String) -> String { sessionFolder + "/" + session }
+  func sessionPath(_ session: String) -> String { sessionFolder + "/" + session }
 
   private var sessionFolder: String {
     if let folder = environment["ZMX_DIR"], !folder.isEmpty { return folder }
@@ -346,14 +376,14 @@ nonisolated struct DeviceGate {
     return folder
   }
 
-  private func refuse(_ refusal: DeviceGateRefusal, _ log: DeviceGateLog, _ action: String? = nil) throws -> Int32 {
+  func refuse(_ refusal: DeviceGateRefusal, _ log: DeviceGateLog, _ action: String? = nil) throws -> Int32 {
     try log.refused(refusal.rawValue, action: action)
     return refuse(refusal)
   }
 
   private func refuse(_ refusal: DeviceGateRefusal) -> Int32 { fail(refusal.message, Exit.refused) }
 
-  private func fail(_ message: String, _ status: Int32) -> Int32 {
+  func fail(_ message: String, _ status: Int32) -> Int32 {
     try? FileHandle.standardError.write(contentsOf: Data((message + "\n").utf8))
     return status
   }

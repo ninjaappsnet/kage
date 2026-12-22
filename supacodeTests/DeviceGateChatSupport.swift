@@ -39,10 +39,11 @@ struct FakeClaude {
 
   func end() { kill(pid, SIGTERM) }
 
-  func isIn(_ sessionID: String, startedAt: Date = .now) throws {
-    let json: [String: Any] = [
+  func isIn(_ sessionID: String, startedAt: Date = .now, status: String? = nil) throws {
+    var json: [String: Any] = [
       "pid": Int(pid), "sessionId": sessionID, "startedAt": startedAt.timeIntervalSince1970 * 1000,
     ]
+    json["status"] = status
     try JSONSerialization.data(withJSONObject: json)
       .write(to: folder.appending(path: "sessions/\(pid).json"), options: .atomic)
   }
@@ -107,7 +108,7 @@ nonisolated extension DeviceChatFrame {
   var page: DeviceChatPage? {
     switch self {
     case .opened(let page), .added(let page), .older(let page): page
-    case .details, .unreadable, .ended: nil
+    case .details, .unreadable, .ended, .starting: nil
     }
   }
 }

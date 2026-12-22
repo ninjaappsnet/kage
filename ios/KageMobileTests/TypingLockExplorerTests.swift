@@ -10,9 +10,9 @@ struct TypingLockExplorerTests {
   @Test(.timeLimit(.minutes(30)))
   func everyOrderOfEventsWithTwoSessionsOnOneMacKeepsTypingsPromises() async throws {
     let (walk, seen) = try await explore(.oneMac)
-    #expect(walk.worlds.count >= 880)
-    #expect(walk.steps >= 36_000)
-    #expect(walk.lateActions >= 15_000)
+    #expect(walk.worlds.count >= 1_900)
+    #expect(walk.steps >= 130_000)
+    #expect(walk.lateActions >= 35_000)
     #expect(seen.isReadyAgainAfterLockTyping, "no order locks by hand and types again with a Face ID of its own")
     let missing = Set(TypingWorld.Landmark.allCases).subtracting(walk.worlds.flatMap(\.landmarks))
     #expect(missing == [.connectsElsewhere, .waitsForAnotherMac, .restsWhileAnotherMacIsTypedInto])
@@ -26,7 +26,9 @@ struct TypingLockExplorerTests {
     #expect(walk.lateActions >= 58_000)
     let missing = Set(TypingWorld.Landmark.allCases).subtracting(walk.worlds.flatMap(\.landmarks))
     #expect(
-      missing == [.coveredWhileReady, .photoWhileCovered, .fitWaits, .stoppedByItsKey, .twoActionsRun])
+      missing == [
+        .coveredWhileReady, .photoWhileCovered, .fitWaits, .aMessageWithoutATapWaits, .stoppedByItsKey, .twoActionsRun,
+      ])
   }
 
   private func explore(
@@ -54,6 +56,7 @@ struct TypingWorld: Hashable {
     case restsWhileAnotherMacIsTypedInto
     case asksAgainForAnAction
     case fitWaits
+    case aMessageWithoutATapWaits
     case twoActionsRun
     case overdue
     case lockedWhileClosing
@@ -97,6 +100,7 @@ struct TypingWorld: Hashable {
   var waitsToClose: TypingPhone.Shown?
   var runsClosing: [TypingPhone.Shown?]
   var hasAskedForAction: Bool
+  var waitsWithoutATap: Bool
 
   var landmarks: [Landmark] {
     let isOpen = attach?.stage == .open
@@ -110,6 +114,7 @@ struct TypingWorld: Hashable {
       (.rests, shown == .mini ? miniRests : shown != .list && studioRests),
       (.restsWhileAnotherMacIsTypedInto, isOpen && (shown == .mini ? studioRests : miniRests)),
       (.asksAgainForAnAction, lock == .asking && hasAskedForAction), (.fitWaits, waitsToFit != nil),
+      (.aMessageWithoutATapWaits, waitsWithoutATap),
       (.twoActionsRun, runs == 2),
       (.overdue, isOverdue), (.lockedWhileClosing, lock == .locked && isClosing),
       (.unlockedWhileTheLastConnectionCloses, lock == .open && isClosing),
@@ -171,6 +176,8 @@ final class ExploredTyping: WalkedPhone {
     case answer(Bool)
     case act(onMini: Bool)
     case fit
+    /// A message goes out without a tap, for one of this turn of typing or of an earlier one.
+    case sendWithoutATap(isOfThisTurn: Bool)
     case connectionOpens
     case connectionFails
     case signatureRefused
@@ -198,6 +205,7 @@ final class ExploredTyping: WalkedPhone {
     var closes: TypingPhone.Shown?
     var fits: TypingPhone.Shown?
     var hasAsked = false
+    var isWithoutATap = false
   }
 
   private static let photo = ChosenImage { Data([0xFF, 0xD8, 0xFF]) }
@@ -254,7 +262,8 @@ final class ExploredTyping: WalkedPhone {
       runs: running.count, isOverdue: isOverdue,
       studioRests: resting.contains(phone.studio.id), miniRests: resting.contains(phone.mini.id),
       waitsToFit: waiting?.fits, waitsToClose: waiting?.closes.flatMap(shownHere),
-      runsClosing: running.map { $0.closes.flatMap(shownHere) }, hasAskedForAction: waiting?.hasAsked == true)
+      runsClosing: running.map { $0.closes.flatMap(shownHere) }, hasAskedForAction: waiting?.hasAsked == true,
+      waitsWithoutATap: waiting?.isWithoutATap == true)
   }
 
   var events: [Event] {
@@ -268,7 +277,7 @@ final class ExploredTyping: WalkedPhone {
   private func isExplored(_ event: Event) -> Bool {
     switch (scope, event) {
     case (.oneMac, .show(.mini)), (.oneMac, .act(onMini: true)): false
-    case (.twoMacs, .show(.second)), (.twoMacs, .cover), (.twoMacs, .fit): false
+    case (.twoMacs, .show(.second)), (.twoMacs, .cover), (.twoMacs, .fit), (.twoMacs, .sendWithoutATap): false
     case (.twoMacs, .typeFromBeforeTheLock), (.twoMacs, .touch), (.twoMacs, .holdOn): false
     case (.twoMacs, .sendPhotoOfAnotherSession), (.twoMacs, .glanceAway), (.twoMacs, .viewKeyFails): false
     default: true
@@ -305,7 +314,9 @@ final class ExploredTyping: WalkedPhone {
     case .asking: events += [.answer(true), .answer(false), .lock]
     case .open: events += [.touch, .lock, .idle] + (isOverdue ? [] : [.suspend])
     }
+    events.append(.sendWithoutATap(isOfThisTurn: false))
     let pending = waiting ?? running.first
+    if pending == nil { events.append(.sendWithoutATap(isOfThisTurn: true)) }
     let addsToTheOneThatRuns = scope == .oneMac && running.count == 1 && resting.contains(phone.studio.id)
     events += [true, false].filter { pending == nil || pending?.isOnMini != $0 || addsToTheOneThatRuns }
       .map(Event.act)
@@ -334,7 +345,7 @@ final class ExploredTyping: WalkedPhone {
     switch event {
     case .leave, .comeBack, .glanceAway, .openApp, .appAnswer: await takeScene(event)
     case .show, .screen, .viewDrops, .viewReturns, .viewStops, .viewKeyFails: await takeView(event)
-    case .typeTapped, .lock, .touch, .answer, .act, .fit, .idle, .suspend: await takeLock(event)
+    case .typeTapped, .lock, .touch, .answer, .act, .fit, .sendWithoutATap, .idle, .suspend: await takeLock(event)
     case .cover, .uncover:
       isCovered = event == .cover
       await phone.type(.coverChanged(isCovered))
@@ -448,6 +459,7 @@ final class ExploredTyping: WalkedPhone {
       locksIfOverdue()
       await phone.type(.used)
     case .fit: await fit()
+    case .sendWithoutATap(let isOfThisTurn): await sendWithoutATap(isOfThisTurn: isOfThisTurn)
     case .answer(let isGiven):
       if isGiven {
         (lock, isOverdue, hasOwnPass) = (.open, false, true)
@@ -496,6 +508,18 @@ final class ExploredTyping: WalkedPhone {
     begins(action, on: shownMac)
     guard let tab = phone.tab(shown) else { return }
     await phone.tap(.fitTapped(tab, TerminalSize(rows: 24, columns: 48)))
+  }
+
+  /// It is no use of the app, and neither asks for a Face ID nor wakes a Mac that typing rests on.
+  private func sendWithoutATap(isOfThisTurn: Bool) async {
+    let action = Pending(id: UUID(), isOnMini: false, isWithoutATap: true)
+    let turn = phone.typingState.turn - (isOfThisTurn ? 0 : 1)
+    let studio = phone.studio.id
+    let mayGo = lock == .open && !isOverdue && isOfThisTurn && !resting.contains(studio) && waiting == nil
+    locksIfOverdue()
+    if mayGo, views[studio]?.isStopped != true { waiting = action } else { answered.append(action.id) }
+    startsIfConnected()
+    await phone.type(.run(TypingAction(id: action.id, mac: studio, request: .say(session: "supa-new"), turn: turn)))
   }
 
   private func begins(_ action: Pending, on mac: PairedMac) {
@@ -653,7 +677,7 @@ final class ExploredTyping: WalkedPhone {
   }
 
   private func signsNoMore() {
-    guard !isOverdue, let action = waiting, !action.hasAsked else { return locks() }
+    guard !isOverdue, let action = waiting, !action.hasAsked, !action.isWithoutATap else { return locks() }
     waiting = nil
     locks()
     waiting = action
@@ -722,7 +746,7 @@ final class ExploredTyping: WalkedPhone {
     let answers = phone.answered.map(\.action)
     guard answers == answered else { return "answered \(answers.count) actions, not \(answered.count)" }
     let pending = phone.state.projects.tabs.pending.count
-    let expected = (waiting == nil ? 0 : 1) + running.count
+    let expected = ([waiting] + running).compactMap(\.self).filter { !$0.isWithoutATap }.count
     return pending == expected ? nil : "\(pending) tab actions are pending, not \(expected)"
   }
 
@@ -768,7 +792,7 @@ final class ExploredTyping: WalkedPhone {
     let state = phone.typingState
     let link = MacLink(
       run: { _ in throw KageSSHError.closed }, watch: { _ in AsyncThrowingStream { $0.finish() } },
-      chat: { _, _ in .none }, close: {}, closed: {}, files: { ScriptedFiles.none },
+      chat: { _, _, _ in .none }, close: {}, closed: {}, files: { ScriptedFiles.none },
       named: { _, _ in ScriptedFiles.none },
       type: { _ in throw KageSSHError.closed },
       say: { _, _ in throw KageSSHError.closed }, upload: { _, _ in throw KageSSHError.closed }, traffic: { 0 })

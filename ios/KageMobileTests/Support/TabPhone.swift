@@ -53,7 +53,7 @@ extension KageSSHOutput {
 }
 
 extension TypingPhone {
-  static let worktree = "/app"
+  nonisolated static let worktree = "/app"
 
   var firstTab: ProjectsFeature.OpenTab { ProjectsFeature.OpenTab(mac: studio.id, tab: MacSnapshot.firstTab) }
 
