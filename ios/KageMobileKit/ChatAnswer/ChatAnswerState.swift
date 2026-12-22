@@ -25,13 +25,18 @@ struct ChatAnswerState: Equatable {
     var request: ClaudeRequest
     var picks: [ClaudeChoice]
     var isLive = true
-    /// It has been on the screen for ``ChatAnswerPresenter/settling``.
+    /// The view of it that is on the screen with nothing over it.
+    private(set) var view: UUID?
+    /// It has been on the screen, with nothing over it, for ``ChatAnswerPresenter/settling``.
     var isSettled = false
 
     init(tab: ProjectsFeature.OpenTab, session: String, request: ClaudeRequest) {
       (self.tab, self.session, self.request) = (tab, session, request)
       picks = request.questions.map { _ in ClaudeChoice() }
     }
+
+    /// The settling time starts anew.
+    mutating func seen(in view: UUID?) { (self.view, isSettled) = (view, false) }
 
     var isAnswered: Bool {
       picks.count == request.questions.count && zip(picks, request.questions).allSatisfy { $0.fits($1) }
@@ -119,8 +124,10 @@ public enum ChatAnswerAction: Equatable, Sendable {
 
   case listed(Listed)
   case channelEnded(channel: Int, isFinal: Bool)
-  /// The card is on the screen.
-  case cardShown(UUID)
+  /// The card is on the screen with nothing over it, drawn by this view.
+  case cardShown(UUID, view: UUID)
+  /// Something covers the card, or this view of it is gone: it waits the settling time again.
+  case cardHidden(UUID, view: UUID)
   case cardSettled(UUID)
   case optionTapped(question: Int, label: String)
   case ownWordsChanged(question: Int, String)

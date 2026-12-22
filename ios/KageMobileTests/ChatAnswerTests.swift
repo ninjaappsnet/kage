@@ -42,6 +42,78 @@ struct ChatAnswerTests {
   }
 
   @Test
+  func aCardThatWasCoveredWaitsTheWhole700MillisecondsAgain() async throws {
+    let phone = try await ChatAnswerPhone.arrived()
+    await phone.list([Samples.request(1, Samples.colour)])
+    await phone.pick("Red")
+    await phone.show()
+    await phone.phone.waitForConnections(.milliseconds(600))
+    await phone.hide()
+    await phone.phone.waitForConnections(.seconds(2))
+    #expect(phone.card?.isSettled == false, "it settled while something covered it")
+    await phone.show()
+    await phone.phone.waitForConnections(.milliseconds(699))
+    await phone.tapSend()
+    #expect(phone.sent.isEmpty, "the time before it was covered still counts")
+    await phone.phone.waitForConnections(.milliseconds(1))
+    #expect(phone.card?.isSettled == true)
+    await phone.hide()
+    await phone.tapSend()
+    #expect(phone.sent.isEmpty, "a card that settled before it was covered took a tap")
+    await phone.settle()
+    await phone.tapSend()
+    #expect(phone.sent.count == 1)
+  }
+
+  @Test
+  func aViewThatIsGoneIsNotHeardOnceAnotherOneShowsTheCard() async throws {
+    let phone = try await ChatAnswerPhone.arrived()
+    await phone.list([Samples.request(1, Samples.colour)])
+    await phone.pick("Red")
+    await phone.settle()
+    await phone.show(by: ChatAnswerPhone.laterView)
+    #expect(phone.card?.isSettled == false, "a new view of the card took a tap at once")
+    await phone.hide()
+    await phone.phone.waitForConnections(.milliseconds(700))
+    #expect(phone.card?.isSettled == true, "the word of the view that is gone keeps the card from settling")
+    await phone.hide(by: ChatAnswerPhone.laterView)
+    #expect(phone.card?.isSettled == false)
+    await phone.show()
+    await phone.phone.waitForConnections(.milliseconds(699))
+    await phone.tapSend()
+    #expect(phone.sent.isEmpty)
+    await phone.phone.waitForConnections(.milliseconds(1))
+    await phone.tapSend()
+    #expect(phone.sent.count == 1)
+  }
+
+  @Test
+  func coveringTheCardLeavesAnAnswerThatWentOutAsItWas() async throws {
+    let phone = try await ChatAnswerPhone.arrived()
+    await phone.list([Samples.request(1, Samples.colour)])
+    await phone.settle()
+    await phone.pick("Red")
+    await phone.tapSend()
+    await phone.hide()
+    #expect(phone.says == .sending)
+    await phone.answer(.failure(KageSSHError.closed))
+    #expect(phone.says == .unknown)
+    await phone.show()
+    await phone.hide()
+    #expect(phone.says == .unknown)
+    #expect(phone.card?.picks == [ClaudeChoice(labels: ["Red"])], "the choices of the answer changed")
+    let tap = try #require(phone.answers.taps.first?.id)
+    await phone.settle()
+    await phone.send(.sendAgainTapped(tap))
+    await phone.chat.acceptTyping()
+    await phone.reply(.sent)
+    await phone.hide()
+    await phone.settle()
+    #expect(phone.says == .sent)
+    #expect(phone.sent.count == 2 && phone.sent.allSatisfy { $0 == phone.sent[0] })
+  }
+
+  @Test
   func itGoesOutOnlyOnceEveryQuestionIsAnsweredAndCarriesExactlyThosePicks() async throws {
     let phone = try await ChatAnswerPhone.arrived()
     let request = Samples.request(1, Samples.colour, Samples.fruit)

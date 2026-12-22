@@ -54,9 +54,17 @@ struct ChatAnswerPhone {
 
   func send(_ action: ChatAnswerAction) async { await phone.send(.projects(.chatAnswer(action))) }
 
-  func show() async {
+  /// The views that draw the card, one after the other.
+  static let (view, laterView) = (UUID(), UUID())
+
+  func show(by view: UUID = view) async {
     guard let id = card?.request.id else { return }
-    await send(.cardShown(id))
+    await send(.cardShown(id, view: view))
+  }
+
+  func hide(by view: UUID = view) async {
+    guard let id = card?.request.id else { return }
+    await send(.cardHidden(id, view: view))
   }
 
   /// The card has been on the screen long enough to take a tap.

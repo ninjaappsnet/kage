@@ -16,6 +16,8 @@ ios/KageMobileKit/ChatAnswer/ChatAnswerState.swift	^struct ChatAnswerState	^}$
 ios/KageMobileKit/ChatAnswer/ChatAnswerPresenter.swift	^struct ChatAnswerPresenter	^}$
 ios/KageMobileKit/ChatAnswer/ChatAnswerPresenter.swift	^extension ChatAnswerState \{	^}$
 ios/KageMobileKit/ChatAnswer/ChatAnswerPresenter.swift	^extension ChatAnswerState.Tap	^}$
+ios/KageMobileKit/ChatAnswer/Views/ChatAnswerSlot.swift	^private struct ChatAnswerSight	^}$
+ios/KageMobileKit/Typing/Views/Presentations.swift	^enum Presentations \{	^}$
 ios/KageMobileKit/ChatAnswer/ChatAnswerWords.swift	^extension ChatAnswerState.Says	^}$
 ios/KageMobileKit/Connection/MacLinkLive.swift	^      requests: \{ session in	^      \}\)$
 ios/KageMobileKit/Typing/TypingLockFeature+Connection.swift	^  private static func carryOut	^  }$

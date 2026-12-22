@@ -29,8 +29,64 @@ struct ShownCard {
     return !button.accessibilityTraits.contains(.notEnabled)
   }
 
+  /// An option's button, which says what it draws: its label, then its description.
+  func option(_ label: String) async -> NSObject? {
+    await reader.finds { $0 == label || $0.hasPrefix(label + ", ") }
+  }
+
+  func isOptionEnabled(_ label: String) async -> Bool? {
+    guard let button = await option(label) else { return nil }
+    return !button.accessibilityTraits.contains(.notEnabled)
+  }
+
+  func pick(_ label: String) async throws {
+    let button = try #require(await option(label), "\(reader.labels)")
+    try #require(await app.window.becomes { !button.accessibilityTraits.contains(.notEnabled) }, "\(label) is off")
+    try #require(button.accessibilityActivate())
+  }
+
+  /// What VoiceOver reads is what the card draws: SwiftUI takes it from the drawn text, and nothing sets it apart.
   func shows(_ text: String) async -> Bool {
-    await app.window.becomes { (reader.labels + reader.hints).contains { $0.contains(text) } }
+    await app.window.becomes { reader.labels.contains { $0.contains(text) } }
+  }
+}
+
+/// What R2 names, from Unicode's own properties: every character that draws nothing by itself, and every direction
+/// character. A line break and a tab draw a break and a gap.
+enum DrawnNothing {
+  static let invisibleLetters: Set<UInt32> = [0x115F, 0x1160, 0x3164, 0xFFA0, 0x2800]
+
+  static func names(_ scalar: Unicode.Scalar) -> Bool {
+    let properties = scalar.properties
+    if scalar == "\n" || scalar == "\t" { return false }
+    if properties.isDefaultIgnorableCodePoint || properties.isBidiControl { return true }
+    if invisibleLetters.contains(scalar.value) { return true }
+    switch properties.generalCategory {
+    case .control, .format, .lineSeparator, .paragraphSeparator, .unassigned: return true
+    case .spaceSeparator: return scalar != " "
+    default: return false
+    }
+  }
+
+  static func code(_ scalar: Unicode.Scalar) -> String { "⟨U+" + String(format: "%04X", scalar.value) + "⟩" }
+
+  static func codes(_ text: String) -> String {
+    text.unicodeScalars.map { String(format: "%04X", $0.value) }.joined(separator: " ")
+  }
+
+  /// The text as UIKit draws it on the simulator.
+  static func drawing(_ text: String) -> Data {
+    let drawn = NSAttributedString(string: text, attributes: [.font: UIFont.preferredFont(forTextStyle: .body)])
+    let image = UIGraphicsImageRenderer(size: CGSize(width: 320, height: 60)).image { _ in drawn.draw(at: .zero) }
+    return image.pngData() ?? Data()
+  }
+
+  static func question(_ first: String, _ second: String) -> Data {
+    let question: [String: Any] = [
+      "question": "Which one?", "header": "One", "multiSelect": false,
+      "options": [["label": first, "description": "a"], ["label": second, "description": "b"]],
+    ]
+    return (try? JSONSerialization.data(withJSONObject: ["questions": [question]])) ?? Data()
   }
 }
 
@@ -43,12 +99,18 @@ struct ChatAnswerCardTests {
   func everyQuestionIsDrawnWithItsOptionsAndTheirDescriptionsAndAFieldForOwnWords() async throws {
     let card = try await ShownCard()
     try await card.list([Samples.request(1, Samples.colour, Samples.fruit)])
-    for text in [
+    let claudes = [
       "Which colour?", "Colour", "Red", "Like a post box", "Blue", "Like the sea", "Which fruit?", "Fruit", "Apple",
-      "Sour", "Pear", "Sweet", "Plum", "Both", "Choose one", "Choose any",
-    ] {
+      "Sour", "Pear", "Sweet", "Plum", "Both",
+    ]
+    for text in claudes + ["Choose one", "Choose any"] {
       #expect(await card.shows(text), "\(text) isn't drawn: \(card.reader.labels)")
     }
+    for option in ["Red, Like a post box", "Blue, Like the sea", "Apple, Sour", "Pear, Sweet", "Plum, Both"] {
+      #expect(card.reader.element(option) != nil, "\(option) isn't what its button draws: \(card.reader.labels)")
+    }
+    let hinted = card.reader.hints.filter { hint in claudes.contains(where: hint.contains) }
+    #expect(hinted.isEmpty, "Claude's words are read in a hint, which isn't drawn: \(hinted)")
     #expect(card.reader.all("Your own words").count == 2, "\(card.reader.labels)")
   }
 
@@ -64,29 +126,57 @@ struct ChatAnswerCardTests {
     try await card.list([Samples.request(1, tricky)])
     for text in [
       "Delete ⟨U+2066⟩the backup⟨U+2069⟩?", "Back⟨U+200B⟩up", "Keep⟨U+202E⟩eteleD", "Nothing⟨U+FEFF⟩ changes",
-      "👩‍👩‍👧 Ask the family", "Line⟨U+2028⟩break",
+      "👩⟨U+200D⟩👩⟨U+200D⟩👧 Ask the family", "Line⟨U+2028⟩break",
     ] {
       #expect(await card.shows(text), "\(text) isn't drawn: \(card.reader.labels)")
     }
-    #expect(!card.reader.labels.contains { $0.unicodeScalars.contains("\u{202E}") }, "\(card.reader.labels)")
+    let raw = card.reader.labels.filter { $0.unicodeScalars.contains(where: DrawnNothing.names) }
+    #expect(raw.isEmpty, "drawn raw: \(raw.map(DrawnNothing.codes))")
     #expect(ChatAnswerWords.plain("a\u{0007}b\tc\nd\u{00AD}e") == "a⟨U+0007⟩b\tc\nd⟨U+00AD⟩e")
   }
 
   @Test
-  func everyDefaultIgnorableScalarIsDrawnAsItsCode() {
-    var checked = 0
-    for value in UInt32(0)...0x10FFFF {
-      guard let scalar = Unicode.Scalar(value), scalar.properties.isDefaultIgnorableCodePoint else { continue }
-      let label = "Yes" + String(scalar)
-      let code = "⟨U+" + String(format: "%04X", value) + "⟩"
-      #expect(ChatAnswerWords.plain(label) == "Yes" + code, "U+\(String(format: "%04X", value)) is drawn invisibly")
-      checked += 1
+  func everyCharacterThatDrawsNothingIsDrawnAsItsCodeWhereverItStands() {
+    let named = (UInt32(0)...0x10FFFF).compactMap(Unicode.Scalar.init).filter(DrawnNothing.names)
+    #expect(named.count > 800_000)
+    var raw: [String] = []
+    for scalar in named {
+      let hidden = String(scalar)
+      for text in [
+        hidden, hidden + "Yes", "Yes" + hidden, "😀" + hidden, "😀" + hidden + "😀", hidden + hidden,
+        "\u{FE0F}" + hidden,
+      ] where ChatAnswerWords.plain(text).unicodeScalars.contains(where: DrawnNothing.names) {
+        raw.append(DrawnNothing.codes(text))
+      }
     }
-    #expect(checked > 200)
-    for hidden in ["\u{FE00}", "\u{FE0F}", "\u{E0101}", "\u{180B}", "\u{180F}"] {
-      #expect(ChatAnswerWords.plain("Yes" + hidden) != "Yes" + hidden)
+    #expect(raw.isEmpty, "\(raw.count) drawn raw, as in: \(raw.prefix(20))")
+    let wrong = named.filter { scalar in
+      let (hidden, code) = (String(scalar), DrawnNothing.code(scalar))
+      return ChatAnswerWords.plain("Yes" + hidden) != "Yes" + code
+        || ChatAnswerWords.plain("😀" + hidden + "😀") != "😀" + code + "😀"
     }
-    #expect(ChatAnswerWords.plain("❤\u{FE0F}") == "❤\u{FE0F}")
+    #expect(wrong.isEmpty, "\(wrong.count) not drawn as their code, as in: \(wrong.prefix(20).map(DrawnNothing.code))")
+    #expect(ChatAnswerWords.plain("Yes\u{FE0F}\u{FE0F}") == "Yes⟨U+FE0F⟩⟨U+FE0F⟩")
+    #expect(ChatAnswerWords.plain("❤\u{FE0F}") == "❤⟨U+FE0F⟩", "a selector is drawn as its code also after an emoji")
+    #expect(ChatAnswerWords.plain("😀\u{200D}😀") == "😀⟨U+200D⟩😀", "a joiner too, also between two emoji")
+  }
+
+  @Test(arguments: [
+    ("\u{2764}\u{FE0F}", "\u{2764}\u{FE0F}\u{FE0F}"), ("\u{2764}\u{FE0F}", "\u{2764}\u{FE0F}\u{FE0E}"),
+    ("\u{2764}\u{FE0F}", "\u{2764}\u{FE0E}"), ("\u{1F600}\u{1F600}", "\u{1F600}\u{200D}\u{1F600}"),
+    ("\u{1F600}", "\u{1F600}\u{1F600}"), ("Yes\u{FE0F}", "Yes\u{FE0F}\u{FE0F}"), ("\u{1F600}", "\u{1F600}\u{FE0F}"),
+  ])
+  func optionsThatLookAlikeAreDrawnApart(_ first: String, _ second: String) {
+    let (one, other) = (ChatAnswerWords.plain(first), ChatAnswerWords.plain(second))
+    let pair = "[\(DrawnNothing.codes(first))] and [\(DrawnNothing.codes(second))]"
+    #expect(DrawnNothing.drawing(one) != DrawnNothing.drawing(other), "\(pair) are drawn alike")
+    let isTaken = ClaudeQuestions(input: DrawnNothing.question(first, second)) != nil
+    #expect(!isTaken || one != other, "\(pair) are taken as two options that are drawn the same")
+  }
+
+  @Test
+  func optionsThatAreTheSameLettersAreNotTakenAsTwo() {
+    #expect(ClaudeQuestions(input: DrawnNothing.question("\u{00E9}", "e\u{0301}")) == nil)
   }
 
   @Test(.timeLimit(.minutes(1)))
@@ -94,7 +184,7 @@ struct ChatAnswerCardTests {
     let card = try await ShownCard()
     try await card.list([Samples.request(1, Samples.colour)])
     #expect(await card.isEnabled("Send to Claude") == false)
-    try await card.chat.tap("Red")
+    try await card.pick("Red")
     #expect(await card.shows("Claude will be told"), "\(card.reader.labels)")
     #expect(await card.shows("Which colour? Red"), "\(card.reader.labels)")
     #expect(await card.isEnabled("Send to Claude") == false, "it takes a tap before it settled")
@@ -109,10 +199,40 @@ struct ChatAnswerCardTests {
   }
 
   @Test(.timeLimit(.minutes(1)))
+  func aCardThatCameUnderAFileTakesNoTapUntilItHasBeenUncoveredForTheSettlingTime() async throws {
+    let card = try await ShownCard()
+    let root = try #require(card.app.window.window.rootViewController)
+    card.app.send(.projects(.namedFileTapped(.scripted("/tmp/notes.txt", on: card.app.paired.id))))
+    let files = card.app.mac.namedFiles
+    try #require(await card.app.window.becomes { files.asks.count == 1 })
+    files.answer(0, .success(.info(RemoteFileStatResult(kind: .file, size: 5, mtime: 0))))
+    try #require(await card.app.window.becomes { files.asks.count == 2 })
+    files.answer(1, .success(.contents(Data("notes".utf8))))
+    try #require(await card.reader.finds("notes") != nil, "\(card.reader.labels)")
+    try await card.list([Samples.request(1, Samples.colour)])
+    try #require(await card.app.window.becomes { card.app.state.projects.chatAnswer.card != nil })
+    for _ in 0..<3 {
+      await card.settle()
+      _ = await card.app.window.becomes(within: 0.2) { false }
+    }
+    #expect(card.app.state.projects.chatAnswer.card?.isSettled == false, "it settled under the file")
+    card.app.send(.projects(.named(.dismiss)))
+    try #require(await card.app.window.becomes { root.presentedViewController == nil && root.view.window != nil })
+    try await card.pick("Red")
+    #expect(await card.isEnabled("Send to Claude") == false, "it takes a tap as soon as the file is closed")
+    await card.app.clock.advance(by: ChatAnswerPresenter.settling - .milliseconds(1))
+    _ = await card.app.window.becomes(within: 0.2) { false }
+    #expect(await card.isEnabled("Send to Claude") == false, "it takes a tap before it has been uncovered for 0.7 s")
+    await card.app.clock.advance(by: .milliseconds(1))
+    #expect(await card.app.window.becomes { card.app.state.projects.chatAnswer.card?.isSettled == true })
+    #expect(await card.isEnabled("Send to Claude") == true)
+  }
+
+  @Test(.timeLimit(.minutes(1)))
   func theAppSaysSentWhenTheMacConfirmedItAndNeverThatClaudeTookIt() async throws {
     let card = try await ShownCard()
     try await card.list([Samples.request(1, Samples.colour)])
-    try await card.chat.tap("Blue")
+    try await card.pick("Blue")
     await card.settle()
     try await card.chat.tap("Send to Claude")
     #expect(await card.chat.goesOut())
@@ -126,7 +246,7 @@ struct ChatAnswerCardTests {
   func whenItIsUnknownTheCardSaysSoAndOffersTheSameAnswerAgain() async throws {
     let card = try await ShownCard()
     try await card.list([Samples.request(1, Samples.colour)])
-    try await card.chat.tap("Red")
+    try await card.pick("Red")
     await card.settle()
     try await card.chat.tap("Send to Claude")
     #expect(await card.chat.goesOut())
@@ -145,7 +265,7 @@ struct ChatAnswerCardTests {
     #expect(await card.shows("Which colour?"))
     card.app.mac.list(ClaudeRequestList(requests: [second]))
     #expect(await card.shows("Claude no longer asks this."), "\(card.reader.labels)")
-    #expect(await card.isEnabled("Red") == false)
+    #expect(await card.isOptionEnabled("Red") == false)
     #expect(card.reader.element("Send to Claude") == nil)
     #expect(card.reader.element("Which fruit?") == nil, "a new card took the place of the one being read")
     try await card.chat.tap("Done")

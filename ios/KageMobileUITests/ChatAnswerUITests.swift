@@ -18,7 +18,7 @@ final class ChatAnswerUITests: XCTestCase {
     XCTAssertTrue(text("Which colour should the button be?").waitForExistence(timeout: 30), "no card")
     sleep(1)
     picture("1-one-question")
-    tap(app.buttons["Blue"])
+    tap(option("Blue"))
     XCTAssertTrue(text("Claude will be told").waitForExistence(timeout: 10))
     picture("2-one-question-picked")
     tap(app.buttons["Send to Claude"])
@@ -30,11 +30,11 @@ final class ChatAnswerUITests: XCTestCase {
     XCTAssertTrue(text("Which tests should run before the release?").waitForExistence(timeout: 30), "no card")
     sleep(1)
     picture("4-several-questions")
-    tap(app.buttons["Green"])
-    tap(app.buttons["Unit tests"])
-    tap(app.buttons["Snapshot tests"])
+    tap(option("Green"))
+    tap(option("Unit tests"))
+    tap(option("Snapshot tests"))
     scrollToTheEnd()
-    tap(app.buttons["Delete it"])
+    tap(option("Delete it"))
     picture("5-several-questions-picked")
 
     open("own words")
@@ -42,7 +42,7 @@ final class ChatAnswerUITests: XCTestCase {
     let field = ownWords
     tap(field)
     field.typeText("Good evening, with the person's first name")
-    sleep(1)
+    XCTAssertTrue(waitUntil(5) { app.buttons["Send to Claude"].isEnabled }, "typing keeps the card from settling")
     picture("6-own-words")
     app.swipeDown()
 
@@ -62,13 +62,18 @@ final class ChatAnswerUITests: XCTestCase {
     return app.descendants(matching: .any).matching(named).firstMatch
   }
 
+  /// An option's button reads what it draws: its label, then its description.
+  private func option(_ label: String) -> XCUIElement {
+    app.buttons.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", label, label + ", ")).firstMatch
+  }
+
   private func text(_ part: String) -> XCUIElement {
     let says = NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", part, part)
     return app.descendants(matching: .any).matching(says).firstMatch
   }
 
   private func scrollToTheEnd() {
-    for _ in 0..<4 where !app.buttons["Delete it"].isHittable {
+    for _ in 0..<4 where !option("Delete it").isHittable {
       let scrolls = app.scrollViews
       scrolls.element(boundBy: max(scrolls.count - 1, 0)).swipeUp()
     }

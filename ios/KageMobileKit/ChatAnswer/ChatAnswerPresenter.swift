@@ -7,7 +7,8 @@ struct ChatAnswerPresenter: Reducer {
   typealias State = ProjectsFeature.State
   typealias Action = ProjectsFeature.Action
 
-  /// A card takes no tap before it has been on the screen this long: a finger already on its way lands first.
+  /// A card takes no tap before it has been on the screen, with nothing over it, this long: a finger already on its way
+  /// lands first.
   static let settling: Duration = .milliseconds(700)
 
   private enum CancelID: Hashable {
@@ -39,16 +40,8 @@ struct ChatAnswerPresenter: Reducer {
       return .none
     case .channelEnded(let channel, let isFinal):
       return end(channel, isFinal: isFinal, &state)
-    case .cardShown(let id):
-      guard let card = state.chatAnswer.card, card.request.id == id, !card.isSettled else { return .none }
-      return .run { [clock] send in
-        try await clock.sleep(for: Self.settling)
-        await send(.chatAnswer(.cardSettled(id)))
-      }
-      .cancellable(id: CancelID.settling, cancelInFlight: true)
-    case .cardSettled(let id):
-      if state.chatAnswer.card?.request.id == id { state.chatAnswer.card?.isSettled = true }
-      return .none
+    case .cardShown, .cardHidden, .cardSettled:
+      return watch(action, &state)
     case .optionTapped(let question, let label):
       guard state.chatAnswer.mayChoose else { return .none }
       state.chatAnswer.card?.pick(label, in: question)
@@ -65,6 +58,30 @@ struct ChatAnswerPresenter: Reducer {
       guard state.chatAnswer.card?.isLive == false else { return .none }
       state.chatAnswer.putAway()
       return .cancel(id: CancelID.settling)
+    }
+  }
+
+  /// The settling time counts only while the card is on the screen with nothing over it. SwiftUI may build its view
+  /// anew, so only the view that showed it last can say that it is hidden (formal/ios-chat-answer/Sight.tla).
+  private func watch(_ action: ChatAnswerAction, _ state: inout State) -> Effect<Action> {
+    switch action {
+    case .cardShown(let id, let view):
+      guard state.chatAnswer.card?.request.id == id else { return .none }
+      state.chatAnswer.card?.seen(in: view)
+      return .run { [clock] send in
+        try await clock.sleep(for: Self.settling)
+        await send(.chatAnswer(.cardSettled(id)))
+      }
+      .cancellable(id: CancelID.settling, cancelInFlight: true)
+    case .cardHidden(let id, let view):
+      guard let card = state.chatAnswer.card, card.request.id == id, card.view == view else { return .none }
+      state.chatAnswer.card?.seen(in: nil)
+      return .cancel(id: CancelID.settling)
+    case .cardSettled(let id):
+      if state.chatAnswer.card?.request.id == id { state.chatAnswer.card?.isSettled = true }
+      return .none
+    default:
+      return .none
     }
   }
 

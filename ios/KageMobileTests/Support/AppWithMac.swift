@@ -22,7 +22,7 @@ final class AppWithMac {
   let clock = TestClock()
   let paired: PairedMac
   let window: ShownWindow
-  private let store: StoreOf<AppFeature>
+  let store: StoreOf<AppFeature>
   private let scene: Scene
 
   init(phase: ScenePhase = .active, biometrics: ScriptedBiometrics = ScriptedBiometrics(isGranting: true)) throws {
