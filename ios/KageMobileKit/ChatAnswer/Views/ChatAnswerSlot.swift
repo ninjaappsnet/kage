@@ -10,11 +10,16 @@ struct ChatAnswerSlot: View {
   var body: some View {
     let answers = projects.chatAnswer
     if let card = answers.card(in: tab) {
-      ScrollView {
-        ChatAnswerCard(
-          card: card, tap: answers.tap(on: card.request.id),
-          mayChoose: answers.mayChoose,
-          mayAnswer: answers.mayAnswer(card), send: { projects.send(.chatAnswer($0)) })
+      let tap = answers.tap(on: card.request.id)
+      let mayChoose = answers.mayChoose
+      let mayAnswer = answers.mayAnswer(card)
+      ScrollViewReader { scroll in
+        ScrollView {
+          ChatAnswerCard(
+            card: card, tap: tap, mayChoose: mayChoose, mayAnswer: mayAnswer,
+            send: { projects.send(.chatAnswer($0)) },
+            onTypedLine: { scroll.scrollTo(TypedLine(question: $0)) })
+        }
       }
       .scrollBounceBehavior(.basedOnSize)
       .background(.bar)
@@ -31,12 +36,19 @@ struct ChatAnswerSlot: View {
   }
 }
 
+/// Where the last line of a question's own words ends.
+private struct TypedLine: Hashable {
+  let question: Int
+}
+
 private struct ChatAnswerCard: View {
   let card: ChatAnswerState.Card
   let tap: ChatAnswerState.Tap?
   let mayChoose: Bool
   let mayAnswer: Bool
   let send: (ChatAnswerAction) -> Void
+  /// The own words of this question got a line more or less.
+  let onTypedLine: (Int) -> Void
 
   var body: some View {
     VStack(alignment: .leading, spacing: 16) {
@@ -44,7 +56,8 @@ private struct ChatAnswerCard: View {
         QuestionView(
           question: question, choice: card.picks[index], isEnabled: mayChoose,
           onPick: { send(.optionTapped(question: index, label: $0)) },
-          onOwnWords: { send(.ownWordsChanged(question: index, $0)) })
+          onOwnWords: { send(.ownWordsChanged(question: index, $0)) }, onTypedLine: { onTypedLine(index) },
+          typedLine: TypedLine(question: index))
       }
       if let tap { status(tap.says) }
       if card.picks.contains(where: { !$0.labels.isEmpty || $0.own != nil }) { told }
@@ -120,6 +133,10 @@ private struct QuestionView: View {
   let isEnabled: Bool
   let onPick: (String) -> Void
   let onOwnWords: (String) -> Void
+  let onTypedLine: () -> Void
+  let typedLine: TypedLine
+
+  @FocusState private var isTyping: Bool
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
@@ -160,6 +177,11 @@ private struct QuestionView: View {
         .textFieldStyle(.roundedBorder)
         .disabled(!isEnabled)
         .accessibilityLabel("Your own words")
+        .focused($isTyping)
+        .onGeometryChange(for: CGFloat.self, of: \.size.height) { _ in
+          if isTyping { onTypedLine() }
+        }
+        .overlay(alignment: .bottom) { Color.clear.frame(height: 44).id(typedLine) }
     }
   }
 

@@ -117,6 +117,29 @@ extension ChatAnswerCardTests {
     try await reachesSend(card)
   }
 
+  @Test(
+    .timeLimit(.minutes(1)),
+    arguments: [UIContentSizeCategory.large, .accessibilityLarge, .accessibilityExtraExtraExtraLarge])
+  func ownWordsThatGrowKeepTheirLastLineInSight(_ text: UIContentSizeCategory) async throws {
+    let card = try await longCard(text)
+    let field = try await card.ownWords()
+    let keyboard = try ScreenKeyboard()
+    try #require(field.becomeFirstResponder())
+    try #require(await card.app.window.becomes { keyboard.isUp }, "no keyboard is on the screen")
+    let before = field.bounds.height
+    for _ in 0..<60 where field.bounds.height <= before {
+      field.insertText("between green and blue ")
+      _ = await card.app.window.becomes(within: 0.2) { field.bounds.height > before }
+    }
+    try #require(field.bounds.height > before, "the field stays one line high")
+    let isInSight = await card.app.window.becomes(within: 3) {
+      guard let end = field.selectedTextRange?.end, let seen = try? card.seen() else { return false }
+      let caret = field.convert(field.caretRect(for: end), to: nil)
+      return caret.minY >= seen.minY && caret.maxY <= seen.maxY
+    }
+    #expect(isInSight, "the field is at \(field.frameOnScreen): \(card.places)")
+  }
+
   @Test(.timeLimit(.minutes(1)))
   func aShortCardIsAsHighAsWhatItSays() async throws {
     let card = try await ShownCard()
