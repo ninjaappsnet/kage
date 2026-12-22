@@ -19,7 +19,8 @@ CONSTANTS MaxTaps, MaxMoves, MaxCloses, MaxEnds, Guards
 
 VARIABLES
   opener,    \* per id: the tap whose request opened the tab that is open now, 0 for none
-  claude,    \* per id: "none" (slow shell, not found, ended), "asks" (trust, login, a prompt) or "idle"
+  claude,    \* per id: "none" (slow shell, not found, ended), "asks" (trust, login, a prompt) or "idle". Say also types
+             \* into a Claude at work, as in any chat; that somebody at the Mac wrote to it first is not in the model
   talk,      \* per id: the number of its Claude's session, 0 before the first
   talks,     \* sessions of Claude so far
   moves,     \* what Claude, the shell and the person at the Mac did to Claude so far
