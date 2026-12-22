@@ -170,13 +170,14 @@ extension DeviceGateStartClaudeTests {
       assertNothingElseMoved(kage, since: before)
       #expect(kage.tabs(in: Self.used) == [first, behind].map(TabID.init(rawValue:)))
       #expect(kage.tabs(in: Self.unused) == [TabID(rawValue: alone)])
-      for id in [behind, alone] {
+      for (id, folder) in [(behind, Self.used), (alone, Self.unused)] {
         let request = try #require(kage.requests.value.first { $0.tabID.rawValue == id })
         guard case .terminal(let terminal) = request.content else {
           Issue.record("not a terminal")
           return
         }
         #expect(terminal.launch?.initialInput == "claude\n")
+        #expect(terminal.workingDirectory == folder.id, "it starts where the shell of the tab in front went")
       }
     }
 
@@ -192,7 +193,7 @@ extension DeviceGateStartClaudeTests {
       #expect(folders == [Self.work.configDirectoryPath, Self.personal.configDirectoryPath, nil])
     }
 
-    @Test(.dependencies) func itIsTheSameTabAsOneOpenedWithClaudeAtTheMac() async throws {
+    @Test(.dependencies) func butForItsFolderItIsTheSameTabAsOneOpenedWithClaudeAtTheMac() async throws {
       let kage = kage()
       _ = await openAtTheMac(kage)
       let atTheMac = await openAtTheMac(kage, input: "claude", focusing: false)
@@ -202,6 +203,9 @@ extension DeviceGateStartClaudeTests {
         kage.requests.value.first { $0.tabID.rawValue == id }.map { request in
           var request = request
           (request.tabID, request.contentID) = (TabID(rawValue: UUID(0)), ContentID(rawValue: UUID(0)))
+          if case .terminal(let terminal) = request.content {
+            request.content = .terminal(TerminalContentState(workingDirectory: nil, launch: terminal.launch))
+          }
           return request
         }
       }
