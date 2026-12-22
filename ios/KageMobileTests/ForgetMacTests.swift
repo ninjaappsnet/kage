@@ -10,8 +10,8 @@ import Testing
 struct ForgetMacTests {
   static let mayStillHaveAccess = "This Device May Still Have Access to Studio"
   static let removeItThere =
-    "Kage couldn't confirm that Studio removed this device. Remove it there in Kage's Settings → iPhone & iPad → "
-    + "Remove…."
+    "Kage couldn't confirm that Studio removed this device. On Studio, open Kage's Settings → iPhone & iPad and "
+    + "choose Remove… for this device."
 
   private func forget(_ phone: TypingPhone) async {
     await phone.send(.projects(.forgetTapped(phone.studio.id)))
@@ -137,14 +137,14 @@ struct ForgetMacTests {
   }
 
   @Test(.timeLimit(.minutes(2)))
-  func aSecondForgetWhileTheFirstIsOnItsWaySendsNothingMore() async throws {
+  func aSecondForgetWhileTheFirstIsOnItsWayAsksNothingAndSendsNothingMore() async throws {
     let phone = try await PushSettingsTests.arrived()
     await forget(phone)
     await phone.after { phone.typing.accept() }
     await phone.send(.projects(.forgetTapped(phone.studio.id)))
     await phone.waitForAlerts()
-    #expect(phone.alertTitle == "Forget Studio?")
-    await phone.send(.projects(.alert(.presented(.forgetConfirmed(phone.studio.id)))))
+    #expect(phone.alert == nil, "asks again: \(String(describing: phone.alertTitle))")
+    await phone.push(.forgetConfirmed(phone.studio.id))
     #expect(phone.requests == [.forgetThisDevice])
     await phone.after { phone.typing.answerRun(.success(.carriedOut)) }
     try await expectQuiet(phone)

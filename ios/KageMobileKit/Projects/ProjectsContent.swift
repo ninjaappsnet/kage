@@ -4,7 +4,9 @@ struct ProjectsContent: Equatable {
   var title = "Projects"
   var macs: [MacContent]
 
-  init(_ macs: [MacConnectionFeature.State]) { self.macs = macs.map(MacContent.init) }
+  init(_ macs: [MacConnectionFeature.State], forgetting: Set<PairedMac.ID> = []) {
+    self.macs = macs.map { MacContent($0, isForgetting: forgetting.contains($0.id)) }
+  }
 }
 
 struct MacContent: Equatable, Identifiable {
@@ -16,15 +18,17 @@ struct MacContent: Equatable, Identifiable {
 
   var id: PairedMac.ID
   var name: String
+  var isForgetting: Bool
   var status: ConnectionStatus?
   var list: List
   /// False when the Mac's Kage is too old to report unread notifications and pull requests.
   var reportsNews: Bool
 
-  init(_ mac: MacConnectionFeature.State) {
+  init(_ mac: MacConnectionFeature.State, isForgetting: Bool = false) {
     id = mac.id
     name = mac.snapshot?.machineName ?? mac.mac.macName
-    status = ConnectionStatus(mac)
+    self.isForgetting = isForgetting
+    status = isForgetting ? ConnectionStatus(text: "Forgetting \(name)…", isWorking: true) : ConnectionStatus(mac)
     reportsNews = mac.snapshot?.reportsNews ?? true
     list =
       switch mac.snapshot?.repositories {

@@ -31,6 +31,9 @@ final class ForgetUITests: XCTestCase {
       .firstMatch
     if !alert.waitForExistence(timeout: 3) {
       picture("3-waiting")
+      let waiting = app.descendants(matching: .any)
+        .matching(NSPredicate(format: "label BEGINSWITH %@", "Forgetting ")).firstMatch
+      XCTAssertTrue(waiting.exists, "nothing says that the Mac is being forgotten")
     }
     XCTAssertTrue(alert.waitForExistence(timeout: 240), "no word that this device may still have access")
     record("seconds from confirm to alert: \(Int(Date().timeIntervalSince(confirmed)))")

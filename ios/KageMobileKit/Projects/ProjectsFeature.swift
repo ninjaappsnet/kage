@@ -114,7 +114,9 @@ public struct ProjectsFeature {
         return .none
 
       case .forgetTapped(let id):
-        guard let mac = state.macs[id: id] else { return .none }
+        guard let mac = state.macs[id: id], !state.push.forgetting.contains(id),
+          !state.isAsking(where: { $0 == .forgetConfirmed(id) })
+        else { return .none }
         state.ask(Self.forgetAlert(id, name: mac.mac.macName))
         return .none
 

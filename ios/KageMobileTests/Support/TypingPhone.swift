@@ -27,6 +27,7 @@ final class TypingPhone {
   let studio: PairedMac
   let mini: PairedMac
   let clock = SplitClock()
+  let macsKeychain: MemoryMacsKeychain
   let list: PairedMacList
   let push: PushBench
   let store: StoreOf<AppFeature>
@@ -40,7 +41,9 @@ final class TypingPhone {
   init(isHosted: Bool = false, push: PushBench = PushBench(), relaunching earlier: TypingPhone? = nil) throws {
     let push = earlier?.push ?? push
     self.push = push
-    let list = earlier?.list ?? PairedMacList(keychain: MemoryMacsKeychain().client, service: "test")
+    let macsKeychain = earlier?.macsKeychain ?? MemoryMacsKeychain()
+    self.macsKeychain = macsKeychain
+    let list = earlier?.list ?? PairedMacList(keychain: macsKeychain.client, service: "test")
     let (studio, mini) =
       if let earlier { (earlier.studio, earlier.mini) } else {
         (try list.add(.studio()), try list.add(.studio("mini")))
