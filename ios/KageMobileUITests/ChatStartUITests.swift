@@ -1,0 +1,101 @@
+import XCTest
+
+/// Starts made-up Claudes in an empty folder with real taps, paired with the Mac that start-shots.sh in the contract
+/// folder sets up. That script answers Face ID and says when the last Claude asks something or is ready.
+@MainActor
+final class ChatStartUITests: XCTestCase {
+  private let app = XCUIApplication()
+  private let environment = ProcessInfo.processInfo.environment
+  private let message = "Write a page about ninjas"
+
+  override func setUp() async throws {
+    continueAfterFailure = false
+    app.launch()
+    XCTAssertTrue(newTab.waitForExistence(timeout: 90), "no projects came")
+  }
+
+  func testStartingAConversationInAnEmptyFolder() throws {
+    picture("1-projects")
+    tap(newTab)
+    XCTAssertTrue(app.buttons["New Conversation"].waitForExistence(timeout: 10), "the menu doesn't offer it")
+    sleep(1)
+    picture("2-menu")
+    tap(app.buttons["New Conversation"])
+    XCTAssertTrue(box.waitForExistence(timeout: 10), "there is nowhere to write")
+    sleep(1)
+    picture("3-box")
+    box.typeText(message)
+    picture("4-written")
+    tap(app.buttons["Send"])
+    XCTAssertTrue(text("Your message goes out as soon as Claude is ready.").waitForExistence(timeout: 60))
+    sleep(1)
+    picture("5-starting")
+    ask("claude-asks")
+    XCTAssertTrue(text("Claude asks something first").waitForExistence(timeout: 30), "the question isn't told")
+    picture("6-asks")
+    ask("claude-is-ready")
+    XCTAssertTrue(text("Claude is starting…").waitForNonExistence(timeout: 30), "the chat never opened")
+    XCTAssertTrue(text(message).waitForExistence(timeout: 30), "the message isn't in the chat")
+    XCTAssertTrue(app.staticTexts["Sending…"].waitForNonExistence(timeout: 30), "the message never arrived")
+    picture("7-first-message")
+  }
+
+  func testTheTextStaysAndTheTerminalIsOneTapAwayWhenClaudeIsNotReadyWithinAMinute() throws {
+    tap(newTab)
+    tap(app.buttons["New Conversation"])
+    XCTAssertTrue(box.waitForExistence(timeout: 10), "there is nowhere to write")
+    box.typeText(message)
+    tap(app.buttons["Send"])
+    XCTAssertTrue(text("Claude is starting…").waitForExistence(timeout: 60))
+    ask("claude-asks")
+    XCTAssertTrue(text("Nothing was sent. Claude asks something first").waitForExistence(timeout: 90), "it waits on")
+    XCTAssertEqual(box.value as? String, message)
+    picture("8-out-of-patience")
+    tap(app.buttons["Open Terminal"].firstMatch)
+    XCTAssertTrue(app.buttons["Show Chat"].waitForExistence(timeout: 20), "the terminal isn't one tap away")
+    picture("9-terminal")
+  }
+
+  override func tearDown() async throws {
+    if (testRun?.totalFailureCount ?? 0) > 0 { picture("failed") }
+  }
+
+  private var newTab: XCUIElement { app.buttons["New Tab in notes"].firstMatch }
+  private var box: XCUIElement { app.textViews["Message"].firstMatch }
+
+  private func text(_ part: String) -> XCUIElement {
+    let says = NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", part, part)
+    return app.descendants(matching: .any).matching(says).firstMatch
+  }
+
+  private func tap(_ element: XCUIElement) {
+    let isThere = waitUntil(60) { element.exists && element.isHittable && element.isEnabled }
+    XCTAssertTrue(isThere, "\(element) never became tappable")
+    element.tap()
+  }
+
+  private func waitUntil(_ seconds: TimeInterval, _ condition: () -> Bool) -> Bool {
+    let end = Date().addingTimeInterval(seconds)
+    while Date() < end {
+      if condition() { return true }
+      sleep(1)
+    }
+    return condition()
+  }
+
+  /// Returns once the script has done it.
+  private func ask(_ name: String) {
+    let bench = URL(fileURLWithPath: environment["KAGE_UI_BENCH"] ?? "/nonexistent")
+    let file = bench.appendingPathComponent(name)
+    FileManager.default.createFile(atPath: file.path, contents: nil)
+    XCTAssertTrue(waitUntil(30) { !FileManager.default.fileExists(atPath: file.path) }, "nobody does \(name)")
+  }
+
+  private func picture(_ name: String) {
+    guard let folder = environment["KAGE_UI_SHOTS"] else { return }
+    let device = UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
+    let look = environment["KAGE_UI_LOOK"] ?? "light"
+    let url = URL(fileURLWithPath: folder).appendingPathComponent("\(device)-\(name)-\(look).png")
+    try? XCUIScreen.main.screenshot().pngRepresentation.write(to: url)
+  }
+}
