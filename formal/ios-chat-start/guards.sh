@@ -5,7 +5,8 @@ usage() {
   cat <<'EOF'
 usage: guards.sh <folder for the logs> [<guard or window>...]
 Leaves out one guard of the design at a time (two where either one is enough) and expects
-TLC to find the harm it is there to prevent. Then asks for each window the design leaves open and expects TLC to find it.
+TLC to find the harm it is there to prevent. Then asks for each window the design leaves open
+and expects TLC to find it.
 Exit 0: every one of them was found.
 EOF
 }
@@ -17,10 +18,14 @@ oneTabPerId,opensOnce INVARIANT AtMostOneTabPerTap
 opensOnce PROPERTY NothingAgainWithoutATap
 doubtsTheTab INVARIANT SaysOnlyWhatIsKnownOfTheTab
 asksForTheSameId PROPERTY OneEmptyTab
+absenceProvesNothing PROPERTY OneEmptyTab
 keepsTheTab PROPERTY OneEmptyTab
 keepsTheTab PROPERTY TheNextSendGoesToTheEmptyTab
 waits INVARIANT ACalmStartArrives
+staysWithTheTap PROPERTY OnlyWhileThePersonLooks
+boundToItsTab INVARIANT OnlyIntoItsTab
 onlyWhileItWaits PROPERTY AnOutcomeStays
+onlyWhileItWaits PROPERTY OnlyWhileThePersonLooks
 looks INVARIANT NothingWithoutALook
 namesTheTalk INVARIANT OnlyTheClaudeThatWasIdle
 saysOnce INVARIANT AtMostOncePerTap
@@ -31,6 +36,7 @@ letsGoOfAClosedTab PROPERTY AClosedTabIsLetGo
 window INVARIANT NothingChangesAfterTheLook
 window PROPERTY NoTabComesLate
 window INVARIANT OnlyIntoATabOfTheSameTap
+window PROPERTY AnEndedAppLeavesNoEmptyTab
 window INVARIANT OnlyTheFirstTapEverTypes
 '
 
