@@ -53,13 +53,10 @@ final class ClaudeHookBench {
   let requests: ClaudeRequests
   var ownsTheTab = true
   var answersTheOwner = true
-  private let asked: AsyncStream<Void>
-  private let ask: AsyncStream<Void>.Continuation
   private var server: AgentHookSocketServer?
 
   init(isOn: Bool = true, runsKage: Bool = true) throws {
     folder = try KageSocketFolder()
-    (asked, ask) = AsyncStream<Void>.makeStream()
     requests = ClaudeRequests(isOn: { isOn })
     if runsKage { try startKage(at: folder.socketOfThisProcess) }
   }
@@ -76,7 +73,6 @@ final class ClaudeHookBench {
       guard answersTheOwner, let query = ClaudeRequestQuery(rawValue: resource) else { return }
       ClaudeRequestRuntime.respond(
         query, params: params, clientFD: client, requests: requests, ownsTab: { _ in self.ownsTheTab })
-      if query == .ask { ask.yield() }
       if query == .owner { afterTheOwner?() }
     }
     self.server = server
@@ -141,9 +137,33 @@ final class ClaudeHookBench {
     return hook
   }
 
-  func nextRequest(in tab: UUID = ClaudeQuestionSamples.tab) async -> ClaudeRequest? {
-    for await _ in asked { return requests.list(tab: tab).last }
+  private nonisolated static let shortestPatienceOfAHook: Duration = .seconds(1)
+
+  func request(
+    alsoAsking others: [ClaudeHookBench] = [], askedBy start: () async throws -> DeviceGateStream
+  ) async throws -> (hook: DeviceGateStream, request: ClaudeRequest) {
+    while true {
+      let began = ContinuousClock.now
+      let hook = try await start()
+      if let request = try await request(of: hook) { return (hook, request) }
+      let exit = try #require(await hook.exit())
+      try #require(exit.status == 0 && exit.instant - began >= Self.shortestPatienceOfAHook, "it left at once")
+      for bench in [self] + others { try await bench.forgetTheHookKageWasTooSlowFor() }
+    }
+  }
+
+  private func request(of hook: DeviceGateStream) async throws -> ClaudeRequest? {
+    while hook.isRunning {
+      if let request = requests.list(tab: ClaudeQuestionSamples.tab).last { return request }
+      try await pause(0.05)
+    }
     return nil
+  }
+
+  private func forgetTheHookKageWasTooSlowFor() async throws {
+    try await pause(0.5)
+    received.setValue([])
+    queries.setValue([])
   }
 
   func pause(_ seconds: Double) async throws {

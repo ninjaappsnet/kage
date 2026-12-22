@@ -71,9 +71,10 @@ struct ClaudeTerminalEnvironmentTests {
     defer { place.remove() }
     let folder = try place.folder()
     try folder.follow(isOn: true)
-    let hook = try Self.startCommand(in: folder.root.path(percentEncoded: false), bench)
+    let (hook, request) = try await bench.request {
+      try Self.startCommand(in: folder.root.path(percentEncoded: false), bench)
+    }
     defer { hook.stop() }
-    let request = try #require(await bench.nextRequest())
     #expect(bench.requests.answer(.red(request.id), tab: ClaudeQuestionSamples.tab) == .sent)
     #expect(await hook.waits(for: #""behavior":"allow""#))
   }

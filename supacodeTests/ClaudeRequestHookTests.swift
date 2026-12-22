@@ -23,9 +23,8 @@ struct ClaudeRequestHookTests {
     defer { bench.remove() }
     try bench.claudeAsks()
     let input = Samples.input(Samples.colour, Samples.fruit)
-    let hook = try bench.startHook(try ClaudeHookBench.hookInput(input))
+    let (hook, request) = try await bench.request { try bench.startHook(try ClaudeHookBench.hookInput(input)) }
     defer { hook.stop() }
-    let request = try #require(await bench.nextRequest())
     #expect(request.questions == ClaudeQuestions(input: input)?.questions)
     try await bench.pause(1.5)
     let answer = ClaudeRequestAnswer(
@@ -92,15 +91,31 @@ struct ClaudeRequestHookTests {
     #expect(!bench.wasTold)
   }
 
+  @Test(.timeLimit(.minutes(1))) func theBenchStartsNoHookAgainThatLeftAtOnce() async throws {
+    let bench = try ClaudeHookBench()
+    defer { bench.remove() }
+    try bench.claudeAsks()
+    var starts = 0
+    await withKnownIssue {
+      _ = try await bench.request {
+        starts += 1
+        return try bench.startHook(try ClaudeHookBench.hookInput(), ["SUPACODE_SURFACE_ID": ""])
+      }
+    }
+    #expect(starts == 1)
+  }
+
   @Test(.timeLimit(.minutes(1))) func theStateMayComeALittleLater() async throws {
     let bench = try ClaudeHookBench()
     defer { bench.remove() }
-    try bench.claude(is: "busy")
-    let hook = try bench.startHook(try ClaudeHookBench.hookInput())
-    defer { hook.stop() }
-    try await bench.pause(0.2)
-    try bench.claudeAsks()
-    #expect(await bench.nextRequest() != nil)
+    let (hook, _) = try await bench.request {
+      try bench.claude(is: "busy")
+      let hook = try bench.startHook(try ClaudeHookBench.hookInput())
+      try await bench.pause(0.2)
+      try bench.claudeAsks()
+      return hook
+    }
+    hook.stop()
   }
 
   @Test(.timeLimit(.minutes(1)), arguments: [true, false])
@@ -144,9 +159,10 @@ struct ClaudeRequestHookTests {
     defer { owner.remove() }
     try owner.startKage(at: stranger.folder.sockets + "/pid-\(process.pid)")
     try stranger.claudeAsks()
-    let hook = try stranger.startHook(try ClaudeHookBench.hookInput())
+    let (hook, request) = try await owner.request(alsoAsking: [stranger]) {
+      try stranger.startHook(try ClaudeHookBench.hookInput())
+    }
     defer { hook.stop() }
-    let request = try #require(await owner.nextRequest())
     #expect(stranger.received.value == [ClaudeRequestQuery.owner.rawValue])
     #expect(owner.requests.answer(.red(request.id), tab: Samples.tab) == .sent)
     #expect(await hook.waits(for: "\n"))
@@ -160,8 +176,7 @@ struct ClaudeRequestHookTests {
     let bench = try ClaudeHookBench()
     defer { bench.remove() }
     try bench.claudeAsks()
-    let hook = try bench.startHook(try ClaudeHookBench.hookInput())
-    #expect(await bench.nextRequest() != nil)
+    let (hook, _) = try await bench.request { try bench.startHook(try ClaudeHookBench.hookInput()) }
     bench.quitKage()
     await Self.expectSilence(hook, bench)
   }
@@ -171,8 +186,7 @@ struct ClaudeRequestHookTests {
     let bench = try ClaudeHookBench()
     defer { bench.remove() }
     try bench.claudeAsks()
-    let hook = try bench.startHook(try ClaudeHookBench.hookInput())
-    let request = try #require(await bench.nextRequest())
+    let (hook, request) = try await bench.request { try bench.startHook(try ClaudeHookBench.hookInput()) }
     try bench.claude(is: status)
     await Self.expectSilence(hook, bench)
     #expect(bench.requests.answer(.red(request.id), tab: Samples.tab) == .closed)
@@ -183,9 +197,8 @@ struct ClaudeRequestHookTests {
     let bench = try ClaudeHookBench()
     defer { bench.remove() }
     try bench.claudeAsks()
-    let hook = try bench.startHook(try ClaudeHookBench.hookInput())
+    let (hook, request) = try await bench.request { try bench.startHook(try ClaudeHookBench.hookInput()) }
     defer { hook.stop() }
-    let request = try #require(await bench.nextRequest())
     try bench.claude(is: "waiting", for: "permission prompt")
     try await bench.pause(1.5)
     try Data("{".utf8).write(to: bench.state)
@@ -200,9 +213,10 @@ struct ClaudeRequestHookTests {
     let claude = try ShortLivedProcess()
     try bench.claudeAsks()
     let state = bench.state.deletingLastPathComponent().appending(path: "\(claude.pid).json")
-    try FileManager.default.copyItem(at: bench.state, to: state)
-    let hook = try bench.startHook(try ClaudeHookBench.hookInput(), ["CLAUDE_PID": String(claude.pid)])
-    #expect(await bench.nextRequest() != nil)
+    try Data(contentsOf: bench.state).write(to: state)
+    let (hook, _) = try await bench.request {
+      try bench.startHook(try ClaudeHookBench.hookInput(), ["CLAUDE_PID": String(claude.pid)])
+    }
     await claude.end()
     await Self.expectSilence(hook, bench)
   }
@@ -211,8 +225,9 @@ struct ClaudeRequestHookTests {
     let bench = try ClaudeHookBench()
     defer { bench.remove() }
     try bench.claudeAsks()
-    let hook = try bench.startHook(try ClaudeHookBench.hookInput(), arguments: ["--longest", "1"])
-    #expect(await bench.nextRequest() != nil)
+    let (hook, _) = try await bench.request {
+      try bench.startHook(try ClaudeHookBench.hookInput(), arguments: ["--longest", "1"])
+    }
     await Self.expectSilence(hook, bench)
   }
 
@@ -263,8 +278,7 @@ struct ClaudeRequestHookTests {
     try bench.claudeAsks()
     let home = bench.folder.home
     let before = try FileManager.default.subpathsOfDirectory(atPath: home)
-    let hook = try bench.startHook(try ClaudeHookBench.hookInput())
-    let request = try #require(await bench.nextRequest())
+    let (hook, request) = try await bench.request { try bench.startHook(try ClaudeHookBench.hookInput()) }
     #expect(bench.requests.answer(.red(request.id), tab: Samples.tab) == .sent)
     #expect(await hook.waits(for: "\n"))
     #expect(await hook.exitStatus() == 0)
@@ -275,9 +289,8 @@ struct ClaudeRequestHookTests {
     let bench = try ClaudeHookBench()
     defer { bench.remove() }
     try bench.claudeAsks()
-    let hook = try bench.startHook(try ClaudeHookBench.hookInput())
+    let (hook, _) = try await bench.request { try bench.startHook(try ClaudeHookBench.hookInput()) }
     defer { hook.stop() }
-    #expect(await bench.nextRequest() != nil)
     let queries = bench.queries.value
     #expect(queries.first == ["query": ClaudeRequestQuery.owner.rawValue, "surfaceID": Samples.tab.uuidString])
     #expect(queries.map { $0["query"] } == [ClaudeRequestQuery.owner, .ask].map(\.rawValue))

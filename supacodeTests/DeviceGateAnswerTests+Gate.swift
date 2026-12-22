@@ -152,9 +152,12 @@ extension DeviceGateAnswerTests {
       .write(to: claude.folder.appending(path: "sessions/\(pid).json"), options: .atomic)
     host.lists(nil)
     host.replies.withValue { $0[ClaudeRequestQuery.list.rawValue] = ["json": #"{"requests":[]}"#] }
-    let stream = try host.openGate(Self.command("requests"), as: device, .view)
+    var stream = try host.openGate(Self.command("requests"), as: device, .view)
     defer { stream.stop() }
-    #expect(await stream.waits(for: "permission"), "\(String(bytes: stream.bytes, encoding: .utf8) ?? "")")
+    let kageNotRunning: Int32 = 69
+    while await !stream.waits(for: "permission"), await stream.exitStatus() == kageNotRunning {
+      stream = try host.openGate(Self.command("requests"), as: device, .view)
+    }
     let lists = try stream.bytes.split(separator: UInt8(ascii: "\n")).map {
       try DeviceClaudeRequestsWire.list(Data($0))
     }

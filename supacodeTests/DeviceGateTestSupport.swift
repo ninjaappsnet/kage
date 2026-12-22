@@ -409,6 +409,8 @@ nonisolated final class DeviceGateStream: Sendable {
   func exitStatus() async -> Int32? { await exit()?.status }
 
   func stop() { process.withValue { if $0.isRunning { $0.terminate() } } }
+
+  var isRunning: Bool { process.withValue { $0.isRunning } }
 }
 
 nonisolated final class RecordingZmxServer: Sendable {
