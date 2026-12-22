@@ -26,9 +26,10 @@
      back     replies on their way
    The app:
      list     the last list it got
-     card     the one request it draws. settled: on the screen for 0.7 s
+     card     the one request it draws. seen: on the screen with nothing over it. settled:
+              seen for 0.7 s without a break. Of a closed card neither counts
      aim      what the finger is on its way to: a request the person has read, Else for
-              something that isn't a card, Still when nobody is about to tap
+              something that isn't a card or lies over it, Still when nobody is about to tap
      taps     each tap: the id it answers, the request the person meant, what the app
               says about it, and how often it was sent *)
 EXTENDS Integers, Sequences, FiniteSets, TLC
@@ -48,7 +49,7 @@ Nobody == -1
 NoTap == 0
 Else == 0
 Still == -1
-NoCard == [id |-> 0, shows |-> 0, isSettled |-> FALSE, isLive |-> FALSE]
+NoCard == [id |-> 0, shows |-> 0, isSeen |-> FALSE, isSettled |-> FALSE, isLive |-> FALSE]
 NoFrame == {[id |-> 0, shows |-> 0]}
 
 Min(S) == CHOOSE x \in S : \A y \in S : x <= y
@@ -210,7 +211,7 @@ ListIsLost ==
 
 (* The app and the person holding it *)
 
-Draws(x) == [id |-> x.id, shows |-> x.shows, isSettled |-> FALSE, isLive |-> TRUE]
+Draws(x) == [id |-> x.id, shows |-> x.shows, isSeen |-> FALSE, isSettled |-> FALSE, isLive |-> TRUE]
 First(records) == Draws(CHOOSE x \in records : \A y \in records : x.id <= y.id)
 
 After(records) == IF Has("wholeLists") THEN records ELSE list \cup records
@@ -219,7 +220,7 @@ ListArrives ==
   /\ frame # NoFrame /\ frame' = NoFrame
   /\ list' = After(frame)
   /\ card' = IF card # NoCard /\ card.id \in Ids(list') THEN card
-             ELSE IF card # NoCard /\ Has("keepsItsPlace") THEN [card EXCEPT !.isLive = FALSE]
+             ELSE IF card # NoCard /\ Has("keepsItsPlace") THEN [card EXCEPT !.isLive = FALSE, !.isSeen = FALSE, !.isSettled = FALSE]
              ELSE IF list' = {} THEN NoCard ELSE First(list')
   /\ UNCHANGED <<claude, hook, pipe, kage, wire, back, aim, taps, handed, tab, found>>
 
@@ -230,13 +231,24 @@ PutsAway ==
   /\ UNCHANGED <<claude, hook, pipe, kage, between, list, aim, taps, handed, tab, found>>
 
 Aims ==
-  /\ aim' = IF card = NoCard THEN Else ELSE card.shows
+  /\ aim' = IF card = NoCard \/ ~card.isSeen THEN Else ELSE card.shows
   /\ aim' # aim /\ (card = NoCard \/ card.isLive)
   /\ UNCHANGED <<claude, hook, pipe, kage, between, list, card, taps, handed, tab, found>>
 
+Shows ==
+  /\ card.isLive /\ ~card.isSeen
+  /\ card' = [card EXCEPT !.isSeen = TRUE]
+  /\ UNCHANGED <<claude, hook, pipe, kage, between, list, aim, taps, handed, tab, found>>
+
+\* Something covers the card, or it leaves the screen: the 0.7 s start anew once it is back.
+Hides ==
+  /\ card.isLive /\ card.isSeen
+  /\ card' = [card EXCEPT !.isSeen = FALSE, !.isSettled = @ /\ ~Has("settlesAgain")]
+  /\ UNCHANGED <<claude, hook, pipe, kage, between, list, aim, taps, handed, tab, found>>
+
 \* In 0.7 s a finger that was on its way to what stood there before has come down.
 Settles ==
-  /\ card # NoCard /\ ~card.isSettled
+  /\ card.isLive /\ ~card.isSettled /\ (card.isSeen \/ ~Has("settlesAgain"))
   /\ card' = [card EXCEPT !.isSettled = TRUE]
   /\ aim' = IF aim = card.shows THEN aim ELSE Still
   /\ UNCHANGED <<claude, hook, pipe, kage, between, list, taps, handed, tab, found>>
@@ -245,7 +257,7 @@ IsDone(t) == t.says \in {"notSent", "unknown", "other"}
 
 TapLands ==
   /\ aim # Still /\ aim' = Still
-  /\ taps' = IF /\ card # NoCard /\ card.isLive /\ Len(taps) < MaxTaps
+  /\ taps' = IF /\ card.isLive /\ card.isSeen /\ Len(taps) < MaxTaps
                 /\ card.isSettled \/ ~Has("settles")
                 /\ \A i \in DOMAIN taps : taps[i].id = card.id => IsDone(taps[i])
              THEN Append(taps, [id |-> card.id, meant |-> aim, says |-> "held", tries |-> 0])
@@ -281,7 +293,7 @@ Next ==
   \/ \E m \in wire : Receives(m) \/ AnswerBreaks(m, TRUE) \/ AnswerBreaks(m, FALSE)
   \/ \E a \in back : ReplyIsLost(a) \/ ReplyArrives(a)
   \/ Lists \/ ListIsLost \/ ListArrives
-  \/ PutsAway \/ Aims \/ Settles \/ TapLands
+  \/ PutsAway \/ Aims \/ Shows \/ Hides \/ Settles \/ TapLands
   \/ \E i \in DOMAIN taps : Sends(i)
 
 Spec == Init /\ [][Next]_vars

@@ -14,6 +14,7 @@ byId INVARIANT OnlyWhatWasMeant
 ownIds INVARIANT OnlyWhatWasMeant
 shownIsAsked INVARIANT OnlyWhatWasMeant
 settles INVARIANT OnlyWhatWasMeant
+settlesAgain INVARIANT OnlyWhatWasMeant
 boundAtTheTap INVARIANT OnlyWhatWasMeant
 silentEnd INVARIANT NothingWithoutATap
 onceOnly INVARIANT AtMostOnce
@@ -50,4 +51,15 @@ while read -r guard kind property; do
     failed=1
   fi
 done <<< "$expected"
+if [[ $# -eq 0 || " $* " == *" byView "* ]]; then
+  sed 's/"byView"//' "$here/Sight.cfg" > "$logs/without-byView.cfg"
+  code=0
+  bash "$here/tlc.sh" "$here/Sight.tla" "$logs/without-byView.cfg" > "$logs/without-byView.log" 2>&1 < /dev/null || code=$?
+  if [[ $code -eq 1 ]] && grep -q '^Error: Temporal properties were violated' "$logs/without-byView.log"; then
+    printf 'byView\tfound: SettlesInTheEnd\n'
+  else
+    printf 'byView\tNOT AS EXPECTED: exit %s\n' "$code"
+    failed=1
+  fi
+fi
 exit $failed

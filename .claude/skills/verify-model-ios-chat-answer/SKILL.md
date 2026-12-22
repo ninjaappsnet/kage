@@ -5,6 +5,8 @@ description: Model-checks how a question of Claude is answered from the iOS app 
 
 # Verify the answering model
 
+Two models: `Answer.tla` (requests, taps and answers) and `Sight.tla` (how the app learns whether its card is seen while SwiftUI builds the card's view anew).
+
 ## Properties
 
 - **OnlyWhatWasMeant, ClaudeTakesWhatWasMeant.** Harm: an answer reaches another prompt than the one the person read, and Claude does something on the Mac nobody chose.
@@ -14,15 +16,17 @@ description: Model-checks how a question of Claude is answered from the iOS app 
 - **ClosedCardsClose.** Harm: a card keeps its buttons after its hook ended.
 - **ReadInPeace.** Harm: a new question takes the place of the one being read.
 - **ToldOnlyItsOwner.** Harm: a question reaches a Kage that doesn't have the tab (two Kages said "mine", or the tab moved on between "mine" and the question), and another Mac's or another window's devices answer it.
+- **SettledOnlyInSight, SettlesInTheEnd** (`Sight.tla`). Harm: a card takes a tap that was meant for what lay over it, or never takes one because the word of a view that is gone came after the new one was seen.
 
 ## Run
 
 ```sh
-sh formal/ios-chat-answer/tlc.sh formal/ios-chat-answer/Answer.tla formal/ios-chat-answer/Answer.cfg \
+sh formal/ios-chat-answer/tlc.sh formal/ios-chat-answer/Sight.tla formal/ios-chat-answer/Sight.cfg \
+  && sh formal/ios-chat-answer/tlc.sh formal/ios-chat-answer/Answer.tla formal/ios-chat-answer/Answer.cfg \
   && sh formal/ios-chat-answer/drift.sh check formal/ios-chat-answer/covers.tsv
 ```
 
-Exit 0: the properties hold in the model and the covered code is unchanged since the model was last confirmed. TLC exit 1 prints a counterexample; drift exit 3 means covered code changed. TLC takes about twenty minutes with `TLC_WORKERS=4`. `sh formal/ios-chat-answer/guards.sh <folder for the logs>` leaves out one guard of the design at a time and fails when a property doesn't notice.
+Exit 0: the properties hold in the model and the covered code is unchanged since the model was last confirmed. TLC exit 1 prints a counterexample; drift exit 3 means covered code changed. TLC takes about forty minutes with `TLC_WORKERS=4`. `sh formal/ios-chat-answer/guards.sh <folder for the logs>` leaves out one guard of the design at a time and fails when a property doesn't notice.
 
 ## What it covers
 
@@ -30,7 +34,7 @@ Exit 0: the properties hold in the model and the covered code is unchanged since
 
 ## Bounds and assumptions
 
-See `Answer.cfg`: two requests, two taps (of one device or two), two runs of Kage, one resend, one move of the tab (it leaves Kage, or another Kage has it). Assumed because it was measured, and checked against the installed Claude Code by `scripts/check-claude-answers.sh`: what a hook prints counts only for the request it was started for and only while that one is open, and an answer at the Mac may leave the hook waiting. The hook may end at any moment for any reason. Not in the model: time, typing being locked (`verify-model-ios-typing-lock`), and which requests the hook leaves alone (`ClaudeRequestHookTests`).
+The card counts as seen only with nothing over it (`Shows`, `Hides`); it settles after 0.7 s of that without a break, and what covers it takes the taps meanwhile. See `Answer.cfg`: two requests, two taps (of one device or two), two runs of Kage, one resend, one move of the tab (it leaves Kage, or another Kage has it). Assumed because it was measured, and checked against the installed Claude Code by `scripts/check-claude-answers.sh`: what a hook prints counts only for the request it was started for and only while that one is open, and an answer at the Mac may leave the hook waiting. The hook may end at any moment for any reason. Not in the model: time, typing being locked (`verify-model-ios-typing-lock`), and which requests the hook leaves alone (`ClaudeRequestHookTests`).
 
 ## Real bug or modelling error
 
