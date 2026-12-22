@@ -137,6 +137,8 @@ struct NamedFilesTests {
     let other = await NamedPhone("/tmp/out")
     #expect(other.named != nil)
     await other.send(.forgetTapped(other.mac.id))
+    await other.waitForAlerts()
+    #expect(other.state.alert != nil, "the question doesn't show over the file")
     await other.send(.alert(.presented(.forgetConfirmed(other.mac.id))))
     #expect(other.named == nil)
   }
