@@ -156,6 +156,24 @@ struct ChatAnswerCardTests {
     #expect(ChatAnswerWords.plain("a\u{0007}b\tc\nd\u{00AD}e") == "a⟨U+0007⟩b⟨U+0009⟩c\nd⟨U+00AD⟩e")
   }
 
+  @Test(.timeLimit(.minutes(1)))
+  func optionsWithATabOrAnObjectCharacterAreToldApartOnTheCardAndInWhatClaudeWillBeTold() async throws {
+    let alike = ClaudeQuestion(
+      text: "Delete the backup?", header: "Backup",
+      options: [
+        .init(label: "Yes", description: "Keep a copy"), .init(label: "Yes\t", description: "Keep none"),
+        .init(label: "Yes\u{FFFC}", description: "Ask again"),
+      ], allowsSeveral: false)
+    let card = try await ShownCard()
+    try await card.list([Samples.request(1, alike)])
+    #expect(await card.option("Yes⟨U+0009⟩") != nil, "\(card.reader.labels)")
+    #expect(await card.option("Yes⟨U+FFFC⟩") != nil, "\(card.reader.labels)")
+    try await card.pick("Yes⟨U+0009⟩")
+    #expect(await card.shows("Delete the backup? Yes⟨U+0009⟩"), "\(card.reader.labels)")
+    try await card.pick("Yes⟨U+FFFC⟩")
+    #expect(await card.shows("Delete the backup? Yes⟨U+FFFC⟩"), "\(card.reader.labels)")
+  }
+
   @Test
   func everyCharacterThatDrawsNothingIsDrawnAsItsCodeWhereverItStands() {
     let named = (UInt32(0)...0x10FFFF).compactMap(Unicode.Scalar.init).filter(DrawnNothing.names)
