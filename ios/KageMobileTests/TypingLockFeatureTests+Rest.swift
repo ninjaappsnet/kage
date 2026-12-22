@@ -269,8 +269,8 @@ extension TypingLockFeatureTests {
       await phone.openTyping()
       await phone.after { phone.typing.endAttach(.ended) }
     case .macForgotten:
-      await phone.send(.projects(.forgetTapped(phone.studio.id)))
-      await phone.send(.projects(.alert(.presented(.forgetConfirmed(phone.studio.id)))))
+      await phone.forget()
+      #expect(try !phone.list.macs().map(\.id).contains(phone.studio.id))
     }
     #expect(!pass.isDropped)
     #expect(phone.state.lock.pass == pass)

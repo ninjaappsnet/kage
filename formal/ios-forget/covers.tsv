@@ -1,0 +1,15 @@
+ios/KageMobileKit/Push/PushFeature.swift	^    case \.typing\(\.delegate\(\.actionAnswered\(let id, let result\)\)\):	^$
+ios/KageMobileKit/Push/PushFeature.swift	^    case \.forgetFinished\(let mac, \.success\):	^$
+ios/KageMobileKit/Push/PushFeature.swift	^    case \.forgetFinished\(let mac, \.failure\):	^$
+ios/KageMobileKit/Push/PushFeature.swift	^    case \.forgetConfirmed\(let mac\):	^$
+ios/KageMobileKit/Push/PushFeature.swift	^  private func forgetAnswered\(	^  }$
+ios/KageMobileKit/Push/PushFeature.swift	^  private func tell\(	^  }$
+ios/KageMobileKit/Push/ForgetMac.swift	^import 	^#never-matches#$
+ios/KageMobileKit/Projects/ProjectsFeature.swift	^      case \.alert\(\.presented\(\.forgetConfirmed\(let id\)\)\):	^$
+ios/KageMobileKit/Projects/ProjectsFeature.swift	^      case \.forgetTold\(let id\):	^$
+supacode/DeviceGate/DeviceForget.swift	^import 	^#never-matches#$
+supacode/DeviceGate/DeviceRegistry.swift	^  func endConnections\(	^  }$
+supacode/DeviceGate/DeviceRegistry.swift	^  func record\(	^  }$
+supacode/DeviceGate/DeviceRegistry.swift	^  func connect\(	^  }$
+supacode-cli/Commands/HostGateCommand.swift	^  private func answerAboutItself\(	^  }$
+supacode-cli/Commands/HostGateCommand.swift	^  private func forgetThisDevice\(	^  }$

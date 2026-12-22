@@ -89,6 +89,8 @@ nonisolated enum DeviceGateRequest: Equatable, Sendable {
   case pullRequest(worktreeID: String, number: Int, DevicePullRequestAction)
   /// Changes the notifications of the device whose key asks, and of no other.
   case push(DevicePushChange)
+  /// Removes the device whose key asks from this Mac, and no other: its keys, its notifications and its record.
+  case forgetThisDevice
 
   static let protocolWord = "kage1"
   static let longestCommand = 4096
@@ -130,19 +132,19 @@ nonisolated enum DeviceGateAction: String, Sendable, CaseIterable {
   case pullRequest = "pull-request"
   case registerPush = "push-register"
   case turnOffPush = "push-off"
+  case forgetDevice = "forget-device"
 
   var neededAccess: DeviceAccess {
     switch self {
     case .snapshot, .watch, .chat, .named, .files: .view
     case .attach, .type, .fit, .say, .image, .startTab, .closeTab, .newTab, .readNotifications, .pullRequest: .typing
-    case .registerPush, .turnOffPush: .typing
+    case .registerPush, .turnOffPush, .forgetDevice: .typing
     }
   }
 
   func request(_ arguments: [String]) -> DeviceGateRequest? {
     switch self {
-    case .snapshot: arguments.isEmpty ? .snapshot : nil
-    case .files: arguments.isEmpty ? .files : nil
+    case .snapshot, .files, .forgetDevice: arguments.isEmpty ? Self.withoutArguments[self] : nil
     case .watch: Self.session(arguments).map { .watch(session: $0) }
     case .chat: Self.chat(arguments)
     case .named: Self.session(arguments).map { .named(session: $0) }
@@ -158,6 +160,10 @@ nonisolated enum DeviceGateAction: String, Sendable, CaseIterable {
     case .registerPush, .turnOffPush: push(arguments)
     }
   }
+
+  private static let withoutArguments: [Self: DeviceGateRequest] = [
+    .snapshot: .snapshot, .files: .files, .forgetDevice: .forgetThisDevice,
+  ]
 
   private func tab(_ arguments: [String]) -> DeviceGateRequest? {
     guard arguments.count == 2, let (worktreeID, tabID) = Self.tab(arguments) else { return nil }
@@ -254,12 +260,13 @@ nonisolated extension DeviceGateRequest {
     case .pullRequest: .pullRequest
     case .push(.register): .registerPush
     case .push(.turnOff): .turnOffPush
+    case .forgetThisDevice: .forgetDevice
     }
   }
 
   var target: String? {
     switch self {
-    case .snapshot, .files, .image, .push: nil
+    case .snapshot, .files, .image, .push, .forgetThisDevice: nil
     case .watch(let session), .chat(let session, _), .named(let session), .attach(let session), .type(let session),
       .fit(let session, _, _), .say(let session):
       session

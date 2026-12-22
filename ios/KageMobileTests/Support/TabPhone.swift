@@ -59,6 +59,18 @@ extension TypingPhone {
 
   var requests: [DeviceGateRequest] { typing.requests }
 
+  /// Forgets the Mac, and the Mac removes this device.
+  func forget(_ mac: PairedMac? = nil) async {
+    let mac = mac ?? studio
+    await send(.projects(.forgetTapped(mac.id)))
+    await waitForAlerts()
+    await send(.projects(.alert(.presented(.forgetConfirmed(mac.id)))))
+    if biometrics.isAsking { await after { biometrics.succeed() } }
+    if typing.connection?.stage == .opening { await after { typing.accept() } }
+    guard requests.last == .forgetThisDevice, typing.runsInFlight > 0 else { return }
+    await after { typing.answerRun(.success(.carriedOut), at: typing.runsInFlight - 1) }
+  }
+
   var alert: AlertState<ProjectsFeature.Action.Alert>? { state.projects.alert }
 
   var alertTitle: String? { alert.map { String(state: $0.title) } }

@@ -264,9 +264,7 @@ extension TypingLockFeatureTests {
       await phone.press("1")
       #expect(phone.biometrics.isAsking)
       await phone.after { phone.biometrics.fail(.cancelled) }
-    case .theMacForgotten:
-      await phone.send(.projects(.forgetTapped(phone.studio.id)))
-      await phone.send(.projects(.alert(.presented(.forgetConfirmed(phone.studio.id)))))
+    case .theMacForgotten: await phone.forget()
     case .theMacStopped: await stop(phone.studio, on: phone)
     case .theConnectionGone: await phone.after { phone.typing.end() }
     case .comingBackTooLate:
@@ -274,8 +272,10 @@ extension TypingLockFeatureTests {
       await phone.send(.scenePhaseChanged(.inactive))
       await phone.send(.scenePhaseChanged(.active))
     }
-    #expect(phone.answered.map(\.action) == [action.id])
-    #expect(Self.problem(phone.answered.first) == .interrupted)
+    let ofTheAction = phone.answered.filter { $0.action == action.id }
+    #expect(ofTheAction.count == 1)
+    #expect(Self.problem(ofTheAction.first) == .interrupted)
+    #expect(phone.answered.count == (cutOff == .theMacForgotten ? 2 : 1), "only the removal is answered besides")
     #expect(!phone.typing.isInUse)
     #expect(phone.content.lock == (cutOff.leavesTypingUnlocked ? .unlocked : .locked))
   }

@@ -69,6 +69,11 @@ struct AppFeatureTests {
     let id = try #require(app.state.projects.macs.first?.id)
     await app.send(.projects(.forgetTapped(id)))
     await app.send(.projects(.alert(.presented(.forgetConfirmed(id)))))
+    app.typing.accept()
+    await app.settle()
+    #expect(app.typing.requests == [.forgetThisDevice])
+    app.typing.answerRun(.success(.carriedOut))
+    await app.settle()
     #expect(app.state.root == .pairing)
     #expect(app.state.pairing?.step == .scanning)
 
@@ -171,6 +176,7 @@ private final class App {
   static let service = "test"
 
   let mac = ScriptedMac()
+  let typing = ScriptedTyping(ScriptedMac.deviceKeys)
   let list: PairedMacList
   let store: StoreOf<AppFeature>
   private let clock = TestClock()
@@ -178,7 +184,7 @@ private final class App {
   private let actions = LockIsolated(0)
 
   init(_ keychain: MemoryMacsKeychain) {
-    let (mac, list) = (mac, PairedMacList(keychain: keychain.client, service: Self.service))
+    let (mac, typing, list) = (mac, typing, PairedMacList(keychain: keychain.client, service: Self.service))
     self.list = list
     store = Store(initialState: AppFeature.State(deviceName: "Contract iPhone")) { [actions] in
       Reduce { _, _ in
@@ -190,7 +196,13 @@ private final class App {
       $0.biometrics = ScriptedBiometrics.granting
       $0.pairedMacList = list
       $0.deviceKeys = DeviceKeysClient(keys: { ScriptedMac.deviceKeys })
-      $0.macLink = mac.clientWithoutKeys
+      $0.macLink = MacLinkClient(open: { endpoint, key in
+        if key.publicKey == ScriptedMac.deviceKeys.typing.signingKey.publicKey {
+          return try await typing.open(endpoint, key)
+        }
+        return try await mac.clientWithoutKeys.open(endpoint, key)
+      })
+      $0.uuid = .incrementing
       $0.terminalScreens = RecordedScreens().client
       $0.macConnection = MacConnectionClient(
         run: { _, _, _ in KageSSHOutput(exitStatus: 0, output: pairingAnswer.value) },
@@ -205,7 +217,7 @@ private final class App {
   var state: AppFeature.State { store.withState { $0 } }
   var names: [String] { ProjectsContent(state.projects.shownMacs).macs.map(\.name) }
 
-  func settle() async { await Settled.after { mac.calls + actions.value } }
+  func settle() async { await Settled.after { mac.calls + typing.calls + actions.value } }
 
   func send(_ action: AppFeature.Action) async {
     store.send(action)

@@ -170,12 +170,13 @@ struct PushSettingsTests {
   }
 
   @Test(.timeLimit(.minutes(2)))
-  func forgettingAMacWithNotificationsOnTellsItFirstThenForgetsItAndItsKey() async throws {
+  func forgettingAMacWithNotificationsOnRemovesThisDeviceThereFirstThenForgetsItAndItsKey() async throws {
     let phone = try await Self.arrived()
     await Self.turnedOn(phone, phone.studio)
     await phone.send(.projects(.forgetTapped(phone.studio.id)))
     await phone.send(.projects(.alert(.presented(.forgetConfirmed(phone.studio.id)))))
-    #expect(phone.requests.last == .push(.turnOff))
+    #expect(phone.requests.last == .forgetThisDevice)
+    #expect(!phone.requests.contains(.push(.turnOff)))
     #expect(try phone.list.macs().map(\.id).contains(phone.studio.id), "forgotten before the Mac was told")
 
     await phone.after { phone.typing.answerRun(.success(.carriedOut)) }
@@ -186,9 +187,7 @@ struct PushSettingsTests {
   }
 
   @Test(.timeLimit(.minutes(2)))
-  func forgettingAMacThatCantBeToldStillForgetsItAndSaysItsNotificationsGoOnUntilTheDeviceIsRemovedThere()
-    async throws
-  {
+  func forgettingAMacThatCantBeToldStillForgetsItAndSaysTheDeviceMayStillHaveAccessThere() async throws {
     let phone = try await Self.arrived()
     await Self.turnedOn(phone, phone.studio)
     await phone.send(.projects(.forgetTapped(phone.studio.id)))
@@ -198,20 +197,18 @@ struct PushSettingsTests {
     #expect(try !phone.list.macs().map(\.id).contains(phone.studio.id))
     #expect(try phone.push.keys.all() == [])
     await phone.waitForAlerts()
-    #expect(phone.alertTitle == "Studio May Still Send Notifications")
-    #expect(
-      phone.alertMessage
-        == "Kage couldn't tell Studio to stop. Its notifications go on until you remove this device on Studio, "
-        + "in Kage's Settings → iPhone & iPad."
-    )
+    #expect(phone.alertTitle == ForgetMacTests.mayStillHaveAccess)
+    #expect(phone.alertMessage == ForgetMacTests.removeItThere)
   }
 
   @Test(.timeLimit(.minutes(2)))
-  func forgettingAMacWithoutNotificationsAsksItNothing() async throws {
+  func forgettingAMacWithoutNotificationsStillRemovesThisDeviceThere() async throws {
     let phone = try await Self.arrived()
     await phone.send(.projects(.forgetTapped(phone.studio.id)))
     await phone.send(.projects(.alert(.presented(.forgetConfirmed(phone.studio.id)))))
-    #expect(phone.requests == [])
+    await phone.after { phone.typing.accept() }
+    #expect(phone.requests == [.forgetThisDevice])
+    await phone.after { phone.typing.answerRun(.success(.carriedOut)) }
     #expect(try !phone.list.macs().map(\.id).contains(phone.studio.id))
   }
 

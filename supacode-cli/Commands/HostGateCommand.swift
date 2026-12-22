@@ -109,7 +109,7 @@ nonisolated struct DeviceGate {
     if let refusal = Self.terminalRefusal(request.action, isTerminal: isatty(STDIN_FILENO) != 0) {
       return try refuse(refusal, log, action)
     }
-    if case .push(let change) = request { return try changePush(change, log, action) }
+    if let status = try answerAboutItself(request, log, action) { return status }
     let kage: RunningKage
     let snapshot: DeviceGateSnapshot
     do {
@@ -147,6 +147,30 @@ nonisolated struct DeviceGate {
     try log.action(action)
     do {
       try DeviceRegistry(paths: paths).changePush(change, of: id)
+      return 0
+    } catch {
+      try log.refused(DeviceGateRefusal.failed.rawValue, action: action)
+      return fail(DeviceGateRefusal.failed.message, Exit.failed)
+    }
+  }
+
+  /// What a device asks about itself needs neither Kage nor its snapshot.
+  private func answerAboutItself(
+    _ request: DeviceGateRequest, _ log: DeviceGateLog, _ action: String
+  ) throws -> Int32? {
+    switch request {
+    case .push(let change): try changePush(change, log, action)
+    case .forgetThisDevice: try forgetThisDevice(log, action)
+    default: nil
+    }
+  }
+
+  private func forgetThisDevice(_ log: DeviceGateLog, _ action: String) throws -> Int32 {
+    try log.action(action)
+    do {
+      try DeviceSelfRemoval(registry: DeviceRegistry(paths: paths), id: id).run {
+        try FileHandle.standardOutput.write(contentsOf: Data((DeviceSelfRemoval.answer + "\n").utf8))
+      }
       return 0
     } catch {
       try log.refused(DeviceGateRefusal.failed.rawValue, action: action)
