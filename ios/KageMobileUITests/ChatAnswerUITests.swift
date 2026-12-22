@@ -33,8 +33,10 @@ final class ChatAnswerUITests: XCTestCase {
     tap(option("Green"))
     tap(option("Unit tests"))
     tap(option("Snapshot tests"))
-    scrollToTheEnd()
+    scroll(until: { option("Delete it").isHittable })
     tap(option("Delete it"))
+    scrollToSend()
+    sleep(1)
     picture("5-several-questions-picked")
 
     open("own words")
@@ -44,7 +46,17 @@ final class ChatAnswerUITests: XCTestCase {
     field.typeText("Good evening, with the person's first name")
     XCTAssertTrue(waitUntil(5) { app.buttons["Send to Claude"].isEnabled }, "typing keeps the card from settling")
     picture("6-own-words")
+    scrollToSend()
+    XCTAssertTrue(app.keyboards.firstMatch.exists, "the keyboard went away")
+    sleep(1)
+    picture("6-own-words-end")
     app.swipeDown()
+
+    open("emoji option")
+    XCTAssertTrue(
+      text("\u{2764}⟨U+FE0F⟩").waitForExistence(timeout: 30), "the emoji's selector isn't drawn as its code")
+    sleep(1)
+    picture("8-emoji-option")
 
     open("asks permission")
     XCTAssertTrue(text("Claude asks for permission in the terminal.").waitForExistence(timeout: 60), "no notice")
@@ -72,11 +84,17 @@ final class ChatAnswerUITests: XCTestCase {
     return app.descendants(matching: .any).matching(says).firstMatch
   }
 
-  private func scrollToTheEnd() {
-    for _ in 0..<4 where !option("Delete it").isHittable {
-      let scrolls = app.scrollViews
-      scrolls.element(boundBy: max(scrolls.count - 1, 0)).swipeUp()
-    }
+  private var card: XCUIElement { app.scrollViews.element(boundBy: max(app.scrollViews.count - 1, 0)) }
+
+  private func scroll(until isThere: () -> Bool) {
+    for _ in 0..<8 where !isThere() { card.swipeUp() }
+  }
+
+  private func scrollToSend() {
+    let send = app.buttons["Send to Claude"]
+    let isWhole = { send.exists && send.isHittable && send.frame.maxY <= self.card.frame.maxY }
+    scroll(until: isWhole)
+    XCTAssertTrue(isWhole(), "\(send.frame) is cut by the card's edge, \(card.frame)")
   }
 
   private func open(_ title: String) {

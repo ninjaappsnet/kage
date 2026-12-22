@@ -37,10 +37,11 @@ extension ShownCard {
 /// The keyboard on the screen, not only the bar a hardware keyboard has. A simulator that has seen a hardware keyboard
 /// keeps the one on the screen away until it is told not to.
 @MainActor
-private final class ScreenKeyboard {
+final class ScreenKeyboard {
   private static let staysAway = "automaticMinimizationEnabled"
 
   private(set) var isUp = false
+  private(set) var top = CGFloat.infinity
   private var changes: [AnyCancellable] = []
   private let system: NSObject
   private let stayedAway: Any?
@@ -55,7 +56,10 @@ private final class ScreenKeyboard {
     changes = [
       center.publisher(for: UIResponder.keyboardDidShowNotification).sink { [weak self] shown in
         let frame = shown.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect
-        MainActor.assumeIsolated { self?.isUp = (frame?.height ?? 0) > 200 }
+        MainActor.assumeIsolated {
+          self?.isUp = (frame?.height ?? 0) > 200
+          self?.top = frame?.minY ?? .infinity
+        }
       },
       center.publisher(for: UIResponder.keyboardDidHideNotification).sink { [weak self] _ in
         MainActor.assumeIsolated { self?.isUp = false }

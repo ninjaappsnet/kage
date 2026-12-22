@@ -6,7 +6,6 @@ struct ChatAnswerSlot: View {
   @Bindable var projects: StoreOf<ProjectsFeature>
   let tab: ProjectsFeature.OpenTab
   let onOpenTerminal: () -> Void
-  @ScaledMetric private var tallest = 380.0
 
   var body: some View {
     let answers = projects.chatAnswer
@@ -18,15 +17,14 @@ struct ChatAnswerSlot: View {
           mayAnswer: answers.mayAnswer(card), send: { projects.send(.chatAnswer($0)) })
       }
       .scrollBounceBehavior(.basedOnSize)
-      .frame(maxHeight: tallest)
-      .fixedSize(horizontal: false, vertical: true)
       .background(.bar)
       .overlay(alignment: .top) { Divider() }
       .background {
         ChatAnswerSight(id: card.request.id) { projects.send(.chatAnswer($0)) }
       }
     } else if let waiting = answers.waiting(in: tab) {
-      ChatAnswerWaiting(waiting: waiting, onOpenTerminal: onOpenTerminal)
+      ScrollView { ChatAnswerWaiting(waiting: waiting, onOpenTerminal: onOpenTerminal) }
+        .scrollBounceBehavior(.basedOnSize)
         .background(.bar)
         .overlay(alignment: .top) { Divider() }
     }
@@ -48,6 +46,7 @@ private struct ChatAnswerCard: View {
           onPick: { send(.optionTapped(question: index, label: $0)) },
           onOwnWords: { send(.ownWordsChanged(question: index, $0)) })
       }
+      if let tap { status(tap.says) }
       if card.picks.contains(where: { !$0.labels.isEmpty || $0.own != nil }) { told }
       footer
     }
@@ -57,7 +56,7 @@ private struct ChatAnswerCard: View {
 
   private var told: some View {
     VStack(alignment: .leading, spacing: 4) {
-      Text("Claude will be told")
+      Text(toldHeading)
         .font(.caption)
         .foregroundStyle(.secondary)
       ForEach(Array(zip(card.request.questions, card.picks).enumerated()), id: \.offset) { _, pair in
@@ -66,6 +65,15 @@ private struct ChatAnswerCard: View {
       }
     }
   }
+
+  private var toldHeading: String {
+    if mayChoose || mayGoAgain != nil { return "Claude will be told" }
+    let mayHaveArrived = tap.map { !$0.says.allowsAnotherTap } ?? false
+    return mayHaveArrived ? "Your answer" : "Not sent"
+  }
+
+  /// The tap that Send Again sends once more.
+  private var mayGoAgain: ChatAnswerState.Tap? { card.isLive && tap?.says == .unknown ? tap : nil }
 
   private static func said(_ choice: ClaudeChoice) -> String {
     (choice.labels + [choice.own].compactMap(\.self)).joined(separator: ", ")
@@ -81,23 +89,17 @@ private struct ChatAnswerCard: View {
           .buttonStyle(.bordered)
           .help("Put this card away")
       }
-      if let tap { status(tap.says) }
-    } else {
-      HStack(spacing: 12) {
-        if let tap { status(tap.says) }
-        Spacer(minLength: 0)
-        if let tap, tap.says == .unknown {
-          Button("Send Again") { send(.sendAgainTapped(tap.id)) }
-            .buttonStyle(.bordered)
-            .help("Send the same answer again")
-        }
-        if tap.map(\.says.allowsAnotherTap) ?? true {
-          Button("Send to Claude") { send(.sendTapped) }
-            .buttonStyle(.borderedProminent)
-            .disabled(!mayAnswer)
-            .help("Send these answers to Claude")
-        }
-      }
+    } else if let mayGoAgain {
+      Button("Send Again") { send(.sendAgainTapped(mayGoAgain.id)) }
+        .buttonStyle(.bordered)
+        .help("Send the same answer again")
+        .frame(maxWidth: .infinity, alignment: .trailing)
+    } else if tap.map(\.says.allowsAnotherTap) ?? true {
+      Button("Send to Claude") { send(.sendTapped) }
+        .buttonStyle(.borderedProminent)
+        .disabled(!mayAnswer)
+        .help("Send these answers to Claude")
+        .frame(maxWidth: .infinity, alignment: .trailing)
     }
   }
 
