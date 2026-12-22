@@ -28,6 +28,8 @@ public struct ProjectsFeature {
     var alertQueue = AlertQueue()
     var unread = UnreadState()
     var pullRequests = PullRequestsState()
+    var chatSend = ChatSendState()
+    var push = PushState()
 
     public init() {}
 
@@ -61,6 +63,9 @@ public struct ProjectsFeature {
     case alertQueue(AlertQueueAction)
     case unread(UnreadAction)
     case pullRequests(PullRequestsAction)
+    case chatSend(ChatSendAction)
+    case push(PushAction)
+    case forgetTold(PairedMac.ID)
 
     public enum Alert: Equatable, Sendable {
       case forgetConfirmed(PairedMac.ID)
@@ -114,6 +119,9 @@ public struct ProjectsFeature {
         return .none
 
       case .alert(.presented(.forgetConfirmed(let id))):
+        return .send(.push(.forgetConfirmed(id)))
+
+      case .forgetTold(let id):
         return .run { [pairedMacList] send in
           await send(.forgetFinished(id, Result { try pairedMacList.remove(id) }))
         }
@@ -138,7 +146,7 @@ public struct ProjectsFeature {
         else { return .none }
         return next.isHeldBack ? .send(.macs(.element(id: next.id, action: .earlierEntryGone))) : .none
 
-      case .tabs, .alertQueue, .unread, .pullRequests:
+      case .tabs, .alertQueue, .unread, .pullRequests, .chatSend, .push:
         return .none
 
       case .alert, .macs, .filesTapped, .files, .namedFileTapped, .named, .typing:
@@ -151,6 +159,8 @@ public struct ProjectsFeature {
     TabsPresenter()
     UnreadPresenter()
     PullRequestsPresenter()
+    ChatSendPresenter()
+    PushPresenter()
     Scope(state: \.typing, action: \.typing) { TypingLockFeature() }
     Reduce { state, _ in
       let surroundings = TypingLockFeature.Surroundings(state)
@@ -183,8 +193,8 @@ public struct ProjectsFeature {
     } message: {
       TextState(
         """
-        Its projects disappear from this device until you pair again. To stop this device from connecting at all, \
-        remove it on the Mac too, in Settings → iPhone & iPad.
+        Its projects disappear from this device, and \(name) removes this device: it can't connect to \(name) or \
+        get its notifications until you pair again.
         """)
     }
   }

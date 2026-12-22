@@ -4,6 +4,7 @@ import SwiftUI
 struct ChatLineView: View {
   let line: ChatLine
   let store: StoreOf<ChatFeature>
+  let sent: SentMessageActions
   let onTap: (ChatStep) -> Void
 
   var body: some View {
@@ -27,6 +28,9 @@ struct ChatLineView: View {
       ChatNote(text: text, symbol: "exclamationmark.triangle.fill", symbolStyle: .orange)
     case .notShown:
       ChatNote(text: "This part can't be shown here.", symbol: "eye.slash")
+    case .sent(let message, let mayGoAgain):
+      SentMessageView(message: message, mayGoAgain: mayGoAgain, actions: sent)
+        .padding(.vertical, 10)
     }
   }
 }
@@ -39,7 +43,7 @@ struct ChatCutNotice: View {
   }
 }
 
-private struct ChatMessage: View {
+struct ChatMessage: View {
   let text: String
   let images: Int
   let isCut: Bool

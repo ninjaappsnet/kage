@@ -391,5 +391,5 @@ final class ExploredPhone: WalkedPhone {
     chat: { _, _ in .none }, close: {}, closed: {}, files: { ScriptedFiles.none },
     named: { _, _ in ScriptedFiles.none },
     type: { _ in throw KageSSHError.closed },
-    upload: { _, _ in throw KageSSHError.closed }, traffic: { 0 })
+    say: { _, _ in throw KageSSHError.closed }, upload: { _, _ in throw KageSSHError.closed }, traffic: { 0 })
 }

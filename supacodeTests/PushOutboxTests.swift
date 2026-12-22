@@ -335,7 +335,7 @@ struct PushOutboxTests {
     let model = folder.deletingLastPathComponent().appending(path: "formal/ios-push/Push.cfg")
     let line = try String(contentsOf: model, encoding: .utf8).split(separator: "\n").first { $0.contains("Guards =") }
     let guards = try #require(line).matches(of: /"(\w+)"/).map { String($0.1) }
-    #expect(guards.count == 23)
+    #expect(guards.count == 27)
     let tests = try ["PushOutboxTests.swift", "PushEventTests.swift"]
       .map { try String(contentsOf: folder.appending(path: $0), encoding: .utf8) }.joined()
     for name in guards { #expect(tests.contains("func \(name)("), "\(name)") }
@@ -361,6 +361,30 @@ struct PushOutboxTests {
     await bench.pass(99)
     #expect(bench.sent.value.count == 1)
     await bench.pass(1)
+    #expect(bench.sent.value.count == 2)
+  }
+
+  @Test(.dependencies, arguments: ["0", "Fri, 15 Jan 2027 07:59:00 GMT"])
+  func reachedIsNone(_ wait: String) async throws {
+    let later = ApplePushReply(status: 429, reason: "TooManyRequests", retryAfter: wait)
+    bench.answers(later, later, later, later)
+    await bench.say(.question)
+    #expect(bench.sent.value.count == 1)
+    for (pause, count) in [
+      (14.9, 1), (0.1, 2), (29.9, 2), (0.1, 3), (59.9, 3), (0.1, 4), (119.9, 4), (0.1, 5), (120, 5),
+    ] {
+      await bench.pass(pause)
+      #expect(bench.sent.value.count == count, "\(wait) \(pause)")
+    }
+  }
+
+  @Test(.dependencies) func wakingEndsThePauseAfterATimeAlreadyReached() async throws {
+    bench.answers(ApplePushReply(status: 429, reason: "TooManyRequests", retryAfter: "0"))
+    await bench.say(.question)
+    await bench.pass(1)
+    #expect(bench.sent.value.count == 1)
+    bench.center.woke()
+    await bench.settle()
     #expect(bench.sent.value.count == 2)
   }
 
@@ -559,5 +583,54 @@ struct PushOutboxTests {
       #expect(problem == nil, "seed \(seed)")
       await Task.yield()
     }
+  }
+}
+
+extension PushOutboxTests {
+  private func twoRecordsOfOnePhone(in host: DeviceGateHost) throws -> (old: PairedDevice, new: PairedDevice) {
+    (try host.addDevice(name: "Phone"), try host.addDevice(name: "Phone"))
+  }
+
+  private var samePhoneWithNewKeys: PushPhone {
+    var again = PushPhone()
+    again.token = phone.token
+    return again
+  }
+
+  @Test(.dependencies) func takesOver() async throws {
+    let host = try DeviceGateHost()
+    defer { host.shutdown() }
+    let (old, new) = try twoRecordsOfOnePhone(in: host)
+    let registry = DeviceRegistry(paths: host.paths)
+    try registry.changePush(.register(phone.address()), of: old.id)
+    try registry.changePush(.register(samePhoneWithNewKeys.address()), of: new.id)
+    bench.launch(storage: .live(home: host.paths.home))
+    await bench.say(.question)
+    #expect(bench.sent.value.map(\.delivery.device) == [new.id], "one event reached the phone twice")
+
+    try registry.changePush(.register(phone.address()), of: old.id)
+    await bench.say(.claude(.working), .permission)
+    #expect(bench.sent.value.map(\.delivery.device) == [new.id, old.id])
+  }
+
+  @Test(.dependencies) func keptWithOldRecord() async throws {
+    let host = try DeviceGateHost()
+    defer { host.shutdown() }
+    let (old, new) = try twoRecordsOfOnePhone(in: host)
+    let registry = DeviceRegistry(paths: host.paths)
+    try registry.changePush(.register(phone.address()), of: old.id)
+    bench.launch(storage: .live(home: host.paths.home))
+    bench.answers(nil)
+    await bench.say(.question)
+    #expect(bench.sent.value.map(\.delivery.device) == [old.id])
+
+    try registry.changePush(.register(samePhoneWithNewKeys.address()), of: new.id)
+    await bench.pass(120)
+    #expect(bench.sent.value.map(\.delivery.device) == [old.id], "sent again through the record that lost the token")
+
+    try registry.changePush(.register(phone.address()), of: old.id)
+    await bench.pass(120)
+    #expect(bench.sent.value.count > 1)
+    #expect(bench.sent.value.allSatisfy { $0.delivery.device == old.id }, "handed to the record that took it over")
   }
 }

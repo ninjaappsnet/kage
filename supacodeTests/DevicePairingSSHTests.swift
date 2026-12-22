@@ -147,6 +147,11 @@ struct DevicePairingSSHTests {
     DevicePairingRequest(name: name, view: try DeviceGateHost.makeKey(), typing: try DeviceGateHost.makeKey())
   }
 
+  private static func tabRequest(_ action: DeviceGateAction, worktreeID: String, tabID: UUID) -> DeviceGateRequest {
+    if action == .startTab { return .startTab(worktreeID: worktreeID, tabID: tabID) }
+    return .closeTab(worktreeID: worktreeID, tabID: tabID)
+  }
+
   private static func validRequest(_ action: DeviceGateAction) throws -> DeviceGateRequest {
     let worktreeID = DeviceGateHost.worktreeID
     let tabID = try #require(UUID(uuidString: DeviceGateHost.tabID))
@@ -159,15 +164,19 @@ struct DevicePairingSSHTests {
     case .attach: .attach(session: DeviceGateHost.session)
     case .type: .type(session: DeviceGateHost.session)
     case .fit: .fit(session: DeviceGateHost.session, rows: 31, columns: 57)
+    case .say: .say(session: DeviceGateHost.session)
     case .image: .image(.png)
-    case .startTab: .startTab(worktreeID: worktreeID, tabID: tabID)
-    case .closeTab: .closeTab(worktreeID: worktreeID, tabID: tabID)
+    case .startTab, .closeTab: Self.tabRequest(action, worktreeID: worktreeID, tabID: tabID)
     case .newTab: .newTab(worktreeID: worktreeID, tabID: UUID(), .shell)
     case .readNotifications: .readNotifications(worktreeID: worktreeID, notificationID: nil)
     case .pullRequest: .pullRequest(worktreeID: worktreeID, number: 1, .merge)
-    case .registerPush, .turnOffPush:
-      .push(action == .turnOffPush ? .turnOff : .register(try PushPhone().address()))
+    case .registerPush, .turnOffPush, .forgetDevice: try Self.ownDeviceRequest(action)
     }
+  }
+
+  private static func ownDeviceRequest(_ action: DeviceGateAction) throws -> DeviceGateRequest {
+    if action == .forgetDevice { return .forgetThisDevice }
+    return .push(action == .turnOffPush ? .turnOff : .register(try PushPhone().address()))
   }
 
   @Test(.timeLimit(.minutes(3)))

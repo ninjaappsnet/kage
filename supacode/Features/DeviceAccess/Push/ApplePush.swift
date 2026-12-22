@@ -136,17 +136,25 @@ nonisolated struct ApplePushVerdict: Equatable, Sendable {
     case (200, _): (answer, key) = (.over, .accepted)
     case (403, "ExpiredProviderToken"): (answer, key) = (.later(nil), .tokenIsOld)
     case (403, _): (answer, key) = (.later(nil), .refused(reason: reason))
-    default: answer = .later(reply.retryAfter.flatMap { Self.date($0, now: now) })
+    default: answer = .later(reply.retryAfter.flatMap { Self.timeAhead($0, now: now) })
     }
   }
 
-  private static func date(_ retryAfter: String, now: Date) -> Date? {
-    if let seconds = TimeInterval(retryAfter), seconds >= 0 { return now.addingTimeInterval(seconds) }
+  private static func timeAhead(_ retryAfter: String, now: Date) -> Date? {
+    guard let named = seconds(retryAfter).map(now.addingTimeInterval) ?? httpDate(retryAfter) else { return nil }
+    return named > now ? named : nil
+  }
+
+  private static func seconds(_ text: String) -> TimeInterval? {
+    TimeInterval(text).flatMap { $0.isFinite ? $0 : nil }
+  }
+
+  private static func httpDate(_ text: String) -> Date? {
     let formatter = DateFormatter()
     formatter.locale = Locale(identifier: "en_US_POSIX")
     formatter.timeZone = .gmt
     formatter.dateFormat = "EEE, dd MMM yyyy HH:mm:ss 'GMT'"
-    return formatter.date(from: retryAfter)
+    return formatter.date(from: text)
   }
 }
 

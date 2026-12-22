@@ -218,22 +218,9 @@ private struct ComposeBar: View {
   var body: some View {
     HStack(alignment: .bottom, spacing: 8) {
       photos
-      ComposeField(text: $draft, keyboard: keyboard, send: canSend ? { send(pressesReturn: true) } : nil)
-        .overlay(alignment: .topLeading) { prompt }
-        .background(.background, in: .rect(cornerRadius: 18))
-        .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(.separator) }
+      ComposeBox(
+        text: $draft, prompt: "Message", keyboard: keyboard, send: canSend ? { send(pressesReturn: true) } : nil)
       send
-    }
-  }
-
-  @ViewBuilder private var prompt: some View {
-    if draft.isEmpty {
-      Text("Message")
-        .foregroundStyle(.tertiary)
-        .padding(.horizontal, 9)
-        .padding(.vertical, 8)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
     }
   }
 

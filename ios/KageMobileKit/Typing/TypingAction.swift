@@ -7,6 +7,8 @@ public struct TypingAction: Equatable, Identifiable, Sendable {
   var request: DeviceGateRequest
   /// Sent one after the other once the first was answered, whatever the answer was.
   var further: [DeviceGateRequest] = []
+  /// The message a `say` request carries.
+  var message: DeviceSayMessage?
   /// The session this is for: once it is no longer on screen, nothing is sent.
   var fits: TypingLockFeature.Target?
   /// Typing has asked for a Face ID of its own for this.

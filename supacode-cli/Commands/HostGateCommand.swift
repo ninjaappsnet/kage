@@ -109,7 +109,7 @@ nonisolated struct DeviceGate {
     if let refusal = Self.terminalRefusal(request.action, isTerminal: isatty(STDIN_FILENO) != 0) {
       return try refuse(refusal, log, action)
     }
-    if case .push(let change) = request { return try changePush(change, log, action) }
+    if let status = try answerAboutItself(request, log, action) { return status }
     let kage: RunningKage
     let snapshot: DeviceGateSnapshot
     do {
@@ -154,10 +154,34 @@ nonisolated struct DeviceGate {
     }
   }
 
+  /// What a device asks about itself needs neither Kage nor its snapshot.
+  private func answerAboutItself(
+    _ request: DeviceGateRequest, _ log: DeviceGateLog, _ action: String
+  ) throws -> Int32? {
+    switch request {
+    case .push(let change): try changePush(change, log, action)
+    case .forgetThisDevice: try forgetThisDevice(log, action)
+    default: nil
+    }
+  }
+
+  private func forgetThisDevice(_ log: DeviceGateLog, _ action: String) throws -> Int32 {
+    try log.action(action)
+    do {
+      try DeviceSelfRemoval(registry: DeviceRegistry(paths: paths), id: id).run {
+        try FileHandle.standardOutput.write(contentsOf: Data((DeviceSelfRemoval.answer + "\n").utf8))
+      }
+      return 0
+    } catch {
+      try log.refused(DeviceGateRefusal.failed.rawValue, action: action)
+      return fail(DeviceGateRefusal.failed.message, Exit.failed)
+    }
+  }
+
   private static func terminalRefusal(_ action: DeviceGateAction, isTerminal: Bool) -> DeviceGateRefusal? {
     switch action {
     case .attach: isTerminal ? nil : .needsTerminal
-    case .type: isTerminal ? .malformed : nil
+    case .type, .say: isTerminal ? .malformed : nil
     default: nil
     }
   }
@@ -190,6 +214,7 @@ nonisolated struct DeviceGate {
       var fit = try DeviceSessionFit(socketPath: sessionPath(session), size)
       try fit.run()
       return 0
+    case .say(let session, let processID): return try say(session, processID)
     case .saveImage(let format):
       print(try DeviceImageInbox().save(format, from: .standardInput))
       return 0
@@ -233,6 +258,17 @@ nonisolated struct DeviceGate {
       lastRow: lastRow, input: STDIN_FILENO, output: STDOUT_FILENO,
       refused: { try log.refused(DeviceGateRefusal.unknownTarget.rawValue, action: action) })
     switch try chat.run() {
+    case .left, .ended: return 0
+    case .malformed: throw DeviceGateRefusal.malformed
+    }
+  }
+
+  private func say(_ session: String, _ processID: pid_t?) throws -> Int32 {
+    let say = try DeviceSay(
+      socketPath: sessionPath(session),
+      findClaude: { claude(in: session, reported: processID) },
+      turn: DeviceSayTurn(session, in: paths.folder), input: STDIN_FILENO, output: STDOUT_FILENO)
+    switch try say.run() {
     case .left, .ended: return 0
     case .malformed: throw DeviceGateRefusal.malformed
     }

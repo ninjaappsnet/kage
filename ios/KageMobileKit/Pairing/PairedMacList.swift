@@ -22,7 +22,8 @@ public struct PairedMacList: Sendable {
     try stored().macs
   }
 
-  /// Adds a Mac and returns it as stored: one that was paired before keeps its id and its place.
+  /// Adds a Mac and returns it as stored: one that was paired before keeps its id, its place and what this device told
+  /// it about notifications.
   public func add(_ mac: PairedMac) throws -> PairedMac {
     try change { macs in
       guard let index = macs.firstIndex(where: { $0.isSameMac(as: mac) }) else {
@@ -31,6 +32,7 @@ public struct PairedMacList: Sendable {
       }
       var again = mac
       again.id = macs[index].id
+      again.push = macs[index].push?.pairedAgain
       macs[index] = again
       return again
     }
@@ -38,6 +40,15 @@ public struct PairedMacList: Sendable {
 
   public func remove(_ id: PairedMac.ID) throws {
     try change { macs in macs.removeAll { $0.id == id } }
+  }
+
+  /// Keeps what this device told a Mac about its notifications in that Mac's record; a Mac no longer listed is left
+  /// alone.
+  public func setPush(_ push: PairedMacPush?, for id: PairedMac.ID) throws {
+    try change { macs in
+      guard let index = macs.firstIndex(where: { $0.id == id }) else { return }
+      macs[index].push = push
+    }
   }
 
   private func stored() throws -> (isThere: Bool, macs: [PairedMac]) {

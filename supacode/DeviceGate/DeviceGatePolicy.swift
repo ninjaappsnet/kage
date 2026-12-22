@@ -81,12 +81,14 @@ nonisolated enum DeviceGatePlan: Equatable, Sendable {
   case attach(session: String)
   case type(session: String)
   case fit(session: String, DeviceTerminalSize)
+  case say(session: String, processID: Int32?)
   case saveImage(DeviceImageFormat)
   case runKage([String])
 
   var session: String? {
     switch self {
-    case .watch(let session), .attach(let session), .type(let session), .fit(let session, _): session
+    case .watch(let session), .attach(let session), .type(let session), .fit(let session, _), .say(let session, _):
+      session
     case .chat, .serveNamedFiles, .printSnapshot, .serveFiles, .saveImage, .runKage: nil
     }
   }
@@ -110,22 +112,32 @@ nonisolated enum DeviceGatePolicy {
     case .snapshot: .printSnapshot
     case .files: .serveFiles
     case .image(let format): .saveImage(format)
-    case .watch(let session): snapshot.hasSession(session) ? .watch(session: session) : nil
+    case .watch, .attach, .type, .fit, .say: sessionPlan(request, snapshot)
     case .chat(let session, let lastRow):
       snapshot.claude(in: session).map { .chat(session: session, processID: $0.processID, lastRow: lastRow) }
     case .named(let session):
       snapshot.claude(in: session).map { .serveNamedFiles(session: session, processID: $0.processID) }
-    case .attach(let session): snapshot.hasSession(session) ? .attach(session: session) : nil
-    case .type(let session): snapshot.hasSession(session) ? .type(session: session) : nil
-    case .fit(let session, let rows, let columns):
-      snapshot.hasSession(session) ? .fit(session: session, DeviceTerminalSize(rows: rows, columns: columns)) : nil
     case .startTab(let worktreeID, let tabID): tab("start", worktreeID, tabID, snapshot)
     case .closeTab(let worktreeID, let tabID): tab("close", worktreeID, tabID, snapshot)
     case .newTab(let worktreeID, let tabID, let kind): newTab(worktreeID, tabID, kind, snapshot)
     case .readNotifications(let worktreeID, let id): readNotifications(worktreeID, id, snapshot)
     case .pullRequest(let worktreeID, let number, let action): pullRequest(worktreeID, number, action, snapshot)
-    case .push: nil
+    case .push, .forgetThisDevice: nil
     }
+  }
+
+  private static func sessionPlan(_ request: DeviceGateRequest, _ snapshot: DeviceGateSnapshot) -> DeviceGatePlan? {
+    let plan: DeviceGatePlan? =
+      switch request {
+      case .watch(let session): .watch(session: session)
+      case .attach(let session): .attach(session: session)
+      case .type(let session): .type(session: session)
+      case .fit(let session, let rows, let columns):
+        .fit(session: session, DeviceTerminalSize(rows: rows, columns: columns))
+      case .say(let session): .say(session: session, processID: snapshot.claude(in: session)?.processID)
+      default: nil
+      }
+    return plan?.session.map(snapshot.hasSession) == true ? plan : nil
   }
 
   static func encoded(_ worktreeID: String) -> String {

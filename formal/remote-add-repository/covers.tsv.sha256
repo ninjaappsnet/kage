@@ -9,4 +9,4 @@ supacode/Features/RemoteKage/Reducer/RemoteKageFeature.swift	let operations = re
 supacode/Features/RemoteKage/Reducer/RemoteKageFeature.swift	private func fetchSnapshot\(	686eec117917e039401225be80317d630a67b767b7c35cbb47fdde817597caad
 supacode/Features/RemoteKage/AddRepository/RemoteKageRepositoryCommand.swift	^import 	71909a8db3489e891c4d4e7a7345b6edf26084505b68f6bdf19a4656fbcbe537
 supacode/Features/RemoteKage/Reducer/RemoteKageFeature.swift	case \.task:	aad81f53da387d32c0cd4605cee63aab9619b61f2360633422050e774ff5d008
-supacode/App/supacodeApp.swift	HostRepositoryLaunchRecovery\.run\(	3b3a7617c20487d8cc2078744efcba6af50b23ac9f23840da38f9ec05098f1d4
+supacode/App/supacodeApp.swift	appStore\.send\(\.appLaunched\)	66e9f77feba2748da42b146b81d91d757b89fbab1af0da35bf90e6a9e2a5d548

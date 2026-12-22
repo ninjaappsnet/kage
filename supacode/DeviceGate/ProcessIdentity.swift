@@ -30,7 +30,7 @@ nonisolated struct ProcessIdentity: Codable, Hashable, Sendable {
 
   var isRunning: Bool { Self.of(pid) == self }
 
-  private static func info(_ pid: pid_t) -> kinfo_proc? {
+  static func info(_ pid: pid_t) -> kinfo_proc? {
     var query = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]
     var info = kinfo_proc()
     var size = MemoryLayout<kinfo_proc>.stride

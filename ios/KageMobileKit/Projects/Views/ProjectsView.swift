@@ -13,6 +13,7 @@ struct ProjectsView: View {
           mac: mac,
           onTryAgain: { store.send(.macs(.element(id: mac.id, action: .tryAgainTapped))) },
           onForget: { store.send(.forgetTapped(mac.id)) },
+          onNotifications: { store.send(.push(.settingsShown(mac.id))) },
           onFiles: { store.send(.filesTapped($0)) }
         )
       }
@@ -25,6 +26,7 @@ struct ProjectsView: View {
     .sheet(item: $store.scope(state: \.files, action: \.files)) { FilesView(store: $0) }
     .tabCommands(store)
     .modifier(WorktreeNews(store: store))
+    .pushSettings(store)
   }
 }
 
@@ -32,6 +34,7 @@ private struct MacSection: View {
   let mac: MacContent
   let onTryAgain: () -> Void
   let onForget: () -> Void
+  let onNotifications: () -> Void
   let onFiles: (FilesFeature.Worktree) -> Void
 
   var body: some View {
@@ -54,10 +57,11 @@ private struct MacSection: View {
         Label(mac.name, systemImage: "desktopcomputer")
         Spacer()
         Menu("Options for \(mac.name)", systemImage: "ellipsis.circle") {
+          Button("Notifications…", systemImage: "bell", action: onNotifications)
           Button("Forget This Mac", systemImage: "trash", role: .destructive, action: onForget)
         }
         .labelStyle(.iconOnly)
-        .help("Forget \(mac.name)")
+        .help("Notifications from \(mac.name), or forget it")
       }
     }
   }

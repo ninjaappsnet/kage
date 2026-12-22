@@ -223,6 +223,28 @@ struct DeviceKeyStoreTests {
   #endif
 
   @Test
+  func theSSHKeysAndTheListOfMacsStayOutOfTheGroupTheNotificationPartCanRead() throws {
+    let push = try #require(PushKeys.liveGroup)
+    let keysService = "net.ninjaapps.kage.mobile.tests.\(UUID().uuidString)"
+    let macsService = "net.ninjaapps.kage.mobile.tests.\(UUID().uuidString)"
+    defer {
+      LiveKeychainItems.delete(service: keysService)
+      LiveKeychainItems.delete(service: macsService)
+    }
+    _ = try DeviceKeyStore(factory: .liveValue, keychain: .liveValue, service: keysService).keys()
+    _ = try PairedMacList(keychain: .live, service: macsService).add(.studio())
+
+    let items = try LiveKeychainItems.all(service: keysService) + LiveKeychainItems.all(service: macsService)
+    #expect(items.count == 3)
+    for item in items {
+      let group = try #require(item.group)
+      #expect(group != push)
+      #expect(group.hasSuffix("net.ninjaapps.kage.mobile"), "\(group) is not the app's own group")
+      #expect(item.accessibility == kSecAttrAccessibleWhenUnlockedThisDeviceOnly as String)
+    }
+  }
+
+  @Test
   func theLiveStoreKeepsOnlyTheEnclavesWrappedBlobInThisDeviceOnlyItems() throws {
     let service = "net.ninjaapps.kage.mobile.tests.\(UUID().uuidString)"
     defer { LiveKeychainItems.delete(service: service) }
@@ -341,6 +363,7 @@ enum LiveKeychainItems {
     var data: Data
     var accessibility: String?
     var synchronizable: Bool
+    var group: String?
   }
 
   static func all(service: String) throws -> [Item] {
@@ -363,7 +386,8 @@ enum LiveKeychainItems {
         account: row[kSecAttrAccount as String] as? String ?? "",
         data: row[kSecValueData as String] as? Data ?? Data(),
         accessibility: row[kSecAttrAccessible as String] as? String,
-        synchronizable: (row[kSecAttrSynchronizable as String] as? NSNumber)?.boolValue ?? false
+        synchronizable: (row[kSecAttrSynchronizable as String] as? NSNumber)?.boolValue ?? false,
+        group: row[kSecAttrAccessGroup as String] as? String
       )
     }
   }

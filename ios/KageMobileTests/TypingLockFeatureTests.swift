@@ -294,8 +294,9 @@ struct TypingLockFeatureTests {
   func forgettingTheMacClosesItsTypingConnectionAndLocksNothing() async throws {
     let phone = try TypingPhone()
     await phone.arriveReady()
-    await phone.send(.projects(.forgetTapped(phone.studio.id)))
-    await phone.send(.projects(.alert(.presented(.forgetConfirmed(phone.studio.id)))))
+    await phone.forget()
+    #expect(phone.requests.last == .forgetThisDevice)
+    #expect(try !phone.list.macs().map(\.id).contains(phone.studio.id))
     #expect(phone.content.lock == .unlocked)
     #expect(!phone.typing.isInUse)
     #expect(phone.problems == [])

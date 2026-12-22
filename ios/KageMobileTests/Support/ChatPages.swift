@@ -54,6 +54,7 @@ extension ChatLine {
     case .compacted: "compacted"
     case .problem(let text): "! " + text
     case .notShown: "not shown"
+    case .sent(let message, _): "… " + message.text
     }
   }
 }

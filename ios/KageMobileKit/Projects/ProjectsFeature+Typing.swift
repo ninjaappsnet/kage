@@ -7,7 +7,7 @@ extension TypingLockFeature.Surroundings {
       uniqueKeysWithValues: projects.macs.lazy.filter(\.mayBeTypedInto).map {
         ($0.id, TypingLockFeature.Mac(name: $0.mac.macName, endpoint: $0.mac.endpoint))
       })
-    objections = projects.pullRequestObjections
+    objections = projects.pullRequestObjections.merging(projects.sayObjections) { first, _ in first }
     guard let tab = projects.openTab, macs[tab.mac] != nil, let mac = projects.macs[id: tab.mac],
       mac.face(of: tab.tab) == .terminal, let session = mac.snapshot?.tab(tab.tab)?.runningSession
     else { return }

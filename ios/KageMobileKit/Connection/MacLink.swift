@@ -14,6 +14,8 @@ struct MacLink: Sendable {
   var named: @Sendable (_ session: String, _ file: DeviceNamedFile) -> MacFiles
   /// Returns once the session takes input; throws KageSSHError, or SessionWatchProblem.refused with the gate's text.
   var type: @Sendable (_ session: String) async throws -> MacAttachment
+  /// Sends one message with `kage1 say` and returns the gate's answer, or its refusal before the message was sent.
+  var say: @Sendable (_ session: String, _ message: DeviceSayMessage) async throws -> KageSSHOutput
   /// Sends an image with `kage1 image` and returns its path on the Mac.
   var upload: @Sendable (_ format: DeviceImageFormat, _ image: Data) async throws -> String
   /// How many times anything moved on a channel the app opened, never counting a reply to ``LinkHeartbeat``.

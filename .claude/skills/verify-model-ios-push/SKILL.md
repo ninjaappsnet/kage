@@ -15,6 +15,8 @@ description: Model-checks how this Mac sends Claude's news to paired iPhones and
 - **NoEventIsForgotten, ItIsSentUntilAppleConfirms.** Harm: a failed send or a restart of Kage loses a question.
 - **ARegistrationEndsOnlyWhenItsOwnTokenIsGone.** Harm: a late answer about an old token turns off the new one.
 - **OlderNewsStartsFirst.** Harm: "Finished" arrives on top of the question that came after it.
+- **OneRecordHoldsAToken, OneEventReachesAnInstallOnce.** A device paired again with new keys leaves its old record, which registers with the same token. Registering takes the token from every other record in the same write of devices.json (`takesOver`), and an event still waiting for the old record stays with it (`keptWithOldRecord`): at most once, never moved to the record that took the token. Harm: every event reaches the phone twice.
+- **TryAgainWaitsForAPause.** After Apple's "try again" the next try of that notification waits Kage's pause, or the time Apple named while it is still ahead; a Retry-After of 0 seconds, a past date or one Kage can't read counts as none (`reachedIsNone`). Waking, the network coming back or a new key end Kage's pause, never Apple's time (`applesTimeIsKept`). Harm: Kage asks again at once, thousands of times in ten minutes, and the Mac's key may be throttled.
 
 ## Run
 
@@ -23,7 +25,7 @@ bash formal/ios-push/tlc.sh formal/ios-push/Push.tla formal/ios-push/Push.cfg \
   && bash formal/ios-push/drift.sh check formal/ios-push/covers.tsv
 ```
 
-Exit 0: the properties hold in the model and the covered code is unchanged since the model was last confirmed. TLC exit 1 prints a counterexample; drift exit 3 means covered code changed. TLC takes two to three minutes with `TLC_WORKERS=4`.
+Exit 0: the properties hold in the model and the covered code is unchanged since the model was last confirmed. TLC exit 1 prints a counterexample; drift exit 3 means covered code changed. TLC takes about four minutes with `TLC_WORKERS=4`.
 
 Then the real outbox: `PushOutboxTests` has a test named after each guard the outbox keeps, `PushEventTests` one for each guard of the judge (`everyGuardOfTheModelHasATestOfItsName` compares them with `Push.cfg`), and `everyOrderKeepsThePromises` runs the real `PushOutbox` through every order of reports, registrations, Apple's answers, a busy lock, sleep and a restart, up to its bound (`PushOutboxExplorer.swift`). `longWalksKeepThePromises` takes 2,000 random walks with more events and mishaps than that bound has room for. The explorer leaves permissions out (the outbox treats them as questions) and how old an event is when it compares two states; a state it can't stop finding new versions of means that something in the outbox grows without end.
 
@@ -35,7 +37,7 @@ The model was made before the code. `covers.tsv` lists the regions: all of `Push
 
 ## Bounds and assumptions
 
-One tab; a question, a permission and a finished turn, two events; two devices; two events to one device or one event to two; three mishaps in all (a request or answer lost, late or refused, a device registered, turned off or removed, Kage quitting once). `Guards` names the checks the design rests on. Assumed:
+One tab; a question, a permission and a finished turn, two events; two devices, of two installs or one (`oneInstall`: then they register with one token); two events to one device or one event to two; three mishaps in all (a request or answer lost, late or refused, a device registered, turned off or removed, Kage quitting once). `Guards` names the checks the design rests on. Assumed:
 
 - Judging a report, reading the devices, sealing the message for each and writing the outbox file are one main-actor step. So are reading a registration under devices.lock, sealing again when its key is new, and handing the request to the system.
 - The outbox file can be written. Apple's "gone" is in it from the step that reads the answer (`goneKept`), reaches devices.json in a step of its own, whenever devices.lock is free, and nothing is sent to any device before that (`goneFirst`).
@@ -43,7 +45,7 @@ One tab; a question, a permission and a finished turn, two events; two devices; 
 - Apple merges notifications with equal collapse ids on the device.
 - Which of Apple's reasons counts as "later", "never" or "gone" is not in the model; `PushPayloadTests` goes through Apple's table.
 
-Not in the model: a question answered while Kage isn't running (it is still sent after Kage starts), reports made while Kage isn't running or during that change of a tab, two identical reports with nothing between them (Claude asking for the same permission twice in one answer), the order in which Apple delivers, which notification an offline device keeps, how long anything takes, texts, encryption and the key. An error behaves like a finished turn.
+Not in the model: the pause after a request that got no answer in 30 seconds or after Apple's "gone" (only the one after "try again" is), a restarted Kage remembering a pause (it holds none and tries at once), a question answered while Kage isn't running (it is still sent after Kage starts), reports made while Kage isn't running or during that change of a tab, two identical reports with nothing between them (Claude asking for the same permission twice in one answer), the order in which Apple delivers, which notification an offline device keeps, how long anything takes, texts, encryption and the key. An error behaves like a finished turn.
 
 ## Real bug or modelling error
 

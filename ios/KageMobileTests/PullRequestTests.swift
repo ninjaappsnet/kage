@@ -259,9 +259,7 @@ struct PullRequestTests {
     let phone = try await Self.unlocked()
     await phone.tap(.merge)
     await phone.confirm(.merge)
-    await phone.phone.send(.projects(.forgetTapped(phone.phone.studio.id)))
-    await phone.phone.waitForAlerts()
-    await phone.phone.send(.projects(.alert(.presented(.forgetConfirmed(phone.phone.studio.id)))))
+    await phone.phone.forget()
     #expect(phone.projects.pullRequests == PullRequestsState())
   }
 

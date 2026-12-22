@@ -79,6 +79,7 @@ nonisolated enum DeviceGateRequest: Equatable, Sendable {
   case type(session: String)
   /// Gives the session this size, once. Rows and columns must lie in ``fittingSides``.
   case fit(session: String, rows: Int, columns: Int)
+  case say(session: String)
   case image(DeviceImageFormat)
   case startTab(worktreeID: String, tabID: UUID)
   case closeTab(worktreeID: String, tabID: UUID)
@@ -88,6 +89,8 @@ nonisolated enum DeviceGateRequest: Equatable, Sendable {
   case pullRequest(worktreeID: String, number: Int, DevicePullRequestAction)
   /// Changes the notifications of the device whose key asks, and of no other.
   case push(DevicePushChange)
+  /// Removes the device whose key asks from this Mac, and no other: its keys, its notifications and its record.
+  case forgetThisDevice
 
   static let protocolWord = "kage1"
   static let longestCommand = 4096
@@ -120,6 +123,7 @@ nonisolated enum DeviceGateAction: String, Sendable, CaseIterable {
   case attach
   case type
   case fit
+  case say
   case image
   case startTab = "tab-start"
   case closeTab = "tab-close"
@@ -128,33 +132,43 @@ nonisolated enum DeviceGateAction: String, Sendable, CaseIterable {
   case pullRequest = "pull-request"
   case registerPush = "push-register"
   case turnOffPush = "push-off"
+  case forgetDevice = "forget-device"
 
   var neededAccess: DeviceAccess {
     switch self {
     case .snapshot, .watch, .chat, .named, .files: .view
-    case .attach, .type, .fit, .image, .startTab, .closeTab, .newTab, .readNotifications, .pullRequest: .typing
-    case .registerPush, .turnOffPush: .typing
+    case .attach, .type, .fit, .say, .image, .startTab, .closeTab, .newTab, .readNotifications, .pullRequest: .typing
+    case .registerPush, .turnOffPush, .forgetDevice: .typing
     }
   }
 
   func request(_ arguments: [String]) -> DeviceGateRequest? {
     switch self {
-    case .snapshot: arguments.isEmpty ? .snapshot : nil
-    case .files: arguments.isEmpty ? .files : nil
+    case .snapshot, .files, .forgetDevice: arguments.isEmpty ? Self.withoutArguments[self] : nil
     case .watch: Self.session(arguments).map { .watch(session: $0) }
     case .chat: Self.chat(arguments)
     case .named: Self.session(arguments).map { .named(session: $0) }
     case .attach: Self.session(arguments).map { .attach(session: $0) }
     case .type: Self.session(arguments).map { .type(session: $0) }
     case .fit: Self.fit(arguments)
+    case .say: Self.session(arguments).map { .say(session: $0) }
     case .image: arguments.count == 1 ? DeviceImageFormat(rawValue: arguments[0]).map { .image($0) } : nil
-    case .startTab: arguments.count == 2 ? Self.tab(arguments).map { .startTab(worktreeID: $0, tabID: $1) } : nil
-    case .closeTab: arguments.count == 2 ? Self.tab(arguments).map { .closeTab(worktreeID: $0, tabID: $1) } : nil
+    case .startTab, .closeTab: tab(arguments)
     case .newTab: Self.newTab(arguments)
     case .readNotifications: Self.readNotifications(arguments)
     case .pullRequest: Self.pullRequest(arguments)
     case .registerPush, .turnOffPush: push(arguments)
     }
+  }
+
+  private static let withoutArguments: [Self: DeviceGateRequest] = [
+    .snapshot: .snapshot, .files: .files, .forgetDevice: .forgetThisDevice,
+  ]
+
+  private func tab(_ arguments: [String]) -> DeviceGateRequest? {
+    guard arguments.count == 2, let (worktreeID, tabID) = Self.tab(arguments) else { return nil }
+    return self == .startTab
+      ? .startTab(worktreeID: worktreeID, tabID: tabID) : .closeTab(worktreeID: worktreeID, tabID: tabID)
   }
 
   private func push(_ arguments: [String]) -> DeviceGateRequest? {
@@ -237,6 +251,7 @@ nonisolated extension DeviceGateRequest {
     case .attach: .attach
     case .type: .type
     case .fit: .fit
+    case .say: .say
     case .image: .image
     case .startTab: .startTab
     case .closeTab: .closeTab
@@ -245,14 +260,15 @@ nonisolated extension DeviceGateRequest {
     case .pullRequest: .pullRequest
     case .push(.register): .registerPush
     case .push(.turnOff): .turnOffPush
+    case .forgetThisDevice: .forgetDevice
     }
   }
 
   var target: String? {
     switch self {
-    case .snapshot, .files, .image, .push: nil
+    case .snapshot, .files, .image, .push, .forgetThisDevice: nil
     case .watch(let session), .chat(let session, _), .named(let session), .attach(let session), .type(let session),
-      .fit(let session, _, _):
+      .fit(let session, _, _), .say(let session):
       session
     case .startTab(let worktreeID, _), .closeTab(let worktreeID, _), .newTab(let worktreeID, _, _),
       .readNotifications(let worktreeID, _), .pullRequest(let worktreeID, _, _):

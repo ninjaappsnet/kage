@@ -9,6 +9,8 @@ let shared: [SourceFileGlob] = [
   "../supacode/DeviceGate/DeviceNamedFilesWire.swift",
   "../supacode/DeviceGate/DevicePairingWire.swift",
   "../supacode/DeviceGate/DevicePushWire.swift",
+  "../supacode/DeviceGate/DeviceSayText.swift",
+  "../supacode/DeviceGate/DeviceSayWire.swift",
   "../supacode/DeviceGate/DeviceVideoWire.swift",
   "../supacode/DeviceGate/DeviceWatchFrame.swift",
   "../supacode/RemoteFileProtocol/RemoteFileWire.swift",
@@ -23,6 +25,7 @@ let shared: [SourceFileGlob] = [
 ]
 
 let iOS = DeploymentTargets.iOS("26.0")
+let pushKeychainGroup = "$(AppIdentifierPrefix)net.ninjaapps.kage.mobile.push"
 
 let project = Project(
   name: "KageMobile",
@@ -45,7 +48,7 @@ let project = Project(
       product: .framework,
       bundleId: "net.ninjaapps.kage.mobile.kit",
       deploymentTargets: iOS,
-      sources: .sourceFilesList(globs: ["KageMobileKit/**"] + shared),
+      sources: .sourceFilesList(globs: ["KageMobileKit/**", "KagePush/**"] + shared),
       dependencies: [
         .external(name: "NIOSSH"),
         .external(name: "NIOCore"),
@@ -109,11 +112,35 @@ let project = Project(
         "NSCameraUsageDescription": "Kage scans the pairing code a Mac shows.",
         "NSFaceIDUsageDescription": "Kage asks for Face ID to open, and again to type after 5 minutes without use.",
         "ITSAppUsesNonExemptEncryption": false,
+        "KagePushKeychainGroup": .string(pushKeychainGroup),
       ]),
       sources: ["KageMobile/**"],
       resources: ["KageMobile/PrivacyInfo.xcprivacy", "Assets.xcassets"],
-      dependencies: [.target(name: "KageMobileKit")],
+      entitlements: .dictionary([
+        "aps-environment": "development",
+        "keychain-access-groups": ["$(AppIdentifierPrefix)net.ninjaapps.kage.mobile", .string(pushKeychainGroup)],
+      ]),
+      dependencies: [.target(name: "KageMobileKit"), .target(name: "KageNotifications")],
       settings: .settings(base: ["ASSETCATALOG_COMPILER_APPICON_NAME": "AppIcon"])
+    ),
+    .target(
+      name: "KageNotifications",
+      destinations: [.iPhone, .iPad],
+      product: .appExtension,
+      bundleId: "net.ninjaapps.kage.mobile.notifications",
+      deploymentTargets: iOS,
+      infoPlist: .extendingDefault(with: [
+        "CFBundleDisplayName": "Kage",
+        "CFBundleShortVersionString": "$(MARKETING_VERSION)",
+        "CFBundleVersion": "$(CURRENT_PROJECT_VERSION)",
+        "KagePushKeychainGroup": .string(pushKeychainGroup),
+        "NSExtension": [
+          "NSExtensionPointIdentifier": "com.apple.usernotifications.service",
+          "NSExtensionPrincipalClass": "$(PRODUCT_MODULE_NAME).NotificationService",
+        ],
+      ]),
+      sources: ["KageNotifications/**", "KagePush/**", "../supacode/DeviceGate/DevicePushWire.swift"],
+      entitlements: .dictionary(["keychain-access-groups": [.string(pushKeychainGroup)]])
     ),
     .target(
       name: "KageMobileTests",
