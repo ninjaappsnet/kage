@@ -10,7 +10,7 @@ ios/KageMobileKit/App/AppFeature.swift	^      case \.scenePhaseChanged\(\.backgr
 ios/KageMobileKit/App/AppFeature.swift	^      case \.lock\(\.answered\):	0b9729ff0d6bbfcdbf42a346fd696c0799857793a8a967536ac5b24fe5667791
 ios/KageMobileKit/App/AppFeature.swift	^  private func allowWhatTheLockAllows\(	e75563090ed0d6f7653159dc8d85d59064bf3a8e64bb9996ed744f444a67e2f7
 ios/KageMobileKit/Projects/ProjectsFeature.swift	^    Scope\(state: \\\.typing	08b7e8b4ff4a9bf983af1b147a529b4c8b1da6c9c5557309962877af692aafce
-ios/KageMobileKit/Projects/ProjectsFeature+Typing.swift	^extension TypingLockFeature\.Surroundings	01334e9c790c202e7d7fa27f643aae81dd128359f834996e17d6403432cde7ff
+ios/KageMobileKit/Projects/ProjectsFeature+Typing.swift	^extension TypingLockFeature\.Surroundings	67959606dafeffce33e5827fe6091780f734604eb0b803270ef356cf9a80caae
 ios/KageMobileKit/Projects/ProjectsFeature+Typing.swift	^extension ProjectsFeature\.State	08195b5a4d910e4e942ef48c65b74e41ab5858d64cfa7f88d9197c13701a6930
 ios/KageMobileKit/PullRequests/PullRequestsFeature.swift	^  func objection\(	b77e2e57140b145c93f9cde1bd15121ada5be583cd096c1a4933926233695efa
 ios/KageMobileKit/Projects/ProjectsFeature+Typing.swift	^extension MacConnectionFeature\.State	d0cc5c1fc35e6ce6fee9a25a32c9cb4ec8573644053a72dcbc13f167e626837b

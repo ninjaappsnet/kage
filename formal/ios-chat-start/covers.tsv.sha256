@@ -12,11 +12,11 @@ ios/KageMobileKit/Typing/TypingLockFeature+Lock.swift	^  func cutOff\(	abb452218
 ios/KageMobileKit/Typing/ActionOutcome.swift	^enum ActionOutcome	e143dd370021ea8bb83fe30624bc5a702d9aff55b02285330ffe8f161310a1be
 ios/KageMobileKit/Connection/SessionSaying.swift	^enum SessionSaying	dcdead0f915e7f786ec9a6515bb06e3e4a62d1bf1a0cdb46be9c3b4a93b6ecbd
 ios/KageMobileKit/ChatSend/ChatSendWords.swift	^enum SayAnswer	3b11039afc504da8ff53c08bfbb33bf89ad1f77a044df0c32af2e79384381ac7
-ios/KageMobileKit/ChatSend/ChatSendPresenter.swift	^  private func hear\(	4046d416c6b72f9fc743432271f1897422fe6218a0eac3bb0f6612fe0ebe7068
+ios/KageMobileKit/ChatSend/ChatSendPresenter.swift	^  private func hear\(	86732a50959d87f5496b5c11d3aad322cb8c7656f486238f9922ce5833d355b9
 ios/KageMobileKit/Connection/MacConnectionFeature.swift	^  private func askForSnapshot\(	193eb765dd93cfe18e30fea91b44ec78a4bf064e9b706a31de3722aed64837fb
 ios/KageMobileKit/Typing/TypingLockFeature+Lock.swift	^  private func unlock\(	90bbd3cde6a103d4f1b8e0a3eafba30a754bd3e3688e11b70cd65a27c96064a9
 ios/KageMobileKit/Typing/TypingLockFeature+Lock.swift	^  func lock\(	d9cd2158d8d66a2976b17424970be958ea8f61c83cbbf75baaceec35025c1a67
-ios/KageMobileKit/ChatSend/ChatSendPresenter.swift	^  func send\(	c7501f70ce1caf939e970d127995544cd12eb74672f506b2cb22da518b0651ee
+ios/KageMobileKit/ChatSend/ChatSendPresenter.swift	^  func send\(	cba3fa8946b14df20ce4f10b6ac4f03a2bbed215073497256e24b95dcda5a2be
 supacode/DeviceGate/DeviceGatePolicy.swift	^  private static func startClaude\(	9080d17ad763e9a863a13579528dc8579d1d8ed3392b9cdf921acbb1a4a0db27
 supacode/DeviceGate/DeviceClaudeStart.swift	^nonisolated struct DeviceClaudeTab	390e09282381ef3b7972f3246a587b8a2220d354cb2dda6e56b6c8fe69ab7bd7
 supacode/DeviceGate/DeviceClaudeSearch.swift	^nonisolated struct DeviceClaudeSearch	86aab972d2c3f65f5008105ee6fc871cca74587d03f45a34cd1305028417026f
