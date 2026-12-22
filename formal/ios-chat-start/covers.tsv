@@ -41,3 +41,5 @@ ios/KageMobileKit/Chat/ChatFeature.swift	^  private func take\(	^  }$
 ios/KageMobileKit/Typing/TypingLockFeature+Lock.swift	^  func signatureRefused\(	^  }$
 ios/KageMobileKit/Typing/TypingLockFeature+Connection.swift	^  private func holdBack\(	^  }$
 ios/KageMobileKit/Typing/TypingLockFeature+Connection.swift	^  private static func carryOut\(	^  }$
+ios/KageMobileKit/Chat/TabFace.swift	^extension MacConnectionFeature\.State	^}$
+supacode/DeviceGate/DeviceGatePolicy.swift	^    case \.chat\(let session, let lastRow, reportsStart: true\)	^        : nil$

@@ -41,3 +41,5 @@ ios/KageMobileKit/Chat/ChatFeature.swift	^  private func take\(	ddd9de298a59129e
 ios/KageMobileKit/Typing/TypingLockFeature+Lock.swift	^  func signatureRefused\(	d5fb9f0b7233220ac7cf1c75610b3e6639c79efc8f278c291c957738c405f956
 ios/KageMobileKit/Typing/TypingLockFeature+Connection.swift	^  private func holdBack\(	cbd390d5ead10c2bfcc995ee061187904e184e9d2c9270d36b0102280ed56a16
 ios/KageMobileKit/Typing/TypingLockFeature+Connection.swift	^  private static func carryOut\(	a2b73c696fdeaffadce1b8acc91f7417b4c3fe8a05f4fc8513e833d40d493fbe
+ios/KageMobileKit/Chat/TabFace.swift	^extension MacConnectionFeature\.State	8386e05e0e96070c7246ebcd581021351833e7ac09842f3c82d3c9deb639438e
+supacode/DeviceGate/DeviceGatePolicy.swift	^    case \.chat\(let session, let lastRow, reportsStart: true\)	42fd9ba988e27c7a2ca620e5e7f6463d06ac0cb784dfbd82da4419a69ea64551

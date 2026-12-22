@@ -10,10 +10,6 @@ private final class StartingPhone: WalkedPhone {
   struct Bounds {
     var taps = 2
     var troubles = 2
-    /// What ends the wait. With one trouble in a walk each of them is tried, with two these stand for the others.
-    var ends: [Event] {
-      troubles == 1 ? [.locks, .isCovered, .looksElsewhere, .patienceEnds] : [.locks, .looksElsewhere]
-    }
   }
 
   enum Run: Hashable {
@@ -144,8 +140,8 @@ private final class StartingPhone: WalkedPhone {
     var events = openTabs.map(Event.closedAtTheMac)
     if start.typing.connection?.stage == .open { events.append(.drops) }
     if start.start?.isOpening == true { events += [.closesTheBox, .locks] }
-    if start.start?.isWaiting == true { events += bounds.ends }
-    if case .sending = start.start?.phase { events += bounds.ends.filter { $0 != .patienceEnds } }
+    if start.start?.isWaiting == true { events += [.locks, .isCovered, .looksElsewhere, .patienceEnds] }
+    if case .sending = start.start?.phase { events += [.locks, .isCovered, .looksElsewhere] }
     return events
   }
 

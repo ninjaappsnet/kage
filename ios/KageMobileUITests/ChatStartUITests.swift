@@ -24,7 +24,7 @@ final class ChatStartUITests: XCTestCase {
     XCTAssertTrue(box.waitForExistence(timeout: 10), "there is nowhere to write")
     sleep(1)
     picture("3-box")
-    box.typeText(message)
+    write(message)
     picture("4-written")
     tap(app.buttons["Send"])
     XCTAssertTrue(text("Your message goes out as soon as Claude is ready.").waitForExistence(timeout: 60))
@@ -44,7 +44,7 @@ final class ChatStartUITests: XCTestCase {
     tap(newTab)
     tap(app.buttons["New Conversation"])
     XCTAssertTrue(box.waitForExistence(timeout: 10), "there is nowhere to write")
-    box.typeText(message)
+    write(message)
     tap(app.buttons["Send"])
     XCTAssertTrue(text("Claude is starting…").waitForExistence(timeout: 60))
     ask("claude-asks")
@@ -66,6 +66,11 @@ final class ChatStartUITests: XCTestCase {
   private func text(_ part: String) -> XCUIElement {
     let says = NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", part, part)
     return app.descendants(matching: .any).matching(says).firstMatch
+  }
+
+  private func write(_ text: String) {
+    tap(box)
+    box.typeText(text)
   }
 
   private func tap(_ element: XCUIElement) {
