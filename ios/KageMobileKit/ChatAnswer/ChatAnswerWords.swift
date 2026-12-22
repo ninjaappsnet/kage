@@ -41,11 +41,18 @@ enum ChatAnswerWords {
   {
     if scalar == "\n" || scalar == "\t" { return false }
     if scalar.value == joiner, let before, let after, isPicture(before), isPicture(after) { return false }
+    if scalar.properties.isDefaultIgnorableCodePoint {
+      return !(isEmojiSelector(scalar) && before.map(isPicture) == true)
+    }
     if invisibleLetters.contains(scalar.value) { return true }
     switch scalar.properties.generalCategory {
     case .control, .format, .lineSeparator, .paragraphSeparator, .surrogate, .unassigned: return true
     default: return false
     }
+  }
+
+  private static func isEmojiSelector(_ scalar: Unicode.Scalar) -> Bool {
+    scalar.value == 0xFE0F || scalar.value == 0xFE0E
   }
 
   private static func isPicture(_ scalar: Unicode.Scalar) -> Bool {

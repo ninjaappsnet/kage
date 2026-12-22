@@ -72,6 +72,23 @@ struct ChatAnswerCardTests {
     #expect(ChatAnswerWords.plain("a\u{0007}b\tc\nd\u{00AD}e") == "a⟨U+0007⟩b\tc\nd⟨U+00AD⟩e")
   }
 
+  @Test
+  func everyDefaultIgnorableScalarIsDrawnAsItsCode() {
+    var checked = 0
+    for value in UInt32(0)...0x10FFFF {
+      guard let scalar = Unicode.Scalar(value), scalar.properties.isDefaultIgnorableCodePoint else { continue }
+      let label = "Yes" + String(scalar)
+      let code = "⟨U+" + String(format: "%04X", value) + "⟩"
+      #expect(ChatAnswerWords.plain(label) == "Yes" + code, "U+\(String(format: "%04X", value)) is drawn invisibly")
+      checked += 1
+    }
+    #expect(checked > 200)
+    for hidden in ["\u{FE00}", "\u{FE0F}", "\u{E0101}", "\u{180B}", "\u{180F}"] {
+      #expect(ChatAnswerWords.plain("Yes" + hidden) != "Yes" + hidden)
+    }
+    #expect(ChatAnswerWords.plain("❤\u{FE0F}") == "❤\u{FE0F}")
+  }
+
   @Test(.timeLimit(.minutes(1)))
   func sendWaitsUntilEveryQuestionIsAnsweredAndTheCardHasSettledAndSaysWhatClaudeWillBeTold() async throws {
     let card = try await ShownCard()
