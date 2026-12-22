@@ -1,0 +1,16 @@
+supacode/DeviceGate/DeviceSay.swift	^  private func answer\(	^  }$
+supacode/DeviceGate/DeviceSayTyping.swift	^nonisolated struct DeviceSayTyping	^}$
+supacode/DeviceGate/DeviceSayWire.swift	^nonisolated enum DeviceSayOutcome	^}$
+supacode/DeviceGate/ClaudeLook.swift	^nonisolated struct ClaudeLook	^}$
+supacode/DeviceGate/ClaudeProcess.swift	^nonisolated struct ClaudeProcess	^}$
+supacode/DeviceGate/TabClaudeSearch.swift	^nonisolated struct TabClaudeSearch	^}$
+supacode/DeviceGate/TabClaudeSearch.swift	^nonisolated extension ClaudeProcess	^}$
+supacode/Features/Terminal/BusinessLogic/WorktreeTerminalManager.swift	^  private func createTabAsync\(	^  }$
+supacode/Features/RemoteKage/BusinessLogic/HostTabRuntime.swift	^  static func awaitSession\(	^  }$
+ios/KageMobileKit/Typing/TypingLockFeature+Lock.swift	^  func run\(	^  }$
+ios/KageMobileKit/Typing/TypingLockFeature+Lock.swift	^  func cutOff\(	^  }$
+ios/KageMobileKit/Typing/ActionOutcome.swift	^enum ActionOutcome	^}$
+ios/KageMobileKit/Connection/SessionSaying.swift	^enum SessionSaying	^}$
+ios/KageMobileKit/ChatSend/ChatSendWords.swift	^enum SayAnswer	^}$
+ios/KageMobileKit/ChatSend/ChatSendPresenter.swift	^  private func hear\(	^  }$
+ios/KageMobileKit/Connection/MacConnectionFeature.swift	^  private func askForSnapshot\(	^  }$
