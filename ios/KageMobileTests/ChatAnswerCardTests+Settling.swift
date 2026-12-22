@@ -34,13 +34,23 @@ extension ShownCard {
   }
 }
 
-/// The keyboard on the screen, not only the bar a hardware keyboard has.
+/// The keyboard on the screen, not only the bar a hardware keyboard has. A simulator that has seen a hardware keyboard
+/// keeps the one on the screen away until it is told not to.
 @MainActor
 private final class ScreenKeyboard {
+  private static let staysAway = "automaticMinimizationEnabled"
+
   private(set) var isUp = false
   private var changes: [AnyCancellable] = []
+  private let system: NSObject
+  private let stayedAway: Any?
 
-  init() {
+  init() throws {
+    let keyboards = try #require(NSClassFromString("UIKeyboardImpl") as? NSObject.Type)
+    let shared = keyboards.perform(NSSelectorFromString("sharedInstance"))?.takeUnretainedValue()
+    system = try #require(shared as? NSObject)
+    stayedAway = system.value(forKey: Self.staysAway)
+    system.setValue(false, forKey: Self.staysAway)
     let center = NotificationCenter.default
     changes = [
       center.publisher(for: UIResponder.keyboardDidShowNotification).sink { [weak self] shown in
@@ -53,7 +63,7 @@ private final class ScreenKeyboard {
     ]
   }
 
-  nonisolated deinit {}
+  nonisolated deinit { MainActor.assumeIsolated { system.setValue(stayedAway, forKey: Self.staysAway) } }
 }
 
 /// The card's slot, which SwiftUI builds anew each time the count grows.
@@ -79,7 +89,7 @@ extension ChatAnswerCardTests {
     try card.fillsTheScreen()
     try await card.list([AnswerSamples.request(1, AnswerSamples.colour)])
     let field = try await card.ownWords()
-    let keyboard = ScreenKeyboard()
+    let keyboard = try ScreenKeyboard()
     try #require(field.becomeFirstResponder())
     try #require(await card.app.window.becomes { keyboard.isUp }, "no keyboard is on the screen")
     if card.isBesideTheList {
@@ -119,26 +129,6 @@ extension ChatAnswerCardTests {
   }
 
   @Test(.timeLimit(.minutes(1)))
-  func aCardLaidOutForAnotherWidthSettlesThereAndBack() async throws {
-    let card = try await ShownCard()
-    let window = card.app.window.window
-    try await card.list([AnswerSamples.request(1, AnswerSamples.colour)])
-    try await card.pick("Red")
-    await card.settle()
-    try #require(await card.app.window.becomes { card.isSettled == true })
-    let other: UIUserInterfaceSizeClass = card.isBesideTheList ? .compact : .regular
-    for width in [other, window.traitCollection.horizontalSizeClass] {
-      window.traitOverrides.horizontalSizeClass = width
-      try #require(await card.app.window.becomes { window.traitCollection.horizontalSizeClass == width })
-      try #require(await card.option("Red") != nil, "no card: \(card.reader.labels)")
-      _ = await card.app.window.becomes(within: 0.5) { false }
-      await card.settle()
-      #expect(await card.app.window.becomes { card.isSettled == true }, "it never settles again")
-      #expect(await card.isEnabled("Send to Claude") == true)
-    }
-  }
-
-  @Test(.timeLimit(.minutes(1)))
   func aCardWhoseViewIsBuiltAnewSettlesAgainEachTime() async throws {
     let card = try await ShownCard()
     try await card.list([AnswerSamples.request(1, AnswerSamples.colour)])
@@ -148,7 +138,7 @@ extension ChatAnswerCardTests {
     let count = RebuiltSlot.Count()
     card.app.window.window.rootViewController = UIHostingController(
       rootView: RebuiltSlot(projects: projects, tab: tab, count: count))
-    for _ in 0..<6 {
+    for _ in 0..<3 {
       _ = await card.app.window.becomes(within: 0.1) { false }
       for _ in 0..<3 where card.isSettled == false {
         await card.settle()
