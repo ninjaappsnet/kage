@@ -21,21 +21,23 @@ final class ChatAnswerUITests: XCTestCase {
     tap(option("Blue"))
     XCTAssertTrue(text("Claude will be told").waitForExistence(timeout: 10))
     picture("2-one-question-picked")
+    scroll(toTheWhole: "Send to Claude")
     tap(app.buttons["Send to Claude"])
     XCTAssertTrue(text("Sent to Claude").waitForExistence(timeout: 60), "the Mac's word never came")
     sleep(2)
+    scroll(toTheWhole: "Done")
+    sleep(1)
     picture("3-sent")
 
     open("several questions")
     XCTAssertTrue(text("Which tests should run before the release?").waitForExistence(timeout: 30), "no card")
     sleep(1)
     picture("4-several-questions")
-    tap(option("Green"))
-    tap(option("Unit tests"))
-    tap(option("Snapshot tests"))
-    scroll(until: { option("Delete it").isHittable })
-    tap(option("Delete it"))
-    scrollToSend()
+    for label in ["Green", "Unit tests", "Snapshot tests", "Delete it"] {
+      scroll(until: { option(label).isHittable })
+      tap(option(label))
+    }
+    scroll(toTheWhole: "Send to Claude")
     sleep(1)
     picture("5-several-questions-picked")
 
@@ -46,7 +48,7 @@ final class ChatAnswerUITests: XCTestCase {
     field.typeText("Good evening, with the person's first name")
     XCTAssertTrue(waitUntil(5) { app.buttons["Send to Claude"].isEnabled }, "typing keeps the card from settling")
     picture("6-own-words")
-    scrollToSend()
+    scroll(toTheWhole: "Send to Claude")
     XCTAssertTrue(app.keyboards.firstMatch.exists, "the keyboard went away")
     sleep(1)
     picture("6-own-words-end")
@@ -87,14 +89,18 @@ final class ChatAnswerUITests: XCTestCase {
   private var card: XCUIElement { app.scrollViews.element(boundBy: max(app.scrollViews.count - 1, 0)) }
 
   private func scroll(until isThere: () -> Bool) {
-    for _ in 0..<8 where !isThere() { card.swipeUp() }
+    for _ in 0..<24 where !isThere() {
+      let low = card.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+      let high = card.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
+      low.press(forDuration: 0.05, thenDragTo: high, withVelocity: .default, thenHoldForDuration: 0.1)
+    }
   }
 
-  private func scrollToSend() {
-    let send = app.buttons["Send to Claude"]
-    let isWhole = { send.exists && send.isHittable && send.frame.maxY <= self.card.frame.maxY }
+  private func scroll(toTheWhole label: String) {
+    let button = app.buttons[label]
+    let isWhole = { button.exists && button.isHittable && button.frame.maxY <= self.card.frame.maxY }
     scroll(until: isWhole)
-    XCTAssertTrue(isWhole(), "\(send.frame) is cut by the card's edge, \(card.frame)")
+    XCTAssertTrue(isWhole(), "\(button.frame) is cut by the card's edge, \(card.frame)")
   }
 
   private func open(_ title: String) {
