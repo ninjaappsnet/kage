@@ -33,17 +33,18 @@ enum ChatAnswerWords {
 
   static func plain(_ text: String) -> String { visible(text).map(\.text).joined() }
 
-  private static let invisibleLetters: Set<UInt32> = [0x115F, 0x1160, 0x3164, 0xFFA0, 0x034F, 0x2800]
+  private static let invisibleLetters: Set<UInt32> = [0x115F, 0x1160, 0x3164, 0xFFA0, 0x034F, 0x2800, 0xFFFC]
 
-  /// By the scalar alone: a line break and a tab draw a break and a gap, a plain space draws a space.
+  /// By the scalar alone: a line break draws a break, a plain space draws a space.
   private static func isHidden(_ scalar: Unicode.Scalar) -> Bool {
-    if scalar == "\n" || scalar == "\t" { return false }
+    if scalar == "\n" { return false }
     let properties = scalar.properties
     if properties.isDefaultIgnorableCodePoint || properties.isBidiControl || invisibleLetters.contains(scalar.value) {
       return true
     }
     switch properties.generalCategory {
-    case .control, .format, .lineSeparator, .paragraphSeparator, .surrogate, .unassigned: return true
+    case .control, .format, .lineSeparator, .paragraphSeparator, .privateUse, .surrogate, .unassigned:
+      return true
     case .spaceSeparator: return scalar != " "
     default: return false
     }
