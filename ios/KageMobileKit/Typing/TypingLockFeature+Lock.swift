@@ -58,11 +58,20 @@ extension TypingLockFeature {
     guard state.surroundings.isOpen, state.surroundings.macs[action.mac] != nil else {
       return .merge(locking, answer(action.id, .failure(TypingActionProblem.macUnavailable)))
     }
+    if let turn = action.turn {
+      guard state.lock == .unlocked, turn == state.turn else {
+        return .merge(locking, answer(action.id, .failure(TypingActionProblem.notConfirmed)))
+      }
+      if let rest = state.resting[action.mac] {
+        return answer(action.id, .failure(TypingActionProblem.notReached(rest.reason)))
+      }
+    }
     let isBusy = state.waiting != nil || state.running.contains { $0.mac != action.mac }
     guard state.lock != .asking, !isBusy else {
       return .merge(locking, answer(action.id, .failure(TypingActionProblem.busy)))
     }
     state.waiting = action
+    guard action.turn == nil else { return settle(&state) }
     state.resting[action.mac] = nil
     guard state.lock == .unlocked else { return .merge(locking, ask(for: action.mac, &state)) }
     return .merge(noteUse(&state), settle(&state))
@@ -106,10 +115,10 @@ extension TypingLockFeature {
   }
 
   /// The typing key can't sign with the Face ID typing has. An action the user waits for asks for another at once, but
-  /// only once; without one, the next use asks.
+  /// only once; without one, or with one sent without a tap, the next use asks.
   func signatureRefused(because reason: String, _ state: inout State) -> Effect<Action> {
     if let locking = lockIfOverdue(&state) { return locking }
-    guard let action = state.waiting, !action.hasAskedForFaceID else {
+    guard let action = state.waiting, action.turn == nil, !action.hasAskedForFaceID else {
       let isOwn = if case .own = state.pass { true } else { false }
       return lock(&state, because: isOwn ? reason : nil)
     }

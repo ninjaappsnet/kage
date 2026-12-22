@@ -42,7 +42,7 @@ struct ChatSendFlowTests {
 
   @Test(.timeLimit(.minutes(2)))
   func aQuestionOfClaudesIsNotAnsweredAndTheTextComesBack() async throws {
-    let claude = try await TalkingClaude(told: "status=waiting")
+    let claude = try await TalkingClaude(after: "Make it friendlier", told: "status=waiting")
     let phone = try await phone(on: claude)
     phone.say("Yes, do it", in: claude.tab)
     #expect(await phone.becomes { phone.notice(in: claude.tab) != nil })

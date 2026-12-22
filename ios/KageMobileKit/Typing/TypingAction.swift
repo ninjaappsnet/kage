@@ -13,6 +13,9 @@ public struct TypingAction: Equatable, Identifiable, Sendable {
   var answer: ClaudeRequestAnswer?
   /// The session this is for: once it is no longer on screen, nothing is sent.
   var fits: TypingLockFeature.Target?
+  /// Sent without a tap, for as long as typing stays unlocked since this turn: it never asks for a Face ID, wakes a
+  /// resting Mac or counts as a use.
+  var turn: Int?
   /// Typing has asked for a Face ID of its own for this.
   var hasAskedForFaceID = false
 }

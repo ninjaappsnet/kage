@@ -14,6 +14,7 @@ struct WorktreeNews: ViewModifier {
     }
     .sheet(isPresented: $store.unread.isShown.sending(\.unread.shownChanged)) { UnreadView(store: store) }
     .sheet(item: $store.pullRequests.shown.sending(\.pullRequests.shownChanged)) { _ in PullRequestView(store: store) }
+    .sheet(item: $store.chatStart.shown.sending(\.chatStart.shownChanged)) { ChatStartView(store: store, place: $0) }
   }
 }
 

@@ -5,6 +5,7 @@ let shared: [SourceFileGlob] = [
   "../supacode/ClaudeSession/ClaudeRequestWire.swift",
   "../supacode/DeviceGate/DeviceChatWire.swift",
   "../supacode/DeviceGate/DeviceClaudeRequestsWire.swift",
+  "../supacode/DeviceGate/DeviceClaudeStart.swift",
   "../supacode/DeviceGate/DeviceGateRequest.swift",
   "../supacode/DeviceGate/DeviceGateWire.swift",
   "../supacode/DeviceGate/DeviceImageInbox.swift",

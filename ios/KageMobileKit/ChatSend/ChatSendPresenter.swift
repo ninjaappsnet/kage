@@ -50,15 +50,17 @@ struct ChatSendPresenter: Reducer {
     }
   }
 
-  private func send(
-    _ text: String, in tab: ProjectsFeature.OpenTab, insteadOf old: SentMessage.ID? = nil, _ state: inout State
+  /// With a turn it goes out without a tap, only while typing stays unlocked since that turn.
+  func send(
+    _ text: String, in tab: ProjectsFeature.OpenTab, insteadOf old: SentMessage.ID? = nil, turn: Int? = nil,
+    _ state: inout State
   ) -> Effect<Action> {
     guard state.canSendMessage(in: tab), let mac = state.macs[id: tab.mac], let rows = mac.shownRows(of: tab.tab) else {
       return .none
     }
     let obstacle = DeviceSayText(text).obstacle
     guard obstacle != .empty else { return .none }
-    guard obstacle == nil, let session = mac.snapshot?.tab(tab.tab)?.runningSession else {
+    guard obstacle == nil, let session = mac.sayingSession(of: tab.tab) else {
       state.chatSend.notices[tab] = (obstacle ?? .notRunning).notice
       return .none
     }
@@ -70,7 +72,7 @@ struct ChatSendPresenter: Reducer {
     state.chatSend.messages.append(message)
     let action = TypingAction(
       id: message.id, mac: tab.mac, request: .say(session: session),
-      message: DeviceSayMessage(id: message.id, conversation: message.conversation, text: text))
+      message: DeviceSayMessage(id: message.id, conversation: message.conversation, text: text), turn: turn)
     return .concatenate(replacing, .send(.typing(.run(action))))
   }
 
@@ -157,6 +159,10 @@ extension ProjectsFeature.State {
 extension MacConnectionFeature.State {
   fileprivate func shownRows(of tab: MacSnapshot.Tab.ID) -> ChatRows? {
     chat.surroundings.place?.tab == tab ? chat.rows : nil
+  }
+
+  fileprivate func sayingSession(of tab: MacSnapshot.Tab.ID) -> String? {
+    isStartedChat(tab) ? chatSession(of: tab) : snapshot?.tab(tab)?.runningSession
   }
 
   fileprivate func isFollowing(_ tab: MacSnapshot.Tab.ID) -> Bool {

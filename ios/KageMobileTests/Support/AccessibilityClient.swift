@@ -56,7 +56,7 @@ final class AccessibilityClient {
     guard await finds(label)?.accessibilityActivate() == true else { return [] }
     var titles: [String] = []
     _ = await window.becomes {
-      titles = self.openMenus().flatMap(\.children).compactMap { ($0 as? UIAction)?.title }
+      titles = self.openMenus().flatMap(\.actions).map(\.title)
       return !titles.isEmpty
     }
     return titles
@@ -69,7 +69,7 @@ final class AccessibilityClient {
     Self.presentMenu(of: control)
     var item: UIAction?
     _ = await window.becomes {
-      item = self.openMenus().flatMap(\.children).compactMap { $0 as? UIAction }.first { $0.title == title }
+      item = self.openMenus().flatMap(\.actions).first { $0.title == title }
       return item != nil
     }
     return item
@@ -90,7 +90,7 @@ final class AccessibilityClient {
     guard await finds(label)?.accessibilityActivate() == true else { return nil }
     var item: UIAction?
     _ = await window.becomes {
-      item = self.openMenus().flatMap(\.children).compactMap { $0 as? UIAction }.first { $0.title == title }
+      item = self.openMenus().flatMap(\.actions).first { $0.title == title }
       return item != nil
     }
     return item
@@ -138,6 +138,13 @@ final class AccessibilityClient {
     let library = dlopen("/usr/lib/libAccessibility.dylib", RTLD_NOW)
     guard let symbol = dlsym(library, "_AXSSetAutomationEnabled") else { return }
     unsafeBitCast(symbol, to: Switch.self)(isOn ? 1 : 0)
+  }
+}
+
+extension UIMenu {
+  /// The items of the menu and its sections.
+  fileprivate var actions: [UIAction] {
+    children.flatMap { ($0 as? UIMenu)?.actions ?? [$0 as? UIAction].compactMap(\.self) }
   }
 }
 

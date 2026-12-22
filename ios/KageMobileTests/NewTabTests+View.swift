@@ -11,7 +11,7 @@ extension NewTabTests {
     let reader = AccessibilityClient(app.window)
     #expect(await app.connects(answering: MacSnapshot.studio().with(accounts: Self.accounts)))
     let titles = await reader.menuTitles(inMenuOf: "New Tab in main")
-    #expect(titles == ["Shell", "Claude", "Claude as Work", "Claude as Personal"])
+    #expect(titles == ["New Conversation", "Shell", "Claude", "Claude as Work", "Claude as Personal"])
   }
 
   @Test(.timeLimit(.minutes(1)))
@@ -19,7 +19,7 @@ extension NewTabTests {
     let app = try AppWithMac()
     let reader = AccessibilityClient(app.window)
     #expect(await app.connects(answering: MacSnapshot.studio().with(accounts: [MacSnapshot.work])))
-    #expect(await reader.menuTitles(inMenuOf: "New Tab in main") == ["Shell", "Claude"])
+    #expect(await reader.menuTitles(inMenuOf: "New Tab in main") == ["New Conversation", "Shell", "Claude"])
   }
 
   @Test(.timeLimit(.minutes(1)))

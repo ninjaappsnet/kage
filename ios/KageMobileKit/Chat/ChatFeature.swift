@@ -8,6 +8,8 @@ public struct ChatFeature {
     var tab: MacSnapshot.Tab.ID
     /// Nil while no Claude runs in the tab.
     var session: String?
+    /// The Mac says why Claude isn't ready instead of refusing.
+    var reportsStart = false
   }
 
   public struct Surroundings: Equatable, Sendable {
@@ -67,6 +69,8 @@ public struct ChatFeature {
     var rows: ChatRows?
     var isAskingForOlder = false
     var problem: Problem?
+    /// Why the session's Claude isn't ready, as the open channel said last.
+    var start: DeviceClaudeStart?
     /// Set when a channel ended by itself: how many snapshots had been asked for by then.
     var endedAfterSnapshot: Int?
     var openSteps: Set<String> = []
@@ -138,11 +142,12 @@ public struct ChatFeature {
 
   private func openChannel(_ state: inout State) -> Effect<Action> {
     guard state.channel == nil, state.mayOpenAgain, let link = state.surroundings.link?.link,
-      let session = state.surroundings.place?.session
+      let place = state.surroundings.place, let session = place.session
     else { return .none }
     state.channelsOpened += 1
     state.endedAfterSnapshot = nil
-    let channel = Channel(number: state.channelsOpened, session: session, chat: link.chat(session, state.rows?.lastRow))
+    let chat = link.chat(session, state.rows?.lastRow, place.reportsStart)
+    let channel = Channel(number: state.channelsOpened, session: session, chat: chat)
     state.channel = channel
     return .run { send in
       for try await frame in channel.chat.frames {
@@ -157,6 +162,7 @@ public struct ChatFeature {
 
   private func leaveChannel(_ state: inout State) {
     state.channel = nil
+    state.start = nil
     state.isAskingForOlder = false
     forgetUnansweredQuestions(&state)
   }
@@ -190,6 +196,10 @@ public struct ChatFeature {
       guard details.conversation == state.rows?.conversation else { return .none }
       state.details[details.toolUseID]?.shown = details
       state.details[details.toolUseID]?.isAnswered = true
+    case .starting(let start):
+      state.start = start
+      if state.problem != .ended { state.problem = nil }
+      return .none
     case .unreadable:
       state.rows = nil
       state.isAskingForOlder = false
@@ -205,6 +215,7 @@ public struct ChatFeature {
 
   private func open(_ page: DeviceChatPage, _ state: inout State) {
     state.channel?.hasOpened = true
+    state.start = nil
     state.problem = nil
     state.isAskingForOlder = false
     if page.conversation != state.rows?.conversation { (state.openSteps, state.details) = ([], [:]) }

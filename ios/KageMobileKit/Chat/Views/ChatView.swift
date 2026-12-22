@@ -19,7 +19,8 @@ struct ChatView: View {
       if hasBox {
         ChatSendBar(
           notice: notice, draft: draft, canSend: projects.state.canSendMessage(in: tab),
-          onSend: { projects.send(.chatSend(.sendTapped(tab))) }, onOpenTerminal: openTerminal)
+          onSend: { projects.send(.chatSend(.sendTapped(tab))) }, onOpenTerminal: openTerminal,
+          onCoverChanged: { projects.send(.chatStart(.coverChanged(tab, $0))) })
       }
     }
     .navigationTitle(content.title)
@@ -40,6 +41,10 @@ struct ChatView: View {
         onOpenFile: open)
     case .loading:
       ProgressView("Loading the chat…")
+    case .starting(let reason):
+      ChatStartingView(
+        reason: reason, sendsWhenReady: projects.chatStart.start(of: tab)?.isWaiting == true,
+        onOpenTerminal: openTerminal)
     case .empty:
       ContentUnavailableView("No messages yet.", systemImage: "bubble.left.and.text.bubble.right")
     case .unavailable(let reason):
@@ -54,7 +59,9 @@ struct ChatView: View {
     }
   }
 
-  private var hasBox: Bool { store.chat.rows != nil || !draft.wrappedValue.isEmpty }
+  private var hasBox: Bool {
+    store.chat.rows != nil || store.state.isStartedChat(tab.tab) || !draft.wrappedValue.isEmpty
+  }
 
   private var draft: Binding<String> {
     Binding(get: { projects.drafts[tab] ?? "" }, set: { projects.send(.draftChanged(tab, $0)) })

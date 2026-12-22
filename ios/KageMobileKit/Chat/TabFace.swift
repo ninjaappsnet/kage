@@ -7,15 +7,20 @@ public enum TabFace: Hashable, Sendable {
 }
 
 extension MacConnectionFeature.State {
-  var canSwitchFace: Bool { face == .chat || viewedTab?.claudeSession != nil }
+  var canSwitchFace: Bool {
+    guard face != .chat, case .tab(let id) = viewed else { return face == .chat }
+    return showsAsChat(id)
+  }
 
   /// What the tab shows, or would show if it were opened now. Nil while no snapshot lists it.
   func face(of id: MacSnapshot.Tab.ID) -> TabFace? { viewed == .tab(id) ? face : faceToOpen(id) }
 
   func faceToOpen(_ id: MacSnapshot.Tab.ID) -> TabFace? {
-    guard let tab = snapshot?.tab(id) else { return nil }
-    return tab.claudeSession == nil ? .terminal : chosenFaces[id] ?? .chat
+    if showsAsChat(id) { return chosenFaces[id] ?? .chat }
+    return snapshot?.tab(id) == nil ? nil : .terminal
   }
+
+  private func showsAsChat(_ id: MacSnapshot.Tab.ID) -> Bool { chatSession(of: id) != nil }
 }
 
 extension MacSnapshot.Tab {
@@ -32,6 +37,9 @@ struct ChatPresenter: Reducer {
   var body: some ReducerOf<MacConnectionFeature> {
     Scope(state: \.chat, action: \.chat) { ChatFeature() }
     Reduce { state, _ in
+      if state.chat.problem == .ended, let tab = state.chat.surroundings.place?.tab {
+        state.startedChats[tab]?.hasEnded = true
+      }
       let surroundings = ChatFeature.Surroundings(state)
       guard surroundings != state.chat.surroundings else { return .none }
       return ChatFeature().reduce(into: &state.chat, action: .surroundingsChanged(surroundings))
@@ -44,6 +52,6 @@ extension ChatFeature.Surroundings {
   init(_ mac: MacConnectionFeature.State) {
     (link, snapshotsAsked, snapshotsAnswered) = (mac.link, mac.snapshotsAsked, mac.snapshotsAnswered)
     guard case .tab(let tab) = mac.viewed, mac.face == .chat else { return }
-    place = ChatFeature.Place(tab: tab, session: mac.snapshot?.tab(tab)?.claudeSession)
+    place = ChatFeature.Place(tab: tab, session: mac.chatSession(of: tab), reportsStart: mac.reportsStart(of: tab))
   }
 }

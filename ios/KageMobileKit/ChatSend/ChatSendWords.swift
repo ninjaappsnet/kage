@@ -48,14 +48,19 @@ enum SayAnswer: Equatable {
     guard case .failure(let error as TypingActionProblem) = result else {
       return ChatSendState.Notice(text: "Not sent. \(reason)")
     }
-    let why =
-      switch error {
-      case .notConfirmed: ["Typing wasn't unlocked.", lockedBecause].compactMap(\.self).joined(separator: " ")
-      case .macUnavailable: "This Mac isn't connected."
-      case .notReached(let reason): reason
-      case .busy, .interrupted, .outdated: reason
-      }
-    return ChatSendState.Notice(text: "Not sent. \(why)")
+    return ChatSendState.Notice(text: "Not sent. \(error.why(lockedBecause: lockedBecause))")
+  }
+}
+
+extension TypingActionProblem {
+  /// Why nothing was sent.
+  func why(lockedBecause: String?) -> String {
+    switch self {
+    case .notConfirmed: ["Typing wasn't unlocked.", lockedBecause].compactMap(\.self).joined(separator: " ")
+    case .macUnavailable: "This Mac isn't connected."
+    case .notReached(let reason): reason
+    case .busy, .interrupted, .outdated: errorDescription ?? ""
+    }
   }
 }
 

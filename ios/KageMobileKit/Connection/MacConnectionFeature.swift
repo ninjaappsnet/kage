@@ -89,6 +89,8 @@ public struct MacConnectionFeature {
     var face: TabFace?
     /// What the user switched tabs to, as long as the app runs.
     var chosenFaces: [MacSnapshot.Tab.ID: TabFace] = [:]
+    /// The tabs this device had the Mac open for a new conversation, as long as the app runs.
+    var startedChats: [MacSnapshot.Tab.ID: StartedChat] = [:]
     var chat = ChatFeature.State()
 
     init(
@@ -230,6 +232,7 @@ public struct MacConnectionFeature {
           state.snapshot = snapshot
           state.snapshotProblem = nil
           state.snapshotsAnswered = state.snapshotsAsked
+          state.noteListedChats()
           if state.face == nil, case .tab(let tab) = state.viewed { state.face = state.faceToOpen(tab) }
           if let over = state.watchOver, over.snapshotsAsked < state.snapshotsAsked,
             state.viewedTab?.runningSession != nil

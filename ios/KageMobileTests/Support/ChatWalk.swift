@@ -128,7 +128,7 @@ struct ChatWalk {
       current: Array(1...bounds.tabs))
     link = MacLink(
       run: { _ in throw KageSSHError.closed }, watch: { _ in AsyncThrowingStream { $0.finish() } },
-      chat: { [questions] _, lastRow in
+      chat: { [questions] _, lastRow, _ in
         questions.had.withLock { $0 = lastRow }
         return MacChat(
           frames: AsyncThrowingStream { $0.finish() }, ask: { ask in questions.asked.withLock { $0.append(ask) } })

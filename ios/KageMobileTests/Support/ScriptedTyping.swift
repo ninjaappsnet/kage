@@ -183,7 +183,7 @@ final class ScriptedTyping: Sendable {
         self.script.withLock { $0.problems.append("watches over the typing connection") }
         return AsyncThrowingStream { $0.finish() }
       },
-      chat: { _, _ in
+      chat: { _, _, _ in
         self.script.withLock { $0.problems.append("opens a chat over the typing connection") }
         return .none
       },
