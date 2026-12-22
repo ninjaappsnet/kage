@@ -150,6 +150,46 @@ struct ChatAnswerTests {
   }
 
   @Test
+  func aCardBuiltAgainForAnUnknownAnswerShowsItsChoicesAndSettlesBeforeSendAgain() async throws {
+    let phone = try await ChatAnswerPhone.arrived()
+    let request = Samples.request(1, Samples.colour)
+    await phone.list([request])
+    await phone.settle()
+    await phone.pick("Red")
+    await phone.tapSend()
+    await phone.answer(.failure(KageSSHError.closed))
+    let tap = try #require(phone.answers.taps.first?.id)
+    await phone.phone.send(.projects(.macs(.element(id: phone.tab.mac, action: .faceChosen(.terminal)))))
+    await phone.phone.send(.projects(.macs(.element(id: phone.tab.mac, action: .faceChosen(.chat)))))
+    await phone.list([request])
+    #expect(phone.card?.picks == [ClaudeChoice(labels: ["Red"])], "the card doesn't show what Send Again sends")
+    await phone.send(.sendAgainTapped(tap))
+    #expect(phone.sent.count == 1, "Send Again went out from a card that hadn't settled")
+    await phone.settle()
+    await phone.send(.sendAgainTapped(tap))
+    await phone.chat.acceptTyping()
+    #expect(phone.sent.count == 2 && phone.sent.last == phone.sent.first)
+  }
+
+  @Test
+  func sendAgainNeedsItsCardLive() async throws {
+    let phone = try await ChatAnswerPhone.arrived()
+    await phone.list([Samples.request(1, Samples.colour)])
+    await phone.settle()
+    await phone.pick("Red")
+    await phone.tapSend()
+    await phone.answer(.failure(KageSSHError.closed))
+    let tap = try #require(phone.answers.taps.first?.id)
+    await phone.list([])
+    #expect(phone.card?.isLive == false)
+    await phone.send(.sendAgainTapped(tap))
+    #expect(phone.sent.count == 1, "Send Again went out for a request Kage no longer lists")
+    await phone.send(.putAwayTapped)
+    await phone.send(.sendAgainTapped(tap))
+    #expect(phone.sent.count == 1, "Send Again went out with no card")
+  }
+
+  @Test
   func afterAResendNothingButKagesSentOrOtherIsKnown() async throws {
     let phone = try await ChatAnswerPhone.arrived()
     await phone.list([Samples.request(1, Samples.colour)])

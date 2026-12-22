@@ -87,7 +87,8 @@ struct ChatAnswerPresenter: Reducer {
 
   private func sendAgain(_ id: UUID, _ state: inout State) -> Effect<Action> {
     guard let index = state.chatAnswer.taps.firstIndex(where: { $0.id == id }),
-      state.chatAnswer.taps[index].says == .unknown
+      state.chatAnswer.taps[index].says == .unknown, let card = state.chatAnswer.card, card.isLive, card.isSettled,
+      card.request.id == state.chatAnswer.taps[index].answer.request
     else { return .none }
     state.chatAnswer.taps[index].says = .sending
     state.chatAnswer.taps[index].tries += 1
@@ -147,7 +148,7 @@ extension ChatAnswerState {
   mutating func take(_ list: ClaudeRequestList, on place: Place) {
     listed = Listed(tab: place.tab, session: place.session, list: list)
     guard let card else {
-      self.card = list.requests.first.map { Card(tab: place.tab, session: place.session, request: $0) }
+      self.card = list.requests.first.map { draw($0, tab: place.tab, session: place.session) }
       return
     }
     if card.isLive, !list.requests.contains(where: { $0.id == card.request.id }) { self.card?.isLive = false }
@@ -156,8 +157,17 @@ extension ChatAnswerState {
   /// The next card appears only now, where the closed one was.
   mutating func putAway() {
     card = listed.flatMap { listed in
-      listed.list.requests.first.map { Card(tab: listed.tab, session: listed.session, request: $0) }
+      listed.list.requests.first.map { draw($0, tab: listed.tab, session: listed.session) }
     }
+  }
+
+  /// A card drawn again while a tap on its request may still count shows that tap's choices.
+  private func draw(_ request: ClaudeRequest, tab: ProjectsFeature.OpenTab, session: String) -> Card {
+    var card = Card(tab: tab, session: session, request: request)
+    if let tap = tap(on: request.id), !tap.says.allowsAnotherTap, tap.answer.choices.count == card.picks.count {
+      card.picks = tap.answer.choices
+    }
+    return card
   }
 
   /// The picks change only while the card is live and no tap on it may still count, so Send Again sends what is shown.
