@@ -45,6 +45,8 @@ final class NamedPhone {
 
   func send(_ action: ProjectsFeature.Action) async { await phone.send(action) }
 
+  func waitForAlerts() async { await phone.wait(AlertQueue.screenGap) }
+
   func answer(_ number: Int, _ reply: ScriptedFiles.Reply) async {
     await phone.theMac(mac) { $0.namedFiles.answer(number, .success(reply)) }
   }

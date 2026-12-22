@@ -115,6 +115,8 @@ extension FileBrowsingTests {
     await phone.send(.filesTapped(.init(mac: mac.id, name: "main", path: "/app")))
     #expect(phone.state.files != nil)
     await phone.send(.forgetTapped(mac.id))
+    await phone.wait(AlertQueue.screenGap)
+    #expect(phone.state.alert != nil, "the question doesn't show over the files")
     await phone.send(.alert(.presented(.forgetConfirmed(mac.id))))
     #expect(phone.state.files == nil)
     await phone.send(.filesTapped(.init(mac: mac.id, name: "main", path: "/app")))
