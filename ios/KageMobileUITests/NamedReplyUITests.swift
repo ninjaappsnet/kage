@@ -50,7 +50,8 @@ final class NamedReplyUITests: XCTestCase {
     sleep(1)
     picture("8-text-keyboard")
     let last = text("the very last line")
-    for _ in 0..<40 where !(last.exists && last.isHittable) {
+    let isWhole = { last.exists && last.isHittable && last.frame.maxY <= self.box.frame.minY }
+    for _ in 0..<120 where !isWhole() {
       app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25))
         .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)))
     }
@@ -71,7 +72,10 @@ final class NamedReplyUITests: XCTestCase {
     box.typeText("Wait")
     sleep(1)
     picture("b-asks-keyboard")
-    tap(app.buttons["Show Chat"])
+    let showChat = app.buttons["Show Chat"]
+    let notice = app.scrollViews.containing(.button, identifier: "Show Chat").firstMatch
+    for _ in 0..<6 where !showChat.isHittable { notice.swipeUp(velocity: .slow) }
+    tap(showChat)
     XCTAssertTrue(text("Which greeting shall I keep?").waitForExistence(timeout: 30), "the chat doesn't show it")
     XCTAssertEqual(box.value as? String, "Wait")
     picture("c-asks-in-the-chat")
@@ -87,7 +91,9 @@ final class NamedReplyUITests: XCTestCase {
   }
 
   override func tearDown() async throws {
-    if (testRun?.totalFailureCount ?? 0) > 0 { picture("failed") }
+    guard (testRun?.totalFailureCount ?? 0) > 0 else { return }
+    picture("failed")
+    ask("claude-is-done")
   }
 
   private var box: XCUIElement { app.textViews["Message"].firstMatch }
@@ -100,7 +106,11 @@ final class NamedReplyUITests: XCTestCase {
   }
 
   private func file(_ name: String) -> XCUIElement {
-    app.buttons.containing(NSPredicate(format: "label BEGINSWITH %@", name + ",")).firstMatch
+    let row = app.buttons.containing(NSPredicate(format: "label BEGINSWITH %@", name + ",")).firstMatch
+    XCTAssertTrue(row.waitForExistence(timeout: 30), "the chat doesn't name \(name)")
+    for _ in 0..<4 where !row.isHittable { app.swipeDown(velocity: .slow) }
+    for _ in 0..<8 where !row.isHittable { app.swipeUp(velocity: .slow) }
+    return row
   }
 
   private func text(_ part: String) -> XCUIElement {
