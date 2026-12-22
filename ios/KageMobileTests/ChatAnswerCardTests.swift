@@ -52,17 +52,18 @@ struct ShownCard {
 }
 
 /// What R2 names, from Unicode's own properties: every character that draws nothing by itself, and every direction
-/// character. A line break and a tab draw a break and a gap.
+/// character. Only a line break is drawn as a break.
 enum DrawnNothing {
   static let invisibleLetters: Set<UInt32> = [0x115F, 0x1160, 0x3164, 0xFFA0, 0x2800]
 
   static func names(_ scalar: Unicode.Scalar) -> Bool {
     let properties = scalar.properties
-    if scalar == "\n" || scalar == "\t" { return false }
+    if scalar == "\n" { return false }
+    if scalar == "\u{FFFC}" { return true }
     if properties.isDefaultIgnorableCodePoint || properties.isBidiControl { return true }
     if invisibleLetters.contains(scalar.value) { return true }
     switch properties.generalCategory {
-    case .control, .format, .lineSeparator, .paragraphSeparator, .unassigned: return true
+    case .control, .format, .lineSeparator, .paragraphSeparator, .privateUse, .unassigned: return true
     case .spaceSeparator: return scalar != " "
     default: return false
     }
@@ -79,6 +80,26 @@ enum DrawnNothing {
     let drawn = NSAttributedString(string: text, attributes: [.font: UIFont.preferredFont(forTextStyle: .body)])
     let image = UIGraphicsImageRenderer(size: CGSize(width: 320, height: 60)).image { _ in drawn.draw(at: .zero) }
     return image.pngData() ?? Data()
+  }
+
+  /// The characters that leave no mark in a font, each drawn alone.
+  static func withoutInk(_ scalars: [Unicode.Scalar], in font: UIFont) throws -> [Unicode.Scalar] {
+    let (width, height) = (96, 64)
+    let context = try #require(
+      CGContext(
+        data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width,
+        space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.alphaOnly.rawValue))
+    let pixels = try #require(context.data)
+    let blank = [UInt8](repeating: 0, count: width * height)
+    return scalars.filter { scalar in
+      autoreleasepool {
+        memset(pixels, 0, blank.count)
+        context.textPosition = CGPoint(x: 32, y: 24)
+        let drawn = NSAttributedString(string: String(scalar), attributes: [.font: font])
+        CTLineDraw(CTLineCreateWithAttributedString(drawn), context)
+        return memcmp(pixels, blank, blank.count) == 0
+      }
+    }
   }
 
   static func question(_ first: String, _ second: String) -> Data {
@@ -132,7 +153,7 @@ struct ChatAnswerCardTests {
     }
     let raw = card.reader.labels.filter { $0.unicodeScalars.contains(where: DrawnNothing.names) }
     #expect(raw.isEmpty, "drawn raw: \(raw.map(DrawnNothing.codes))")
-    #expect(ChatAnswerWords.plain("a\u{0007}b\tc\nd\u{00AD}e") == "a⟨U+0007⟩b\tc\nd⟨U+00AD⟩e")
+    #expect(ChatAnswerWords.plain("a\u{0007}b\tc\nd\u{00AD}e") == "a⟨U+0007⟩b⟨U+0009⟩c\nd⟨U+00AD⟩e")
   }
 
   @Test
@@ -161,10 +182,27 @@ struct ChatAnswerCardTests {
     #expect(ChatAnswerWords.plain("😀\u{200D}😀") == "😀⟨U+200D⟩😀", "a joiner too, also between two emoji")
   }
 
+  @Test(
+    .timeLimit(.minutes(2)),
+    arguments: [
+      UIFont.preferredFont(forTextStyle: .body), .preferredFont(forTextStyle: .headline),
+      .preferredFont(forTextStyle: .subheadline), .preferredFont(forTextStyle: .caption1),
+      .monospacedSystemFont(ofSize: 15, weight: .regular),
+    ])
+  func everyCharacterLeftAsItIsLeavesInkInTheCardsFonts(_ font: UIFont) throws {
+    let left = (UInt32(0)...0x10FFFF).compactMap(Unicode.Scalar.init).filter {
+      ChatAnswerWords.plain(String($0)) == String($0)
+    }
+    #expect(left.count > 100_000)
+    let blank = try DrawnNothing.withoutInk(left, in: font).filter { $0 != " " && $0 != "\n" }
+    #expect(blank.isEmpty, "\(blank.count) of \(left.count) draw nothing: \(blank.map(DrawnNothing.code))")
+  }
+
   @Test(arguments: [
     ("\u{2764}\u{FE0F}", "\u{2764}\u{FE0F}\u{FE0F}"), ("\u{2764}\u{FE0F}", "\u{2764}\u{FE0F}\u{FE0E}"),
     ("\u{2764}\u{FE0F}", "\u{2764}\u{FE0E}"), ("\u{1F600}\u{1F600}", "\u{1F600}\u{200D}\u{1F600}"),
     ("\u{1F600}", "\u{1F600}\u{1F600}"), ("Yes\u{FE0F}", "Yes\u{FE0F}\u{FE0F}"), ("\u{1F600}", "\u{1F600}\u{FE0F}"),
+    ("Yes", "Yes\t"), ("Yes", "Yes\u{FFFC}"), ("Yes", "Yes\u{F850}"), ("a\nb", "a\t\nb"),
   ])
   func optionsThatLookAlikeAreDrawnApart(_ first: String, _ second: String) {
     let (one, other) = (ChatAnswerWords.plain(first), ChatAnswerWords.plain(second))
