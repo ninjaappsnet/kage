@@ -14,9 +14,9 @@ struct ChatView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
       ChatAnswerSlot(projects: projects, tab: tab, onOpenTerminal: openTerminal)
       if let status = content.status, notice?.offersTerminal != true {
-        ChatStatusBar(status: status, isLast: !hasBox, onOpenTerminal: openTerminal)
+        ChatStatusBar(status: status, isLast: !projects.state.hasMessageBox(in: tab), onOpenTerminal: openTerminal)
       }
-      if hasBox {
+      if projects.state.hasMessageBox(in: tab) {
         ChatSendBar(
           notice: notice, draft: draft, canSend: projects.state.canSendMessage(in: tab),
           onSend: { projects.send(.chatSend(.sendTapped(tab))) }, onOpenTerminal: openTerminal,
@@ -29,7 +29,9 @@ struct ChatView: View {
       TabFaceSwitch(store: store)
       SessionTabMenu(isListed: store.viewedTab != nil) { projects.send(.tabs(.closeTapped(tab))) }
     }
-    .sheet(item: $projects.scope(state: \.named, action: \.named)) { FilesView(store: $0) }
+    .sheet(item: $projects.scope(state: \.named, action: \.named)) {
+      NamedFilesView(files: $0, mac: store, projects: projects, tab: tab)
+    }
   }
 
   @ViewBuilder private func place(_ content: ChatContent) -> some View {
@@ -37,7 +39,8 @@ struct ChatView: View {
     case .lines:
       ChatLines(
         store: store.scope(state: \.chat, action: \.chat), lines: content.lines, hasOlder: content.hasOlder,
-        reachesUnder: content.status == nil && !hasBox ? .all : [.top, .horizontal], sent: sentActions,
+        reachesUnder: content.status == nil && !projects.state.hasMessageBox(in: tab) ? .all : [.top, .horizontal],
+        sent: sentActions,
         onOpenFile: open)
     case .loading:
       ProgressView("Loading the chat…")
@@ -57,10 +60,6 @@ struct ChatView: View {
           .buttonStyle(.borderedProminent)
       }
     }
-  }
-
-  private var hasBox: Bool {
-    store.chat.rows != nil || store.state.isStartedChat(tab.tab) || !draft.wrappedValue.isEmpty
   }
 
   private var draft: Binding<String> {

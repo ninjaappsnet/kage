@@ -17,6 +17,21 @@ struct SentMessageView: View {
   var body: some View {
     VStack(alignment: .trailing, spacing: 6) {
       ChatMessage(text: DeviceSayText(message.text).words, images: 0, isCut: false)
+      SentMessageStatus(message: message, mayGoAgain: mayGoAgain, actions: actions, alignment: .trailing)
+    }
+    .frame(maxWidth: .infinity, alignment: .trailing)
+  }
+}
+
+/// How far a message is, and what can be done about it.
+struct SentMessageStatus: View {
+  let message: SentMessage
+  let mayGoAgain: Bool
+  let actions: SentMessageActions
+  var alignment = HorizontalAlignment.leading
+
+  var body: some View {
+    VStack(alignment: alignment, spacing: 6) {
       if let doubt = message.doubt {
         Label {
           Text(doubt)
@@ -26,10 +41,10 @@ struct SentMessageView: View {
         .font(.footnote)
         .foregroundStyle(.secondary)
         .fixedSize(horizontal: false, vertical: true)
-        .padding(.leading, 40)
+        .padding(.leading, alignment == .trailing ? 40 : 0)
         ViewThatFits(in: .horizontal) {
           HStack(spacing: 8) { buttons }
-          VStack(alignment: .trailing, spacing: 8) { buttons }
+          VStack(alignment: alignment, spacing: 8) { buttons }
         }
         .buttonStyle(.bordered)
         .controlSize(.small)
@@ -43,7 +58,6 @@ struct SentMessageView: View {
         .accessibilityElement(children: .combine)
       }
     }
-    .frame(maxWidth: .infinity, alignment: .trailing)
   }
 
   @ViewBuilder private var buttons: some View {

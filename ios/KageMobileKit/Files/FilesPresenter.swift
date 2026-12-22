@@ -7,10 +7,10 @@ struct FilesPresenter: Reducer {
       Reduce { state, action in
         switch action {
         case .filesTapped(let worktree): state.files = FilesFeature.State(worktree)
-        case .namedFileTapped(let file) where file.tab == state.openTab: state.named = FilesFeature.State(file)
+        case .namedFileTapped(let file) where state.showsChat(of: file.tab): state.named = FilesFeature.State(file)
         default: break
         }
-        if let named = state.named, named.tab != state.openTab { state.named = nil }
+        if let named = state.named, named.tab.map(state.showsChat) != true { state.named = nil }
         return .none
       }
       ShownFiles(files: \.files, action: \.files)

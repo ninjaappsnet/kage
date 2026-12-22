@@ -3,6 +3,9 @@ import ProjectDescription
 let shared: [SourceFileGlob] = [
   "../supacode/ClaudeSession/ClaudeQuestions.swift",
   "../supacode/ClaudeSession/ClaudeRequestWire.swift",
+  "../supacode/DeviceGate/ClaudeConversation.swift",
+  "../supacode/DeviceGate/ClaudeNamedPath.swift",
+  "../supacode/DeviceGate/ClaudeTextPaths.swift",
   "../supacode/DeviceGate/DeviceChatWire.swift",
   "../supacode/DeviceGate/DeviceClaudeRequestsWire.swift",
   "../supacode/DeviceGate/DeviceClaudeStart.swift",
@@ -13,6 +16,7 @@ let shared: [SourceFileGlob] = [
   "../supacode/DeviceGate/DeviceNamedFilesWire.swift",
   "../supacode/DeviceGate/DevicePairingWire.swift",
   "../supacode/DeviceGate/DevicePushWire.swift",
+  "../supacode/DeviceGate/DevicePathInText.swift",
   "../supacode/DeviceGate/DeviceSayText.swift",
   "../supacode/DeviceGate/DeviceSayWire.swift",
   "../supacode/DeviceGate/DeviceVideoWire.swift",
@@ -178,6 +182,6 @@ let project = Project(
       shared: true,
       buildAction: .buildAction(targets: ["KageMobile", "KageMobileUITests"]),
       testAction: .targets(["KageMobileUITests"])
-    )
+    ),
   ]
 )

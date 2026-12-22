@@ -7,7 +7,9 @@ struct ChatSendBar: View {
   let canSend: Bool
   let onSend: () -> Void
   let onOpenTerminal: () -> Void
-  let onCoverChanged: (Bool) -> Void
+  var onCoverChanged: (Bool) -> Void = { _ in }
+  /// Of the file that is open over the chat.
+  var path: String?
 
   @State private var keyboard = TypingKeyboard()
   @State private var passes: MainLoopPasses?
@@ -16,6 +18,7 @@ struct ChatSendBar: View {
     VStack(alignment: .leading, spacing: 10) {
       if let notice { ChatSendNotice(notice: notice, onOpenTerminal: onOpenTerminal) }
       HStack(alignment: .bottom, spacing: 8) {
+        if let path { InsertPathButton(path: path, keyboard: keyboard) }
         ComposeBox(
           text: $draft, prompt: "Message Claude", keyboard: keyboard, startsSentencesLarge: true,
           send: mayGo ? { sendUnlessCovered() } : nil)

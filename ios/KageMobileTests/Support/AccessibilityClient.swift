@@ -126,7 +126,7 @@ final class AccessibilityClient {
     return menus
   }
 
-  private static func elements(in object: NSObject) -> [NSObject] {
+  static func elements(in object: NSObject) -> [NSObject] {
     if (object as? UICollectionViewCell)?.isHidden == true { return [] }
     if object.isAccessibilityElement { return [object] }
     let children = object.accessibilityElements as? [NSObject] ?? (object as? UIView)?.subviews ?? []
