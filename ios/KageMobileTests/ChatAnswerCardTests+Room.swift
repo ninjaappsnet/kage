@@ -126,6 +126,7 @@ extension ChatAnswerCardTests {
     let keyboard = try ScreenKeyboard()
     try #require(field.becomeFirstResponder())
     try #require(await card.app.window.becomes { keyboard.isUp }, "no keyboard is on the screen")
+    try #require(await comesToRest(field, in: card), "the field never comes in sight: \(card.places)")
     let before = field.bounds.height
     for _ in 0..<60 where field.bounds.height <= before {
       field.insertText("between green and blue ")
@@ -138,6 +139,17 @@ extension ChatAnswerCardTests {
       return caret.minY >= seen.minY && caret.maxY <= seen.maxY
     }
     #expect(isInSight, "the field is at \(field.frameOnScreen): \(card.places)")
+  }
+
+  /// iOS scrolls to a field that got the keyboard after the keyboard is up. Nobody types before they see it.
+  private func comesToRest(_ field: UITextView, in card: ShownCard) async -> Bool {
+    var (last, frames) = (CGRect.null, 0)
+    return await card.app.window.becomes {
+      let now = field.frameOnScreen
+      frames = now == last ? frames + 1 : 0
+      last = now
+      return frames >= 20 && (try? card.seen()).map { now.minY >= $0.minY && now.maxY <= $0.maxY + 1 } == true
+    }
   }
 
   @Test(.timeLimit(.minutes(1)))
