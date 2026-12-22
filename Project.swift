@@ -21,6 +21,7 @@ let ghosttyFingerprintInputScript = """
 let appResources: ResourceFileElements = [
   "supacode/Assets.xcassets",
   "supacode/notification.wav",
+  .folderReference(path: "Resources/ClaudeAnswers"),
 ]
 
 let appBuildableFolders: [BuildableFolder] = [

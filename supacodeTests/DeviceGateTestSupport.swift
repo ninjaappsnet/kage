@@ -34,6 +34,7 @@ final class DeviceGateHost {
   nonisolated let acceptsCommands = LockIsolated(true)
   nonisolated let listed: LockIsolated<HostSnapshot>
   nonisolated let beforeSnapshot = LockIsolated<(@Sendable () async -> Void)?>(nil)
+  nonisolated let replies = LockIsolated<[String: [String: String]]>([:])
   private let server: AgentHookSocketServer
 
   nonisolated let socketName: String
@@ -49,7 +50,7 @@ final class DeviceGateHost {
     try #require(server.socketPath == socket)
     let project = projectPath ?? root.appending(path: projectFolder).path(percentEncoded: false)
     listed = LockIsolated(Self.snapshot(project: project))
-    server.onQuery = { [queries, answersSnapshot, beforeSnapshot, listed] resource, params, client in
+    server.onQuery = { [queries, answersSnapshot, beforeSnapshot, listed, replies] resource, params, client in
       if resource == "host-snapshot" {
         let json = (try? HostSnapshotBuilder.encodeJSON(listed.value)) ?? ""
         let reply: @Sendable () -> Void = {
@@ -63,7 +64,7 @@ final class DeviceGateHost {
         return
       }
       queries.withValue { $0.append(params.merging(["resource": resource]) { _, new in new }) }
-      AgentHookSocketServer.sendQueryResponse(clientFD: client, data: [])
+      AgentHookSocketServer.sendQueryResponse(clientFD: client, data: replies.value[resource].map { [$0] } ?? [])
     }
     server.onCommand = { [commands, acceptsCommands] url, client in
       commands.withValue { $0.append(url) }

@@ -7,7 +7,7 @@ struct HostCommand: ParsableCommand {
     abstract: "Describe this Kage to another Kage.",
     subcommands: [
       Snapshot.self, Serve.self, ClaudeTab.self, Notifications.self, PullRequest.self, Repository.self, Tab.self,
-      Device.self, Gate.self,
+      Device.self, Gate.self, ClaudeRequest.self,
     ]
   )
 }

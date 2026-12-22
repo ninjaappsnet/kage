@@ -12,13 +12,14 @@ public struct KageSSHConnection: Sendable {
   /// Runs one command on a channel of its own. Fails once nothing has moved on the connection for the command limit.
   public func run(_ command: String) async throws -> KageSSHOutput { try await run(command, unanswered: nil) }
 
-  /// Also fails once nothing has come on the command's own channel for `unanswered`, whatever else moves.
-  func run(_ command: String, unanswered: TimeAmount?) async throws -> KageSSHOutput {
+  /// Also fails once nothing has come on the command's own channel for `unanswered`, whatever else moves. The input
+  /// goes out once, right after the command.
+  func run(_ command: String, unanswered: TimeAmount?, input: Data? = nil) async throws -> KageSSHOutput {
     let outcome = FirstAnswer<KageSSHOutput>()
     let ownTraffic = LinkTraffic()
     let opened = openChannel { child in
       ownTraffic.listen(on: child).flatMapThrowing {
-        try child.pipeline.syncOperations.addHandler(ExecHandler(command: command, outcome: outcome))
+        try child.pipeline.syncOperations.addHandler(ExecHandler(command: command, input: input, outcome: outcome))
       }
     }
     opened.whenFailure { _ in outcome.fail(KageSSHError.closed) }
@@ -93,13 +94,15 @@ final class ExecHandler: ChannelDuplexHandler {
   static let longestErrors = 4_096
 
   private let command: String
+  private let input: Data?
   private let outcome: FirstAnswer<KageSSHOutput>
   private var output = Data()
   private var errors = Data()
   private var exitStatus: Int?
 
-  init(command: String, outcome: FirstAnswer<KageSSHOutput>) {
+  init(command: String, input: Data? = nil, outcome: FirstAnswer<KageSSHOutput>) {
     self.command = command
+    self.input = input
     self.outcome = outcome
   }
 
@@ -112,6 +115,10 @@ final class ExecHandler: ChannelDuplexHandler {
   func channelActive(context: ChannelHandlerContext) {
     context.triggerUserOutboundEvent(
       SSHChannelRequestEvent.ExecRequest(command: command, wantReply: true), promise: nil)
+    if let input {
+      context.writeAndFlush(
+        wrapOutboundOut(SSHChannelData(type: .channel, data: .byteBuffer(ByteBuffer(bytes: input)))), promise: nil)
+    }
     context.fireChannelActive()
   }
 

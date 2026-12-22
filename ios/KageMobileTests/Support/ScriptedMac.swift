@@ -29,6 +29,13 @@ final class ScriptedMac: Sendable {
     var isOver = false
   }
 
+  struct Requests {
+    var number: Int
+    var session: String
+    var lists: AsyncThrowingStream<ClaudeRequestList, any Error>.Continuation
+    var isOver = false
+  }
+
   struct NamedFile: Equatable {
     var session: String
     var file: DeviceNamedFile
@@ -48,6 +55,7 @@ final class ScriptedMac: Sendable {
     var channels: [Channel] = []
     var channelsOpened = 0
     var chats: [Chat] = []
+    var requests: [Requests] = []
     var arrivals = 0
     var arrivalsHeard = 0
     var isOutputOnTheWay = false
@@ -74,6 +82,9 @@ final class ScriptedMac: Sendable {
   /// Every chat channel the app opened, the closed ones too.
   var allChats: [Chat] { script.withLock { $0.chats } }
   var chats: [Chat] { allChats.filter { !$0.isOver } }
+  /// Every `kage1 requests` channel the app opened, the closed ones too.
+  var allRequests: [Requests] { script.withLock { $0.requests } }
+  var requests: [Requests] { allRequests.filter { !$0.isOver } }
   var hasUnheardArrivals: Bool { script.withLock { $0.arrivals != $0.arrivalsHeard } }
   var isOutputOnTheWay: Bool { script.withLock { $0.isOutputOnTheWay } }
   var endpoints: [MacEndpoint] { script.withLock { $0.endpoints } }
@@ -135,6 +146,7 @@ final class ScriptedMac: Sendable {
       return (script.closing, script.asks.values, script.channels)
     }
     endChats(throwing: KageSSHError.closed)
+    endRequests(throwing: KageSSHError.closed)
     for waiter in closing { waiter.resume() }
     for ask in asks { ask.resume(throwing: KageSSHError.closed) }
     for channel in channels { channel.frames.finish(throwing: KageSSHError.closed) }
@@ -175,6 +187,23 @@ final class ScriptedMac: Sendable {
       return script.chats.last { !$0.isOver }?.frames
     }
     frames?.yield(frame)
+  }
+
+  /// Kage's whole list for the latest open `kage1 requests` channel.
+  func list(_ list: ClaudeRequestList) {
+    let lists = script.withLock { script in
+      script.arrivals += 1
+      return script.requests.last { !$0.isOver }?.lists
+    }
+    lists?.yield(list)
+  }
+
+  func endRequests(throwing error: any Error) {
+    let open = requests
+    script.withLock { script in
+      for index in script.requests.indices { script.requests[index].isOver = true }
+    }
+    for channel in open { channel.lists.finish(throwing: error) }
   }
 
   func endChats(throwing error: any Error) {
@@ -268,7 +297,31 @@ final class ScriptedMac: Sendable {
           script.arrivalsHeard = script.arrivals
           return script.arrivals
         }
+      },
+      requests: { session in self.requests(session, on: id) },
+      answer: { _, _ in
+        self.script.withLock { $0.problems.append("answers Claude over the view connection") }
+        throw KageSSHError.closed
       })
+  }
+
+  private func requests(_ session: String, on id: Int) -> AsyncThrowingStream<ClaudeRequestList, any Error> {
+    let (stream, lists) = AsyncThrowingStream.makeStream(of: ClaudeRequestList.self)
+    let index = script.withLock { script in
+      script.calls += 1
+      if script.link != id || script.stage != .open {
+        script.problems.append("lists Claude's requests on a connection that is over")
+      }
+      script.requests.append(Requests(number: script.requests.count + 1, session: session, lists: lists))
+      return script.requests.count - 1
+    }
+    lists.onTermination = { _ in
+      self.script.withLock { script in
+        script.calls += 1
+        script.requests[index].isOver = true
+      }
+    }
+    return stream
   }
 
   private func untilEnded(_ id: Int) async {

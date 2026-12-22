@@ -24,6 +24,8 @@ final class AccessibilityClient {
 
   var labels: [String] { elements.compactMap(\.accessibilityLabel) }
 
+  var hints: [String] { elements.compactMap(\.accessibilityHint) }
+
   /// The texts with a link in them.
   var links: [String] {
     elements.filter { element in

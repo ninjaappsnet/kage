@@ -82,12 +82,15 @@ nonisolated enum DeviceGatePlan: Equatable, Sendable {
   case type(session: String)
   case fit(session: String, DeviceTerminalSize)
   case say(session: String, processID: Int32?)
+  case claudeRequests(session: String, processID: Int32?)
+  case answerClaude(session: String)
   case saveImage(DeviceImageFormat)
   case runKage([String])
 
   var session: String? {
     switch self {
-    case .watch(let session), .attach(let session), .type(let session), .fit(let session, _), .say(let session, _):
+    case .watch(let session), .attach(let session), .type(let session), .fit(let session, _), .say(let session, _),
+      .claudeRequests(let session, _), .answerClaude(let session):
       session
     case .chat, .serveNamedFiles, .printSnapshot, .serveFiles, .saveImage, .runKage: nil
     }
@@ -112,7 +115,7 @@ nonisolated enum DeviceGatePolicy {
     case .snapshot: .printSnapshot
     case .files: .serveFiles
     case .image(let format): .saveImage(format)
-    case .watch, .attach, .type, .fit, .say: sessionPlan(request, snapshot)
+    case .watch, .attach, .type, .fit, .say, .requests, .answer: sessionPlan(request, snapshot)
     case .chat(let session, let lastRow):
       snapshot.claude(in: session).map { .chat(session: session, processID: $0.processID, lastRow: lastRow) }
     case .named(let session):
@@ -135,6 +138,9 @@ nonisolated enum DeviceGatePolicy {
       case .fit(let session, let rows, let columns):
         .fit(session: session, DeviceTerminalSize(rows: rows, columns: columns))
       case .say(let session): .say(session: session, processID: snapshot.claude(in: session)?.processID)
+      case .requests(let session):
+        .claudeRequests(session: session, processID: snapshot.claude(in: session)?.processID)
+      case .answer(let session): .answerClaude(session: session)
       default: nil
       }
     return plan?.session.map(snapshot.hasSession) == true ? plan : nil

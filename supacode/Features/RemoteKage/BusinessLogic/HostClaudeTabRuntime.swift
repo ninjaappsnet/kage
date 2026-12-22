@@ -66,6 +66,10 @@ enum HostQueryRuntime {
       HostRepositoryRuntime.respond(params: params, clientFD: clientFD, store: store)
     } else if resource == HostTabRequest.resource {
       HostTabRuntime.respond(params: params, clientFD: clientFD, terminalManager: terminalManager, store: store)
+    } else if let query = ClaudeRequestQuery(rawValue: resource) {
+      ClaudeRequestRuntime.respond(
+        query, params: params, clientFD: clientFD,
+        ownsTab: { surfaceID in store.withState { $0.ownsSurface(surfaceID) } })
     } else {
       HostSnapshotRuntime.respond(clientFD: clientFD, store: store)
     }

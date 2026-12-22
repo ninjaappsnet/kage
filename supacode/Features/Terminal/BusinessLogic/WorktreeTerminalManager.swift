@@ -797,9 +797,11 @@ final class WorktreeTerminalManager {
     }
     host.onProgramStatus = { [weak self] surfaceID, report in
       self?.emit(.programStatusReceived(surfaceID: surfaceID, report: report))
+      ClaudeWaits.shared.report(report, tab: surfaceID)
     }
     host.onProgramStatusPromptReturned = { [weak self] surfaceID in
       self?.emit(.programStatusPromptReturned(surfaceID: surfaceID))
+      ClaudeWaits.shared.promptReturned(tab: surfaceID)
     }
     host.onNotificationReceived = { [weak self] surfaceID, title, body, isViewed in
       self?.emit(

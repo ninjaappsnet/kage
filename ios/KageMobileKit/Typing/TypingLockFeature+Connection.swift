@@ -49,6 +49,9 @@ extension TypingLockFeature {
     if let message = action.message, case .say(let session) = action.request {
       return try await link.say(session, message)
     }
+    if let answer = action.answer, case .answer(let session) = action.request {
+      return try await link.answer(session, answer)
+    }
     var answer = try await link.run(action.request)
     for request in action.further {
       try Task.checkCancellation()

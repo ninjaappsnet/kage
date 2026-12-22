@@ -91,6 +91,7 @@ final class SupacodeAppDelegate: NSObject, NSApplicationDelegate {
     MainWindowWatch.run(appStore)
     DeviceAccessLaunchSweep.run { appStore.send(.deviceSettings(.sweepOnLaunch)) }
     PushLaunch.run()
+    ClaudeAnswersFolderSync.run()
   }
 
   func applicationDidBecomeActive(_ notification: Notification) {
@@ -423,6 +424,7 @@ struct SupacodeApp: App {
           .merging(ClaudeAccountEnvironment.variables(request: request, worktree: host?.worktree)) {
             current, _ in current
           }
+          .withClaudeAnswers(in: host?.worktree)
       },
       gate: .reporting(to: terminalManager)
     ).factory()
@@ -524,7 +526,9 @@ struct SupacodeApp: App {
     case "scripts":
       handleScriptsQuery(params: params, repos: repos, clientFD: clientFD, store: store)
     case "host-snapshot", HostClaudeTabRequest.resource, HostNotificationsRequest.resource,
-      HostPullRequestRequest.resource, HostRepositoryRequest.resource, HostTabRequest.resource:
+      HostPullRequestRequest.resource, HostRepositoryRequest.resource, HostTabRequest.resource,
+      ClaudeRequestQuery.owner.rawValue, ClaudeRequestQuery.ask.rawValue, ClaudeRequestQuery.list.rawValue,
+      ClaudeRequestQuery.answer.rawValue:
       HostQueryRuntime.respond(
         resource: resource, params: params, clientFD: clientFD, terminalManager: terminalManager, store: store)
     default:

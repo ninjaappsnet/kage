@@ -91,6 +91,10 @@ nonisolated enum DeviceGateRequest: Equatable, Sendable {
   case push(DevicePushChange)
   /// Removes the device whose key asks from this Mac, and no other: its keys, its notifications and its record.
   case forgetThisDevice
+  /// What Claude asks in the session's tab through Kage's hook, as whole lists while they change.
+  case requests(session: String)
+  /// One answer to one of those requests, by its id, and Kage's reply.
+  case answer(session: String)
 
   static let protocolWord = "kage1"
   static let longestCommand = 4096
@@ -133,31 +137,44 @@ nonisolated enum DeviceGateAction: String, Sendable, CaseIterable {
   case registerPush = "push-register"
   case turnOffPush = "push-off"
   case forgetDevice = "forget-device"
+  case requests
+  case answer
 
   var neededAccess: DeviceAccess {
     switch self {
     case .snapshot, .watch, .chat, .named, .files: .view
     case .attach, .type, .fit, .say, .image, .startTab, .closeTab, .newTab, .readNotifications, .pullRequest: .typing
     case .registerPush, .turnOffPush, .forgetDevice: .typing
+    case .requests: .view
+    case .answer: .typing
     }
   }
 
   func request(_ arguments: [String]) -> DeviceGateRequest? {
     switch self {
     case .snapshot, .files, .forgetDevice: arguments.isEmpty ? Self.withoutArguments[self] : nil
-    case .watch: Self.session(arguments).map { .watch(session: $0) }
+    case .watch, .named, .attach, .type, .say, .requests, .answer: Self.session(arguments).flatMap(ofSession)
     case .chat: Self.chat(arguments)
-    case .named: Self.session(arguments).map { .named(session: $0) }
-    case .attach: Self.session(arguments).map { .attach(session: $0) }
-    case .type: Self.session(arguments).map { .type(session: $0) }
     case .fit: Self.fit(arguments)
-    case .say: Self.session(arguments).map { .say(session: $0) }
     case .image: arguments.count == 1 ? DeviceImageFormat(rawValue: arguments[0]).map { .image($0) } : nil
     case .startTab, .closeTab: tab(arguments)
     case .newTab: Self.newTab(arguments)
     case .readNotifications: Self.readNotifications(arguments)
     case .pullRequest: Self.pullRequest(arguments)
     case .registerPush, .turnOffPush: push(arguments)
+    }
+  }
+
+  private func ofSession(_ session: String) -> DeviceGateRequest? {
+    switch self {
+    case .watch: .watch(session: session)
+    case .named: .named(session: session)
+    case .attach: .attach(session: session)
+    case .type: .type(session: session)
+    case .say: .say(session: session)
+    case .requests: .requests(session: session)
+    case .answer: .answer(session: session)
+    default: nil
     }
   }
 
@@ -261,6 +278,8 @@ nonisolated extension DeviceGateRequest {
     case .push(.register): .registerPush
     case .push(.turnOff): .turnOffPush
     case .forgetThisDevice: .forgetDevice
+    case .requests: .requests
+    case .answer: .answer
     }
   }
 
@@ -268,7 +287,7 @@ nonisolated extension DeviceGateRequest {
     switch self {
     case .snapshot, .files, .image, .push, .forgetThisDevice: nil
     case .watch(let session), .chat(let session, _), .named(let session), .attach(let session), .type(let session),
-      .fit(let session, _, _), .say(let session):
+      .fit(let session, _, _), .say(let session), .requests(let session), .answer(let session):
       session
     case .startTab(let worktreeID, _), .closeTab(let worktreeID, _), .newTab(let worktreeID, _, _),
       .readNotifications(let worktreeID, _), .pullRequest(let worktreeID, _, _):
