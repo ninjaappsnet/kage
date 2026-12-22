@@ -15,6 +15,7 @@ expected='
 oneTabPerId PROPERTY OneEmptyTab
 oneTabPerId INVARIANT OnlyIntoItsTab
 oneTabPerId,opensOnce INVARIANT AtMostOneTabPerTap
+oneAtATime INVARIANT OnlyIntoItsTab
 opensOnce PROPERTY NothingAgainWithoutATap
 doubtsTheTab INVARIANT SaysOnlyWhatIsKnownOfTheTab
 asksForTheSameId PROPERTY OneEmptyTab

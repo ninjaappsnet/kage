@@ -176,7 +176,7 @@ IsGoing == \E i \in DOMAIN taps : taps[i].phase \in Going
 \* With a tab that is there Send is the chat's own, and there is none before the chat is open. With one that may be
 \* there the app asks for the same tab again.
 Sends ==
-  /\ Len(taps) < MaxTaps /\ ~IsGoing
+  /\ Len(taps) < MaxTaps /\ (Has("oneAtATime") => ~IsGoing)
   /\ LET i == Len(taps) + 1
          id == IF place # 0 THEN place ELSE ids + 1
          isThere == id \in known IN

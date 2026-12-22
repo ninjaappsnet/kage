@@ -30,7 +30,7 @@ Exit 0: the properties hold in the model and the covered code is unchanged since
 
 TLC checks the design, not the code, so it passes also when a change dropped one of the guards. Ask of each changed region whether it still does its part:
 
-- `TypingLockFeature+Lock.swift`, `ActionOutcome.swift`: a request that was handed over and cut off is "not known", never "failed" (`doubtsTheTab`, `doubtsTheMessage`), and is not sent again (`opensOnce`, `saysOnce`).
+- `TypingLockFeature+Lock.swift`, `ActionOutcome.swift`: a request that was handed over and cut off is "not known", never "failed" (`doubtsTheTab`, `doubtsTheMessage`), and is not sent again (`opensOnce`, `saysOnce`). Every lock and unlock moves typing's turn on, which the delayed send is bound to (`staysWithTheTap`).
 - `ClaudeLook.swift`, `ClaudeProcess.swift`, `TabClaudeSearch.swift`, `DeviceSay*.swift`: say types only into that tab's own idle Claude, in the conversation the app named (`looks`, `namesTheTalk`), and says what it typed.
 - `ChatSendPresenter.swift`, `ChatSendWords.swift`, `SessionSaying.swift`: the first answer counts and stays; a lost one means "may have arrived". The delayed send goes the same way.
 - `MacConnectionFeature.swift`: snapshots are counted when asked for, so the app can tell one asked for later (`laterList`).

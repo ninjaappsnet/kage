@@ -14,3 +14,6 @@ ios/KageMobileKit/Connection/SessionSaying.swift	^enum SessionSaying	dcdead0f915
 ios/KageMobileKit/ChatSend/ChatSendWords.swift	^enum SayAnswer	d1e02479ac85e465708ddaf0ffb7677c0766aa50d203e97dd70550b1e191b424
 ios/KageMobileKit/ChatSend/ChatSendPresenter.swift	^  private func hear\(	4046d416c6b72f9fc743432271f1897422fe6218a0eac3bb0f6612fe0ebe7068
 ios/KageMobileKit/Connection/MacConnectionFeature.swift	^  private func askForSnapshot\(	193eb765dd93cfe18e30fea91b44ec78a4bf064e9b706a31de3722aed64837fb
+ios/KageMobileKit/Typing/TypingLockFeature+Lock.swift	^  private func unlock\(	90bbd3cde6a103d4f1b8e0a3eafba30a754bd3e3688e11b70cd65a27c96064a9
+ios/KageMobileKit/Typing/TypingLockFeature+Lock.swift	^  func lock\(	d9cd2158d8d66a2976b17424970be958ea8f61c83cbbf75baaceec35025c1a67
+ios/KageMobileKit/ChatSend/ChatSendPresenter.swift	^  private func send\(	a4fcdee4dc81f24ddc0b64ef42917b9b07008dedd4a01c81fdbc4361004bfaa9
