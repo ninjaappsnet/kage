@@ -65,6 +65,9 @@ struct ChatAnswerState: Equatable {
       case .sending, .sent: false
       }
     }
+
+    /// The app is stricter than the model: while it is unknown, only the same tap goes again.
+    var allowsAnotherTap: Bool { isDone && self != .unknown }
   }
 
   struct Listed: Equatable, Sendable {
@@ -103,7 +106,7 @@ struct ChatAnswerState: Equatable {
 
   /// Every question has its answer, the card is live and has settled, and no earlier tap on it may still count.
   func mayAnswer(_ card: Card) -> Bool {
-    card.isLive && card.isSettled && card.isAnswered && tap(on: card.request.id)?.says.isDone != false
+    card.isLive && card.isSettled && card.isAnswered && tap(on: card.request.id).map(\.says.allowsAnotherTap) != false
   }
 }
 

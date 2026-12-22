@@ -14,7 +14,7 @@ struct ChatAnswerSlot: View {
       ScrollView {
         ChatAnswerCard(
           card: card, tap: answers.tap(on: card.request.id),
-          mayChoose: answers.mayChoose && answers.tap(on: card.request.id)?.says != .unknown,
+          mayChoose: answers.mayChoose,
           mayAnswer: answers.mayAnswer(card), send: { projects.send(.chatAnswer($0)) })
       }
       .scrollBounceBehavior(.basedOnSize)
@@ -89,7 +89,7 @@ private struct ChatAnswerCard: View {
             .buttonStyle(.bordered)
             .help("Send the same answer again")
         }
-        if tap.map({ $0.says.isDone && $0.says != .unknown }) ?? true {
+        if tap.map(\.says.allowsAnotherTap) ?? true {
           Button("Send to Claude") { send(.sendTapped) }
             .buttonStyle(.borderedProminent)
             .disabled(!mayAnswer)

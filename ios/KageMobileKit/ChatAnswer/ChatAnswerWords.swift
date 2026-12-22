@@ -67,16 +67,24 @@ extension ChatAnswerState.Says {
   /// Refusals the gate sends after it asked Kage: Kage may have handed the answer over.
   private static let mayHaveArrived = [DeviceGateRefusal.failed.message, DeviceGateRefusal.kageUnreadable.message]
 
-  /// What the Mac's reply says about one tap. "Closed" after a resend is unknown: Kage may have handed the first one
-  /// over and quit since.
+  /// What the Mac's reply says about one tap. After a resend only Kage's own word is known: the first try may have
+  /// been handed over, and Kage may have quit since.
   init(_ result: Result<KageSSHOutput, any Error>, tries: Int) {
+    let first = Self(result)
+    switch first {
+    case .notSent(ChatAnswerWords.refused), .sent, .other, .unknown, .sending: self = first
+    case .notSent: self = tries > 1 ? .unknown : first
+    }
+  }
+
+  private init(_ result: Result<KageSSHOutput, any Error>) {
     switch result {
     case .success(let output) where output.exitStatus == 0:
       self =
         switch try? DeviceClaudeRequestsWire.reply(output.output) {
         case .sent: .sent
         case .other: .other
-        case .closed: tries > 1 ? .unknown : .notSent(ChatAnswerWords.closed)
+        case .closed: .notSent(ChatAnswerWords.closed)
         case .refused: .notSent(ChatAnswerWords.refused)
         case nil: .unknown
         }

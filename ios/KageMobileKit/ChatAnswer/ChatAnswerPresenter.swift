@@ -160,10 +160,10 @@ extension ChatAnswerState {
     }
   }
 
-  /// The picks change only while the card is live and no tap on it may still count.
+  /// The picks change only while the card is live and no tap on it may still count, so Send Again sends what is shown.
   var mayChoose: Bool {
     guard let card, card.isLive else { return false }
-    return tap(on: card.request.id)?.says.isDone != false
+    return tap(on: card.request.id).map(\.says.allowsAnotherTap) != false
   }
 
   func mayOpen(_ place: Place, snapshots: Int) -> Bool {

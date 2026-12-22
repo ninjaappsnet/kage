@@ -134,6 +134,10 @@ struct ChatAnswerTests {
     await phone.tapSend()
     await phone.answer(.failure(KageSSHError.closed))
     #expect(phone.says == .unknown)
+    await phone.pick("Blue")
+    await phone.send(.sendTapped)
+    #expect(phone.sent.count == 1, "a new tap went out while the first one may have arrived")
+    #expect(phone.card?.picks.first == ClaudeChoice(labels: ["Red"]), "the picks changed while the first may count")
     let tap = try #require(phone.answers.taps.first?.id)
     await phone.send(.sendAgainTapped(tap))
     #expect(phone.sent.count == 2 && phone.sent[1] == phone.sent[0])
@@ -143,6 +147,30 @@ struct ChatAnswerTests {
     await phone.reply(.sent)
     #expect(phone.says == .sent)
     #expect(phone.sent.allSatisfy { $0 == phone.sent[0] })
+  }
+
+  @Test
+  func afterAResendNothingButKagesSentOrOtherIsKnown() async throws {
+    let phone = try await ChatAnswerPhone.arrived()
+    await phone.list([Samples.request(1, Samples.colour)])
+    await phone.settle()
+    await phone.pick("Red")
+    await phone.tapSend()
+    await phone.answer(.failure(KageSSHError.closed))
+    let tap = try #require(phone.answers.taps.first?.id)
+    for answer: Result<KageSSHOutput, any Error> in [
+      .failure(TypingActionProblem.notReached("The Mac closed the typing connection.")),
+      .failure(TypingActionProblem.macUnavailable), .success(.refused(.kageNotRunning)),
+      .success(.refused(.unknownTarget)),
+    ] {
+      await phone.send(.sendAgainTapped(tap))
+      await phone.chat.acceptTyping()
+      await phone.answer(answer)
+      #expect(phone.says == .unknown, "the first may have been handed over: \(answer)")
+    }
+    await phone.send(.sendAgainTapped(tap))
+    await phone.reply(.refused)
+    #expect(phone.says == .notSent(ChatAnswerWords.refused), "Kage refuses only while the request is open")
   }
 
   @Test
