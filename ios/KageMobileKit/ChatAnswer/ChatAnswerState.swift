@@ -1,0 +1,128 @@
+import ComposableArchitecture
+import Foundation
+
+/// The card of what Claude asks in the chat on screen, and the answers sent from it, modelled in
+/// formal/ios-chat-answer/Answer.tla. Only in memory.
+@ObservableState
+struct ChatAnswerState: Equatable {
+  /// The `kage1 requests` channel of the chat on screen.
+  struct Channel: Equatable, Sendable {
+    var number: Int
+    var place: Place
+  }
+
+  struct Place: Equatable, Sendable {
+    var tab: ProjectsFeature.OpenTab
+    var session: String
+    var link: Int
+  }
+
+  /// The one request drawn, as Kage's hook was handed it. It keeps its place once it is closed, without buttons, until
+  /// the person puts it away.
+  struct Card: Equatable, Sendable {
+    var tab: ProjectsFeature.OpenTab
+    var session: String
+    var request: ClaudeRequest
+    var picks: [ClaudeChoice]
+    var isLive = true
+    /// It has been on the screen for ``ChatAnswerPresenter/settling``.
+    var isSettled = false
+
+    init(tab: ProjectsFeature.OpenTab, session: String, request: ClaudeRequest) {
+      (self.tab, self.session, self.request) = (tab, session, request)
+      picks = request.questions.map { _ in ClaudeChoice() }
+    }
+
+    var isAnswered: Bool {
+      picks.count == request.questions.count && zip(picks, request.questions).allSatisfy { $0.fits($1) }
+    }
+  }
+
+  /// One tap on Send, with the request and the choices it was made on.
+  struct Tap: Equatable, Identifiable, Sendable {
+    var answer: ClaudeRequestAnswer
+    var mac: PairedMac.ID
+    var session: String
+    var says = Says.sending
+    var tries = 1
+
+    var id: UUID { answer.tap }
+  }
+
+  enum Says: Equatable, Sendable {
+    case sending
+    /// Handed to the hook that asked. Whether Claude took it, or the Mac was faster, nobody knows.
+    case sent
+    case other
+    case notSent(String)
+    /// It may have been handed over or not.
+    case unknown
+
+    /// A new answer to the same request may go out after this one.
+    var isDone: Bool {
+      switch self {
+      case .other, .notSent, .unknown: true
+      case .sending, .sent: false
+      }
+    }
+  }
+
+  struct Listed: Equatable, Sendable {
+    var tab: ProjectsFeature.OpenTab
+    var session: String
+    var list: ClaudeRequestList
+  }
+
+  /// Where a channel ended by itself, and how many snapshots had come by then.
+  struct Ended: Equatable, Sendable {
+    var place: Place
+    var snapshots: Int
+    /// The Mac doesn't know `kage1 requests`.
+    var isFinal: Bool
+  }
+
+  var channelsOpened = 0
+  var channel: Channel?
+  var ended: Ended?
+  /// The latest whole list, for the chat it was listed for.
+  var listed: Listed?
+  var card: Card?
+  var taps: [Tap] = []
+
+  /// The latest tap on the request.
+  func tap(on request: UUID) -> Tap? { taps.last { $0.answer.request == request } }
+
+  /// What Claude waits for that has no card: no request of Kage's hook covers it.
+  func waiting(in tab: ProjectsFeature.OpenTab) -> ClaudeWaiting? {
+    guard card == nil, let listed, listed.tab == tab, listed.list.requests.isEmpty else { return nil }
+    return listed.list.waiting
+  }
+
+  /// The card of the chat, while it is on screen.
+  func card(in tab: ProjectsFeature.OpenTab) -> Card? { card?.tab == tab ? card : nil }
+
+  /// Every question has its answer, the card is live and has settled, and no earlier tap on it may still count.
+  func mayAnswer(_ card: Card) -> Bool {
+    card.isLive && card.isSettled && card.isAnswered && tap(on: card.request.id)?.says.isDone != false
+  }
+}
+
+@CasePathable
+public enum ChatAnswerAction: Equatable, Sendable {
+  public struct Listed: Equatable, Sendable {
+    var channel: Int
+    var list: ClaudeRequestList
+  }
+
+  case listed(Listed)
+  case channelEnded(channel: Int, isFinal: Bool)
+  /// The card is on the screen.
+  case cardShown(UUID)
+  case cardSettled(UUID)
+  case optionTapped(question: Int, label: String)
+  case ownWordsChanged(question: Int, String)
+  case sendTapped
+  /// The same tap goes out again: the same request, the same choices and the same id.
+  case sendAgainTapped(UUID)
+  case putAwayTapped
+}

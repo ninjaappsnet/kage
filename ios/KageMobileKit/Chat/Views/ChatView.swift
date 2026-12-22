@@ -12,6 +12,7 @@ struct ChatView: View {
     VStack(spacing: 0) {
       place(content)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+      ChatAnswerSlot(projects: projects, tab: tab, onOpenTerminal: openTerminal)
       if let status = content.status, notice?.offersTerminal != true {
         ChatStatusBar(status: status, isLast: !hasBox, onOpenTerminal: openTerminal)
       }

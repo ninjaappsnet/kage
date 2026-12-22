@@ -36,6 +36,11 @@ final class ScriptedTyping: Sendable {
     var message: DeviceSayMessage
   }
 
+  struct Answered: Equatable {
+    var session: String
+    var answer: ClaudeRequestAnswer
+  }
+
   struct Upload: Equatable {
     var number: Int
     var format: DeviceImageFormat
@@ -55,6 +60,7 @@ final class ScriptedTyping: Sendable {
     var uploads: [(upload: Upload, answer: CheckedContinuation<String, any Error>)] = []
     var requests: [DeviceGateRequest] = []
     var said: [Said] = []
+    var answered: [Answered] = []
     var runs: [(number: Int, answer: CheckedContinuation<KageSSHOutput, any Error>)] = []
     var numbers = 0
     var problems: [String] = []
@@ -83,6 +89,7 @@ final class ScriptedTyping: Sendable {
   var uploads: [Upload] { script.withLock { $0.uploads.map(\.upload) } }
   var requests: [DeviceGateRequest] { script.withLock { $0.requests } }
   var said: [Said] { script.withLock { $0.said } }
+  var answered: [Answered] { script.withLock { $0.answered } }
   var runsInFlight: Int { script.withLock { $0.runs.count } }
   var problems: [String] { script.withLock { $0.problems } }
   var calls: Int { script.withLock { $0.calls } }
@@ -202,7 +209,15 @@ final class ScriptedTyping: Sendable {
         return try await self.run(.say(session: session))
       },
       upload: { format, _ in try await self.upload(format) },
-      traffic: { 0 })
+      traffic: { 0 },
+      requests: { _ in
+        self.script.withLock { $0.problems.append("lists Claude's requests over the typing connection") }
+        return AsyncThrowingStream { $0.finish() }
+      },
+      answer: { session, answer in
+        self.script.withLock { $0.answered.append(Answered(session: session, answer: answer)) }
+        return try await self.run(.answer(session: session))
+      })
   }
 
   private func untilEnded(_ number: Int) async {

@@ -19,6 +19,7 @@ final class AppWithMac {
 
   let mac = ScriptedMac()
   let typing = ScriptedTyping(ScriptedMac.deviceKeys)
+  let clock = TestClock()
   let paired: PairedMac
   let window: ShownWindow
   private let store: StoreOf<AppFeature>
@@ -27,10 +28,10 @@ final class AppWithMac {
   init(phase: ScenePhase = .active, biometrics: ScriptedBiometrics = ScriptedBiometrics(isGranting: true)) throws {
     let list = PairedMacList(keychain: MemoryMacsKeychain().client, service: "test")
     paired = try list.add(.studio())
-    let store = AppFeature.store(deviceName: "Contract iPhone") { [mac, typing] in
+    let store = AppFeature.store(deviceName: "Contract iPhone") { [mac, typing, clock] in
       let view = mac.clientWithoutKeys
       $0.biometrics = biometrics.client
-      $0.continuousClock = TestClock()
+      $0.continuousClock = clock
       $0.uuid = .incrementing
       $0.date = .constant(TypingPhone.start)
       $0.deviceKeys = DeviceKeysClient(keys: { ScriptedMac.deviceKeys })

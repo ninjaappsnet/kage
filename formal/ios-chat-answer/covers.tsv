@@ -9,3 +9,14 @@ supacode-cli/Commands/HostClaudeRequestCommand.swift	^  private func waitsForAnA
 supacode/Features/ClaudeRequests/ClaudeWaits.swift	^final class ClaudeWaits	^}$
 supacode/DeviceGate/DeviceClaudeRequests.swift	^nonisolated struct DeviceClaudeRequests \{	^}$
 supacode/DeviceGate/HostGateClaudeRequests.swift	^nonisolated struct HostGateClaudeRequests	^}$
+supacode-cli/Commands/HostGateCommand.swift	^  private func listClaudeRequests\(	^  }$
+supacode-cli/Commands/HostGateCommand.swift	^  private func answerClaude\(	^  }$
+supacode-cli/Commands/HostGateCommand.swift	^  private func claudeRequests\(	^  }$
+ios/KageMobileKit/ChatAnswer/ChatAnswerState.swift	^struct ChatAnswerState	^}$
+ios/KageMobileKit/ChatAnswer/ChatAnswerPresenter.swift	^struct ChatAnswerPresenter	^}$
+ios/KageMobileKit/ChatAnswer/ChatAnswerPresenter.swift	^extension ChatAnswerState \{	^}$
+ios/KageMobileKit/ChatAnswer/ChatAnswerPresenter.swift	^extension ChatAnswerState.Tap	^}$
+ios/KageMobileKit/ChatAnswer/ChatAnswerWords.swift	^extension ChatAnswerState.Says	^}$
+ios/KageMobileKit/Connection/MacLinkLive.swift	^      requests: \{ session in	^      \}\)$
+ios/KageMobileKit/Typing/TypingLockFeature+Connection.swift	^  private static func carryOut	^  }$
+ios/KageMobileKit/ChatAnswer/ChatAnswerPresenter.swift	^extension ProjectsFeature.State \{	^}$
