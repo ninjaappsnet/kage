@@ -16,4 +16,28 @@ ios/KageMobileKit/ChatSend/ChatSendPresenter.swift	^  private func hear\(	^  }$
 ios/KageMobileKit/Connection/MacConnectionFeature.swift	^  private func askForSnapshot\(	^  }$
 ios/KageMobileKit/Typing/TypingLockFeature+Lock.swift	^  private func unlock\(	^  }$
 ios/KageMobileKit/Typing/TypingLockFeature+Lock.swift	^  func lock\(	^  }$
-ios/KageMobileKit/ChatSend/ChatSendPresenter.swift	^  private func send\(	^  }$
+ios/KageMobileKit/ChatSend/ChatSendPresenter.swift	^  func send\(	^  }$
+supacode/DeviceGate/DeviceGatePolicy.swift	^  private static func startClaude\(	^  }$
+supacode/DeviceGate/DeviceClaudeStart.swift	^nonisolated struct DeviceClaudeTab	^}$
+supacode/DeviceGate/DeviceClaudeSearch.swift	^nonisolated struct DeviceClaudeSearch	^}$
+supacode/DeviceGate/DeviceClaudeSearch.swift	^nonisolated extension ClaudeProcess	^}$
+supacode/DeviceGate/DeviceChat.swift	^nonisolated struct DeviceChat	^}$
+supacode-cli/Commands/HostGateClaudeStart.swift	^nonisolated extension DeviceGate	^}$
+supacode-cli/Commands/HostGateCommand.swift	^  private func chat\(	^  }$
+supacode-cli/Commands/HostGateCommand.swift	^  private func say\(	^  }$
+supacode/Features/RemoteKage/BusinessLogic/StartedClaudeTabs.swift	^enum StartedClaudeTabs	^}$
+supacode/Features/RemoteKage/BusinessLogic/HostClaudeTabRuntime.swift	^enum HostClaudeTabRuntime	^}$
+supacode/Features/Terminal/BusinessLogic/WorktreeTerminalManager.swift	^  func openTabBehind\(	^  }$
+ios/KageMobileKit/ChatStart/ChatStartPresenter.swift	^struct ChatStartPresenter	^}$
+ios/KageMobileKit/ChatStart/ChatStartPresenter.swift	^extension ProjectsFeature\.State	^}$
+ios/KageMobileKit/ChatStart/ChatStartWatch.swift	^struct ChatStartWatch	^}$
+ios/KageMobileKit/ChatStart/ChatStartWatch.swift	^extension ProjectsFeature\.State	^}$
+ios/KageMobileKit/ChatStart/ChatStartState.swift	^struct ChatStartState	^}$
+ios/KageMobileKit/ChatStart/ChatStartWords.swift	^enum ChatStartAnswer	^}$
+ios/KageMobileKit/ChatStart/StartedChat.swift	^struct StartedChat	^}$
+ios/KageMobileKit/ChatStart/StartedChat.swift	^extension MacConnectionFeature\.State	^}$
+ios/KageMobileKit/Chat/TabFace.swift	^struct ChatPresenter	^}$
+ios/KageMobileKit/Chat/ChatFeature.swift	^  private func take\(	^  }$
+ios/KageMobileKit/Typing/TypingLockFeature+Lock.swift	^  func signatureRefused\(	^  }$
+ios/KageMobileKit/Typing/TypingLockFeature+Connection.swift	^  private func holdBack\(	^  }$
+ios/KageMobileKit/Typing/TypingLockFeature+Connection.swift	^  private static func carryOut\(	^  }$

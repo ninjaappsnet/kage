@@ -34,11 +34,16 @@ TLC checks the design, not the code, so it passes also when a change dropped one
 - `ClaudeLook.swift`, `ClaudeProcess.swift`, `TabClaudeSearch.swift`, `DeviceSay*.swift`: say types only into that tab's own idle Claude, in the conversation the app named (`looks`, `namesTheTalk`), and says what it typed.
 - `ChatSendPresenter.swift`, `ChatSendWords.swift`, `SessionSaying.swift`: the first answer counts and stays; a lost one means "may have arrived". The delayed send goes the same way.
 - `MacConnectionFeature.swift`: snapshots are counted when asked for, so the app can tell one asked for later (`laterList`).
-- `WorktreeTerminalManager.swift`, `HostTabRuntime.swift`: a tab is opened under the id it was asked for, and an answer means it is there.
+- `StartedClaudeTabs.swift`, `HostClaudeTabRuntime.swift`, `WorktreeTerminalManager.swift`, `HostTabRuntime.swift`: a tab is opened under the id it was asked for, in one step on Kage's main actor, at most once per id also after it was closed (`oneTabPerId`), and an answer means it is there. Only a creation that certainly failed frees the id.
+- `DeviceGatePolicy.swift`, `HostGateClaudeStart.swift`, `DeviceClaudeStart.swift`, `ChatStartWords.swift`: the exit statuses 69 and 77 mean that nothing was opened, an answer without a word for the tab or with any other status that nobody knows (`doubtsTheTab`).
+- `DeviceClaudeSearch.swift`, `DeviceChat.swift`, `HostGateCommand.swift`: the chat of a new tab opens only once its Claude is idle or has a conversation, and says until then why it isn't (`looks`).
+- `ChatStartPresenter.swift`, `ChatStartState.swift`: one start per folder (`oneAtATime`), one request per tap (`opensOnce`), the same id until the tab is used or closed (`asksForTheSameId`, `keepsTheTab`), and what a snapshot proves (`learnsFromTheList`, `absenceProvesNothing`, `laterList`, `letsGoOfAClosedTab`).
+- `ChatStartWatch.swift`, `TypingLockFeature+Lock.swift`, `TypingLockFeature+Connection.swift`: what ends the wait, also while the message waits in typing for its connection (`staysWithTheTap`, `onlyWhileItWaits`), and that it goes into that tab alone (`boundToItsTab`).
+- `StartedChat.swift`, `TabFace.swift`, `ChatFeature.swift`: the tab shows as a chat before the Mac lists it and until its Claude ends, in the session Kage names after the tab.
 
 `Guards` without the dropped one, in a copy of `Start.cfg`, shows the harm.
 
-The model was written before the product code: `claude-new`, the chat's "starting" and the app's start are in it and not yet in covers.tsv. Whoever writes them adds their regions.
+The model was written before the product code. `noOrderOpensASecondTabTypesUnaskedOrLosesTheText` (`ChatStartFlowTests+Walk`) walks the real app through every order of taps, answers, lost answers, snapshots and interruptions within small bounds, against a Mac written from the model, and checks the same properties after every event. The order of requests at Kage and the look before the Return are checked with the real gate in `DeviceGateStartClaudeTests`.
 
 ## Bounds and assumptions
 
