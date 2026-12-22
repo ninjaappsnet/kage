@@ -8,6 +8,13 @@ struct ChatStartingView: View {
   let onOpenTerminal: (() -> Void)?
 
   var body: some View {
+    ViewThatFits(in: .vertical) {
+      words
+      ScrollView { words }
+    }
+  }
+
+  private var words: some View {
     VStack(spacing: 12) {
       ProgressView("Claude is starting…")
       if let reason {

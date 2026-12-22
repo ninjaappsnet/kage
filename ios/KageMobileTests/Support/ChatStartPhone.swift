@@ -54,7 +54,7 @@ struct ChatStartPhone {
   var notice: String? { state.chatSend.notices[tab]?.text }
   var offersTerminal: Bool { state.chatSend.notices[tab]?.offersTerminal ?? false }
   var said: [String] { typing.said.map(\.message.text) }
-  var chat: ChatContent? { state.macs[id: phone.studio.id].map(ChatContent.init) }
+  var chat: ChatContent? { state.macs[id: phone.studio.id].map { ChatContent($0) } }
   var isOnScreen: Bool { state.openTab == tab && state.macs[id: tab.mac]?.face(of: tab.tab) == .chat }
 
   func send(_ action: ChatStartAction) async { await phone.send(.projects(.chatStart(action))) }

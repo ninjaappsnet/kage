@@ -27,32 +27,34 @@ struct ChatContent: Equatable {
     if case .starting = place { true } else { status?.isOfStart == true }
   }
 
-  init(_ mac: MacConnectionFeature.State) {
+  /// With a card for what Claude asks, the chat doesn't send the person to the terminal for it.
+  init(_ mac: MacConnectionFeature.State, hasCard: @autoclosure () -> Bool = false) {
     let chat = mac.chat
+    let reason = chat.start?.because == .asks && hasCard() ? nil : chat.start?.reason
     title = mac.viewedTab?.title ?? "Chat"
     lines = chat.rows?.lines ?? []
     hasOlder = chat.rows?.hasOlder ?? false
     let isStarting = chat.start != nil || mac.isWaitingForItsClaude
     if !lines.isEmpty {
-      (place, status) = (.lines, Self.status(mac))
+      (place, status) = (.lines, Self.status(mac, startsLate: reason))
     } else if let problem = chat.problem, !(isStarting && problem.goesAwayOnceClaudeStarts) {
       place = .unavailable(problem.message)
     } else if let offline = Self.offline(mac) {
       (place, status) = (chat.rows == nil ? .loading : .empty, offline)
     } else if isStarting {
-      place = .starting(chat.start?.reason)
+      place = .starting(reason)
     } else if chat.rows != nil, !hasOlder {
-      (place, status) = (.empty, Self.status(mac))
+      (place, status) = (.empty, Self.status(mac, startsLate: reason))
     } else {
       place = .loading
     }
   }
 
-  private static func status(_ mac: MacConnectionFeature.State) -> Status? {
+  private static func status(_ mac: MacConnectionFeature.State, startsLate reason: String?) -> Status? {
     if let problem = mac.chat.problem { return Status(text: problem.message, offersTerminal: true) }
     if let offline = offline(mac) { return offline }
-    if let start = mac.chat.start {
-      let text = ["Claude is starting…", start.reason].compactMap(\.self).joined(separator: " ")
+    if mac.chat.start != nil {
+      let text = ["Claude is starting…", reason].compactMap(\.self).joined(separator: " ")
       return Status(text: text, isWorking: true, offersTerminal: true, isOfStart: true)
     }
     guard mac.chat.channel?.hasOpened == true else { return Status(text: "Loading the chat…", isWorking: true) }

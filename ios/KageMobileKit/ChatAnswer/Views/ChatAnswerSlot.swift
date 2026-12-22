@@ -8,31 +8,39 @@ struct ChatAnswerSlot: View {
   /// False while the chat itself tells what Claude waits for.
   var tellsOfWaiting = true
   let onOpenTerminal: () -> Void
-  @ScaledMetric private var tallest = 380.0
 
   var body: some View {
     let answers = projects.chatAnswer
     if let card = answers.card(in: tab) {
-      ScrollView {
-        ChatAnswerCard(
-          card: card, tap: answers.tap(on: card.request.id),
-          mayChoose: answers.mayChoose,
-          mayAnswer: answers.mayAnswer(card), send: { projects.send(.chatAnswer($0)) })
+      let tap = answers.tap(on: card.request.id)
+      let mayChoose = answers.mayChoose
+      let mayAnswer = answers.mayAnswer(card)
+      ScrollViewReader { scroll in
+        ScrollView {
+          ChatAnswerCard(
+            card: card, tap: tap, mayChoose: mayChoose, mayAnswer: mayAnswer,
+            send: { projects.send(.chatAnswer($0)) },
+            onTypedLine: { scroll.scrollTo(TypedLine(question: $0)) })
+        }
       }
       .scrollBounceBehavior(.basedOnSize)
-      .frame(maxHeight: tallest)
-      .fixedSize(horizontal: false, vertical: true)
       .background(.bar)
       .overlay(alignment: .top) { Divider() }
       .background {
         ChatAnswerSight(id: card.request.id) { projects.send(.chatAnswer($0)) }
       }
     } else if tellsOfWaiting, let waiting = answers.waiting(in: tab) {
-      ChatAnswerWaiting(waiting: waiting, onOpenTerminal: onOpenTerminal)
+      ScrollView { ChatAnswerWaiting(waiting: waiting, onOpenTerminal: onOpenTerminal) }
+        .scrollBounceBehavior(.basedOnSize)
         .background(.bar)
         .overlay(alignment: .top) { Divider() }
     }
   }
+}
+
+/// Where the last line of a question's own words ends.
+private struct TypedLine: Hashable {
+  let question: Int
 }
 
 private struct ChatAnswerCard: View {
@@ -41,6 +49,8 @@ private struct ChatAnswerCard: View {
   let mayChoose: Bool
   let mayAnswer: Bool
   let send: (ChatAnswerAction) -> Void
+  /// The own words of this question got a line more or less.
+  let onTypedLine: (Int) -> Void
 
   var body: some View {
     VStack(alignment: .leading, spacing: 16) {
@@ -48,8 +58,10 @@ private struct ChatAnswerCard: View {
         QuestionView(
           question: question, choice: card.picks[index], isEnabled: mayChoose,
           onPick: { send(.optionTapped(question: index, label: $0)) },
-          onOwnWords: { send(.ownWordsChanged(question: index, $0)) })
+          onOwnWords: { send(.ownWordsChanged(question: index, $0)) }, onTypedLine: { onTypedLine(index) },
+          typedLine: TypedLine(question: index))
       }
+      if let tap { status(tap.says) }
       if card.picks.contains(where: { !$0.labels.isEmpty || $0.own != nil }) { told }
       footer
     }
@@ -59,7 +71,7 @@ private struct ChatAnswerCard: View {
 
   private var told: some View {
     VStack(alignment: .leading, spacing: 4) {
-      Text("Claude will be told")
+      Text(toldHeading)
         .font(.caption)
         .foregroundStyle(.secondary)
       ForEach(Array(zip(card.request.questions, card.picks).enumerated()), id: \.offset) { _, pair in
@@ -68,6 +80,15 @@ private struct ChatAnswerCard: View {
       }
     }
   }
+
+  private var toldHeading: String {
+    if mayChoose || mayGoAgain != nil { return "Claude will be told" }
+    let mayHaveArrived = tap.map { !$0.says.allowsAnotherTap } ?? false
+    return mayHaveArrived ? "Your answer" : "Not sent"
+  }
+
+  /// The tap that Send Again sends once more.
+  private var mayGoAgain: ChatAnswerState.Tap? { card.isLive && tap?.says == .unknown ? tap : nil }
 
   private static func said(_ choice: ClaudeChoice) -> String {
     (choice.labels + [choice.own].compactMap(\.self)).joined(separator: ", ")
@@ -83,23 +104,17 @@ private struct ChatAnswerCard: View {
           .buttonStyle(.bordered)
           .help("Put this card away")
       }
-      if let tap { status(tap.says) }
-    } else {
-      HStack(spacing: 12) {
-        if let tap { status(tap.says) }
-        Spacer(minLength: 0)
-        if let tap, tap.says == .unknown {
-          Button("Send Again") { send(.sendAgainTapped(tap.id)) }
-            .buttonStyle(.bordered)
-            .help("Send the same answer again")
-        }
-        if tap.map(\.says.allowsAnotherTap) ?? true {
-          Button("Send to Claude") { send(.sendTapped) }
-            .buttonStyle(.borderedProminent)
-            .disabled(!mayAnswer)
-            .help("Send these answers to Claude")
-        }
-      }
+    } else if let mayGoAgain {
+      Button("Send Again") { send(.sendAgainTapped(mayGoAgain.id)) }
+        .buttonStyle(.bordered)
+        .help("Send the same answer again")
+        .frame(maxWidth: .infinity, alignment: .trailing)
+    } else if tap.map(\.says.allowsAnotherTap) ?? true {
+      Button("Send to Claude") { send(.sendTapped) }
+        .buttonStyle(.borderedProminent)
+        .disabled(!mayAnswer)
+        .help("Send these answers to Claude")
+        .frame(maxWidth: .infinity, alignment: .trailing)
     }
   }
 
@@ -120,6 +135,10 @@ private struct QuestionView: View {
   let isEnabled: Bool
   let onPick: (String) -> Void
   let onOwnWords: (String) -> Void
+  let onTypedLine: () -> Void
+  let typedLine: TypedLine
+
+  @FocusState private var isTyping: Bool
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
@@ -160,6 +179,11 @@ private struct QuestionView: View {
         .textFieldStyle(.roundedBorder)
         .disabled(!isEnabled)
         .accessibilityLabel("Your own words")
+        .focused($isTyping)
+        .onGeometryChange(for: CGFloat.self, of: \.size.height) { _ in
+          if isTyping { onTypedLine() }
+        }
+        .overlay(alignment: .bottom) { Color.clear.frame(height: 44).id(typedLine) }
     }
   }
 

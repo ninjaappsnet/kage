@@ -41,7 +41,7 @@ final class LivePhone {
   var lines: [String] { screen.picture().lines.map(\.text) }
   var connection: MacConnectionFeature.State? { store.withState { $0.projects.macs[id: mac.id] } }
   var session: SessionContent? { connection.map(SessionContent.init) }
-  var chat: ChatContent? { connection.map(ChatContent.init) }
+  var chat: ChatContent? { connection.map { ChatContent($0) } }
   var chatTexts: [String] { chat?.lines.map(\.text) ?? [] }
 
   func open(_ tab: String?) {
