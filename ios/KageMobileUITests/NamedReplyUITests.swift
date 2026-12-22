@@ -31,7 +31,7 @@ final class NamedReplyUITests: XCTestCase {
     let written = box.value as? String ?? ""
     XCTAssertTrue(written.hasSuffix("pictures/two greetings.png` bigger"), written)
     picture("3-path")
-    tap(app.buttons["Send"])
+    tap(onTop("Send"))
     XCTAssertTrue(waitUntil(60) { (self.box.value as? String ?? "").isEmpty }, "the message stays in the box")
     picture("4-sent")
     XCTAssertTrue(app.staticTexts["Sent"].waitForExistence(timeout: 30), "the file doesn't say that it is sent")
@@ -64,7 +64,7 @@ final class NamedReplyUITests: XCTestCase {
     XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 30))
     ask("claude-asks")
     XCTAssertTrue(text("Claude asks you something").waitForExistence(timeout: 30), "the question isn't told")
-    XCTAssertFalse(text("The left one").exists, "the question can be answered over the file")
+    XCTAssertFalse(text("The left one").isHittable, "the question can be answered over the file")
     sleep(1)
     picture("a-asks")
     tap(box)
@@ -91,6 +91,13 @@ final class NamedReplyUITests: XCTestCase {
   }
 
   private var box: XCUIElement { app.textViews["Message"].firstMatch }
+
+  /// The chat under the file has a button of the same name, and XCTest lists both.
+  private func onTop(_ button: String) -> XCUIElement {
+    let buttons = app.buttons.matching(identifier: button)
+    _ = waitUntil(60) { buttons.allElementsBoundByIndex.contains { $0.isHittable && $0.isEnabled } }
+    return buttons.allElementsBoundByIndex.first { $0.isHittable && $0.isEnabled } ?? buttons.firstMatch
+  }
 
   private func file(_ name: String) -> XCUIElement {
     app.buttons.containing(NSPredicate(format: "label BEGINSWITH %@", name + ",")).firstMatch
