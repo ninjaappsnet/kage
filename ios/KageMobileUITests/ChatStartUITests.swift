@@ -54,6 +54,14 @@ final class ChatStartUITests: XCTestCase {
     tap(app.buttons["Open Terminal"].firstMatch)
     XCTAssertTrue(app.buttons["Show Chat"].waitForExistence(timeout: 20), "the terminal isn't one tap away")
     picture("9-terminal")
+    tap(app.buttons["Show Chat"])
+    ask("claude-is-ready")
+    XCTAssertTrue(text("Nothing was sent. Tap Send to send it.").waitForExistence(timeout: 30), "it says nothing new")
+    XCTAssertFalse(app.buttons["Open Terminal"].exists, "it still sends the person to the terminal")
+    XCTAssertEqual(box.value as? String, message)
+    XCTAssertTrue(app.buttons["Send"].isEnabled)
+    sleep(1)
+    picture("b-ready-after-the-wait")
   }
 
   func testATabOpenedByHandWhoseClaudeAsksFirstSaysWhyWithoutAPlaceToWrite() throws {

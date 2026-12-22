@@ -12,7 +12,9 @@ struct ChatStartWatch: Reducer {
     Reduce { state, _ in
       if let look = state.chatStart.look, look.tab != state.openTab { state.chatStart.look = nil }
       if let id = state.chatStart.withdrawn, state.chatSend.message(id) == nil { state.chatStart.withdrawn = nil }
-      return .merge(state.chatStart.starts.map { follow($0.value, in: $0.key, &state) })
+      let effects = state.chatStart.starts.map { follow($0.value, in: $0.key, &state) }
+      state.tellReadyStarts()
+      return .merge(effects)
     }
   }
 
@@ -78,6 +80,21 @@ extension ProjectsFeature.State {
   mutating func tellStarted(_ tab: UUID, in place: MacWorktree, _ notice: ChatSendState.Notice) {
     chatSend.notices[ProjectsFeature.OpenTab(place, tab)] = notice
     chatStart.starts[place]?.told = notice
+  }
+
+  /// A message that is still there says only what to do once Claude takes messages.
+  mutating func tellReadyStarts() {
+    for (place, start) in chatStart.starts {
+      guard let id = start.tab, let told = start.told, told != .readyNow else { continue }
+      let tab = ProjectsFeature.OpenTab(place, id)
+      guard chatSend.notices[tab] == told, takesMessages(in: tab) else { continue }
+      tellStarted(id, in: place, .readyNow)
+    }
+  }
+
+  private func takesMessages(in tab: ProjectsFeature.OpenTab) -> Bool {
+    guard let chat = chatOnScreen(of: tab), macs[id: tab.mac]?.phase == .connected else { return false }
+    return chat.channel?.hasOpened == true && chat.rows != nil
   }
 
   /// Why a first message that something came between goes no further.

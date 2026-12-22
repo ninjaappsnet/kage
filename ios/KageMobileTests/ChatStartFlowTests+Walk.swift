@@ -346,6 +346,11 @@ private final class StartingPhone: WalkedPhone {
     if kept.count > 1 { return "the text is there \(kept.count) times" }
     if world.isDisturbed, start.start?.isWaiting == true { return "it still waits though something came between" }
     if start.start?.isWaiting == true, openOrdinal == nil { return "it waits off screen" }
+    if let open = openOrdinal, hasChatOpened, world.tabs[open].isIdle, !world.tabs[open].isUsed,
+      let notice = start.notice, notice.contains("once Claude is ready") || notice.contains("isn't ready")
+    {
+      return "Claude is ready and the box says: \(notice)"
+    }
     if event == .newConversation {
       let isEmptyTabKnown = start.state.openTab.map { state.chatStart.start(of: $0) != nil } ?? false
       if !start.isBoxOpen, !isEmptyTabKnown { return "New Conversation shows nothing" }

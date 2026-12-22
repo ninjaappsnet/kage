@@ -7,6 +7,8 @@ import Testing
 @MainActor
 @Suite(.serialized, .onMainSerialExecutor)
 struct ChatStartRefusedTests {
+  nonisolated static let ready = "Nothing was sent. Tap Send to send it."
+
   nonisolated static let reasons: [(DeviceClaudeStart, String?)] = [
     (DeviceClaudeStart(), nil),
     (DeviceClaudeStart(because: .shellBusy), "The shell in this tab is still busy, so Claude hasn't started there."),
@@ -37,6 +39,7 @@ struct ChatStartRefusedTests {
     await start.passes(30)
     #expect(start.said.isEmpty, "a Claude that is ready only now gets the message without a tap")
     #expect(start.draft == "hello" && start.chat?.place == .empty)
+    #expect(start.notice == Self.ready && !start.offersTerminal, "\(start.notice ?? "")")
     await start.phone.send(.projects(.chatSend(.sendTapped(start.tab))))
     #expect(start.said == ["hello"] && start.asked.count == 1)
   }
@@ -99,7 +102,11 @@ struct ChatStartRefusedTests {
     await start.happens(between)
     #expect(start.start?.isWaiting == false && start.said.isEmpty)
     await start.isUndone(between)
-    if start.mac.chats.isEmpty == false { await start.isReady() }
+    #expect(start.notice != Self.ready, "it says so before Claude is ready")
+    if start.mac.chats.isEmpty == false {
+      await start.isReady()
+      #expect(start.notice == Self.ready && !start.offersTerminal, "\(start.notice ?? "")")
+    }
     await start.passes(10)
     #expect(start.said.isEmpty, "the message goes out behind the person's back")
     #expect(start.draft == (between == .anEdit ? "hello you" : "hello"))
@@ -118,6 +125,20 @@ struct ChatStartRefusedTests {
     #expect(start.said.isEmpty && start.start?.isWaiting == true)
     await start.cover(false)
     #expect(start.said == ["hello"])
+  }
+
+  @Test(.timeLimit(.minutes(1)), arguments: [true, false])
+  func aClaudeThatWasReadyBehindACoverIsNotSaidToBeUnready(_ locks: Bool) async throws {
+    let start = try await ChatStartPhone.arrived()
+    await start.say("hello")
+    await start.answer(.open)
+    await start.isListed()
+    await start.cover(true)
+    await start.isReady()
+    #expect(start.start?.isWaiting == true && start.notice == nil)
+    if locks { await start.phone.type(.lockTapped) } else { await start.passes(60) }
+    #expect(start.start?.isWaiting == false && start.said.isEmpty && start.draft == "hello")
+    #expect(start.notice == Self.ready && !start.offersTerminal, "\(start.notice ?? "")")
   }
 
   enum Begun: CaseIterable { case whileItWaits, afterTheMinute, afterItOpenedEmpty }
@@ -302,7 +323,7 @@ extension ChatStartRefusedTests {
     #expect(start.notice?.hasPrefix("Nothing was sent.") == true)
     await start.cover(false)
     await start.isReady()
-    #expect(start.said.isEmpty)
+    #expect(start.said.isEmpty && start.notice == Self.ready, "\(start.notice ?? "")")
     await start.open(nil)
     await start.send(.newTapped(start.place))
     #expect(!start.isBoxOpen && start.isOnScreen && start.asked.count == 1, "an empty tab is left behind")
