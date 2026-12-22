@@ -70,8 +70,7 @@ struct ChatStartPresenter: Reducer {
     case .patienceOver(let place, let tab):
       guard let start = state.chatStart.starts[place], start.tab == tab, start.isWaiting else { return .none }
       state.chatStart.starts[place]?.phase = .resting
-      let shown = OpenTab(place, tab)
-      state.chatSend.notices[shown] = .outOfPatience(state.chatOnScreen(of: shown)?.start)
+      state.tellStarted(tab, in: place, .outOfPatience(state.chatOnScreen(of: OpenTab(place, tab))?.start))
       return .none
     }
   }
@@ -186,7 +185,7 @@ struct ChatStartPresenter: Reducer {
   private func handOver(to tab: UUID, in place: MacWorktree, _ state: inout State) -> Effect<Action> {
     let text = moveText(to: tab, in: place, &state)
     state.chatStart.starts[place]?.phase = .resting
-    if !text.isEmpty { state.chatSend.notices[OpenTab(place, tab)] = .sendIt }
+    if !text.isEmpty { state.tellStarted(tab, in: place, .sendIt) }
     return state.chatStart.shown == place ? show(OpenTab(place, tab), &state) : .none
   }
 

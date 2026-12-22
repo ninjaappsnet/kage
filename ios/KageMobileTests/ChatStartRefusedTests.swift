@@ -41,12 +41,13 @@ struct ChatStartRefusedTests {
     #expect(start.said == ["hello"] && start.asked.count == 1)
   }
 
-  @Test(.timeLimit(.minutes(1)))
-  func theTerminalOfTheTabIsOneTapAway() async throws {
+  @Test(.timeLimit(.minutes(1)), arguments: [true, false])
+  func theTerminalOfTheTabIsOneTapAway(_ isListedBefore: Bool) async throws {
     let start = try await ChatStartPhone.waiting()
-    await start.isListed()
+    if isListedBefore { await start.isListed() }
     await start.frame(.starting(DeviceClaudeStart(because: .asks, words: "trust this folder")))
     await start.phone.send(.projects(.macs(.element(id: start.tab.mac, action: .faceChosen(.terminal)))))
+    if !isListedBefore { await start.isListed() }
     #expect(start.mac.channels.map(\.session) == [MacSnapshot.session(start.tab.tab)])
     #expect(start.start?.isWaiting == false && start.draft == "hello")
     #expect(start.typing.written.isEmpty && start.said.isEmpty, "a question of Claude's was answered")
@@ -119,14 +120,45 @@ struct ChatStartRefusedTests {
     #expect(start.said == ["hello"])
   }
 
-  @Test(.timeLimit(.minutes(1)))
-  func aConversationThatSomebodyBeganAtTheMacGetsNothingByItself() async throws {
+  enum Begun: CaseIterable { case whileItWaits, afterTheMinute, afterItOpenedEmpty }
+
+  @Test(.timeLimit(.minutes(1)), arguments: Begun.allCases)
+  func aConversationSomebodyBeganAtTheMacGetsNothingAndTheNextOneGetsATabOfItsOwn(_ when: Begun) async throws {
     let start = try await ChatStartPhone.waiting()
+    await start.isListed()
+    let first = start.tab
+    if when != .whileItWaits {
+      await start.frame(.starting(DeviceClaudeStart(because: .asks, words: "trust this folder")))
+      await start.passes(60)
+    }
+    if when == .afterItOpenedEmpty { await start.isReady("new:1:2") }
     await start.frame(.opened(ChatPages(conversation: "new:1:2", rows: []).saying("from the Mac").page(1...1)))
-    #expect(start.said.isEmpty && start.draft == "hello")
-    #expect(start.notice?.hasPrefix("Nothing was sent.") == true)
+    let reason = "Nothing was sent. This conversation has begun already. Tap Send to go on in it."
+    #expect(start.notice == reason, "\(start.notice ?? "")")
     await start.passes(60)
-    #expect(start.said.isEmpty)
+    await start.send(.newTapped(start.place))
+    #expect(start.isBoxOpen && start.content?.text.isEmpty == true, "it goes on in the tab somebody uses")
+    await start.say("another")
+    #expect(start.tabs.count == 2 && start.tabs.last != first.tab, "\(start.tabs)")
+    #expect(start.said.isEmpty && start.state.drafts[first] == "hello")
+    #expect(start.state.chatSend.notices[first]?.text == reason)
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func theReasonOfAMessageThePersonSentAfterTheWaitStaysWhenSomebodyWritesAtTheMac() async throws {
+    let start = try await ChatStartPhone.waiting()
+    await start.isListed()
+    await start.passes(60)
+    await start.isReady("new:1:2")
+    await start.phone.send(.projects(.chatSend(.sendTapped(start.tab))))
+    await start.acceptTyping()
+    #expect(start.said == ["hello"])
+    await start.answerSaying(.keysOnly(.waiting))
+    let reason = try #require(start.notice)
+    #expect(reason.contains("may stand in the prompt there") && start.draft == "hello", "\(reason)")
+    await start.frame(.opened(ChatPages(conversation: "new:1:2", rows: []).saying("from the Mac").page(1...1)))
+    #expect(start.notice == reason && start.draft == "hello", "\(start.notice ?? "")")
+    #expect(start.start == nil)
   }
 
   @Test(.timeLimit(.minutes(1)))

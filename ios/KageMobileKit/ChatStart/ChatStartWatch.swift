@@ -29,6 +29,7 @@ struct ChatStartWatch: Reducer {
     }
     if state.isUsed(tab) {
       state.chatStart.starts[place] = nil
+      if let told = start.told, state.chatSend.notices[tab] == told { state.chatSend.notices[tab] = .begunAlready }
     } else if !state.chatSend.isSending(in: tab) {
       state.chatStart.starts[place]?.phase = .resting
     }
@@ -49,7 +50,9 @@ struct ChatStartWatch: Reducer {
     }
     if state.isBetween(wait, for: tab) {
       state.chatStart.starts[place]?.phase = .resting
-      if state.drafts[tab] != nil { state.chatSend.notices[tab] = .sendIt }
+      if state.drafts[tab] != nil, let id = state.chatStart.starts[place]?.tab {
+        state.tellStarted(id, in: place, .sendIt)
+      }
       return endPatience(in: place)
     }
     guard state.isReady(wait, for: tab) else { return .none }
@@ -71,6 +74,12 @@ struct ChatStartWatch: Reducer {
 }
 
 extension ProjectsFeature.State {
+  /// Says in the box of a start's tab why its message is still there.
+  mutating func tellStarted(_ tab: UUID, in place: MacWorktree, _ notice: ChatSendState.Notice) {
+    chatSend.notices[ProjectsFeature.OpenTab(place, tab)] = notice
+    chatStart.starts[place]?.told = notice
+  }
+
   /// Why a first message that something came between goes no further.
   var startObjections: [TypingAction.ID: String] {
     chatStart.withdrawn.map { [$0: ChatSendState.Notice.somethingCameBetween] } ?? [:]
