@@ -71,7 +71,10 @@ AppPass(a) == [by |-> "app", no |-> a, in |-> a]
 \* for: the pass it was asked under. fits: the session to fit to this screen, 0 for another action.
 \* outdated: the app's snapshot shows another pull request than the one it names.
 \* asked: it has already waited for a Face ID of its own.
-NoAction == [for |-> NoPass, mac |-> 0, fits |-> 0, outdated |-> FALSE, asked |-> FALSE]
+\* later: the first message of a new conversation, which the app sends by itself once Claude is ready.
+NoAction == [for |-> NoPass, mac |-> 0, fits |-> 0, outdated |-> FALSE, asked |-> FALSE, later |-> FALSE]
+Passes == {AppPass(a) : a \in 1..MaxAsks}
+          \cup [by : {"own"}, no : 1..MaxAttempts, in : 1..MaxAsks]
 
 \* alive: connections that exist or are being made, also those told to close.
 \* resting: Macs whose typing connection or session ended by itself: only the user makes typing try them again.
@@ -204,14 +207,28 @@ Act(m, s) ==
   /\ s # 0 => (s = onScreen /\ MacOf[s] = m)
   /\ UNCHANGED <<over, scene, appVars, onScreen, stopped, opened, photos, harm, live>>
   /\ \E isOutdated \in (IF s = 0 THEN BOOLEAN ELSE {FALSE}) :
-       LET action == [for |-> pass, mac |-> m, fits |-> s, outdated |-> isOutdated, asked |-> FALSE]
+       LET action == [for |-> pass, mac |-> m, fits |-> s, outdated |-> isOutdated, asked |-> FALSE,
+                      later |-> FALSE]
        IN IF typing = "locked" \/ overdue
           THEN Ask([Closed(wire) EXCEPT !.waiting = action])
           ELSE /\ wire.waiting = NoAction /\ wire.running \in {0, m}
                /\ UNCHANGED askVars
                /\ Settle([wire EXCEPT !.waiting = action, !.resting = wire.resting \ {m}], onScreen)
 
-\* A snapshot replaces, merges or closes the pull request the waiting action names, or brings it back.
+\* The first message of a conversation started here, once its Claude is ready: the user tapped Send a while ago, under
+\* the pass "stamp". It goes only while typing never locked since and doesn't rest on that Mac; otherwise it is answered
+\* at once and changes nothing. It is no use, and asks for nothing.
+SendLater(m, stamp) ==
+  /\ app = "open" /\ m \notin stopped /\ typing = "unlocked"
+  /\ UNCHANGED <<over, scene, appVars, askVars, onScreen, stopped, opened, photos, harm, live>>
+  /\ IF overdue THEN Lock(wire)
+     ELSE /\ stamp = pass /\ m \notin wire.resting /\ wire.waiting = NoAction /\ wire.running \in {0, m}
+          /\ \E isOutdated \in BOOLEAN :
+               Settle([wire EXCEPT !.waiting = [for |-> stamp, mac |-> m, fits |-> 0, outdated |-> isOutdated,
+                                                asked |-> FALSE, later |-> TRUE]], onScreen)
+
+\* A snapshot replaces, merges or closes the pull request the waiting action names, or brings it back. For a first
+\* message: something covers its chat, or the user leaves it or changes the text.
 PullRequestChanges ==
   /\ wire.waiting # NoAction /\ wire.waiting.fits = 0
   /\ UNCHANGED <<over, scene, appVars, askVars, onScreen, stopped, opened, photos, harm, live>>
@@ -265,12 +282,13 @@ HandleLinkGone(n) ==
                ELSE left, onScreen)
 
 \* The typing key can't sign with the Face ID typing has: that one is of no more use. An action the user waits for
-\* asks for another at once, but only once; without one, typing locks and the next use asks.
+\* asks for another at once, but only once; without one, or with a first message that goes by itself, typing locks and
+\* the next use asks.
 HandleSignatureRefused(n) ==
   /\ n \in wire.alive /\ wire.link.state = "opening" /\ wire.link.no = n
   /\ UNCHANGED <<over, scene, appVars, onScreen, stopped, opened, photos, harm, live>>
   /\ LET left == [wire EXCEPT !.alive = wire.alive \ {n}]
-     IN IF wire.waiting # NoAction /\ ~wire.waiting.asked /\ ~overdue
+     IN IF wire.waiting # NoAction /\ ~wire.waiting.asked /\ ~wire.waiting.later /\ ~overdue
         THEN Ask(left)
         ELSE Lock(left) /\ UNCHANGED askVars
 
@@ -410,6 +428,7 @@ Next ==
   \/ AskToOpen \/ \E ok \in BOOLEAN : AppFaceIDAnswers(ok)
   \/ \E a \in 1..MaxAsks, ok \in BOOLEAN : HandleAppAnswer(a, ok)
   \/ TapToType \/ \E m \in Macs, s \in Sessions \cup {0} : Act(m, s)
+  \/ \E m \in Macs, stamp \in Passes : SendLater(m, stamp)
   \/ ActionAnswered \/ PullRequestChanges
   \/ \E ok \in BOOLEAN : FaceIDAnswers(ok)
   \/ \E a \in 1..MaxAttempts, ok \in BOOLEAN : HandleAnswer(a, ok)
@@ -511,7 +530,7 @@ LocksOnlyForAReason ==
 \* session.
 PromptsAreForTheUser ==
   [][(prompt' \notin {0, prompt}) =>
-       \/ wire'.waiting # NoAction /\ (wire.waiting.asked => overdue)
+       \/ wire'.waiting # NoAction /\ ~wire'.waiting.later /\ (wire.waiting.asked => overdue)
        \/ wire'.waiting = NoAction /\ app = "open" /\ onScreen # 0 /\ ~covered
           /\ (Key \/ WaitingKeyIsWritten \/ TapToType)]_vars
 
