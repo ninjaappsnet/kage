@@ -2,14 +2,14 @@ ios/KageMobileKit/Chat/ChatRows.swift	^struct ChatRows	be4bab4e1155cf5ae2479d00c
 ios/KageMobileKit/Chat/ChatRows.swift	^extension DeviceChatEntry	e035ce1915f09889fe0c9713a03a9b21e8587e0d2c1aef50a86d0a90fc904190
 ios/KageMobileKit/Chat/ChatFeature.swift	^  public var body: some ReducerOf	7ca1cb0b68c13470e5fdbf0c162b3ec70de7aef450095ce45a8ed530fcedbd5a
 ios/KageMobileKit/Chat/ChatFeature.swift	^  private func move\(	a5788edb91ab4701e317f15cfb88946b01bae46127fa31674ae8d520c7945dd1
-ios/KageMobileKit/Chat/ChatFeature.swift	^  private func openChannel\(	da1159b018ccff1c78f851c5315e6ad4c3b7ffb182f22357e0cba026194a9f67
-ios/KageMobileKit/Chat/ChatFeature.swift	^  private func leaveChannel\(	3d1df0f08dc79cb3d22f45f910773a3afb0ab705c918fd61cdb1820676fbe92f
+ios/KageMobileKit/Chat/ChatFeature.swift	^  private func openChannel\(	92c1aa31065dd1449275188bd87a8df227f4f4ab3889f5ab4c67c3f0a2680a5c
+ios/KageMobileKit/Chat/ChatFeature.swift	^  private func leaveChannel\(	1448997e3102ec278bac6849eadc0d97fb3bc5583d40f4b08782b2d1eb58d091
 ios/KageMobileKit/Chat/ChatFeature.swift	^  private func endChannel\(	8a56d0ab5322aa98003e9821bd3960a1beae86ceade70c9a9c0a926e420d823b
-ios/KageMobileKit/Chat/ChatFeature.swift	^  private func take\(	e68e7b616ca60cf19d3a451615a9c611d3aea89d6f9d55a1b77277592fde8896
-ios/KageMobileKit/Chat/ChatFeature.swift	^  private func open\(	02c1f8b3d88206daaf554d5d31bf61a0a5a661c01fd67b153bf802095ca8b2dd
+ios/KageMobileKit/Chat/ChatFeature.swift	^  private func take\(	ddd9de298a59129ebdda6409e4ee08a50d6825c80499ab3a5be2f5380ea0490f
+ios/KageMobileKit/Chat/ChatFeature.swift	^  private func open\(	bdeb9358b117f36e3da997cbe2a54f7ccd3a4beeb0aa6229a4311069be7fc518
 ios/KageMobileKit/Chat/ChatFeature.swift	^  private func askForOlder\(	8a7e0183ceab36fea69b97df9ca0a4ac31e64a4c1b322b225ea46c1aeddd080c
-ios/KageMobileKit/Chat/TabFace.swift	^struct ChatPresenter	bf389d9eb78cbbb01a5f6f2c4e3c03d614bf887566b567d82a11e9dd8f3b3f96
-ios/KageMobileKit/Chat/TabFace.swift	^extension ChatFeature\.Surroundings	9b618da9d76a6da6acbf3dd03a048d079354ea6635705c70ddf3bafed2fed6e5
+ios/KageMobileKit/Chat/TabFace.swift	^struct ChatPresenter	a5e9d6bb6c3f6b0e536dba1a0d213702a65de75a24998a33a20d64830d74a166
+ios/KageMobileKit/Chat/TabFace.swift	^extension ChatFeature\.Surroundings	0e0057dcc65267f8b894d8eb6b2d400e9246571a73e6bdcabdbb582df17ee1fb
 supacode/DeviceGate/DeviceChatFollower.swift	^nonisolated struct DeviceChatFollower	5bcf4972e0fd8f35d42767986ea591c629bb5bf33b0c07e5df05072e8df5bdde
 supacode/DeviceGate/DeviceChatFollower.swift	struct ClaudeConversationKey	ba064ab93f1350626dd37299ac9e2b2968f62d8357f530857a8ce2e9c7517224
 supacode/DeviceGate/DeviceChatFollower.swift	struct LastRow	5deff3f22c264fd1f702ac03eac125b0bb20453bd2e6d7cff07c7afa444d8677
