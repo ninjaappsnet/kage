@@ -23,9 +23,11 @@ struct ChatContent: Equatable {
   /// What is said under the chat.
   var status: Status?
   /// It says that Claude is starting, why it isn't ready as far as the Mac knows, and has a way to the terminal.
-  var tellsOfStart: Bool {
-    if case .starting = place { true } else { status?.isOfStart == true }
-  }
+  let tellsOfStart: Bool
+  /// Why Claude isn't ready, where the chat says so.
+  let startReason: String?
+  /// The place of a start has a way to the terminal.
+  private(set) var offersTerminalAtStart = true
 
   /// With a card for what Claude asks, the chat doesn't send the person to the terminal for it.
   init(_ mac: MacConnectionFeature.State, hasCard: @autoclosure () -> Bool = false) {
@@ -48,6 +50,16 @@ struct ChatContent: Equatable {
     } else {
       place = .loading
     }
+    tellsOfStart = if case .starting = place { true } else { status?.isOfStart == true }
+    startReason = tellsOfStart ? reason : nil
+  }
+
+  /// What the chat of the tab shows above its box: what the box says already isn't said twice.
+  init(_ mac: MacConnectionFeature.State, in projects: ProjectsFeature.State, _ tab: ProjectsFeature.OpenTab) {
+    self.init(mac, hasCard: projects.hasLiveCard(in: tab))
+    guard let notice = projects.chatSend.notices[tab] else { return }
+    if case .starting(let reason?) = place, notice.text.contains(reason) { place = .starting(nil) }
+    if notice.offersTerminal { (status, offersTerminalAtStart) = (nil, false) }
   }
 
   private static func status(_ mac: MacConnectionFeature.State, startsLate reason: String?) -> Status? {
@@ -75,6 +87,11 @@ struct ChatContent: Equatable {
     if activities.contains(.compacting) { return Status(text: "Compacting the conversation…", isWorking: true) }
     return activities.contains(.busy) ? Status(text: "Claude is working…", isWorking: true) : nil
   }
+}
+
+extension ProjectsFeature.State {
+  /// A card for what Claude asks can be answered in the chat of the tab.
+  func hasLiveCard(in tab: ProjectsFeature.OpenTab) -> Bool { chatAnswer.card(in: tab)?.isLive == true }
 }
 
 extension MacConnectionFeature.State {
