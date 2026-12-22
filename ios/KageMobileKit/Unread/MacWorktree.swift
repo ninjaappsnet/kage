@@ -9,8 +9,10 @@ public struct MacWorktree: Hashable, Identifiable, Sendable {
 }
 
 extension ProjectsFeature.State {
-  /// The unread list, a pull request or a new conversation covers the projects, and shows their alert.
-  var hasNewsOnTop: Bool { unread.isShown || pullRequests.shown != nil || chatStart.shown != nil }
+  /// The unread list, a pull request, a new conversation or files cover the projects, and show their alert.
+  var hasNewsOnTop: Bool {
+    unread.isShown || pullRequests.shown != nil || chatStart.shown != nil || named != nil || files != nil
+  }
   var alertOverNews: AlertState<ProjectsFeature.Action.Alert>? { isAllowed ? alert : nil }
 
   func reported(_ place: MacWorktree) -> MacSnapshot.Worktree? {

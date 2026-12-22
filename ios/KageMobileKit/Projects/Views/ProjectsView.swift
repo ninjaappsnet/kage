@@ -23,7 +23,9 @@ struct ProjectsView: View {
       Button("Add Mac", systemImage: "plus") { store.send(.addMacTapped) }
         .help("Pair with another Mac")
     }
-    .sheet(item: $store.scope(state: \.files, action: \.files)) { FilesView(store: $0) }
+    .sheet(item: $store.scope(state: \.files, action: \.files)) { files in
+      FilesView(store: files).alert($store.scope(state: \.alertOverNews, action: \.alert))
+    }
     .tabCommands(store)
     .modifier(WorktreeNews(store: store))
     .pushSettings(store)
