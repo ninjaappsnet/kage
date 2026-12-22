@@ -95,8 +95,16 @@ nonisolated extension DeviceSayText {
       while end < rest.endIndex, fits(String(scalars[end])) { end = scalars.index(after: end) }
     }
     if let image = rest[..<end].firstMatch(of: pathOfAnImage) { end = rest.index(before: image.range.upperBound) }
+    if let slash = startOfASlashWord(at: end, in: rest) { end = rest.index(after: slash) }
     defer { rest = rest[end...] }
     return rest[..<end]
+  }
+
+  /// Claude completes a word that begins with / while the cursor stands behind it, and then the prompt doesn't hold
+  /// what was typed. Behind the / alone it completes nothing, and no command is as long as a piece.
+  private static func startOfASlashWord(at end: Substring.Index, in rest: Substring) -> Substring.Index? {
+    let start = rest[..<end].lastIndex(where: \.isWhitespace).map(rest.index(after:)) ?? rest.startIndex
+    return start < end && rest[start] == "/" ? start : nil
   }
 
   /// Claude takes a pasted line of nothing but such paths out of the text and reads the images, so a piece ends
