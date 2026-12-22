@@ -4,7 +4,8 @@ import SwiftUI
 struct ChatStartingView: View {
   let reason: String?
   let sendsWhenReady: Bool
-  let onOpenTerminal: () -> Void
+  /// Nil while the message box offers it.
+  let onOpenTerminal: (() -> Void)?
 
   var body: some View {
     VStack(spacing: 12) {
@@ -13,6 +14,8 @@ struct ChatStartingView: View {
         Text(reason)
           .font(.subheadline)
           .multilineTextAlignment(.center)
+      }
+      if let onOpenTerminal {
         OpenTerminalButton(action: onOpenTerminal)
           .buttonStyle(.bordered)
       }

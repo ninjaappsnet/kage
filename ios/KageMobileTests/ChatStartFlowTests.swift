@@ -76,6 +76,24 @@ struct ChatStartFlowTests {
   }
 
   @Test(.timeLimit(.minutes(2)))
+  func aClaudeOpenedByHandThatAsksFirstSaysWhyAndGetsNoKey() async throws {
+    let claude = try await TalkingClaude(told: "status=waiting")
+    let phone = try await phone()
+    try #require(await phone.becomes { phone.connection?.snapshot?.tab(claude.tab) != nil })
+    phone.open(claude.tab)
+    let words = DeviceClaudeStart(because: .asks).reason
+    #expect(await phone.becomes { phone.chat?.place == .starting(words) }, "\(String(describing: phone.chat?.place))")
+    let tab = ProjectsFeature.OpenTab(mac: phone.mac.id, tab: claude.tab)
+    phone.store.send(.projects(.draftChanged(tab, "Yes, do it")))
+    #expect(!phone.store.withState { $0.projects.canSendMessage(in: tab) })
+    phone.store.send(.projects(.chatSend(.sendTapped(tab))))
+    #expect(await phone.becomes(within: 5) { !phone.sent(in: claude.tab).isEmpty } == false)
+    #expect(claude.answers.isEmpty && claude.messages.isEmpty && claude.commands.isEmpty, "Claude got a key")
+    #expect(phone.box(in: claude.tab) == "Yes, do it")
+    try await finish(phone, claude)
+  }
+
+  @Test(.timeLimit(.minutes(2)))
   func aConnectionThatDropsWhileTheTabOpensLeavesOneTabAndNoMessage() async throws {
     try StartedClaudes().willBeTold(pause: 4)
     let phone = try await phone()

@@ -12,7 +12,8 @@ struct ChatView: View {
     VStack(spacing: 0) {
       place(content)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-      ChatAnswerSlot(projects: projects, tab: tab, onOpenTerminal: openTerminal)
+      ChatAnswerSlot(
+        projects: projects, tab: tab, tellsOfWaiting: !content.tellsOfStart, onOpenTerminal: openTerminal)
       if let status = content.status, notice?.offersTerminal != true {
         ChatStatusBar(status: status, isLast: !hasBox, onOpenTerminal: openTerminal)
       }
@@ -43,8 +44,9 @@ struct ChatView: View {
       ProgressView("Loading the chat…")
     case .starting(let reason):
       ChatStartingView(
-        reason: reason, sendsWhenReady: projects.chatStart.start(of: tab)?.isWaiting == true,
-        onOpenTerminal: openTerminal)
+        reason: untold(reason),
+        sendsWhenReady: projects.chatStart.start(of: tab)?.isWaiting == true,
+        onOpenTerminal: terminalNotOffered)
     case .empty:
       ContentUnavailableView("No messages yet.", systemImage: "bubble.left.and.text.bubble.right")
     case .unavailable(let reason):
@@ -68,6 +70,16 @@ struct ChatView: View {
   }
 
   private var notice: ChatSendState.Notice? { projects.chatSend.notices[tab] }
+
+  private func untold(_ reason: String?) -> String? {
+    guard let reason, notice?.text.contains(reason) != true else { return nil }
+    return reason
+  }
+
+  private var terminalNotOffered: (() -> Void)? {
+    if notice?.offersTerminal == true { return nil }
+    return { openTerminal() }
+  }
 
   private var messages: [ChatLine] {
     let mayGoAgain = projects.state.canSendMessage(in: tab)

@@ -11,12 +11,12 @@ final class ChatStartUITests: XCTestCase {
   override func setUp() async throws {
     continueAfterFailure = false
     app.launch()
-    XCTAssertTrue(newTab.waitForExistence(timeout: 90), "no projects came")
+    XCTAssertTrue(asksFirst.waitForExistence(timeout: 90), "no projects came")
   }
 
   func testStartingAConversationInAnEmptyFolder() throws {
     picture("1-projects")
-    tap(newTab)
+    tapInList(newTab)
     XCTAssertTrue(app.buttons["New Conversation"].waitForExistence(timeout: 10), "the menu doesn't offer it")
     sleep(1)
     picture("2-menu")
@@ -41,7 +41,7 @@ final class ChatStartUITests: XCTestCase {
   }
 
   func testTheTextStaysAndTheTerminalIsOneTapAwayWhenClaudeIsNotReadyWithinAMinute() throws {
-    tap(newTab)
+    tapInList(newTab)
     tap(app.buttons["New Conversation"])
     XCTAssertTrue(box.waitForExistence(timeout: 10), "there is nowhere to write")
     write(message)
@@ -56,11 +56,22 @@ final class ChatStartUITests: XCTestCase {
     picture("9-terminal")
   }
 
+  func testATabOpenedByHandWhoseClaudeAsksFirstSaysWhyWithoutAPlaceToWrite() throws {
+    tapInList(asksFirst)
+    XCTAssertTrue(text("Claude asks something first").waitForExistence(timeout: 60), "the question isn't told")
+    XCTAssertTrue(app.buttons["Open Terminal"].firstMatch.waitForExistence(timeout: 10))
+    XCTAssertEqual(app.buttons.matching(identifier: "Open Terminal").count, 1)
+    XCTAssertFalse(box.exists, "there is a place to write to a Claude that asks")
+    sleep(1)
+    picture("a-opened-by-hand-asks-first")
+  }
+
   override func tearDown() async throws {
     if (testRun?.totalFailureCount ?? 0) > 0 { picture("failed") }
   }
 
   private var newTab: XCUIElement { app.buttons["New Tab in notes"].firstMatch }
+  private var asksFirst: XCUIElement { app.staticTexts["asks first"].firstMatch }
   private var box: XCUIElement { app.textViews["Message"].firstMatch }
 
   private func text(_ part: String) -> XCUIElement {
@@ -71,6 +82,11 @@ final class ChatStartUITests: XCTestCase {
   private func write(_ text: String) {
     tap(box)
     box.typeText(text)
+  }
+
+  private func tapInList(_ row: XCUIElement) {
+    for _ in 0..<6 where !(row.waitForExistence(timeout: 5) && row.isHittable) { app.swipeUp() }
+    tap(row)
   }
 
   private func tap(_ element: XCUIElement) {

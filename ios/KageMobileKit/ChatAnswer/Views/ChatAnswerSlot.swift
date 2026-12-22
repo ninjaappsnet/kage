@@ -5,6 +5,8 @@ import SwiftUI
 struct ChatAnswerSlot: View {
   @Bindable var projects: StoreOf<ProjectsFeature>
   let tab: ProjectsFeature.OpenTab
+  /// False while the chat itself tells what Claude waits for.
+  var tellsOfWaiting = true
   let onOpenTerminal: () -> Void
   @ScaledMetric private var tallest = 380.0
 
@@ -25,7 +27,7 @@ struct ChatAnswerSlot: View {
       .background {
         ChatAnswerSight(id: card.request.id) { projects.send(.chatAnswer($0)) }
       }
-    } else if let waiting = answers.waiting(in: tab) {
+    } else if tellsOfWaiting, let waiting = answers.waiting(in: tab) {
       ChatAnswerWaiting(waiting: waiting, onOpenTerminal: onOpenTerminal)
         .background(.bar)
         .overlay(alignment: .top) { Divider() }

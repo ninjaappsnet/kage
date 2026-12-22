@@ -24,6 +24,8 @@ struct ChatStartState: Equatable {
     /// The one the person picked. Nil stands for the one the Mac itself would use.
     var account: String?
     var notice: ChatSendState.Notice?
+    /// What the box of its tab was told when its message stayed there.
+    var told: ChatSendState.Notice?
     /// The tab the Mac was asked for. A Send that opens none goes on with the same one.
     var tab: UUID?
     /// An answer about it never came, so it may be there.

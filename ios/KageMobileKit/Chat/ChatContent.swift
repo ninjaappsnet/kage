@@ -13,6 +13,7 @@ struct ChatContent: Equatable {
     var text: String
     var isWorking = false
     var offersTerminal = false
+    var isOfStart = false
   }
 
   var title: String
@@ -21,6 +22,10 @@ struct ChatContent: Equatable {
   var hasOlder: Bool
   /// What is said under the chat.
   var status: Status?
+  /// It says that Claude is starting, why it isn't ready as far as the Mac knows, and has a way to the terminal.
+  var tellsOfStart: Bool {
+    if case .starting = place { true } else { status?.isOfStart == true }
+  }
 
   init(_ mac: MacConnectionFeature.State) {
     let chat = mac.chat
@@ -48,7 +53,7 @@ struct ChatContent: Equatable {
     if let offline = offline(mac) { return offline }
     if let start = mac.chat.start {
       let text = ["Claude is starting…", start.reason].compactMap(\.self).joined(separator: " ")
-      return Status(text: text, isWorking: true, offersTerminal: start.reason != nil)
+      return Status(text: text, isWorking: true, offersTerminal: true, isOfStart: true)
     }
     guard mac.chat.channel?.hasOpened == true else { return Status(text: "Loading the chat…", isWorking: true) }
     return activity(mac.viewedTab?.claudeAgents.map(\.activity) ?? [])
