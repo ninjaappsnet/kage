@@ -98,8 +98,10 @@ final class ChatChangeUITests: XCTestCase {
       tap(app.navigationBars.buttons.element(boundBy: 0))
     }
     let row = app.staticTexts[title].firstMatch
-    for turn in 0..<16 where !(row.waitForExistence(timeout: turn == 0 ? 10 : 2) && row.isHittable) {
-      if turn < 8 { app.swipeUp(velocity: .slow) } else { app.swipeDown(velocity: .slow) }
+    let clear = app.frame.insetBy(dx: 0, dy: 130)
+    for turn in 0..<40 {
+      if row.waitForExistence(timeout: turn == 0 ? 10 : 1), clear.contains(row.frame) { break }
+      if turn < 20 { app.swipeUp(velocity: .slow) } else { app.swipeDown(velocity: .slow) }
     }
     tap(row)
   }
