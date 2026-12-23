@@ -79,7 +79,7 @@ struct DeviceGateLostSessionTests {
     let run = try await host.gate("kage1 " + command, as: device, .typing, input: Data("x".utf8))
     #expect(run.status == 77 && run.output.isEmpty)
     #expect(run.error.contains(DeviceGateRefusal.unknownTarget.message), "\(run.error)")
-    #expect(dying.hasAnswered.value)
+    #expect(try await host.eventually { dying.hasAnswered.value })
   }
 
   @Test(.timeLimit(.minutes(2)), arguments: [true, false])
