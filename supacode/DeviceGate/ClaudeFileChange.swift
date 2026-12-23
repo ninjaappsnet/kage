@@ -61,6 +61,7 @@ nonisolated extension ClaudeFileChange {
     case otherTool
     case unknownField
     case outsideTheProject
+    case guardedPlace
     case hiddenName
     case link
     case otherSpelling

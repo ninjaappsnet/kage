@@ -88,6 +88,7 @@ nonisolated struct ClaudeChangePlacesTests {
     let all = files.map(\.text).joined()
     for guardName in [
       "DeviceOpenFile(", "DeviceGateFiles(", "DeviceKeyFiles.isNamedLikeOne", "DeviceKeyFiles.startsLikeOne",
+      "MacGuardedPlaces(",
     ] {
       #expect(all.contains(guardName), "\(guardName)")
     }

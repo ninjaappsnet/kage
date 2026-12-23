@@ -7,6 +7,7 @@ nonisolated struct ClaudeFileChangeReader: Sendable {
   /// The folder of the tab as Kage knows it. The folder in Claude's message decides nothing.
   var project: String
   var homes: [String]
+  var calls = MacGuardedPlaces.Calls.live
 
   func change(of message: Data) -> Result<ClaudeFileChange, Silence> {
     do throws(Silence) {
@@ -31,9 +32,12 @@ nonisolated struct ClaudeFileChangeReader: Sendable {
   }
 
   private func find(_ path: String) throws(Silence) -> Found {
+    guard project.utf8.first == UInt8(ascii: "/") else { throw .outsideTheProject }
+    let guarded = MacGuardedPlaces(homes: homes, calls: calls)
+    guard let homes = guarded.homes, let walked = guarded.place(of: project) else { throw .guardedPlace }
     let files = DeviceGateFiles(
-      projectRoots: [project], homes: homes, handler: RemoteFileRequestHandler(kageVersion: nil))
-    guard let root = DeviceGateFiles.canonicalPath(project), files.isInsideProject(root),
+      projectRoots: [walked], homes: homes, handler: RemoteFileRequestHandler(kageVersion: nil), links: .refused)
+    guard let root = DeviceOpenFile.realPlace(walked, links: .refused), files.isInsideProject(root),
       let below = Self.below([project, root], path)
     else { throw .outsideTheProject }
     let names = below.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
@@ -41,13 +45,14 @@ nonisolated struct ClaudeFileChangeReader: Sendable {
     guard !names.contains(where: { $0.utf8.first == UInt8(ascii: ".") }) else { throw .hiddenName }
     let place = ([root] + names).joined(separator: "/")
     guard !DeviceKeyFiles.isNamedLikeOne(place) else { throw .keyFile }
-    let folder = try Self.folder(([root] + names.dropLast()).joined(separator: "/"))
+    try Self.checkWalk(place, in: guarded, otherwise: .link)
+    let folder = try Self.folder(([root] + names.dropLast()).joined(separator: "/"), in: guarded)
     let file: DeviceOpenFile
     do {
-      file = try DeviceOpenFile(name, in: folder)
+      file = try DeviceOpenFile(name, in: folder, links: .refused)
     } catch {
+      try Self.checkWalk(place, in: guarded, otherwise: .guardedPlace)
       guard error.code == .notFound else { throw .unreadable }
-      guard !DeviceOpenFile.isLink(name, in: folder) else { throw .link }
       return Found(place: place, text: nil)
     }
     guard (try? file.isFileOrFolder()) == true, (try? file.stat())?.kind == .file else { throw .notAFile }
@@ -64,9 +69,21 @@ nonisolated struct ClaudeFileChangeReader: Sendable {
     return nil
   }
 
-  private static func folder(_ path: String) throws(Silence) -> DeviceOpenFile {
+  private static func checkWalk(
+    _ place: String, in guarded: MacGuardedPlaces, otherwise problem: Silence
+  ) throws(Silence) {
+    guard let walked = guarded.place(of: place) else { throw .guardedPlace }
+    guard walked.utf8.elementsEqual(place.utf8) else { throw problem }
+  }
+
+  private static func folder(_ path: String, in guarded: MacGuardedPlaces) throws(Silence) -> DeviceOpenFile {
     let folder: DeviceOpenFile
-    do { folder = try DeviceOpenFile(path) } catch { throw error.code == .notFound ? .noFolder : .unreadable }
+    do {
+      folder = try DeviceOpenFile(path, links: .refused)
+    } catch {
+      try checkWalk(path, in: guarded, otherwise: .guardedPlace)
+      throw error.code == .notFound ? .noFolder : .unreadable
+    }
     try check(folder.place, is: path)
     guard (try? folder.stat())?.kind == .dir else { throw .noFolder }
     return folder
