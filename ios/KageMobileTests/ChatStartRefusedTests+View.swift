@@ -35,8 +35,8 @@ extension ChatStartRefusedTests {
     if !hasMessages { #expect(app.window.first(ComposeTextView.self) == nil && reader.element("Send") == nil) }
   }
 
-  @Test(.timeLimit(.minutes(1)))
-  func afterTheMinuteTheReasonStandsAtTheBoxAlone() async throws {
+  /// A first message whose minute is over, while Claude asks something with these words.
+  private func afterTheMinute(asking question: String) async throws -> (AppWithMac, AccessibilityClient) {
     let app = try AppWithMac()
     let reader = AccessibilityClient(app.window)
     app.window.window.makeKeyAndVisible()
@@ -50,11 +50,43 @@ extension ChatStartRefusedTests {
     try #require(await app.window.becomes { app.typing.runsInFlight == 1 })
     app.typing.answerRun(.success(KageSSHOutput(exitStatus: 0, output: Data("{\"tab\":\"open\"}\n".utf8))))
     try #require(await app.window.becomes { !app.mac.chats.isEmpty })
-    app.mac.sendChat(.starting(DeviceClaudeStart(because: .asks, words: "trust this folder")))
-    let words = "Claude asks something first: trust this folder. Answer it in the terminal."
-    try #require(await reader.finds(words) != nil, "\(reader.labels)")
+    app.mac.sendChat(.starting(DeviceClaudeStart(because: .asks, words: question)))
+    try #require(await reader.finds(where: { $0.contains(question) }) != nil, "\(reader.labels)")
     let tab = try #require(app.state.projects.chatStart.starts[place]?.tab)
     app.send(.projects(.chatStart(.patienceOver(place, tab: tab))))
+    return (app, reader)
+  }
+
+  @Test(
+    .timeLimit(.minutes(1)),
+    arguments: [UIContentSizeCategory.large, .accessibilityLarge, .accessibilityExtraExtraExtraLarge])
+  func aLongReasonLeavesTheBoxAndTheWayToTheTerminalInSightOverAKeyboard(_ size: UIContentSizeCategory) async throws {
+    let words = "trust the files in the folder notes before it reads, edits or runs anything in it"
+    let (app, reader) = try await afterTheMinute(asking: words)
+    let window = app.window.window
+    let screen = try #require(window.windowScene).effectiveGeometry.coordinateSpace.bounds
+    window.frame = CGRect(x: 0, y: 0, width: screen.width, height: screen.height - 330)
+    window.traitOverrides.preferredContentSizeCategory = size
+    #expect(await reader.finds(where: { $0.contains("Nothing was sent. ") && $0.contains(words) }) != nil)
+    _ = await app.window.becomes(within: 2) { false }
+    var places = ""
+    let isInSight = await app.window.becomes(within: 1) {
+      guard let bar = window.all(UINavigationBar.self).last?.frameInWindow,
+        let box = app.window.first(ComposeTextView.self)?.frameInWindow,
+        let send = reader.element("Send")?.accessibilityFrame,
+        let terminal = reader.element("Open Terminal")?.accessibilityFrame
+      else { return false }
+      places = "\(window.bounds): bar \(bar), box \(box), Send \(send), Open Terminal \(terminal)"
+      return [box, send, terminal].allSatisfy { $0.minY >= bar.maxY - 1 && $0.maxY <= window.bounds.maxY + 1 }
+        && box.height > 20
+    }
+    #expect(isInSight, "\(places)")
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func afterTheMinuteTheReasonStandsAtTheBoxAlone() async throws {
+    let (app, reader) = try await afterTheMinute(asking: "trust this folder")
+    let words = "Claude asks something first: trust this folder. Answer it in the terminal."
     #expect(await reader.finds(where: { $0.contains("Nothing was sent. " + words) }) != nil, "\(reader.labels)")
     #expect(await app.window.becomes { reader.element(words) == nil }, "\(reader.labels)")
     #expect(reader.all("Open Terminal").count == 1, "\(reader.labels)")
@@ -66,10 +98,17 @@ extension ChatStartRefusedTests {
     #expect(reader.all("Open Terminal").count == 1, "\(reader.labels)")
     app.mac.sendChat(.starting(DeviceClaudeStart()))
     #expect(
-      await reader.finds(where: { $0.contains("Nothing was sent. Tap Send once Claude is ready.") }) != nil,
+      await reader.finds(where: { $0.contains("Nothing was sent. Claude isn't ready yet. The terminal shows why.") })
+        != nil,
       "\(reader.labels)")
     #expect(!reader.labels.contains { $0.contains("still busy") }, "\(reader.labels)")
+    #expect(reader.labels.count { $0.contains("isn't ready yet") } == 1, "\(reader.labels)")
     #expect(reader.all("Open Terminal").count == 1, "\(reader.labels)")
+    app.mac.list(ClaudeRequestList(requests: [AnswerSamples.request(1, AnswerSamples.colour)]))
+    #expect(
+      await reader.finds(where: { $0.contains("Nothing was sent. Tap Send once Claude is ready.") }) != nil,
+      "\(reader.labels)")
+    #expect(await app.window.becomes { reader.all("Open Terminal").isEmpty }, "\(reader.labels)")
   }
 
   @Test(.timeLimit(.minutes(1)), arguments: [true, false])
@@ -101,7 +140,7 @@ extension ChatStartRefusedTests {
     #expect(await reader.finds("Send to Claude") != nil, "\(reader.labels)")
     #expect(await app.window.becomes { !reader.labels.contains { $0.contains(words) } }, "\(reader.labels)")
     #expect(reader.labels.contains { $0.contains("Claude is starting…") }, "\(reader.labels)")
-    #expect(reader.all("Open Terminal").count == 1, "\(reader.labels)")
+    #expect(reader.all("Open Terminal").count == (hasMessages ? 1 : 0), "\(reader.labels)")
     app.mac.list(ClaudeRequestList(requests: []))
     #expect(await reader.finds(where: { $0.contains(words) }) != nil, "\(reader.labels)")
   }
@@ -124,7 +163,8 @@ extension ChatStartRefusedTests {
     let isBetween = await app.window.becomes(within: 3) {
       guard let title = reader.labels.first(where: { $0.hasSuffix("Claude is starting…") }),
         let begins = reader.element(title)?.accessibilityFrame,
-        let ends = reader.element("Open Terminal")?.accessibilityFrame,
+        let reason = reader.labels.first(where: { $0.contains("still busy") }),
+        let ends = reader.element(reason)?.accessibilityFrame,
         let card = window.all(UITextView.self).first?.cardAround?.frameInWindow
       else { return false }
       let scroll = window.all(UIScrollView.self).first { $0.frameInWindow.maxY <= card.minY + 1 }?.frameInWindow

@@ -83,24 +83,26 @@ extension ProjectsFeature.State {
   }
 
   /// Beside a message that is still there stands the reason the chat gives, and once Claude takes messages what to do.
+  /// That Claude wasn't ready for a tap gives way to it as soon as the chat says that Claude is starting.
   mutating func tellStarts() {
     for (place, start) in chatStart.starts {
-      guard let id = start.tab, let told = start.told else { continue }
+      guard let id = start.tab else { continue }
       let tab = ProjectsFeature.OpenTab(place, id)
-      guard chatSend.notices[tab] == told, let notice = noticeOfStart(in: tab, after: told), notice != told else {
-        continue
-      }
+      guard let now = chatSend.notices[tab], now == start.told || now.isOfAClaudeNotReady,
+        let notice = noticeOfStart(in: tab, after: now), notice != now
+      else { continue }
       tellStarted(id, in: place, notice)
     }
   }
 
   private func noticeOfStart(
-    in tab: ProjectsFeature.OpenTab, after told: ChatSendState.Notice
+    in tab: ProjectsFeature.OpenTab, after now: ChatSendState.Notice
   ) -> ChatSendState.Notice? {
-    if takesMessages(in: tab) { return .readyNow }
+    if takesMessages(in: tab) { return now.isOfAClaudeNotReady ? nil : .readyNow }
     guard chatOnScreen(of: tab) != nil, let mac = macs[id: tab.mac] else { return nil }
     let content = ChatContent(mac, hasCard: hasLiveCard(in: tab))
-    return told == .readyNow && !content.tellsOfStart ? nil : .notReady(content.startReason)
+    let staysUntilThen = now == .readyNow || now.isOfAClaudeNotReady
+    return staysUntilThen && !content.tellsOfStart ? nil : .notReady(content.startReason)
   }
 
   private func takesMessages(in tab: ProjectsFeature.OpenTab) -> Bool {

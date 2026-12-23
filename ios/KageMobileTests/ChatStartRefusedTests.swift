@@ -31,8 +31,11 @@ struct ChatStartRefusedTests {
     await start.passes(55)
     #expect(start.start?.isWaiting == true && start.notice == nil && start.chat?.place == .starting(words))
     await start.passes(5)
-    #expect(start.notice == Self.said(words), "\(start.notice ?? "")")
-    #expect(start.waysToTheTerminal == 1 && start.draft == "hello" && start.said.isEmpty)
+    #expect(
+      start.notice == "Nothing was sent. " + (words ?? "Claude isn't ready yet. The terminal shows why."),
+      "\(start.notice ?? "")")
+    #expect(start.offersTerminal && start.draft == "hello" && start.said.isEmpty)
+    #expect(start.waysToTheTerminal == 1)
     await start.isReady()
     await start.passes(30)
     #expect(start.said.isEmpty, "a Claude that is ready only now gets the message without a tap")
@@ -52,7 +55,13 @@ struct ChatStartRefusedTests {
     var start: DeviceClaudeStart {
       self == .asksInACard ? DeviceClaudeStart(because: .asks) : ChatStartRefusedTests.reasons[place].0
     }
-    var reason: String? { self == .asksInACard ? nil : ChatStartRefusedTests.reasons[place].1 }
+    var reason: String? {
+      switch self {
+      case .asksInACard: nil
+      case .unknown: "Claude isn't ready yet. The terminal shows why."
+      default: ChatStartRefusedTests.reasons[place].1
+      }
+    }
     private var place: Int { Self.allCases.firstIndex(of: self) ?? 0 }
   }
 
@@ -88,14 +97,51 @@ struct ChatStartRefusedTests {
     #expect(start.above?.tellsOfStart == false && start.notice == Self.said(nil) && !start.offersTerminal)
   }
 
-  @Test(.timeLimit(.minutes(1)))
-  func aNoticeAboutSomethingElseStaysWhateverTheChatSays() async throws {
+  nonisolated static let refusals: [DeviceSayObstacle] = [.waiting, .notRunning, .notReady]
+
+  @Test(.timeLimit(.minutes(1)), arguments: refusals)
+  func aRefusedTapGivesTheChatsReasonOnceTheChatSaysThatClaudeStarts(_ why: DeviceSayObstacle) async throws {
+    for first in Why.allCases {
+      let start = try await ChatStartPhone.waiting()
+      await start.isListed()
+      await start.isReady()
+      await start.answerSaying(.notTyped(why))
+      #expect(start.notice == why.notice.text && start.waysToTheTerminal == 1, "\(start.notice ?? "")")
+      for next in [first, .shellBusy, .asksInACard, first] {
+        await start.tells(next)
+        start.expectsOneReason(next)
+      }
+      await start.isReady("later")
+      #expect(start.notice == Self.ready && start.reasonsShown == [] && start.waysToTheTerminal == 0)
+      #expect(start.said == ["hello"] && start.draft == "hello" && start.phone.problems == [])
+    }
+  }
+
+  @Test(.timeLimit(.minutes(1)), arguments: refusals)
+  func inAConversationThatHasBegunARefusedTapKeepsItsNotice(_ why: DeviceSayObstacle) async throws {
     let start = try await ChatStartPhone.waiting()
     await start.isListed()
     await start.isReady()
-    await start.answerSaying(.notTyped(.anotherMessage))
+    await start.answerSaying(.typedAndReturned)
+    #expect(start.start == nil)
+    await start.phone.send(.projects(.draftChanged(start.tab, "more")))
+    await start.phone.send(.projects(.chatSend(.sendTapped(start.tab))))
+    await start.answerSaying(.notTyped(why))
+    #expect(start.said == ["hello", "more"] && start.notice == why.notice.text, "\(start.notice ?? "")")
+    await start.tells(.shellBusy)
+    #expect(start.notice == why.notice.text)
+    await start.isReady("later")
+    #expect(start.notice == why.notice.text)
+  }
+
+  @Test(.timeLimit(.minutes(1)), arguments: [DeviceSayObstacle.anotherMessage, .tooLong, .toolsKeepComing])
+  func aNoticeAboutSomethingElseStaysWhateverTheChatSays(_ obstacle: DeviceSayObstacle) async throws {
+    let start = try await ChatStartPhone.waiting()
+    await start.isListed()
+    await start.isReady()
+    await start.answerSaying(.notTyped(obstacle))
     let notice = start.notice
-    #expect(notice?.contains("another message") == true, "\(notice ?? "")")
+    #expect(notice == obstacle.notice.text, "\(notice ?? "")")
     for why in [Why.shellBusy, .asks, .unknown] {
       await start.tells(why)
       #expect(start.notice == notice)
@@ -469,12 +515,13 @@ extension ChatStartPhone {
     #expect(state.hasLiveCard(in: tab) == (why == .asksInACard))
   }
 
-  /// Chat and box together name the reason once, or not at all, and have one way to the terminal.
+  /// Chat and box together name the reason once and have one way to the terminal, and beside a card neither.
   func expectsOneReason(_ why: ChatStartRefusedTests.Why, _ place: SourceLocation = #_sourceLocation) {
     let says = "\(why): \(notice ?? "no notice"), above \(String(describing: above))"
     #expect(notice == ChatStartRefusedTests.said(why.reason), "\(says)", sourceLocation: place)
     #expect(Set(reasonsShown) == Set([why.reason].compactMap(\.self)), "\(says)", sourceLocation: place)
-    #expect(reasonsShown.count <= 1 && waysToTheTerminal == 1, "\(says)", sourceLocation: place)
+    #expect(
+      reasonsShown.count <= 1 && waysToTheTerminal == (why == .asksInACard ? 0 : 1), "\(says)", sourceLocation: place)
   }
 
   func happens(_ between: ChatStartRefusedTests.Between) async {

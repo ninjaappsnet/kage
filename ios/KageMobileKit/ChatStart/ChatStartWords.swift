@@ -67,6 +67,8 @@ extension ChatSendState.Notice {
 }
 
 extension DeviceClaudeStart {
+  static let noReason = "Claude isn't ready yet. The terminal shows why."
+
   /// Why Claude isn't ready, as far as the Mac knows.
   var reason: String? {
     switch because {
@@ -76,7 +78,7 @@ extension DeviceClaudeStart {
     case .asks:
       ["Claude asks something first", words.map { ": \($0)" }, ". Answer it in the terminal."]
         .compactMap(\.self).joined()
-    case .noStateFile: "Claude isn't ready yet. The terminal shows why."
+    case .noStateFile: Self.noReason
     }
   }
 }

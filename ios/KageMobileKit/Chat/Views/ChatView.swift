@@ -23,7 +23,9 @@ struct ChatView: View {
         ChatSendBar(
           notice: notice, draft: draft, canSend: projects.state.canSendMessage(in: tab),
           onSend: { projects.send(.chatSend(.sendTapped(tab))) }, onOpenTerminal: openTerminal,
-          onCoverChanged: { projects.send(.chatStart(.coverChanged(tab, $0))) })
+          onCoverChanged: { projects.send(.chatStart(.coverChanged(tab, $0))) }
+        )
+        .layoutPriority(1)
       }
     }
     .navigationTitle(content.title)
