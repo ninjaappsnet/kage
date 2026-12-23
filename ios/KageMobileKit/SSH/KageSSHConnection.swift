@@ -44,7 +44,25 @@ public struct KageSSHConnection: Sendable {
     return limits.map { limit, traffic in SilenceLimit(limit, on: traffic, run: action) }
   }
 
-  public func close() { channel.close(promise: nil) }
+  /// macOS sometimes loses a close while bytes are still arriving, and the Mac then keeps the connection. Ending the
+  /// sending side first prevents that. NIO's own `close(mode: .output)` waits for everything still to be written.
+  public func close() {
+    channel.eventLoop.execute { [channel] in
+      if channel.isActive { Self.endSending(on: channel) }
+      channel.close(promise: nil)
+    }
+  }
+
+  private static func endSending(on channel: any Channel) {
+    do {
+      let reached: Void? = try channel.pipeline.syncOperations.withUnsafeTransportIfAvailable(
+        of: NIOBSDSocket.Handle.self
+      ) { _ = shutdown($0, SHUT_WR) }
+      assert(reached != nil, "the connection has no socket")
+    } catch {
+      assertionFailure("the connection's socket can't be reached: \(error)")
+    }
+  }
 
   func openChannel(
     _ initializer: @escaping @Sendable (any Channel) -> EventLoopFuture<Void>
