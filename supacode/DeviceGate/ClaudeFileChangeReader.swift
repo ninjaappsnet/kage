@@ -10,27 +10,43 @@ nonisolated struct ClaudeFileChangeReader: Sendable {
 
   func change(of message: Data) -> Result<ClaudeFileChange, Silence> {
     do throws(Silence) {
-      let call = try ClaudeFileCall(message)
-      let found = try find(call.path)
-      let new = try call.newText(over: found.text)
-      guard new.count <= ClaudeFileChange.largestFile else { throw .tooLarge }
-      guard !DeviceKeyFiles.startsLikeOne(Data(new)) else { throw .keyFile }
-      try Self.checkPlain(new)
-      guard new != found.text else { throw .nothingChanges }
-      let places = call.places(in: found.text)
-      return .success(try ClaudeFileChange(place: found.place, old: found.text, new: new, places: places))
+      return .success(try Self.change(from: try read(message)))
     } catch {
       return .failure(error)
     }
   }
 
-  private struct Found {
+  /// A call of Claude and the file it is about, before anything is worked out from them.
+  struct Reading {
+    fileprivate var call: ClaudeFileCall
+    var found: Found
+    /// As the message names it, which is where Claude writes.
+    var path: String { call.path }
+  }
+
+  func read(_ message: Data) throws(Silence) -> Reading {
+    let call = try ClaudeFileCall(message)
+    return Reading(call: call, found: try find(call.path))
+  }
+
+  static func change(from reading: Reading) throws(Silence) -> ClaudeFileChange {
+    let (call, found) = (reading.call, reading.found)
+    let new = try call.newText(over: found.text)
+    guard new.count <= ClaudeFileChange.largestFile else { throw .tooLarge }
+    guard !DeviceKeyFiles.startsLikeOne(Data(new)) else { throw .keyFile }
+    try checkPlain(new)
+    guard new != found.text else { throw .nothingChanges }
+    return try ClaudeFileChange(place: found.place, old: found.text, new: new, places: call.places(in: found.text))
+  }
+
+  struct Found {
     var place: String
     /// Nil where there is no file yet.
     var text: [UInt8]?
   }
 
-  private func find(_ path: String) throws(Silence) -> Found {
+  /// Asks every guard and reads the file, and works nothing out.
+  func find(_ path: String) throws(Silence) -> Found {
     guard project.utf8.first == UInt8(ascii: "/") else { throw .outsideTheProject }
     let guarded = MacGuardedPlaces(calls: calls)
     guard let guarded, let walked = guarded.place(of: project) else { throw .guardedPlace }
