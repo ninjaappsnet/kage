@@ -6,10 +6,12 @@ nonisolated struct DeviceGateFiles: Sendable {
   var handler: RemoteFileRequestHandler
   private let roots: [String]
 
-  init(projectRoots: [String], homes: [String], handler: RemoteFileRequestHandler) {
+  init(
+    projectRoots: [String], homes: [String], handler: RemoteFileRequestHandler, links: DeviceOpenFile.Links = .followed
+  ) {
     self.handler = handler
-    let homePaths = homes.map { Self.canonicalPath($0) ?? $0 }
-    roots = projectRoots.compactMap(Self.canonicalPath).filter { root in
+    let homePaths = homes.map { DeviceOpenFile.realPlace($0, links: links) ?? $0 }
+    roots = projectRoots.compactMap { DeviceOpenFile.realPlace($0, links: links) }.filter { root in
       root != "/" && !homePaths.contains { DeviceOpenFile.contains($0, in: root) }
     }
   }

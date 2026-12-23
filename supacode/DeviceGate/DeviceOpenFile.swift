@@ -4,11 +4,15 @@ import Foundation
 /// A file or folder that is open, with the place it really is at. What is checked is what is read: nothing here
 /// opens it a second time by its name.
 nonisolated final class DeviceOpenFile: Sendable {
+  nonisolated enum Links { case followed, refused }
+
   let place: String
   private let descriptor: Int32
 
-  init(_ path: String, in folder: DeviceOpenFile? = nil) throws(RemoteFileError) {
-    descriptor = openat(folder?.descriptor ?? AT_FDCWD, path, O_RDONLY | O_NONBLOCK | O_CLOEXEC)
+  /// With `links` refused a link anywhere in the path, also as its last part, opens nothing.
+  init(_ path: String, in folder: DeviceOpenFile? = nil, links: Links = .followed) throws(RemoteFileError) {
+    let refusal = links == .refused ? O_NOFOLLOW_ANY : 0
+    descriptor = openat(folder?.descriptor ?? AT_FDCWD, path, O_RDONLY | O_NONBLOCK | O_CLOEXEC | refusal)
     guard descriptor >= 0 else { throw .posix(errno, path: path) }
     var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN))
     guard fcntl(descriptor, F_GETPATH, &buffer) == 0 else {
@@ -21,7 +25,9 @@ nonisolated final class DeviceOpenFile: Sendable {
 
   deinit { if descriptor >= 0 { close(descriptor) } }
 
-  static func realPlace(_ path: String) -> String? { (try? DeviceOpenFile(path))?.place }
+  static func realPlace(_ path: String) -> String? { realPlace(path, links: .followed) }
+
+  static func realPlace(_ path: String, links: Links) -> String? { (try? DeviceOpenFile(path, links: links))?.place }
 
   static func isLink(_ path: String, in folder: DeviceOpenFile? = nil) -> Bool {
     var info = Darwin.stat()
@@ -59,6 +65,8 @@ nonisolated final class DeviceOpenFile: Sendable {
   func isFileOrFolder() throws(RemoteFileError) -> Bool {
     [S_IFREG, S_IFDIR].contains(try info().st_mode & S_IFMT)
   }
+
+  func hasSecondName() throws(RemoteFileError) -> Bool { try info().st_nlink > 1 }
 
   func head(_ length: Int) -> Data {
     var data = Data(count: length)
