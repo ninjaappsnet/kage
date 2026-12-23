@@ -79,9 +79,12 @@ extension ChatAllowCardTests {
   }
 
   private static func expectWhole(_ texts: DrawnTexts, of words: [String], width: CGFloat) {
+    expectWhole(texts, drawing: words.flatMap { DrawnWords($0).rows }, width: width)
+  }
+
+  static func expectWhole(_ texts: DrawnTexts, drawing rows: [DrawnWords.Row], width: CGFloat) {
     let cut = texts.all.filter(\.isCut)
     #expect(cut.isEmpty, "\(cut.count) of \(texts.all.count) texts end in …: \(cut.map(\.rows.count)) rows")
-    let rows = words.flatMap { DrawnWords($0).rows }
     #expect(texts.all.count >= rows.count)
     var drawn = texts.all.map(\.characters)
     for row in rows where row.isCountable {

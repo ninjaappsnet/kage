@@ -83,13 +83,13 @@ extension ShownCard {
     await passes()
   }
 
-  fileprivate func isBetweenTheBars(_ label: String) throws -> Bool {
+  func isBetweenTheBars(_ label: String) throws -> Bool {
     let frame = try #require(frame(label), "\(label) isn't there: \(reader.labels.suffix(10))")
     return try frame.minY >= barBottom() - 1 && frame.maxY <= boxTop() + 1
   }
 
   /// A window as high as what a keyboard leaves of the screen.
-  fileprivate func isOverAKeyboard() throws {
+  func isOverAKeyboard() throws {
     let window = app.window.window
     let screen = try #require(window.windowScene).effectiveGeometry.coordinateSpace.bounds
     window.frame = CGRect(x: 0, y: 0, width: screen.width, height: screen.height - 330)

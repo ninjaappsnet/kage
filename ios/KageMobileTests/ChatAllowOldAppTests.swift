@@ -4,7 +4,7 @@ import Testing
 @testable import KageMobileKit
 
 /// What build 3 of the app has: its decoder and the bytes its Kage wrote, both recorded from commit 70fb9d35.
-private enum BuildThree {
+enum BuildThree {
   struct Question: Codable, Equatable {
     struct Option: Codable, Equatable {
       var label: String

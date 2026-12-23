@@ -37,7 +37,7 @@ extension ChatAllowCardTests {
     .timeLimit(.minutes(1)), arguments: [DynamicTypeSize.large, .accessibility5], [LegibilityWeight.regular, .bold])
   func marksStayInTheirRowInEveryFontOfTheCards(_ size: DynamicTypeSize, _ weight: LegibilityWeight) throws {
     let texts = ["g" + Self.below, "A" + Self.above, "Ế\u{301}\u{301}", "กี้", "ष्ट्रीय", "ꦏꦸ"]
-    let out = try [CardFont.command, .words, .folder, .question, .heading, .option].flatMap {
+    let out = try [CardFont.command, .line, .words, .folder, .question, .heading, .option].flatMap {
       try DrawnInk.leaving(texts, $0, size, weight)
     }
     #expect(out.isEmpty, "\(out.count) reach another row, as \(out.prefix(12))")
@@ -58,8 +58,8 @@ extension ChatAllowCardTests {
 
   @Test func aLongWordOfACommandOrAFolderGetsNoHyphenItDoesNotHave() {
     let word = "internationalization"
-    for font in [CardFont.command, .folder] {
-      let height = { (view: AnyView) in DrawnInk.height(of: view, .accessibility5, width: 330) }
+    for (font, width) in [(CardFont.command, 330), (.line, 280), (.folder, 330)] as [(CardFont, CGFloat)] {
+      let height = { (view: AnyView) in DrawnInk.height(of: view, .accessibility5, width: width) }
       let row = height(AnyView(VisibleText("i", font)))
       #expect(height(AnyView(Text(word).font(font.font))) > 2.5 * row)
       #expect(abs(height(AnyView(VisibleText(word, font))) - 2 * row) < 2)

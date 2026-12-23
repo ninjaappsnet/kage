@@ -10,6 +10,8 @@ struct ScreenPart {
 
   struct NeverStill: Error {}
 
+  var darkest: Int { Int(tones.min() ?? 0) }
+
   /// Whether both show the same, though one may stand up to two pixels beside the other.
   func isAlike(_ other: ScreenPart) -> Bool {
     width == other.width && tones.count == other.tones.count && isFound(in: other) && other.isFound(in: self)

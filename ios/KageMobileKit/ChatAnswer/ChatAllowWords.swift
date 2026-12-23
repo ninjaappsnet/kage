@@ -1,6 +1,6 @@
 import Foundation
 
-/// What the card of a command says around it.
+/// What the card of a command says around it, and what the buttons of every decision say.
 enum ChatAllowWords {
   struct Fact: Equatable {
     var name: String
@@ -15,7 +15,6 @@ enum ChatAllowWords {
   static let background = "In the background"
   static let sandbox = "Claude Code's sandbox"
   static let wordsForClaude = "Tell Claude why not (optional)"
-  static let wordsStand = "Your words go with Don't Allow. Clear them to allow the command."
 
   /// Everything beside the command itself, and nothing that wasn't handed to Kage's hook.
   static func facts(of command: ClaudeCommand) -> [Fact] {
@@ -37,11 +36,11 @@ enum ChatAllowWords {
   static let longestPiece = 400
 
   /// Text in the pieces it is drawn in, one below the other: a line is cut behind a space where it has one.
-  static func pieces(of text: String) -> [String] {
+  static func pieces(of text: String, lookalikes: Set<Unicode.Scalar> = []) -> [String] {
     ClaudeCommand.lines(text).flatMap { line in
       var pieces: [String] = []
       var rest = line[...]
-      while let end = endOfAPiece(rest) {
+      while let end = endOfAPiece(rest, lookalikes) {
         pieces.append(String(rest[..<end]))
         rest = rest[end...]
       }
@@ -49,15 +48,22 @@ enum ChatAllowWords {
     }
   }
 
-  /// Counts what is drawn, also inside a character: one letter can carry thousands of codes.
-  private static func endOfAPiece(_ line: Substring) -> String.Index? {
-    var length = 0
-    var (behindASpace, end) = (String.Index?.none, line.startIndex)
-    for (index, drawn) in zip(line.unicodeScalars.indices, DrawnScalars(line)) {
+  private static func endOfAPiece(_ line: Substring, _ lookalikes: Set<Unicode.Scalar>) -> String.Index? {
+    lengthOfAPiece(DrawnScalars(line, lookalikes: lookalikes)).map {
+      line.unicodeScalars.index(line.startIndex, offsetBy: $0)
+    }
+  }
+
+  /// How many of these go in the first of several pieces, nil when one holds them all. Counts what is drawn, also
+  /// inside a character: one letter can carry thousands of codes.
+  static func lengthOfAPiece(_ scalars: some Sequence<DrawnScalars.Drawn>) -> Int? {
+    var (length, end) = (0, 0)
+    var behindASpace: Int?
+    for (index, drawn) in scalars.enumerated() {
       if !drawn.isAMarkOnALetter { end = index }
       length += drawn.text.unicodeScalars.count
       if length > longestPiece { return behindASpace ?? end }
-      if line.unicodeScalars[index] == " " { behindASpace = line.unicodeScalars.index(after: index) }
+      if drawn.isASpace { behindASpace = index + 1 }
     }
     return nil
   }
@@ -69,12 +75,25 @@ enum ChatAllowWords {
     }
   }
 
-  static func said(_ decision: ClaudeDecision) -> String {
-    switch decision {
-    case .allow: "Allow this command once"
-    case .deny(nil): "Don't allow this command"
-    case .deny(let words?): "Don't allow this command: " + words
+  static func said(_ decision: ClaudeDecision, about request: ClaudeRequest) -> String {
+    let asked = request.change == nil ? "command" : "file change"
+    return switch decision {
+    case .allow: "Allow this \(asked) once"
+    case .deny(nil): "Don't allow this \(asked)"
+    case .deny(let words?): "Don't allow this \(asked): " + words
     }
+  }
+
+  static func help(_ decision: ClaudeDecision, about request: ClaudeRequest) -> String {
+    switch decision {
+    case .allow where request.change == nil: "Let Claude run this one command on the Mac"
+    case .allow: "Let Claude make this one change on the Mac"
+    case .deny: request.change == nil ? "Refuse this command" : "Refuse this file change"
+    }
+  }
+
+  static func wordsStand(for request: ClaudeRequest) -> String {
+    "Your words go with Don't Allow. Clear them to allow the \(request.change == nil ? "command" : "change")."
   }
 
   private static func time(_ milliseconds: Double) -> String {
