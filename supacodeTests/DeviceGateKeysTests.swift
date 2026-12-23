@@ -255,6 +255,9 @@ struct DeviceGateKeysTests {
     host.shutdown()
   }
 
+  /// zmx drops what goes beyond 256 KB while the program in the session isn't reading.
+  private static let roundsZmxHolds = 256 * 1024 / 7000
+
   @Test(.timeLimit(.minutes(3)))
   func hangingUpRightAfterTypingLosesNothingHoweverOftenItHappens() async throws {
     let host = try DeviceGateHost()
@@ -262,6 +265,10 @@ struct DeviceGateKeysTests {
     let socket = host.root.appending(path: "z/" + DeviceGateHost.session).path(percentEncoded: false)
     var typed = ""
     for round in 0..<60 {
+      if round.isMultiple(of: Self.roundsZmxHolds) {
+        let hasAll = try await host.received(typed, in: keys)
+        try #require(hasAll, "some of what was typed got lost")
+      }
       let input = String(repeating: "\(round) ", count: 2300).prefix(7000)
       typed += input
       let (reading, writing) = (Pipe(), Pipe())
