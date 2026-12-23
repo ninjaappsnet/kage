@@ -38,6 +38,7 @@ onAfterReading Change PROPERTY NothingAfterTheSwitch
 noticesWhileItReads Change INVARIANT ClosedCardsClose
 looksAgain Change INVARIANT OnlyTheFileShown
 byPlace Change INVARIANT OnlyTheFileShown
+looksLast Change INVARIANT OnlyTheFileShown
 inOneStep Change INVARIANT OnlyTheFileShown
 onlyAllowLooks Change INVARIANT OnlyAnAllowanceIsDropped
 closesAtTheDrop Change INVARIANT ADropIsTheEnd

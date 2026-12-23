@@ -36,9 +36,9 @@
    Kage:
      kage     open: the requests it knows, each change with the file its card was worked out
               from. reads: the changes it was told of and still works out, away from the main
-              thread. answers: which tap it handed over, or dropped, for which id. All of it is
-              gone when it quits. looks: empty, but when the last look and the hand-over are
-              two steps
+              thread. looks: the allowances for a change it has taken in and not yet decided. Time
+              goes by before the last look, so the file can change. answers: which tap it handed
+              over, or dropped, for which id. All of it is gone when it quits
    Between Kage and the app, carried by the gate:
      frame    a list of the open requests on its way
      wire     answers on their way. mute: the app already heard that the connection broke
@@ -131,13 +131,14 @@ ClaudeWrites(r) ==
 
 (* The file. It is changed, replaced, removed or made again, or a folder above it becomes a link
    or stops being one. The other place holds the same bytes, which is the worst that can happen.
-   TouchesAnytime: at any moment while Kage has a card for it. Otherwise only while an answer for the card is on
-   its way: a touch changes nothing but what the next look sees, so every earlier one is the same as one just then. *)
+   TouchesAnytime: at any moment while Kage has a card for it. Otherwise only while Kage has an allowance for it that
+   it hasn't decided: a touch changes nothing but what the last look sees, so every earlier one is the same as one
+   just then. *)
 
 Files == {[at |-> 1, holds |-> bytes] : bytes \in 0..2} \cup {[at |-> 2, holds |-> 1]}
 
 SomebodyWillLook ==
-  \/ \E x \in kage.open : Kind(x.req) = "change" /\ (TouchesAnytime \/ \E m \in wire \cup kage.looks : m.id = x.id)
+  \/ \E x \in kage.open : Kind(x.req) = "change" /\ (TouchesAnytime \/ \E look \in kage.looks : look.answer.id = x.id)
   \/ TouchesAnytime /\ \E x \in kage.reads : Kind(x.req) = "change"
 
 IsTouched ==
@@ -238,7 +239,8 @@ KageNotices ==
 KageQuits ==
   /\ kage.isUp /\ kage.run < MaxRuns
   /\ kage' = [kage EXCEPT !.isUp = FALSE, !.count = 0, !.open = {}, !.reads = {}, !.looks = {}, !.answers = {}]
-  /\ UNCHANGED <<claude, hook, pipe, between, phone, handed, tab, found, given, file>>
+  /\ back' = back \cup {[tap |-> look.answer.tap, kind |-> "lost"] : look \in {l \in kage.looks : ~l.answer.mute}}
+  /\ UNCHANGED <<claude, hook, pipe, frame, wire, phone, handed, tab, found, given, file>>
 
 KageStarts ==
   /\ ~kage.isUp /\ kage' = [kage EXCEPT !.isUp = TRUE, !.run = @ + 1]
@@ -253,9 +255,17 @@ CanHandOver(x) == (~Has("looksFirst") \/ hook[x.req] = "waits") /\ ~IsOff(x.req,
 
 Reply(m, kind) == IF m.mute THEN back ELSE back \cup {[tap |-> m.tap, kind |-> kind]}
 
+NeedsALook(x, tap) == Kind(x.req) = "change" /\ (Allows(tap) \/ ~Has("onlyAllowLooks"))
+
+\* An allowance Kage has taken in. saw: what a look at that moment would find. Without the guard it is what decides,
+\* although Kage works something out before it hands over.
+TakesIn(m) == [answer |-> m, saw |-> IF Has("looksLast") THEN NoFile ELSE disk, isOver |-> FALSE]
+
 \* The last look: whatever the card was made from, only the file that is there now counts.
-LooksAgain(x, tap) == Kind(x.req) = "change" /\ Has("looksAgain") /\ (Allows(tap) \/ ~Has("onlyAllowLooks"))
-IsTheSame(x) == IF Has("byPlace") THEN disk = x.from ELSE disk.holds = x.from.holds
+Sees(look) == IF Has("looksLast") THEN disk ELSE look.saw
+IsTheSame(x, seen) ==
+  \/ ~Has("looksAgain")
+  \/ IF Has("byPlace") THEN seen = x.from ELSE seen.holds = x.from.holds
 
 HandsOver(m, x, looks) ==
   /\ pipe' = IF hook[x.req] = "waits" THEN [pipe EXCEPT ![x.req] = m.tap] ELSE pipe
@@ -267,9 +277,9 @@ HandsOver(m, x, looks) ==
   /\ UNCHANGED dropped
 
 \* Kage closes the connection of the hook, which ends without a word (HookEnds). The prompt on the Mac stays.
-Drops(m, x) ==
+Drops(m, x, looks) ==
   /\ LET drop == [id |-> m.id, tap |-> m.tap, isDropped |-> TRUE]
-     IN kage' = [kage EXCEPT !.open = IF Has("closesAtTheDrop") THEN @ \ {x} ELSE @,
+     IN kage' = [kage EXCEPT !.open = IF Has("closesAtTheDrop") THEN @ \ {x} ELSE @, !.looks = looks,
                              !.answers = IF Has("remembersTheDrop") THEN @ \cup {drop} ELSE @]
   /\ dropped' = dropped \cup {[req |-> x.req, tap |-> m.tap, run |-> kage.run]}
   /\ back' = Reply(m, "changed")
@@ -282,25 +292,40 @@ Again(earlier, m) ==
     [] (\E a \in earlier : a.isDropped) /\ Has("dropIsNoAnswer") -> "closed"
     [] OTHER -> "other"
 
+KeepsLooking(looks) == kage' = [kage EXCEPT !.looks = looks] /\ UNCHANGED <<pipe, back, handed, dropped>>
+
+\* What Kage says to an answer, unless Meets decides about the request it is for.
+Answers(m, looks, Meets(_)) ==
+  LET earlier == {a \in kage.answers : a.id = m.id}
+      asked == Asked(m.id)
+      Tells(kind) == back' = Reply(m, kind) /\ kage' = [kage EXCEPT !.looks = looks] /\ UNCHANGED <<pipe, handed, dropped>>
+  IN IF earlier # {} /\ Has("onceOnly") THEN Tells(Again(earlier, m))
+     ELSE IF \E x \in asked : CanHandOver(x) THEN \E x \in asked : Meets(x)
+     ELSE Tells("closed")
+
 Receives(m) ==
   /\ m \in wire /\ wire' = wire \ {m}
-  /\ LET earlier == {a \in kage.answers : a.id = m.id}
-         asked == Asked(m.id)
-     IN IF earlier # {} /\ Has("onceOnly")
-        THEN back' = Reply(m, Again(earlier, m)) /\ UNCHANGED <<pipe, kage, handed, dropped>>
-        ELSE IF \E x \in asked : CanHandOver(x)
-        THEN \E x \in asked :
-               IF ~LooksAgain(x, m.tap) THEN HandsOver(m, x, kage.looks)
-               ELSE IF ~IsTheSame(x) THEN Drops(m, x)
-               ELSE IF Has("inOneStep") THEN HandsOver(m, x, kage.looks)
-               ELSE kage' = [kage EXCEPT !.looks = @ \cup {m}] /\ UNCHANGED <<pipe, back, handed, dropped>>
-        ELSE back' = Reply(m, "closed") /\ UNCHANGED <<pipe, kage, handed, dropped>>
+  /\ LET Meets(x) == IF NeedsALook(x, m.tap) THEN KeepsLooking(kage.looks \cup {TakesIn(m)})
+                     ELSE HandsOver(m, x, kage.looks)
+     IN Answers(m, kage.looks, Meets)
   /\ UNCHANGED <<claude, hook, frame, phone, tab, found, given, disk>>
 
-\* What an await between the look and the hand-over would allow: anything happens in between.
-HandsOverLater(m) ==
-  /\ m \in kage.looks
-  /\ \E x \in Asked(m.id) : CanHandOver(x) /\ HandsOver(m, x, kage.looks \ {m})
+\* Whatever was so when Kage took the allowance in is asked anew. The look is the last thing before the hand-over: both
+\* are this one step.
+LooksLast(look) ==
+  /\ look \in kage.looks /\ ~look.isOver
+  /\ LET m == look.answer
+         others == kage.looks \ {look}
+         Meets(x) == IF ~IsTheSame(x, Sees(look)) THEN Drops(m, x, others)
+                     ELSE IF Has("inOneStep") THEN HandsOver(m, x, others)
+                     ELSE KeepsLooking(others \cup {[look EXCEPT !.isOver = TRUE]})
+     IN Answers(m, others, Meets)
+  /\ UNCHANGED <<claude, hook, frame, wire, phone, tab, found, given, disk>>
+
+\* What an await between the last look and the hand-over would allow: anything happens in between.
+HandsOverLater(look) ==
+  /\ look \in kage.looks /\ look.isOver
+  /\ \E x \in Asked(look.answer.id) : CanHandOver(x) /\ HandsOver(look.answer, x, kage.looks \ {look})
   /\ UNCHANGED <<claude, hook, frame, wire, phone, tab, found, given, disk>>
 
 (* The connections. An answer can be lost on the way, reach Kage after all, or be taken with its reply lost. *)
@@ -425,7 +450,7 @@ Next ==
   \/ KageNotices \/ KageQuits \/ KageStarts \/ TabLeaves \/ OtherHasTheTab \/ KageCloses
   \/ \E kind \in Switches : TurnsTheSwitchOff(kind)
   \/ \E x \in kage.reads : KageHasRead(x)
-  \/ \E m \in kage.looks : HandsOverLater(m)
+  \/ \E look \in kage.looks : LooksLast(look) \/ HandsOverLater(look)
   \/ IsTouched \/ \E r \in given.changes : ClaudeWrites(r)
   \/ \E m \in wire : Receives(m) \/ AnswerBreaks(m, TRUE) \/ AnswerBreaks(m, FALSE)
   \/ \E a \in back : ReplyIsLost(a) \/ ReplyArrives(a)
@@ -454,7 +479,7 @@ RunsOnlyWhatWasAllowed ==
 \* An app that didn't say it can show a kind never gets one.
 OnlyToThoseWhoAsk == \A x \in frame \cup list \cup {card} : IsDecided(x.shows) => Kind(x.shows) \in given.asks
 
-\* At the moment Kage hands an allowance over, the file is the one the card was made from, at the same place.
+\* Kage hands an allowance over only when its last look found the file the card was made from, at the same place.
 OnlyTheFileShown == \A h \in handed : h.isAsShown
 
 \* A Don't Allow goes through whatever became of the file.
