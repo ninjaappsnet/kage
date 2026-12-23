@@ -1,3 +1,4 @@
+import Combine
 import ComposableArchitecture
 import Foundation
 import Sharing
@@ -29,6 +30,39 @@ extension ClaudeTerminalEnvironmentTests {
       + (changes ? ["Edit", "Write"] : [])
     #expect(hooks.hooks.keys.sorted() == ["PermissionRequest"])
     #expect(hooks.hooks["PermissionRequest"]?.map(\.matcher) == tools)
+  }
+
+  private static func hookedTools(in folder: ClaudeAnswersFolder) throws -> [String]? {
+    let file = folder.root.appending(path: "hooks/hooks.json", directoryHint: .notDirectory)
+    guard FileManager.default.fileExists(atPath: file.path(percentEncoded: false)) else { return nil }
+    return try JSONDecoder().decode(Hooks.self, from: Data(contentsOf: file)).hooks["PermissionRequest"]?.map(\.matcher)
+  }
+
+  @MainActor
+  @Test(arguments: [["AskUserQuestion"], ["Bash", "Monitor"], ["Edit", "Write"]])
+  func theFolderFollowsEachSwitchWhileKageRuns(_ tools: [String]) async throws {
+    let place = try TemporaryPlace()
+    defer { place.remove() }
+    let folder = try place.folder()
+    try await withDependencies {
+      $0.defaultAppStorage = .inMemory
+    } operation: { () async throws in
+      @Shared(.answersClaudeFromDevices) var answers
+      @Shared(.allowsClaudesCommandsFromDevices) var commands
+      @Shared(.allowsClaudesChangesFromDevices) var changes
+      let theSwitch = tools.contains("Edit") ? $changes : tools.contains("Bash") ? $commands : $answers
+      let following = ClaudeAnswersFolderSync.followTheSwitches(in: folder)
+      defer { following.cancel() }
+      try await ClaudeHookBench.pause(0.2)
+      #expect(try Self.hookedTools(in: folder) == nil)
+      for (isOn, expected) in [(true, tools), (false, nil)] {
+        theSwitch.withLock { $0 = isOn }
+        for _ in 0..<100 where try Self.hookedTools(in: folder) != expected {
+          try await ClaudeHookBench.pause(0.05)
+        }
+        #expect(try Self.hookedTools(in: folder) == expected)
+      }
+    }
   }
 
   @Test func theChangesSwitchAloneGivesNewTerminalsTheFolder() {
