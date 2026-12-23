@@ -69,6 +69,24 @@ struct MacLinkTests {
   }
 
   @Test(.timeLimit(.minutes(1)))
+  func closeReturnsWithinTwoSecondsThoughTheMacStoppedAnswering() async throws {
+    let stopped = marker()
+    let link = try await open(
+      running: """
+        server=$PPID
+        (sleep 1; kill -STOP $server; : > \(stopped.path); sleep 20; kill -KILL $server) </dev/null >/dev/null 2>&1 &
+        echo stopping
+        """)
+    #expect(try await link.run(.snapshot).output == Data("stopping\n".utf8))
+    try #require(await exists(stopped, within: 5))
+
+    let clock = ContinuousClock()
+    let asked = clock.now
+    await link.close()
+    #expect(clock.now - asked < .seconds(2), "close waited for a Mac that doesn't answer")
+  }
+
+  @Test(.timeLimit(.minutes(1)))
   func aQuietConnectionToAMacThatAnswersIsKept() async throws {
     let link = try await open(running: "sleep 3; echo still here", heartbeat: Self.shortened)
     #expect(try await link.run(.snapshot).output == Data("still here\n".utf8))
