@@ -49,6 +49,15 @@ nonisolated struct ClaudeRequestHook {
     }
   }
 
+  /// Where an allowance is what Claude Code goes by. While Claude plans, a command that writes may be refused all the
+  /// same.
+  private nonisolated enum Mode: String {
+    case `default`
+    case acceptEdits
+    case auto
+    case bypassPermissions
+  }
+
   private nonisolated enum Asked {
     case questions(ClaudeQuestions)
     /// Kage reads the command and refuses one it can't show whole.
@@ -61,13 +70,15 @@ nonisolated struct ClaudeRequestHook {
       }
     }
 
-    init?(_ event: Event, input: Data) {
+    init?(_ event: Event, mode: String?, input: Data) {
       switch event.toolName {
       case ClaudeQuestions.toolName:
         guard let questions = ClaudeQuestions(input: input) else { return nil }
         self = .questions(questions)
       case ClaudeCommand.toolName:
-        guard let folder = event.folder, folder.hasPrefix("/") else { return nil }
+        guard let folder = event.folder, folder.hasPrefix("/"), mode.flatMap(Mode.init) != nil else {
+          return nil
+        }
         self = .command(folder: folder)
       default: return nil
       }
@@ -116,7 +127,8 @@ nonisolated struct ClaudeRequestHook {
       let claude = environment["CLAUDE_PID"].flatMap(pid_t.init), claude > 0,
       let json = (try? JSONSerialization.jsonObject(with: input)) as? [String: Any], let tool = json["tool_input"],
       JSONSerialization.isValidJSONObject(tool), let raw = try? JSONSerialization.data(withJSONObject: tool),
-      let asked = Asked(event, input: raw), let text = String(data: raw, encoding: .utf8)
+      let asked = Asked(event, mode: json["permission_mode"] as? String, input: raw),
+      let text = String(data: raw, encoding: .utf8)
     else { return nil }
     self.asked = asked
     self.input = text

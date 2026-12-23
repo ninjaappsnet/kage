@@ -24,7 +24,8 @@ REPORTS = b"\x1b]7501;?:states=idle,working,done,blocked,error:kinds=permission,
 REPLIES = {b"\x1b]7501;?": REPORTS, b"\x1b[c": b"\x1b[?62;22c"}
 ESCAPES = re.compile(rb"\x1b\[[0-9;?<>=]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[ -/]*[0-Z\\^-~]|\s+")
 MODEL = "claude-haiku-4-5"
-QUESTION, COMMAND = BOTH = "AskUserQuestion", "Bash"
+QUESTION, COMMAND, MONITOR = ALL = "AskUserQuestion", "Bash", "Monitor"
+COMMANDS = COMMAND, MONITOR
 FIELDS_THE_CARD_DRAWS = {
     "command": "string", "description": "string", "timeout": "number", "run_in_background": "boolean",
     "dangerouslyDisableSandbox": "boolean"}
@@ -176,8 +177,9 @@ class Model:
 class Session:
     """Claude Code in a terminal of its own, its home and all it writes in a temporary folder."""
 
-    def __init__(self, broken, timeout=86400, kage_on=True, tools=(QUESTION,), others="Bash|WebFetch"):
+    def __init__(self, broken, timeout=86400, kage_on=True, tools=(QUESTION,), others="Bash|WebFetch", mode="default"):
         self.broken = broken
+        self.mode = mode
         self.kage_on = kage_on
         self.tools, self.others = tools, others
         self.folder = tempfile.mkdtemp(prefix="kage-answers.", dir="/private/tmp")
@@ -229,7 +231,7 @@ class Session:
             with open(PLUGIN + "/hooks/hooks.json") as file:
                 hooks = json.load(file)
             entry = hooks["hooks"]["PermissionRequest"][0]
-            tools = BOTH if self.broken == "both-on" else self.tools
+            tools = ALL if self.broken == "all-on" else self.tools
             hooks["hooks"]["PermissionRequest"] = [{**entry, "matcher": tool} for tool in tools]
             self.write(self.kage + "/hooks~/hooks.json", hooks)
             os.rename(self.kage + "/hooks~", self.kage + "/hooks")
@@ -248,7 +250,7 @@ class Session:
         return folder
 
     def arguments(self, *more):
-        return [claude_program(), *more, "--model", MODEL, "--permission-mode", "default", "--setting-sources", "",
+        return [claude_program(), *more, "--model", MODEL, "--permission-mode", self.mode, "--setting-sources", "",
                 "--settings", json.dumps({"remoteControlAtStartup": False})]
 
     def start(self):
@@ -429,6 +431,7 @@ def kage_command_refused(session):
     expect(given["tool_input"] == tool["input"], "the hook is given the command and all its fields unchanged")
     expect(given["hook_event_name"] == "PermissionRequest" and given["tool_name"] == COMMAND, "it is named as Kage knows")
     expect(os.path.realpath(given["cwd"]) == os.path.realpath(session.work), "the hook is given the folder")
+    expect(given["permission_mode"] == "default", "the hook is told how Claude asks: %s" % given["permission_mode"])
     expect(session.state("waitingFor") == "permission prompt", "Claude's state says that a permission waits")
     new = sorted(set(given) - LOOKED_AT)
     expect(not new, "nothing new comes beside a command: %s" % new)
@@ -441,6 +444,31 @@ def kage_command_refused(session):
     expect('Use "make",\nplease.' in session.told(again), "Claude is told the words of a refusal")
     expect(not session.ran("made") and not session.ran("again"), "a refused command doesn't run")
     expect(not glob.glob(session.config + "/settings*"), "no settings file is written")
+
+
+def monitor(session):
+    """A command that goes on running is named as Monitor's, so Kage's hook can leave it to the Mac."""
+    session.start().how(**{tool: {"wait": True} for tool in COMMANDS})
+    session.say([call(MONITOR, {
+        **command(session, "made")["input"], "timeout_ms": 60000, "persistent": False})])
+    names = [hook["input"]["tool_name"] for hook in session.asked()]
+    expect(names == [MONITOR], "a command of Monitor starts one hook and is named so: %s" % names)
+    for hook in session.notes("asked"):
+        session.answer(hook, "")
+    time.sleep(1)
+    expect(session.is_waiting(), "a silent hook leaves Monitor's prompt open")
+    session.key(b"\x1b")
+    expect(until(lambda: session.state("status") == "idle", 10), "Esc ends the prompt")
+    expect(not session.ran("made"), "nothing ran")
+
+
+def plan_mode(session):
+    """The hook is told when Claude plans, where an allowance may have no effect."""
+    session.start().how(Bash={"print": decision(behavior="deny")})
+    session.say([command(session, "made")])
+    mode = session.asked()[0]["input"]["permission_mode"]
+    expect(mode == "plan", "the hook is told that Claude plans: %s" % mode)
+    expect(not session.ran("made"), "nothing ran")
 
 
 def command_fields(session):
@@ -652,8 +680,10 @@ FACTS = {
     "kage-command-refused": (kage_command_refused, "silent"),
     "command-fields": (command_fields, "new-field"),
     "command-silent": (command_silent, "refuses"),
-    "only-questions": (own_switches, "both-on"),
-    "only-commands": (own_switches, "both-on"),
+    "monitor": (monitor, "only-bash"),
+    "plan-mode": (plan_mode, "no-plan"),
+    "only-questions": (own_switches, "all-on"),
+    "only-commands": (own_switches, "all-on"),
     "silent-or-failed": (silent_or_failed, "refuses"),
     "late": (late, "in-time"),
     "mac-first": (mac_first, "answers-the-next"),
@@ -667,7 +697,8 @@ FACTS = {
 }
 
 STARTS_OFF = ("kage-off", "loaded-at-start")
-TOOLS = {"kage-command-refused": BOTH, "command-fields": BOTH, "command-silent": BOTH, "only-commands": (COMMAND,)}
+TOOLS = {"kage-command-refused": ALL, "command-fields": ALL, "command-silent": ALL, "monitor": ALL, "plan-mode": ALL,
+         "only-commands": COMMANDS}
 KAGES_OWN = (*TOOLS, "only-questions")
 
 
@@ -677,7 +708,8 @@ def check(fact, is_red):
     try:
         session = Session(
             broken if is_red else None, timeout=2 if fact == "late" else 86400, kage_on=fact not in STARTS_OFF,
-            tools=TOOLS.get(fact, (QUESTION,)), others="WebFetch" if fact in KAGES_OWN else "Bash|WebFetch")
+            tools=(COMMAND,) if is_red and broken == "only-bash" else TOOLS.get(fact, (QUESTION,)),
+            mode="plan" if fact == "plan-mode" and not is_red else "default", others="WebFetch" if fact in KAGES_OWN else "Bash|WebFetch")
         look(session)
         return None
     except (Changed, CannotRun) as problem:

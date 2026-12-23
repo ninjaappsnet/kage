@@ -165,10 +165,12 @@ nonisolated enum ClaudeRequestKind: CaseIterable, Sendable {
   case question
   case command
 
-  var toolName: String {
+  /// The tools whose requests Claude Code hands to Kage's hook. The hook is silent for Monitor, whose command goes on
+  /// running: named here, it no longer comes as a request of Bash.
+  var hookedTools: [String] {
     switch self {
-    case .question: ClaudeQuestions.toolName
-    case .command: ClaudeCommand.toolName
+    case .question: [ClaudeQuestions.toolName]
+    case .command: [ClaudeCommand.toolName, "Monitor"]
     }
   }
 

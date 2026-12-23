@@ -73,6 +73,11 @@ extension ClaudeRequestHookTests {
       quiet("another event", input: { try ClaudeHookBench.commandInput(changing: ["hook_event_name": "PreToolUse"]) }),
       quiet("no folder", input: { try ClaudeHookBench.commandInput(changing: ["cwd": nil]) }),
       quiet("half a folder", input: { try ClaudeHookBench.commandInput(changing: ["cwd": "x"]) }),
+      quiet("Claude plans", input: { try ClaudeHookBench.commandInput(changing: ["permission_mode": "plan"]) }),
+      quiet(
+        "a mode Kage doesn't know", input: { try ClaudeHookBench.commandInput(changing: ["permission_mode": "x"]) }),
+      quiet("no mode", input: { try ClaudeHookBench.commandInput(changing: ["permission_mode": nil]) }),
+      quiet("a mode that is a number", input: { try ClaudeHookBench.commandInput(changing: ["permission_mode": 1]) }),
       quiet("nobody there", ["CLAUDE_CODE_SESSION_ATTENDED": "0"]),
       quiet("not said whether somebody is there", ["CLAUDE_CODE_SESSION_ATTENDED": ""]),
       quiet("claude -p", ["CLAUDE_CODE_ENTRYPOINT": "sdk-cli"]),
@@ -83,7 +88,8 @@ extension ClaudeRequestHookTests {
       quiet("Claude asks a question", waitingFor: "input needed"),
       quiet("Claude's state is elsewhere", ["CLAUDE_CONFIG_DIR": "/nowhere"]),
     ]
-    + ["Edit", "Write", "ExitPlanMode", "WebFetch", "BashOutput", "bash", "mcp__x__Bash", ""].map { (tool: String) in
+    + ["Monitor", "Edit", "Write", "ExitPlanMode", "WebFetch", "BashOutput", "bash", "mcp__x__Bash", ""].map {
+      (tool: String) in
       quiet("the tool \(tool)", input: { try ClaudeHookBench.commandInput(changing: ["tool_name": tool]) })
     }
 
@@ -108,6 +114,16 @@ extension ClaudeRequestHookTests {
     try bench.claudeAsksForPermission()
     await Self.expectSilence(try bench.startHook(try ClaudeHookBench.commandInput(input)), bench)
     #expect(bench.requests.list(tab: Self.tab, withCommands: true).isEmpty)
+  }
+
+  @Test(.timeLimit(.minutes(1)), arguments: ["default", "acceptEdits", "auto", "bypassPermissions"])
+  func aCommandOfEveryOtherModeIsShown(_ mode: String) async throws {
+    let bench = try ClaudeHookBench(allowsCommands: { true })
+    defer { bench.remove() }
+    let (hook, request) = try await Self.command(
+      bench, try ClaudeHookBench.commandInput(changing: ["permission_mode": mode]))
+    defer { hook.stop() }
+    #expect(request.command != nil)
   }
 
   @Test(.timeLimit(.minutes(1))) func aCommandTooLongForTheCardStaysOnTheMac() async throws {

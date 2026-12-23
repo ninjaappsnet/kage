@@ -40,7 +40,7 @@ nonisolated struct ClaudeAnswersFolder: Sendable {
       var hooks = file["hooks"] as? [String: Any], let entries = hooks["PermissionRequest"] as? [[String: Any]],
       entries.count == 1
     else { throw Problem.unknownTemplate }
-    hooks["PermissionRequest"] = kinds.map { entries[0].merging(["matcher": $0.toolName]) { $1 } }
+    hooks["PermissionRequest"] = kinds.flatMap(\.hookedTools).map { entries[0].merging(["matcher": $0]) { $1 } }
     file["hooks"] = hooks
     return try JSONSerialization.data(withJSONObject: file, options: [.prettyPrinted, .sortedKeys])
   }

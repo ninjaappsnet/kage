@@ -30,7 +30,7 @@ extension ClaudeTerminalEnvironmentTests {
     let folder = try place.folder()
     let template = try JSONDecoder().decode(Hooks.self, from: place.template("hooks/hooks.json"))
     let hook = try #require(template.hooks["PermissionRequest"]?.first?.hooks)
-    for tools in [["Bash"], ["AskUserQuestion", "Bash"], ["AskUserQuestion"]] {
+    for tools in [["Bash", "Monitor"], ["AskUserQuestion", "Bash", "Monitor"], ["AskUserQuestion"]] {
       try folder.follow(isOn: tools.contains("AskUserQuestion"), allowsCommands: tools.contains("Bash"))
       let hooks = try Self.hooks(in: folder)
       #expect(hooks.hooks == ["PermissionRequest": tools.map { Hooks.Entry(matcher: $0, hooks: hook) }])
