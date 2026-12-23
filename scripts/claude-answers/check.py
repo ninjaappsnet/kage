@@ -24,11 +24,15 @@ REPORTS = b"\x1b]7501;?:states=idle,working,done,blocked,error:kinds=permission,
 REPLIES = {b"\x1b]7501;?": REPORTS, b"\x1b[c": b"\x1b[?62;22c"}
 ESCAPES = re.compile(rb"\x1b\[[0-9;?<>=]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[ -/]*[0-Z\\^-~]|\s+")
 MODEL = "claude-haiku-4-5"
-QUESTION, COMMAND, MONITOR = ALL = "AskUserQuestion", "Bash", "Monitor"
+QUESTION, COMMAND, MONITOR, EDIT, WRITE = ALL = "AskUserQuestion", "Bash", "Monitor", "Edit", "Write"
 COMMANDS = COMMAND, MONITOR
+CHANGES = EDIT, WRITE
 FIELDS_THE_CARD_DRAWS = {
     "command": "string", "description": "string", "timeout": "number", "run_in_background": "boolean",
     "dangerouslyDisableSandbox": "boolean"}
+FIELDS_OF_A_CHANGE = {
+    EDIT: {"file_path": "string", "old_string": "string", "new_string": "string", "replace_all": "boolean"},
+    WRITE: {"file_path": "string", "content": "string"}}
 LOOKED_AT = {"context_window", "cwd", "hook_event_name", "model", "permission_mode", "permission_suggestions",
              "prompt_id", "session_id", "tool_input", "tool_name", "transcript_path"}
 COLOUR = {"question": "Which colour?", "header": "Colour", "multiSelect": False, "options": [
@@ -369,6 +373,29 @@ def command(session, name):
         "command": "echo harmless > %s/%s" % (session.work, name), "description": "Say something harmless"})
 
 
+def file(session, name, text):
+    path = session.work + "/" + name
+    with open(path, "w") as target:
+        target.write(text)
+    return path
+
+
+def edit(session, name):
+    """The turns in which Claude reads a made-up file and wants to change its second line."""
+    path = file(session, name, "one\ntwo\n")
+    change = {"file_path": path, "old_string": "two", "new_string": "three", "replace_all": False}
+    return [call("Read", {"file_path": path})], [call(EDIT, change)]
+
+
+def notebook(session):
+    """The same for a notebook, which Claude Code changes with a tool of its own."""
+    cell = {"cell_type": "code", "id": "one", "metadata": {}, "execution_count": None, "outputs": [], "source": ["1"]}
+    path = file(session, "made.ipynb", json.dumps(
+        {"cells": [cell], "metadata": {}, "nbformat": 4, "nbformat_minor": 5}))
+    change = {"notebook_path": path, "cell_id": "one", "new_source": "2"}
+    return [call("Read", {"file_path": path})], [call("NotebookEdit", change)]
+
+
 def stays_open(session, tool, what):
     time.sleep(1)
     expect(session.is_waiting(), what + " leaves the prompt open")
@@ -471,17 +498,61 @@ def plan_mode(session):
     expect(not session.ran("made"), "nothing ran")
 
 
-def command_fields(session):
-    """A command has only the fields the card draws, and Claude Code takes no other."""
+def fields(session):
+    """A command and a change have only the fields Kage knows, and Claude Code takes no other."""
     session.start().how(Bash={"print": decision(behavior="deny")})
     session.say([command(session, "made")])
     session.asked()
-    schemas = [tool["input_schema"] for body in session.model.seen for tool in body["tools"] if tool["name"] == COMMAND]
-    fields = {name: about.get("type") for name, about in schemas[0]["properties"].items()}
-    if session.broken == "new-field":
-        fields["shell"] = "string"
-    expect(fields == FIELDS_THE_CARD_DRAWS, "a command has the fields Kage's card draws: %s" % fields)
-    expect(schemas[0].get("additionalProperties") is False, "a command has no field beside these")
+    schemas = {tool["name"]: tool["input_schema"] for body in session.model.seen for tool in body["tools"]}
+    for name, known in {COMMAND: FIELDS_THE_CARD_DRAWS, **FIELDS_OF_A_CHANGE}.items():
+        given = {field: about.get("type") for field, about in schemas[name]["properties"].items()}
+        if session.broken == "new-field":
+            given["shell"] = "string"
+        expect(given == known, "%s has the fields Kage knows: %s" % (name, given))
+        expect(schemas[name].get("additionalProperties") is False, name + " has no field beside these")
+
+
+def kage_change_refused(session):
+    """Kage's own hook gets a change with everything about it, and its refusal is what Claude is told."""
+    session.start().how(Edit={"wait": True}, Write={"wait": True})
+    over, new = file(session, "over", "one\n"), session.work + "/new/made"
+    asked = {"an Edit": edit(session, "made"), "a Write over a file": (
+        [call("Read", {"file_path": over})], [call(WRITE, {"file_path": over, "content": "x"})]),
+             "a Write of a new file": ([call(WRITE, {"file_path": new, "content": "x\n"})],)}
+    for count, (what, turns) in enumerate(asked.items(), 1):
+        tool = turns[-1][0]
+        session.say(*turns)
+        hooks = session.asked(count)
+        expect(len(hooks) == count, what + " starts one hook")
+        given = hooks[-1]["input"]
+        expect(hooks[-1]["arguments"] == ["host", "claude-request"], "Kage's own command is started for " + what)
+        expect(given["tool_input"] == tool["input"], "the hook is given %s unchanged: %s" % (what, given["tool_input"]))
+        expect(given["hook_event_name"] == "PermissionRequest" and given["tool_name"] == tool["name"], "it has its name")
+        expect(given["permission_mode"] == "default", "the hook is told how Claude asks: %s" % given["permission_mode"])
+        expect(session.state("waitingFor") == "permission prompt", "Claude's state says that a permission waits")
+        beside = sorted(set(given) - LOOKED_AT)
+        expect(not beside, "nothing new comes beside %s: %s" % (what, beside))
+        words = 'Use "tabs",\nplease.'
+        session.answer(hooks[-1], "" if session.broken == "silent" else decision(behavior="deny", message=words))
+        expect(words in session.told(tool), "Claude is told the words of a refusal of " + what)
+        expect(until(lambda: session.state("status") == "idle", 10), "Claude goes on after a refusal")
+        time.sleep(0.5)
+    expect(open(session.work + "/made").read() == "one\ntwo\n", "the edited file is as before")
+    expect(open(over).read() == "one\n", "the file to write over is as before")
+    expect(not os.path.exists(new), "a refused file isn't there")
+    expect(not glob.glob(session.config + "/settings*"), "no settings file is written")
+
+
+def change_silent(session):
+    """Kage's hook that says nothing leaves the Mac's prompt for a change as it is."""
+    session.start().how(Edit={"print": decision(behavior="deny")} if session.broken == "refuses" else {})
+    turns = edit(session, "made")
+    session.say(*turns)
+    session.asked()
+    stays_open(session, turns[-1][0], "a silent hook")
+    session.key(b"\x1b")
+    expect(until(lambda: session.state("status") == "idle", 10), "Esc ends the prompt")
+    expect(open(session.work + "/made").read() == "one\ntwo\n", "the file is as before")
 
 
 def command_silent(session):
@@ -503,15 +574,20 @@ def command_silent(session):
 
 
 def own_switches(session):
-    """Each tool starts Kage's hook only while its own switch is on."""
-    session.start().how(Bash={"wait": True}, AskUserQuestion={"wait": True})
-    tool = questions(COLOUR) if QUESTION not in session.tools else command(session, "made")
-    session.say([tool])
-    expect(until(session.is_waiting, 20), "Claude's own prompt opens")
-    time.sleep(3)
-    expect(not session.notes("asked"), "no hook is started for %s" % tool["name"])
-    session.key(b"\x1b")
-    expect(until(lambda: session.state("status") == "idle", 10), "Esc ends the prompt")
+    """Each tool starts Kage's hook only while its own switch is on, and a notebook's never does."""
+    session.start().how(**{name: {"wait": True} for name in (*ALL, "NotebookEdit")})
+    asked = {QUESTION: ([questions(COLOUR)],), COMMAND: ([command(session, "made")],), EDIT: edit(session, "made.txt"),
+             "NotebookEdit": notebook(session)}
+    for name, turns in asked.items():
+        if name in session.tools:
+            continue
+        session.say(*turns)
+        expect(until(session.is_waiting, 20), "Claude's own prompt opens for " + name)
+        time.sleep(3)
+        expect(not session.notes("asked"), "no hook is started for " + name)
+        session.key(b"\x1b")
+        expect(until(lambda: session.state("status") == "idle", 10), "Esc ends the prompt")
+        time.sleep(0.5)
 
 
 def silent_or_failed(session):
@@ -678,12 +754,15 @@ FACTS = {
     "question-refused": (question_refused, "silent"),
     "command-refused": (command_refused, "silent"),
     "kage-command-refused": (kage_command_refused, "silent"),
-    "command-fields": (command_fields, "new-field"),
+    "kage-change-refused": (kage_change_refused, "silent"),
+    "fields": (fields, "new-field"),
     "command-silent": (command_silent, "refuses"),
+    "change-silent": (change_silent, "refuses"),
     "monitor": (monitor, "only-bash"),
     "plan-mode": (plan_mode, "no-plan"),
     "only-questions": (own_switches, "all-on"),
     "only-commands": (own_switches, "all-on"),
+    "only-changes": (own_switches, "all-on"),
     "silent-or-failed": (silent_or_failed, "refuses"),
     "late": (late, "in-time"),
     "mac-first": (mac_first, "answers-the-next"),
@@ -697,8 +776,8 @@ FACTS = {
 }
 
 STARTS_OFF = ("kage-off", "loaded-at-start")
-TOOLS = {"kage-command-refused": ALL, "command-fields": ALL, "command-silent": ALL, "monitor": ALL, "plan-mode": ALL,
-         "only-commands": COMMANDS}
+TOOLS = {"kage-command-refused": ALL, "kage-change-refused": ALL, "fields": ALL, "command-silent": ALL,
+         "change-silent": ALL, "monitor": ALL, "plan-mode": ALL, "only-commands": COMMANDS, "only-changes": CHANGES}
 KAGES_OWN = (*TOOLS, "only-questions")
 
 

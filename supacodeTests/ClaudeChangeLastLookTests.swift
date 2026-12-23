@@ -214,6 +214,25 @@ struct ClaudeChangeLastLookTests {
     }
   }
 
+  /// With this Mac's own calls instead of a made-up home, in a folder of ours that no guard is about.
+  @Test func aProjectBelowUsersOnThisMacGivesAChange() throws {
+    let project = KageSources.root.appending(path: ".build/live-change-\(UUID().uuidString.prefix(8))")
+    let file = project.appending(path: "src/a.txt")
+    try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: project) }
+    try Data(ClaudeChangeSample.text.utf8).write(to: file)
+    let path = file.path(percentEncoded: false)
+    try #require(path.hasPrefix("/Users/"))
+    let message = try JSONSerialization.data(
+      withJSONObject: ClaudeChangeProject.message("Edit", ["file_path": path, "old_string": "two", "new_string": "3"]))
+    let access = try ClaudeChangeAccess.live(message, project.path(percentEncoded: false)).get()
+    #expect(access.change.place == path)
+    #expect(access.change.hunks == [[.stays(before: 1, after: 1, "one"), .goes(2, "two"), .comes(2, "3")]])
+    #expect(access.isAsShown())
+    try Data("else\n".utf8).write(to: file)
+    #expect(!access.isAsShown())
+  }
+
   @Test func equalMeansEqualBytes() throws {
     let sample = try ClaudeChangeSample()
     defer { sample.remove() }

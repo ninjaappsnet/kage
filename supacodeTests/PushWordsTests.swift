@@ -8,7 +8,7 @@ import Testing
 /// Kage read from the file or worked out for the card reaches one.
 @MainActor
 struct PushWordsTests {
-  @Test(arguments: ["approve Edit: a.txt", "approve Write: a.txt", "approve Edit", nil])
+  @Test(arguments: ["approve Update: /Users/someone/project/a.txt", "approve Write: /Users/someone/project/a.txt", nil])
   func aPermissionIsToldInClaudesOwnWordsWithACardAndWithout(_ message: String?) throws {
     let sample = try ClaudeChangeSample()
     defer { sample.remove() }
