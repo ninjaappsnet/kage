@@ -129,7 +129,7 @@ extension ClaudeRequestHookTests {
     #expect(!bench.wasTold)
   }
 
-  @Test(.timeLimit(.minutes(1)), arguments: ["a field Kage doesn't know", "a hidden file", "more than Kage takes"])
+  @Test(.timeLimit(.minutes(1)), arguments: ["a field Kage doesn't know", "a hidden file"])
   func aChangeKageCantShowStaysOnTheMac(_ what: String) async throws {
     let sample = try ClaudeChangeSample()
     defer { sample.remove() }
@@ -138,11 +138,24 @@ extension ClaudeRequestHookTests {
     let input: [String: Any] =
       switch what {
       case "a hidden file": ["file_path": sample.folder + "/.env", "content": "x"]
-      case "more than Kage takes":
-        ["file_path": sample.path, "content": String(repeating: "x\n", count: 60_000)]
       default: ["file_path": sample.path, "content": "x", "append": true]
       }
     let message = try Self.message(sample, changing: ["tool_name": "Write", "tool_input": input])
+    await Self.expectSilence(try bench.startHook(message), bench)
+    #expect(bench.requests.list(tab: Self.tab, withCommands: true, withChanges: true).isEmpty)
+  }
+
+  /// Kage could show this one, but its socket takes no query of 65,536 bytes or more.
+  @Test(.timeLimit(.minutes(1))) func aWriteTooLongForKagesSocketStaysOnTheMac() async throws {
+    let sample = try ClaudeChangeSample()
+    defer { sample.remove() }
+    let bench = try Self.bench(sample)
+    defer { bench.remove() }
+    let text = String(repeating: String(repeating: "x", count: 99) + "\n", count: 700)
+    try sample.put(text + "old\n")
+    let input = ["file_path": sample.path, "content": text + "new\n"]
+    let message = try Self.message(sample, changing: ["tool_name": "Write", "tool_input": input])
+    #expect(throws: Never.self) { try sample.read(message, sample.made.project).get() }
     await Self.expectSilence(try bench.startHook(message), bench)
     #expect(bench.requests.list(tab: Self.tab, withCommands: true, withChanges: true).isEmpty)
   }
