@@ -4,62 +4,125 @@
    been heard already.
      view     the number of the view that draws the card
      isBare   nothing lies over it
-     told     what this view said last: TRUE for seen
+     told     what this view said last: nothing of the card is seen, the card, or its button too
      late     views that are gone and whose word of it is on its way
-     app      by: the view the app takes the card to be seen in, or Nowhere. settled: for 0.7 s *)
+     app      by: the view the app takes the card to be seen in, or Nowhere. isSettled: for 0.7 s.
+              hasButton: its button too. isButtonSettled: the button itself for 0.7 s
+   A card taller than its room is scrolled as a whole. A part is what the room shows at a time:
+     card     the number of the card, one takes the place of the other
+     at       the part in sight
+     read     the parts of this card that were in sight with nothing over them
+     finger   on its way since before the button was in sight
+     tapped   what the app took for a tap on the button, which stands below the last line:
+              none, meant, or stray for a finger that was on its way to something else *)
 EXTENDS Integers
 
-CONSTANTS MaxViews, Guards
+CONSTANTS MaxViews, MaxCards, Parts, Guards
 
-VARIABLES view, isBare, told, late, app
+VARIABLES view, isBare, told, late, app, card, at, read, finger, tapped
 
-vars == <<view, isBare, told, late, app>>
+scroll == <<card, at, read, finger, tapped>>
+vars == <<view, isBare, told, late, app, scroll>>
 
 Has(g) == g \in Guards
 Nowhere == 0
+Unseen == [by |-> Nowhere, isSettled |-> FALSE, hasButton |-> FALSE, isButtonSettled |-> FALSE]
 
-Init == view = 1 /\ isBare = TRUE /\ told = FALSE /\ late = {} /\ app = [by |-> Nowhere, isSettled |-> FALSE]
+Init ==
+  /\ view = 1 /\ isBare = TRUE /\ told = "nothing" /\ late = {} /\ app = Unseen
+  /\ card = 1 /\ at = 1 /\ read = {1} /\ finger = FALSE /\ tapped = "none"
 
-Seen(v) ==
-  IF Has("byView") \/ ~app.isSettled THEN [by |-> v, isSettled |-> FALSE] ELSE app
+HasButton == at = Parts \/ ~Has("belowTheLastLine")
+InSight == IF ~isBare THEN "nothing" ELSE IF HasButton THEN "button" ELSE "card"
+
+Seen(v, sight) ==
+  IF Has("byView") \/ ~app.isSettled THEN [Unseen EXCEPT !.by = v, !.hasButton = sight = "button"] ELSE app
 
 Gone(v) ==
-  IF Has("byView") /\ app.by # v THEN app ELSE [by |-> Nowhere, isSettled |-> FALSE]
+  IF Has("byView") /\ app.by # v THEN app ELSE Unseen
+
+Scrolled(v, sight) ==
+  IF app.by # v THEN app ELSE [app EXCEPT !.hasButton = sight = "button", !.isButtonSettled = FALSE]
 
 \* After each pass of the main run loop.
 Looks ==
-  /\ told # isBare /\ told' = isBare
-  /\ app' = IF isBare THEN Seen(view) ELSE Gone(view)
-  /\ UNCHANGED <<view, isBare, late>>
+  /\ told # InSight /\ told' = InSight
+  /\ app' = IF ~isBare THEN Gone(view)
+            ELSE IF told = "nothing" THEN Seen(view, InSight) ELSE Scrolled(view, InSight)
+  /\ UNCHANGED <<view, isBare, late, scroll>>
 
 IsBuiltAnew ==
-  /\ view < MaxViews /\ view' = view + 1 /\ told' = FALSE
-  /\ late' = IF told THEN late \cup {view} ELSE late
-  /\ UNCHANGED <<isBare, app>>
+  /\ view < MaxViews /\ view' = view + 1 /\ told' = "nothing"
+  /\ late' = IF told # "nothing" THEN late \cup {view} ELSE late
+  /\ at' = 1 /\ read' = IF isBare THEN read \cup {1} ELSE read
+  /\ UNCHANGED <<isBare, app, card, finger, tapped>>
 
 OldViewIsHeard(v) ==
   /\ v \in late /\ late' = late \ {v} /\ app' = Gone(v)
-  /\ UNCHANGED <<view, isBare, told>>
+  /\ UNCHANGED <<view, isBare, told, scroll>>
 
-SomethingCoversOrUncovers == isBare' = ~isBare /\ UNCHANGED <<view, told, late, app>>
+SomethingCoversOrUncovers ==
+  /\ isBare' = ~isBare /\ read' = IF isBare' THEN read \cup {at} ELSE read
+  /\ UNCHANGED <<view, told, late, app, card, at, finger, tapped>>
 
 Settles ==
   /\ app.by # Nowhere /\ ~app.isSettled /\ app' = [app EXCEPT !.isSettled = TRUE]
-  /\ UNCHANGED <<view, isBare, told, late>>
+  /\ UNCHANGED <<view, isBare, told, late, scroll>>
+
+\* In 0.7 s a finger that was on its way when the button came into sight has come down.
+ButtonSettles ==
+  /\ app.hasButton /\ ~app.isButtonSettled /\ app' = [app EXCEPT !.isButtonSettled = TRUE]
+  /\ finger' = FALSE
+  /\ UNCHANGED <<view, isBare, told, late, card, at, read, tapped>>
+
+\* A finger moves the card in one pass of the run loop, and the look comes after it. It passes every part on its way.
+Scrolls ==
+  /\ told = InSight /\ isBare /\ at' \in {at - 1, at + 1} \cap 1..Parts /\ read' = read \cup {at'}
+  /\ UNCHANGED <<view, isBare, told, late, app, card, finger, tapped>>
+
+FingerSetsOut ==
+  /\ told = InSight /\ InSight # "button" /\ ~finger /\ finger' = TRUE
+  /\ UNCHANGED <<view, isBare, told, late, app, card, at, read, tapped>>
+
+\* The next card in the same place: a scroll view that isn't the card's own stays where it was.
+NextCardComes ==
+  /\ card < MaxCards /\ card' = card + 1 /\ tapped' = "none"
+  /\ at' = IF Has("startsAtTheTop") THEN 1 ELSE at
+  /\ read' = IF isBare THEN {at'} ELSE {}
+  /\ told' = "nothing" /\ app' = Unseen
+  /\ UNCHANGED <<view, isBare, late, finger>>
+
+FingerComesDown ==
+  /\ told = InSight
+  /\ tapped' = IF /\ InSight = "button" /\ app.isSettled /\ tapped = "none"
+                  /\ app.isButtonSettled \/ ~Has("settlesItself")
+               THEN IF finger THEN "stray" ELSE "meant"
+               ELSE tapped
+  /\ finger' = FALSE
+  /\ UNCHANGED <<view, isBare, told, late, app, card, at, read>>
 
 Next ==
-  \/ Looks \/ IsBuiltAnew \/ SomethingCoversOrUncovers \/ Settles
+  \/ Looks \/ IsBuiltAnew \/ SomethingCoversOrUncovers \/ Settles \/ ButtonSettles
+  \/ Scrolls \/ FingerSetsOut \/ NextCardComes \/ FingerComesDown
   \/ \E v \in late : OldViewIsHeard(v)
 
 Spec ==
-  /\ Init /\ [][Next]_vars /\ WF_vars(Looks) /\ WF_vars(Settles)
+  /\ Init /\ [][Next]_vars /\ WF_vars(Looks) /\ WF_vars(Settles) /\ WF_vars(ButtonSettles)
   /\ \A v \in 1..MaxViews : WF_vars(OldViewIsHeard(v))
 
 (* What must hold *)
 
 \* A settled card is in sight, or the word that it isn't is still to come.
-SettledOnlyInSight == app.isSettled => told \/ late # {}
+SettledOnlyInSight == app.isSettled => told # "nothing" \/ late # {}
 
-\* A card that stays in sight takes a tap in the end.
-SettlesInTheEnd == <>[]isBare => <>[]app.isSettled
+\* Who taps the button had every line of this card on the screen.
+TappedOnlyWhenWhole == tapped # "none" => read = 1..Parts
+
+\* A finger on its way to something else never counts.
+NoStrayTap == tapped # "stray"
+
+\* A card that stays in sight takes a tap in the end, once its button stays in sight.
+SettlesInTheEnd ==
+  /\ <>[]isBare => <>[]app.isSettled
+  /\ <>[](isBare /\ at = Parts) => <>[]app.isButtonSettled
 ====

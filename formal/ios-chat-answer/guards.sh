@@ -10,22 +10,31 @@ EOF
 }
 
 expected='
-byId INVARIANT OnlyWhatWasMeant
-ownIds INVARIANT OnlyWhatWasMeant
-shownIsAsked INVARIANT OnlyWhatWasMeant
-settles INVARIANT OnlyWhatWasMeant
-settlesAgain INVARIANT OnlyWhatWasMeant
-boundAtTheTap INVARIANT OnlyWhatWasMeant
-silentEnd INVARIANT NothingWithoutATap
-onceOnly INVARIANT AtMostOnce
-looksFirst INVARIANT NeverIntoTheVoid
-onlySent INVARIANT SaysOnlyWhatIsKnown
-staysUnknown INVARIANT SaysOnlyWhatIsKnown
-goesWithItsHook INVARIANT ClosedCardsClose
-wholeLists INVARIANT ClosedCardsClose
-keepsItsPlace PROPERTY ReadInPeace
-oneOwner PROPERTY ToldOnlyItsOwner
-asksAgain PROPERTY ToldOnlyItsOwner
+byId Answer INVARIANT OnlyWhatWasMeant
+ownIds Answer INVARIANT OnlyWhatWasMeant
+shownIsAsked Answer INVARIANT OnlyWhatWasMeant
+settles Answer INVARIANT OnlyWhatWasMeant
+settlesAgain Answer INVARIANT OnlyWhatWasMeant
+boundAtTheTap Answer INVARIANT OnlyWhatWasMeant
+silentEnd Answer INVARIANT NothingWithoutATap
+onceOnly Answer INVARIANT AtMostOnce
+looksFirst Answer INVARIANT NeverIntoTheVoid
+onlySent Answer INVARIANT SaysOnlyWhatIsKnown
+staysUnknown Answer INVARIANT SaysOnlyWhatIsKnown
+goesWithItsHook Answer INVARIANT ClosedCardsClose
+wholeLists Answer INVARIANT ClosedCardsClose
+keepsItsPlace Answer PROPERTY ReadInPeace
+oneOwner Answer PROPERTY ToldOnlyItsOwner
+asksAgain Answer PROPERTY ToldOnlyItsOwner
+onAtTheAsk Allow PROPERTY NothingAfterTheSwitch
+onAtTheAnswer Allow PROPERTY NothingAfterTheSwitch
+onlyToThoseWhoAsk Allow INVARIANT OnlyToThoseWhoAsk
+saysWhich Allow INVARIANT RunsOnlyWhatWasAllowed
+settlesAfterAReply Allow INVARIANT OnlyWhatWasMeant
+byView Sight PROPERTY SettlesInTheEnd
+startsAtTheTop Sight INVARIANT TappedOnlyWhenWhole
+belowTheLastLine Sight INVARIANT TappedOnlyWhenWhole
+settlesItself Sight INVARIANT NoStrayTap
 '
 
 [[ $# -gt 0 && "$1" != -* ]] || { usage; exit 2; }
@@ -33,17 +42,19 @@ here="$(cd "$(dirname "$0")" && pwd)"
 mkdir -p "$1"
 logs="$(cd "$1" && pwd)"; shift
 failed=0
-while read -r guard kind property; do
+while read -r guard model kind property; do
   [[ -n "$guard" ]] || continue
   [[ $# -eq 0 || " $* " == *" $guard "* ]] || continue
   name="without-$guard.$property"
   cfg="$logs/$name.cfg"
   sed -e "/Guards = /s/\"$guard\"//" -e '/Guards = /s/, ,/,/' -e '/Guards = /s/{, /{/' -e '/Guards = /s/, }/}/' \
-    -e '/^INVARIANTS/,$d' "$here/Answer.cfg" > "$cfg"
+    -e '/^INVARIANTS/,$d' "$here/$model.cfg" > "$cfg"
   printf '%s %s\nCHECK_DEADLOCK FALSE\n' "$kind" "$property" >> "$cfg"
+  spec=Answer; [[ "$model" != Sight ]] || spec=Sight
   code=0
-  bash "$here/tlc.sh" "$here/Answer.tla" "$cfg" > "$logs/$name.log" 2>&1 < /dev/null || code=$?
+  bash "$here/tlc.sh" "$here/$spec.tla" "$cfg" > "$logs/$name.log" 2>&1 < /dev/null || code=$?
   found="$(sed -nE 's/^Error: (Invariant|Action property) (.*) is violated.*$/\2/p' "$logs/$name.log" | head -1)"
+  if [[ -z "$found" ]] && grep -q '^Error: Temporal properties were violated' "$logs/$name.log"; then found="$property"; fi
   if [[ $code -eq 1 && "$found" == "$property" ]]; then
     printf '%s\tfound: %s\n' "$guard" "$found"
   else
@@ -51,15 +62,4 @@ while read -r guard kind property; do
     failed=1
   fi
 done <<< "$expected"
-if [[ $# -eq 0 || " $* " == *" byView "* ]]; then
-  sed 's/"byView"//' "$here/Sight.cfg" > "$logs/without-byView.cfg"
-  code=0
-  bash "$here/tlc.sh" "$here/Sight.tla" "$logs/without-byView.cfg" > "$logs/without-byView.log" 2>&1 < /dev/null || code=$?
-  if [[ $code -eq 1 ]] && grep -q '^Error: Temporal properties were violated' "$logs/without-byView.log"; then
-    printf 'byView\tfound: SettlesInTheEnd\n'
-  else
-    printf 'byView\tNOT AS EXPECTED: exit %s\n' "$code"
-    failed=1
-  fi
-fi
 exit $failed
