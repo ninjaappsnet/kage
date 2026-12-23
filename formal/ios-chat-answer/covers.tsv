@@ -25,7 +25,7 @@ ios/KageMobileKit/ChatAnswer/Views/ChatAllowCard.swift	^struct ClaudeDecisionBut
 ios/KageMobileKit/ChatAnswer/ChatAllowWords.swift	^  static func pieces\(	^  }$
 ios/KageMobileKit/Typing/Views/Presentations.swift	^enum Presentations \{	^}$
 ios/KageMobileKit/ChatAnswer/ChatAnswerWords.swift	^extension ChatAnswerState.Says	^}$
-ios/KageMobileKit/Connection/MacLinkLive.swift	^      requests: \{ session, listsCommands in	^      \}\)$
+ios/KageMobileKit/Connection/MacLinkLive.swift	^      requests: \{ session, listsCommands, listsChanges in	^      \}\)$
 ios/KageMobileKit/Typing/TypingLockFeature+Connection.swift	^  private static func carryOut	^  }$
 ios/KageMobileKit/ChatAnswer/ChatAnswerPresenter.swift	^extension ProjectsFeature.State \{	^}$
 supacode/DeviceGate/DeviceGatePolicy.swift	^        \.claudeRequests\($	listsChanges\)$
@@ -40,3 +40,5 @@ supacode/Features/DeviceAccess/ClaudeChangeAccess.swift	^nonisolated struct Clau
 supacode/Features/ClaudeRequests/AppFeature+ClaudeRequests.swift	^  func projectFolder\(	^  }$
 ios/KageMobileKit/ChatAnswer/Views/ChatAnswerSlot.swift	^struct ChatAnswerSlot: View	^}$
 ios/KageMobileKit/ChatAnswer/Views/ChatAnswerSlot.swift	^private struct ChatAnswerCard: View	^}$
+ios/KageMobileKit/ChatAnswer/Views/ChatChangeCard.swift	^struct ClaudeChangeView	^}$
+ios/KageMobileKit/ChatAnswer/ChatChangeWords.swift	^struct DrawnChange	^}$
