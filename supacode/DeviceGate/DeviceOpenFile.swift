@@ -60,6 +60,8 @@ nonisolated final class DeviceOpenFile: Sendable {
     [S_IFREG, S_IFDIR].contains(try info().st_mode & S_IFMT)
   }
 
+  func hasSecondName() throws(RemoteFileError) -> Bool { try info().st_nlink > 1 }
+
   func head(_ length: Int) -> Data {
     var data = Data(count: length)
     let count = data.withUnsafeMutableBytes { pread(descriptor, $0.baseAddress, $0.count, 0) }

@@ -184,6 +184,14 @@ nonisolated struct ClaudeFileChangeSilenceTests {
     }
   }
 
+  @Test func aFileWithASecondName() throws {
+    try inAProject { project in
+      let path = try project.put("a.txt", "one\n")
+      try FileManager.default.linkItem(atPath: path, toPath: project.home + "/second.txt")
+      #expect(try project.write(path, "two\n").problem == .secondName)
+    }
+  }
+
   @Test func aTabInTheHomeFolderOrAboveIt() throws {
     try inAProject { project in
       let path = try project.put("a.txt", "one\n")

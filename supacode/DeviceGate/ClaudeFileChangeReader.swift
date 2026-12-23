@@ -51,6 +51,7 @@ nonisolated struct ClaudeFileChangeReader: Sendable {
       return Found(place: place, text: nil)
     }
     guard (try? file.isFileOrFolder()) == true, (try? file.stat())?.kind == .file else { throw .notAFile }
+    guard (try? file.hasSecondName()) == false else { throw .secondName }
     try Self.check(file.place, is: place)
     guard files.isInsideProject(file.place) else { throw .outsideTheProject }
     return Found(place: file.place, text: try Self.text(of: file))
