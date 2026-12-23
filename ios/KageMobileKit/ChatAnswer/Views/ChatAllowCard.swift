@@ -12,7 +12,9 @@ struct ClaudeCommandView: View {
       lines
       VStack(alignment: .leading, spacing: 12) {
         ForEach(ChatAllowWords.facts(of: command), id: \.name) { fact in
-          NamedWords(name: fact.name, words: VisibleText(fact.value, fact.isCode ? .folder : .words))
+          NamedWords(
+            name: fact.name,
+            words: fact.isPath ? VisibleText(DrawnWords(path: fact.value), .folder) : VisibleText(fact.value, .words))
         }
       }
     }

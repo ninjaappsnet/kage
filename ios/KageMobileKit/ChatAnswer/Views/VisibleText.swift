@@ -37,7 +37,7 @@ struct DrawnWords: Equatable {
   }
 
   /// A path is one line, so a line end in it is drawn as its code too, as the `lookalikes` are.
-  init(path: String, lookalikes: Set<Unicode.Scalar>) {
+  init(path: String, lookalikes: Set<Unicode.Scalar> = []) {
     self.init(line: Array(DrawnScalars(path[...], lookalikes: lookalikes.union(["\n"]))))
   }
 

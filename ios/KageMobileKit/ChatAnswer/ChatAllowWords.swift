@@ -5,7 +5,7 @@ enum ChatAllowWords {
   struct Fact: Equatable {
     var name: String
     var value: String
-    var isCode = false
+    var isPath = false
   }
 
   static let title = "Claude asks to run this command on your Mac"
@@ -19,7 +19,7 @@ enum ChatAllowWords {
   /// Everything beside the command itself, and nothing that wasn't handed to Kage's hook.
   static func facts(of command: ClaudeCommand) -> [Fact] {
     [
-      Fact(name: folder, value: command.folder, isCode: true),
+      Fact(name: folder, value: command.folder, isPath: true),
       command.runsInBackground.map {
         Fact(name: background, value: $0 ? "Yes, Claude goes on while it runs" : "No, Claude waits for it")
       },

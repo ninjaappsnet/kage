@@ -233,7 +233,8 @@ struct ChatChangeTests {
       await phone.tapDeny()
       #expect(phone.decisions == [.deny(words: secrets[2])])
       await phone.reply(.sent)
-      for isLostFirst in [false, true] {
+      let walks: [(Bool, ClaudeAnswerReply)] = [(false, .sent), (true, .sent), (false, .changed), (true, .changed)]
+      for (isLostFirst, reply) in walks {
         let phone = try await Self.settled(change)
         await phone.tapAllow()
         if isLostFirst {
@@ -242,8 +243,8 @@ struct ChatChangeTests {
           await phone.send(.sendAgainTapped(try #require(phone.answers.taps.first?.id)))
           await phone.chat.acceptTyping()
         }
-        await phone.reply(.changed)
-        #expect(phone.says == .changed && phone.sent.count == (isLostFirst ? 2 : 1))
+        await phone.reply(reply)
+        #expect(phone.says == (reply == .sent ? .sent : .changed) && phone.sent.count == (isLostFirst ? 2 : 1))
       }
       let card = try await ShownCard()
       try await card.list([Samples.request(1, change)])

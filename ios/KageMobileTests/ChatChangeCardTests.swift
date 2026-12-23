@@ -248,13 +248,31 @@ struct ChatChangeCardTests {
   /// A path has one line, whatever is in it.
   @Test func everyLineEndInThePathIsItsCode() {
     for (end, code) in LineEnds.codes {
-      let path = DrawnChange(Samples.edited([[.comes(1, "one")]], (0, 1), at: LineEnds.path(with: end))).path
-      #expect(path.words == LineEnds.path(with: code))
-      #expect(path.rows.count == 1, "\(code) breaks the path")
+      for (path, words) in [
+        (end + "/p/a.txt", code + "/p/a.txt"), ("/p/" + end + "a.txt", "/p/" + code + "a.txt"),
+        ("/p/a.txt" + end, "/p/a.txt" + code), ("/p/" + end + end + "a.txt", "/p/" + code + code + "a.txt"),
+      ] {
+        let drawn = DrawnChange(Samples.edited([[.comes(1, "one")]], (0, 1), at: path)).path
+        #expect(drawn.words == words)
+        #expect(drawn.rows.count == 1, "\(words) is broken in \(drawn.rows.count)")
+      }
+      let long = DrawnWords(path: String(repeating: "/folder" + end, count: 150))
+      #expect(long.words == String(repeating: "/folder" + code, count: 150))
+      #expect(
+        long.rows.count > 1 && long.rows.map(\.endsItsLine) == long.rows.indices.map { $0 == long.rows.count - 1 })
+      #expect(long.rows.dropLast().allSatisfy { $0.words.unicodeScalars.count > 390 }, "a row ends at a line end")
     }
     let beside = Samples.edited([[.comes(1, "a ")]], (0, 1), at: "/a·\nb")
     #expect(DrawnChange(beside).path.words == "/a⟨U+00B7⟩⟨U+000A⟩b")
     #expect(DrawnWords("ls\nmake").words == "ls\nmake", "a line end of a command is no break any more")
+  }
+
+  @Test func aPathWithoutALineEndIsDrawnLikeAnyOtherText() {
+    var made = MadeWords(state: 11)
+    for _ in 0..<500 {
+      let text = "/" + made.line()
+      #expect(DrawnWords(path: text) == DrawnWords(text), "\(DrawnNothing.codes(text))")
+    }
   }
 
   @Test func voiceOverSaysWhatBecomesOfALineAndNamesTheMarks() throws {

@@ -67,8 +67,21 @@ struct ChatAllowCardTests {
     #expect(raw.isEmpty, "drawn raw: \(raw.map(DrawnNothing.codes))")
   }
 
+  @Test(.timeLimit(.minutes(1)), arguments: LineEnds.codes.indices)
+  func aLineEndInTheFolderIsItsCodeAndTheOtherWordsKeepTheirs(_ index: Int) async throws {
+    let (end, code) = LineEnds.codes[index]
+    let folder = { (end: String) in end + "/p/" + end + end + "folder" + end }
+    let card = try await shown(ClaudeCommand(text: "ls\nmake", folder: folder(end), description: "one\ntwo"))
+    for label in [
+      "Folder, as Claude Code names it, " + folder(code), "1, ls", "2, make",
+      "Claude's own words about it, which may be wrong, one\ntwo",
+    ] {
+      #expect(card.reader.element(label) != nil, "\(label) isn't drawn: \(card.reader.labels)")
+    }
+  }
+
   @Test func onlyWhatWasHandedIsSaidAndEveryFieldHasWords() {
-    let folder = ChatAllowWords.Fact(name: ChatAllowWords.folder, value: "/p", isCode: true)
+    let folder = ChatAllowWords.Fact(name: ChatAllowWords.folder, value: "/p", isPath: true)
     #expect(ChatAllowWords.facts(of: ClaudeCommand(text: "ls", folder: "/p")) == [folder])
     let command = ClaudeCommand(
       text: "ls", folder: "/p", description: "", timeLimit: 1500, runsInBackground: false, leavesTheSandbox: false)
