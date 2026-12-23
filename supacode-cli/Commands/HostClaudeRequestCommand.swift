@@ -34,6 +34,9 @@ nonisolated struct ClaudeRequestHook {
   private static let timeForTheState: Double = 1
   private static let timeForAKage = 2
   private static let look: Double = 0.5
+  /// Claude Code's word for the permission mode in which it asks for every command that isn't allowed yet. In any other
+  /// one an allowance may have no effect.
+  private static let asksEachTime = "default"
 
   private nonisolated struct Event: Decodable {
     var hookEventName: String
@@ -47,15 +50,6 @@ nonisolated struct ClaudeRequestHook {
       case agentID = "agent_id"
       case folder = "cwd"
     }
-  }
-
-  /// Where an allowance is what Claude Code goes by. While Claude plans, a command that writes may be refused all the
-  /// same.
-  private nonisolated enum Mode: String {
-    case `default`
-    case acceptEdits
-    case auto
-    case bypassPermissions
   }
 
   private nonisolated enum Asked {
@@ -76,7 +70,7 @@ nonisolated struct ClaudeRequestHook {
         guard let questions = ClaudeQuestions(input: input) else { return nil }
         self = .questions(questions)
       case ClaudeCommand.toolName:
-        guard let folder = event.folder, folder.hasPrefix("/"), mode.flatMap(Mode.init) != nil else {
+        guard mode == ClaudeRequestHook.asksEachTime, let folder = event.folder, folder.hasPrefix("/") else {
           return nil
         }
         self = .command(folder: folder)
