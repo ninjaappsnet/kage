@@ -71,6 +71,39 @@ extension ChatAllowCardTests {
     }
   }
 
+  @Test(.timeLimit(.minutes(5)), arguments: DynamicTypeSize.allCases)
+  func ordinaryLongTextIsDrawnToItsLastRow(_ size: DynamicTypeSize) async throws {
+    var made = MadeWords(state: 21)
+    let twelve = (0..<12).map {
+      "Echo 'line \($0) of a file that is written here \($0 % 3 == 0 ? "ÉÅ ✅" : "and more")"
+        + " and goes on to the next row' >> notes.txt"
+    }
+    .joined(separator: "\n")
+    for number in 0..<5 {
+      let command = ClaudeCommand(
+        text: twelve + "\n" + made.ordinaryLines(12, upTo: 160), folder: "/" + made.ordinaryLines(1, upTo: 100),
+        description: made.ordinaryLines(12, upTo: 40))
+      let descriptions =
+        [twelve] + (0..<11).map { _ in made.ordinaryLines(Int.random(in: 2...12, using: &made), upTo: 40) }
+      let question = ClaudeQuestion(
+        text: made.ordinaryLines(6, upTo: 40), header: "Header",
+        options: descriptions.enumerated().map { .init(label: "Option \($0.offset)", description: $0.element) },
+        allowsSeveral: false)
+      let words = [command.text, command.folder, command.description].compactMap(\.self)
+      for asks in [
+        Asks(requests: [AllowSamples.request(number, command)], words: words),
+        Asks(
+          requests: [AnswerSamples.request(number, question)], words: [question.text, question.header] + descriptions),
+      ] {
+        let card = try await ShownCard()
+        card.use(UIContentSizeCategory(size))
+        try await card.list(asks.requests)
+        try #require(await card.app.window.becomes { card.app.state.projects.chatAnswer.card != nil })
+        Self.expectWhole(try await card.watched(width: 402), of: asks.words, width: 402)
+      }
+    }
+  }
+
   private struct Asks {
     var requests: [ClaudeRequest] = []
     var waiting: ClaudeWaiting?
@@ -116,6 +149,21 @@ struct MadeWords: RandomNumberGenerator {
   mutating func next() -> UInt64 {
     state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
     return state ^ (state >> 29)
+  }
+
+  /// Lines a person would write, a few of them with letters that stand higher than the others.
+  mutating func ordinaryLines(_ count: Int, upTo most: Int) -> String {
+    let words = [
+      "git", "commit", "the", "login", "page", "Keep", "notes.txt", "configuration", "install", "files,", "a",
+    ]
+    return (0..<count).map { _ in
+      var line = (0..<Int.random(in: 6...most, using: &self)).map { _ in words.randomElement(using: &self) ?? "" }
+      if let high = ["", "✅", "ÉÅ", "日本語"].randomElement(using: &self), !high.isEmpty {
+        line.insert(high, at: Int.random(in: 0...line.count, using: &self))
+      }
+      return line.joined(separator: " ")
+    }
+    .joined(separator: "\n")
   }
 
   mutating func line() -> String {
