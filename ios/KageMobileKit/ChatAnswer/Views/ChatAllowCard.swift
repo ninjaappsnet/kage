@@ -16,11 +16,9 @@ struct ClaudeCommandView: View {
             Text(fact.name)
               .font(.caption)
               .foregroundStyle(.secondary)
-            WholeText(text: fact.value)
-              .font(fact.isCode ? .subheadline.monospaced() : .subheadline)
+            VisibleText(fact.value, fact.isCode ? .folder : .words)
           }
-          .accessibilityElement(children: .ignore)
-          .accessibilityLabel(fact.name + ", " + ChatAnswerWords.plain(fact.value))
+          .accessibilityElement(children: .combine)
         }
       }
     }
@@ -38,23 +36,9 @@ struct ClaudeCommandView: View {
               .foregroundStyle(.secondary)
               .frame(minWidth: 20, alignment: .trailing)
           }
-          WholeText(text: line)
-            .font(.callout.monospaced())
+          VisibleText(line, .command)
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel((lines.count > 1 ? "\(index + 1), " : "") + ChatAnswerWords.plain(line))
-      }
-    }
-  }
-}
-
-private struct WholeText: View {
-  let text: String
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: 0) {
-      ForEach(Array(ChatAllowWords.pieces(of: text).enumerated()), id: \.offset) { _, piece in
-        VisibleText(piece.isEmpty ? " " : piece)
+        .accessibilityElement(children: .combine)
       }
     }
   }

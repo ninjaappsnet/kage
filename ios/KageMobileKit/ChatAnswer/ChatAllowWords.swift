@@ -49,13 +49,15 @@ enum ChatAllowWords {
     }
   }
 
+  /// Counts what is drawn, also inside a character: one letter can carry thousands of codes.
   private static func endOfAPiece(_ line: Substring) -> String.Index? {
-    var drawn = 0
-    var behindASpace: String.Index?
-    for index in line.indices {
-      drawn += ChatAnswerWords.plain(String(line[index])).count
-      if drawn > longestPiece, index > line.startIndex { return behindASpace ?? index }
-      if line[index] == " " { behindASpace = line.index(after: index) }
+    var length = 0
+    var (behindASpace, end) = (String.Index?.none, line.startIndex)
+    for (index, drawn) in zip(line.unicodeScalars.indices, DrawnScalars(line)) {
+      if !drawn.isAMarkOnALetter { end = index }
+      length += drawn.text.unicodeScalars.count
+      if length > longestPiece { return behindASpace ?? end }
+      if line.unicodeScalars[index] == " " { behindASpace = line.unicodeScalars.index(after: index) }
     }
     return nil
   }

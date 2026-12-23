@@ -15,17 +15,18 @@ enum ChatAnswerWords {
   static let sending = "Sending…"
   static let gone = "Claude no longer asks this."
 
-  /// Characters that draw nothing, or that change the direction of what follows, each as its code wherever it stands,
-  /// also inside an emoji.
+  /// The most marks a letter carries as marks. Thai, Hindi and a Vietnamese name taken apart need two.
+  static let mostMarks = 2
+
+  /// Characters that draw nothing or change the direction of what follows, each as its code wherever it stands, also
+  /// inside an emoji, and so every mark that stands on no letter, goes around it or is one too many on it.
   static func visible(_ text: String) -> [Piece] {
     var pieces: [Piece] = []
-    for scalar in text.unicodeScalars {
-      if isHidden(scalar) {
-        pieces.append(Piece(text: code(scalar), isHidden: true))
-      } else if let last = pieces.last, !last.isHidden {
-        pieces[pieces.count - 1].text.unicodeScalars.append(scalar)
+    for drawn in DrawnScalars(text[...]) {
+      if !drawn.isHidden, let last = pieces.last, !last.isHidden {
+        pieces[pieces.count - 1].text.unicodeScalars.append(contentsOf: drawn.text.unicodeScalars)
       } else {
-        pieces.append(Piece(text: String(scalar)))
+        pieces.append(Piece(text: drawn.text, isHidden: drawn.isHidden))
       }
     }
     return pieces
@@ -36,24 +37,57 @@ enum ChatAnswerWords {
   private static let invisibleLetters: Set<UInt32> = [0x115F, 0x1160, 0x3164, 0xFFA0, 0x034F, 0x2800, 0xFFFC]
 
   /// By the scalar alone: a line break draws a break, a plain space draws a space.
-  private static func isHidden(_ scalar: Unicode.Scalar) -> Bool {
+  fileprivate static func isHidden(_ scalar: Unicode.Scalar) -> Bool {
     if scalar == "\n" { return false }
     let properties = scalar.properties
     if properties.isDefaultIgnorableCodePoint || properties.isBidiControl || invisibleLetters.contains(scalar.value) {
       return true
     }
     switch properties.generalCategory {
-    case .control, .format, .lineSeparator, .paragraphSeparator, .privateUse, .surrogate, .unassigned:
+    case .control, .format, .lineSeparator, .paragraphSeparator, .privateUse, .surrogate, .unassigned, .enclosingMark:
       return true
     case .spaceSeparator: return scalar != " "
     default: return false
     }
   }
 
-  private static func code(_ scalar: Unicode.Scalar) -> String {
+  fileprivate static func code(_ scalar: Unicode.Scalar) -> String {
     let digits = String(scalar.value, radix: 16, uppercase: true)
     return "⟨U+" + String(repeating: "0", count: max(0, 4 - digits.count)) + digits + "⟩"
   }
+}
+
+/// A text character by character, as the card draws each: a mark by the letter it stands on, all others alone.
+struct DrawnScalars: Sequence, IteratorProtocol {
+  struct Drawn {
+    var text: String
+    var isHidden = false
+    var isAMarkOnALetter = false
+  }
+
+  private var scalars: Substring.UnicodeScalarView.Iterator
+  /// Nil behind anything that carries no mark.
+  private var marksOnTheLetter: Int?
+
+  init(_ text: Substring) { scalars = text.unicodeScalars.makeIterator() }
+
+  mutating func next() -> Drawn? {
+    guard let scalar = scalars.next() else { return nil }
+    let marks = marksOnTheLetter
+    marksOnTheLetter = nil
+    guard !ChatAnswerWords.isHidden(scalar) else { return code(scalar) }
+    switch scalar.properties.generalCategory {
+    case .nonspacingMark, .spacingMark:
+      guard let marks, marks < ChatAnswerWords.mostMarks else { return code(scalar) }
+      marksOnTheLetter = marks + 1
+      return Drawn(text: String(scalar), isAMarkOnALetter: true)
+    default:
+      if scalar != " ", scalar != "\n" { marksOnTheLetter = 0 }
+      return Drawn(text: String(scalar))
+    }
+  }
+
+  private func code(_ scalar: Unicode.Scalar) -> Drawn { Drawn(text: ChatAnswerWords.code(scalar), isHidden: true) }
 }
 
 extension ChatAnswerWords {

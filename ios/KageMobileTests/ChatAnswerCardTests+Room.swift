@@ -3,6 +3,31 @@ import UIKit
 
 @testable import KageMobileKit
 
+/// How light each pixel of a part of the screen is.
+struct ScreenPart {
+  let width: Int
+  let tones: [UInt8]
+
+  struct NeverStill: Error {}
+
+  /// Whether both show the same, though one may stand up to two pixels beside the other.
+  func isAlike(_ other: ScreenPart) -> Bool {
+    width == other.width && tones.count == other.tones.count && isFound(in: other) && other.isFound(in: self)
+  }
+
+  private func isFound(in other: ScreenPart) -> Bool {
+    let height = tones.count / width
+    return tones.indices.allSatisfy { index in
+      let (row, column) = (index / width, index % width)
+      return (max(0, row - 2)...min(height - 1, row + 2)).contains { row in
+        (max(0, column - 2)...min(width - 1, column + 2)).contains {
+          abs(Int(other.tones[row * width + $0]) - Int(tones[index])) <= 60
+        }
+      }
+    }
+  }
+}
+
 /// Where the card is, in the coordinates of the screen, as UIKit lays it out.
 extension ShownCard {
   private var window: UIWindow { app.window.window }
@@ -66,6 +91,16 @@ extension ShownCard {
 
   /// Whether this part of the screen, as it is drawn, has more than one colour.
   func hasInk(in part: CGRect) throws -> Bool {
+    let tones = try picture(of: part).tones
+    return Int(tones.max() ?? 0) - Int(tones.min() ?? 0) > 60
+  }
+
+  /// This part of the screen, from whole pixels.
+  func picture(of part: CGRect) throws -> ScreenPart {
+    let scale = window.traitCollection.displayScale
+    let part = CGRect(
+      x: (part.minX * scale).rounded() / scale, y: (part.minY * scale).rounded() / scale, width: part.width.rounded(),
+      height: part.height.rounded())
     let origin = window.frame.origin
     let image = UIGraphicsImageRenderer(size: part.size).image { _ in
       window.drawHierarchy(
@@ -79,8 +114,21 @@ extension ShownCard {
         space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue))
     context.draw(drawn, in: CGRect(x: 0, y: 0, width: width, height: height))
     let pixels = try #require(context.data).assumingMemoryBound(to: UInt8.self)
-    let tones = UnsafeBufferPointer(start: pixels, count: width * height)
-    return Int(tones.max() ?? 0) - Int(tones.min() ?? 0) > 60
+    return ScreenPart(width: width, tones: Array(UnsafeBufferPointer(start: pixels, count: width * height)))
+  }
+
+  /// This row once it stands still, just below the card's upper edge or as near to it as the card goes.
+  func pictureAtRest(of label: String) async throws -> ScreenPart {
+    let first = try #require(frame(label), "\(label): \(reader.labels)")
+    try scroll(by: first.minY - (seen().minY + 40))
+    var last: ScreenPart?
+    for _ in 0..<40 {
+      await passes()
+      let now = try picture(of: #require(frame(label)))
+      if now.tones == last?.tones { return now }
+      last = now
+    }
+    throw ScreenPart.NeverStill()
   }
 
   func frame(_ label: String) -> CGRect? { reader.element(label)?.accessibilityFrame }

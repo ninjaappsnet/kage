@@ -11,8 +11,13 @@ extension ShownCard {
   func settleWhole() async throws {
     try scrollToTheEnd()
     try #require(await app.window.becomes { allowing?.view != nil && allowing?.button != nil }, "\(allowPlaces)")
-    await settle()
-    try #require(await app.window.becomes { allowing?.isSettled == true && allowing?.isButtonSettled == true })
+    for _ in 0..<5 {
+      await settle()
+      if await app.window.becomes(within: 2, { allowing?.isSettled == true && allowing?.isButtonSettled == true }) {
+        return
+      }
+    }
+    try #require(allowing?.isSettled == true && allowing?.isButtonSettled == true, "\(allowPlaces)")
   }
 
   var allowPlaces: String {
@@ -89,7 +94,7 @@ struct ChatAllowCardTests {
       let lines = text.unicodeScalars.split(separator: "\n", omittingEmptySubsequences: false).map { String($0) }
       #expect(ChatAllowWords.pieces(of: text).joined() == lines.joined())
       for line in lines { #expect(ChatAllowWords.pieces(of: line).joined() == line) }
-      let drawn = ChatAllowWords.pieces(of: text).map { ChatAnswerWords.plain($0).count }
+      let drawn = ChatAllowWords.pieces(of: text).map { ChatAnswerWords.plain($0).unicodeScalars.count }
       #expect(drawn.allSatisfy { $0 <= ChatAllowWords.longestPiece }, "\(drawn)")
     }
     let words = ChatAllowWords.pieces(of: String(repeating: "word ", count: 500))
@@ -244,6 +249,7 @@ struct ChatAllowCardTests {
     case oneWord
     case description
     case linesOfTheDescription
+    case oneCharacter
 
     var command: ClaudeCommand {
       let longest = ClaudeCommand.longestInput
@@ -252,6 +258,8 @@ struct ChatAllowCardTests {
         ClaudeCommand(text: Array(repeating: "x", count: ClaudeCommand.mostLines).joined(separator: "\n"), folder: "/")
       case .words: ClaudeCommand(text: String(repeating: "word ", count: longest / 5 - 8), folder: "/")
       case .oneWord: ClaudeCommand(text: String(repeating: "W", count: longest - 40), folder: "/")
+      case .oneCharacter:
+        ClaudeCommand(text: "a" + String(repeating: "\u{200D}", count: 3_000) + "END", folder: "/")
       case .description:
         ClaudeCommand(text: "ls", folder: "/", description: String(repeating: "word ", count: longest / 5 - 16))
       case .linesOfTheDescription:
