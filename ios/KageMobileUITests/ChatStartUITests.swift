@@ -35,8 +35,11 @@ final class ChatStartUITests: XCTestCase {
     picture("6-asks")
     ask("claude-is-ready")
     XCTAssertTrue(text("Claude is starting…").waitForNonExistence(timeout: 30), "the chat never opened")
-    XCTAssertTrue(text(message).waitForExistence(timeout: 30), "the message isn't in the chat")
+    XCTAssertTrue(
+      app.staticTexts[message].firstMatch.waitForExistence(timeout: 30), "the message has no row in the chat")
     XCTAssertTrue(app.staticTexts["Sending…"].waitForNonExistence(timeout: 30), "the message never arrived")
+    XCTAssertTrue(app.staticTexts[message].firstMatch.exists, "the message's row is gone")
+    XCTAssertFalse((box.value as? String ?? "").contains(message), "the message is still in the box")
     picture("7-first-message")
   }
 
