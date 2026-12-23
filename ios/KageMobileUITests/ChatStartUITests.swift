@@ -84,6 +84,36 @@ final class ChatStartUITests: XCTestCase {
     XCTAssertTrue(text("Nothing was sent. Claude asks something first").waitForExistence(timeout: 30), "an old reason")
     showsOneWayToTheTerminal(gone: "still busy")
     picture("d-then-it-asks")
+    ask("claude-asks-in-a-card")
+    XCTAssertTrue(app.buttons["Send to Claude"].waitForExistence(timeout: 30), "there is no card")
+    XCTAssertTrue(text("Nothing was sent. Tap Send once Claude is ready.").waitForExistence(timeout: 10))
+    XCTAssertTrue(app.buttons["Open Terminal"].waitForNonExistence(timeout: 10), "the card isn't the only way")
+    XCTAssertFalse(text("asks something first").exists, "it still gives a reason")
+    XCTAssertEqual(box.value as? String, message)
+    XCTAssertFalse(app.keyboards.firstMatch.exists, "the keyboard is in the way")
+    sleep(1)
+    picture("e-asks-in-a-card")
+    scrollCard(to: text("Which colour should the page have?"))
+    picture("h-the-question-of-the-card")
+    scrollCard(to: app.buttons["Send to Claude"])
+    picture("i-the-end-of-the-card")
+    ask("claude-is-ready")
+    XCTAssertTrue(text("Nothing was sent. Tap Send to send it.").waitForExistence(timeout: 30), "it says nothing new")
+    XCTAssertFalse(app.buttons["Open Terminal"].exists, "it still sends the person to the terminal")
+    XCTAssertEqual(box.value as? String, message)
+    picture("f-ready")
+  }
+
+  func testALongReasonLeavesTheBoxInSightOverTheKeyboard() throws {
+    try XCTSkipUnless(environment["KAGE_UI_BUSY_SHELL"] != nil, "this bench can't ask at length")
+    tapInList(newTab)
+    tap(app.buttons["New Conversation"])
+    XCTAssertTrue(box.waitForExistence(timeout: 10), "there is nowhere to write")
+    write(message)
+    tap(app.buttons["Send"])
+    XCTAssertTrue(app.navigationBars["claude"].waitForExistence(timeout: 40), "the Mac never lists the new tab")
+    ask("claude-asks")
+    XCTAssertTrue(text("Nothing was sent. Claude asks something first").waitForExistence(timeout: 90), "it waits on")
     ask("claude-asks-at-length")
     XCTAssertTrue(text("before it reads, edits or runs").waitForExistence(timeout: 30), "an old reason")
     tap(box)
@@ -93,18 +123,6 @@ final class ChatStartUITests: XCTestCase {
     XCTAssertTrue(box.isHittable, "the text can't be reached")
     XCTAssertTrue(app.buttons["Send"].isHittable, "Send can't be reached")
     XCTAssertTrue(app.buttons["Open Terminal"].firstMatch.isHittable, "the terminal can't be reached")
-    ask("claude-asks-in-a-card")
-    XCTAssertTrue(app.buttons["Send to Claude"].waitForExistence(timeout: 30), "there is no card")
-    XCTAssertTrue(text("Nothing was sent. Tap Send once Claude is ready.").waitForExistence(timeout: 10))
-    XCTAssertTrue(app.buttons["Open Terminal"].waitForNonExistence(timeout: 10), "the card isn't the only way")
-    XCTAssertFalse(text("asks something first").exists, "it still gives a reason")
-    XCTAssertEqual(box.value as? String, message)
-    picture("e-asks-in-a-card")
-    ask("claude-is-ready")
-    XCTAssertTrue(text("Nothing was sent. Tap Send to send it.").waitForExistence(timeout: 30), "it says nothing new")
-    XCTAssertFalse(app.buttons["Open Terminal"].exists, "it still sends the person to the terminal")
-    XCTAssertEqual(box.value as? String, message)
-    picture("f-ready")
   }
 
   func testATabOpenedByHandWhoseClaudeAsksFirstSaysWhyWithoutAPlaceToWrite() throws {
@@ -134,6 +152,20 @@ final class ChatStartUITests: XCTestCase {
     XCTAssertTrue(text(reason).waitForNonExistence(timeout: 10), "it still says: \(reason)")
     XCTAssertEqual(app.buttons.matching(identifier: "Open Terminal").count, 1)
     XCTAssertEqual(box.value as? String, message)
+  }
+
+  private func scrollCard(to part: XCUIElement) {
+    let card = app.scrollViews.containing(.button, identifier: "Send to Claude").firstMatch
+    let isWhole = {
+      part.exists && part.isHittable && part.frame.minY >= card.frame.minY - 1
+        && part.frame.minY + min(part.frame.height, card.frame.height) <= card.frame.maxY + 1
+    }
+    for _ in 0..<24 where !isWhole() {
+      let low = card.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+      let high = card.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
+      low.press(forDuration: 0.05, thenDragTo: high, withVelocity: .default, thenHoldForDuration: 0.1)
+    }
+    XCTAssertTrue(isWhole(), "\(part.frame) is cut by the card's edge, \(card.frame)")
   }
 
   private func write(_ text: String) {
