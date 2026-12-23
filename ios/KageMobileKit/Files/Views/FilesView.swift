@@ -153,32 +153,48 @@ private struct FolderList: View {
 
 private struct FileRowLabel: View {
   let row: FileRow
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
   var body: some View {
     Label {
-      HStack(alignment: .firstTextBaseline) {
+      if dynamicTypeSize.isAccessibilitySize {
         VStack(alignment: .leading, spacing: 2) {
-          Text(row.name.fileNameOnOneLine)
-            .lineLimit(2)
-            .truncationMode(.middle)
-          if let note {
-            Text(note)
-              .font(.caption)
-              .foregroundStyle(.secondary)
-          }
+          name
+          size
         }
-        Spacer()
-        if let size = row.size {
-          Text(size.formatted(.byteCount(style: .file)))
-            .font(.caption)
-            .monospacedDigit()
-            .foregroundStyle(.secondary)
+      } else {
+        HStack(alignment: .firstTextBaseline) {
+          name
+          Spacer()
+          size
         }
       }
     } icon: {
       Image(systemName: row.isFolder ? "folder.fill" : row.place == nil ? "questionmark.folder" : "doc")
         .foregroundStyle(row.isFolder ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
         .accessibilityLabel(row.isFolder ? "Folder" : "File")
+    }
+  }
+
+  private var name: some View {
+    VStack(alignment: .leading, spacing: 2) {
+      Text(row.name.fileNameOnOneLine)
+        .lineLimit(2)
+        .truncationMode(.middle)
+      if let note {
+        Text(note)
+          .font(.caption)
+          .foregroundStyle(.secondary)
+      }
+    }
+  }
+
+  @ViewBuilder private var size: some View {
+    if let size = row.size {
+      Text(size.formatted(.byteCount(style: .file)))
+        .font(.caption)
+        .monospacedDigit()
+        .foregroundStyle(.secondary)
     }
   }
 

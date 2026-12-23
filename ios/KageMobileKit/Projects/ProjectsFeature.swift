@@ -32,6 +32,7 @@ public struct ProjectsFeature {
     var push = PushState()
     var chatAnswer = ChatAnswerState()
     var chatStart = ChatStartState()
+    var isAddingMacShown = false
 
     public init() {}
 
@@ -51,6 +52,7 @@ public struct ProjectsFeature {
     case macPaired(PairedMac, MacSnapshot)
     case tabOpened(OpenTab?)
     case addMacTapped
+    case addingMacShownChanged(Bool)
     case forgetTapped(PairedMac.ID)
     case forgetFinished(PairedMac.ID, Result<Void, any Error>)
     case alert(PresentationAction<Alert>)
@@ -115,6 +117,10 @@ public struct ProjectsFeature {
         return tellEveryMac(state) { .viewed(state.viewed(on: $0)) }
 
       case .addMacTapped:
+        return .none
+
+      case .addingMacShownChanged(let isShown):
+        state.isAddingMacShown = isShown
         return .none
 
       case .forgetTapped(let id):

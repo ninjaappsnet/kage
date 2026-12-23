@@ -47,6 +47,8 @@ public struct AppFeature {
     }
 
     var isAddingMac: Bool { root == .projects && pairing != nil }
+
+    fileprivate var hasPairingSheet: Bool { pairing != nil && !projects.shownMacs.isEmpty }
   }
 
   @CasePathable
@@ -125,8 +127,15 @@ public struct AppFeature {
       if state.macList == .read, state.projects.shownMacs.isEmpty, state.pairing == nil {
         state.pairing = newPairing(state)
       }
-      return .none
+      return tellProjectsOfThePairingSheet(&state)
     }
+  }
+
+  private func tellProjectsOfThePairingSheet(_ state: inout State) -> Effect<Action> {
+    let isShown = state.hasPairingSheet
+    guard state.projects.isAddingMacShown != isShown else { return .none }
+    return ProjectsFeature().reduce(into: &state.projects, action: .addingMacShownChanged(isShown))
+      .map(Action.projects)
   }
 
   private func allowWhatTheLockAllows(_ state: inout State) -> Effect<Action> {

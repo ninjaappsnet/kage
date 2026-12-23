@@ -102,6 +102,35 @@ struct AlertQueueTests {
     #expect(phone.alert == nil)
   }
 
+  @Test(.timeLimit(.minutes(2)))
+  func pairingAnotherMacClosesItsSheetAndTheAlertOverItIsShownByTheAppAgain() async throws {
+    let phone = try TypingPhone()
+    await phone.arrive(studio: MacSnapshot.studio())
+    await phone.send(.projects(.addMacTapped))
+    await phone.waitForAlerts()
+    await phone.send(.projects(.forgetTapped(phone.studio.id)))
+    #expect(phone.alertTitle == "Forget Studio?")
+    #expect(phone.state.shownAlert == nil, "shown behind the sheet")
+    await phone.send(.projects(.macPaired(.studio("laptop"), .studio())))
+    #expect(phone.state.shownAlert == nil, "shown while the sheet was still going away")
+    await phone.waitForAlerts()
+    #expect(phone.state.shownAlert.map { String(state: $0.title) } == "Forget Studio?")
+  }
+
+  @Test(.timeLimit(.minutes(2)))
+  func forgettingTheLastMacWhileAnotherIsAddedLeavesTheAlertToTheApp() async throws {
+    let phone = try TypingPhone()
+    await phone.arrive(studio: MacSnapshot.studio())
+    await phone.send(.projects(.addMacTapped))
+    await phone.waitForAlerts()
+    await phone.send(.projects(.forgetFinished(phone.studio.id, .failure(CancellationError()))))
+    await phone.send(.projects(.forgetFinished(phone.studio.id, .success(()))))
+    await phone.send(.projects(.forgetFinished(phone.mini.id, .success(()))))
+    await phone.waitForAlerts()
+    #expect(phone.state.root == .pairing)
+    #expect(phone.state.shownAlert.map { String(state: $0.title) } == "Couldn't Forget Studio")
+  }
+
   @Test
   func theQueueIsTheOnlyPlaceThatSetsTheAlertOfTheProjectsList() throws {
     let kit = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
