@@ -14,6 +14,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ANSWERS = os.path.join(HERE, "../claude-answers")
 ROWS, COLUMNS = 200, 110
 SEQUENCE = re.compile(r"\x1b\[([0-9;?<>=]*)[ -/]*([@-~])|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[ -/]*[0-~]")
+LEAVE_THE_TEXT = "mchlnqtu"
 RULE = re.compile(r"^\s*[╌─]{20,}\s*$")
 ROW = re.compile(r"^ *(\d+)(?: ([-+ ])(.*))?$")
 CREATED = re.compile(r"^ *(\d+)(?: (.*))?$")
@@ -57,6 +58,7 @@ class Screen:
     def __init__(self, written):
         self.lines = [[" "] * COLUMNS for _ in range(ROWS)]
         self.row = self.column = 0
+        self.top, self.bottom = 0, ROWS - 1
         text, at = written.decode("utf8", "replace"), 0
         while at < len(text):
             sequence = SEQUENCE.match(text, at) if text[at] == "\x1b" else None
@@ -82,10 +84,17 @@ class Screen:
             self.column += 1
 
     def down(self):
-        if self.row < ROWS - 1:
+        if self.row == self.bottom:
+            self.scroll(1)
+        elif self.row < ROWS - 1:
             self.row += 1
-        else:
-            self.lines = self.lines[1:] + [[" "] * COLUMNS]
+
+    def scroll(self, count):
+        """Moves the scrolling part up, or down when count is negative."""
+        part = self.lines[self.top:self.bottom + 1]
+        count = max(-len(part), min(count, len(part)))
+        empty = [[" "] * COLUMNS for _ in range(abs(count))]
+        self.lines[self.top:self.bottom + 1] = part[count:] + empty if count >= 0 else empty + part[:count]
 
     def follow(self, sequence):
         given, kind = sequence.group(1) or "", sequence.group(2)
@@ -117,9 +126,29 @@ class Screen:
                 self.lines[self.row][self.column:] = [" "] * (COLUMNS - self.column)
             for row in range(start, ROWS) if numbers[0] != 1 else range(self.row):
                 self.lines[row] = [" "] * COLUMNS
+        elif kind == "S":
+            self.scroll(count)
+        elif kind == "T":
+            self.scroll(-count)
+        elif kind == "r":
+            self.top, self.bottom = count - 1, min((numbers + [0])[1] or ROWS, ROWS) - 1
+            self.row = self.column = 0
+        elif kind not in LEAVE_THE_TEXT:
+            raise bench["CannotRun"]("Claude Code draws with a sequence this script can't read: %r" % sequence.group())
 
     def rows(self):
         return ["".join(line).rstrip() for line in self.lines]
+
+
+def reads_scrolling():
+    """Claude Code moves what it has drawn by scrolling a part of the screen."""
+    rows = "\x1b[2J" + "".join("\x1b[%dHrow %d" % (row, row) for row in range(1, 7))
+    region = Screen((rows + "\x1b[2;5r\x1b[2S\x1b[r\x1b[4Hnew").encode()).rows()[:6]
+    back = Screen((rows + "\x1b[2;5r\x1b[1T\x1b[r").encode()).rows()[:6]
+    feed = Screen((rows + "\x1b[2;5r\x1b[5H\n\x1b[r").encode()).rows()[:6]
+    return (region == ["row 1", "row 4", "row 5", "new", "", "row 6"]
+            and back == ["row 1", "", "row 2", "row 3", "row 4", "row 6"]
+            and feed == ["row 1", "row 3", "row 4", "row 5", "", "row 6"])
 
 
 def expect(holds, what):
@@ -220,6 +249,8 @@ def main(arguments):
     if unknown:
         sys.exit("check-claude-changes: no such case: " + ", ".join(sorted(unknown)))
     cases = [case for case in cases if not wanted or case["name"] in wanted]
+    if not reads_scrolling():
+        sys.exit("check-claude-changes: the screen isn't read the way a terminal scrolls it")
     program = bench["claude_program"]()
     version = subprocess.run([program, "--version"], capture_output=True, text=True, timeout=30, check=True)
     print("Claude Code " + version.stdout.strip(), flush=True)
