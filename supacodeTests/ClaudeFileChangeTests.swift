@@ -126,6 +126,15 @@ nonisolated struct ClaudeFileChangeTests {
     #expect(nested.blankDifferences == [Difference(goes: 5, comes: 4)])
     try project.put("a.txt", "x\n")
     #expect(try project.write(path, "y\n").get().blankDifferences == [])
+    let between = (1...9).map { "\($0)\n" }.joined()
+    try project.put("a.txt", "}  \n}\n" + between + "]  \n]\n")
+    let twoHunks = try project.write(path, "}\n}\n" + between + "]\n]\n").get()
+    #expect(twoHunks.hunks.count == 2)
+    #expect(twoHunks.blankDifferences == [Difference(goes: 1, comes: 2), Difference(goes: 12, comes: 13)])
+    try project.put("a.txt", "}\t\n}\n")
+    #expect(try project.write(path, "}\n}\n").get().blankDifferences == [Difference(goes: 1, comes: 2)])
+    try project.put("a.txt", "a\n  \n\n")
+    #expect(try project.write(path, "a\n\n\n").get().blankDifferences == [Difference(goes: 2, comes: 3)])
   }
 
   @Test func theSetHoldsEveryCaseTheContractNames() {

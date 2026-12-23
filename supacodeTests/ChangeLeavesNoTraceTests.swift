@@ -24,10 +24,11 @@ nonisolated struct ChangeLeavesNoTraceTests {
     let declared = Set(
       files.flatMap { $0.text.matches(of: /\b(?:func|struct|enum|case|init) *(\w+)/).map { String($0.1) } })
     let listed: Set = [
-      "Array", "Data", "Int", "Int64", "Set", "String", "Substring", "UInt8", "init", "Self",
+      "Data", "Int", "Int64", "Set", "String", "Substring", "UInt8", "init", "Self",
       "JSONDecoder", "container", "decode", "hash", "success", "failure",
-      "stat", "lstat", "readlink", "look", "target", "tool",
-      "NSHomeDirectoryForUser", "NSUserName", "DevicePlace", "DeviceGateFiles", "DeviceOpenFile",
+      "stat", "lstat", "readlink", "look", "target", "tool", "isFolder",
+      "getpwuid_r", "getuid", "passwd", "home", "withUnsafeMutableBufferPointer", "DevicePlace", "DeviceGateFiles",
+      "DeviceOpenFile",
       "RemoteFileRequestHandler", "hasSecondName", "isAtOrBelow", "isFileOrFolder", "isInsideProject",
       "isNamedLikeOne", "read", "realPlace", "startsLikeOne",
       "abs", "allSatisfy", "append", "compactMap", "contains", "count", "dropFirst", "dropLast", "elementsEqual",

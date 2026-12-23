@@ -26,7 +26,7 @@ nonisolated struct ClaudeChangeProject {
   func put(_ name: String, _ text: String) throws -> String { try put(name, Data(text.utf8)) }
 
   func reader(project: String? = nil) -> ClaudeFileChangeReader {
-    ClaudeFileChangeReader(project: project ?? self.project, homes: [home])
+    ClaudeFileChangeReader(project: project ?? self.project, calls: .live(home: home, users: scratch.path))
   }
 
   func change(_ message: [String: Any], project: String? = nil) throws -> Outcome {
@@ -54,6 +54,13 @@ nonisolated struct ClaudeChangeProject {
   }
 
   func remove() { scratch.remove() }
+}
+
+nonisolated extension MacGuardedPlaces.Calls {
+  /// The disk as it is, with a made-up user record and a made-up /Users.
+  static func live(home: String?, users: String) -> Self {
+    Self(look: live.look, target: live.target, home: { home }, users: users)
+  }
 }
 
 nonisolated extension Result {

@@ -6,7 +6,6 @@ nonisolated struct ClaudeFileChangeReader: Sendable {
 
   /// The folder of the tab as Kage knows it. The folder in Claude's message decides nothing.
   var project: String
-  var homes: [String]
   var calls = MacGuardedPlaces.Calls.live
 
   func change(of message: Data) -> Result<ClaudeFileChange, Silence> {
@@ -33,10 +32,11 @@ nonisolated struct ClaudeFileChangeReader: Sendable {
 
   private func find(_ path: String) throws(Silence) -> Found {
     guard project.utf8.first == UInt8(ascii: "/") else { throw .outsideTheProject }
-    let guarded = MacGuardedPlaces(homes: homes, calls: calls)
-    guard let homes = guarded.homes, let walked = guarded.place(of: project) else { throw .guardedPlace }
+    let guarded = MacGuardedPlaces(calls: calls)
+    guard let guarded, let walked = guarded.place(of: project) else { throw .guardedPlace }
     let files = DeviceGateFiles(
-      projectRoots: [walked], homes: homes, handler: RemoteFileRequestHandler(kageVersion: nil), links: .refused)
+      projectRoots: [walked], homes: [guarded.home], handler: RemoteFileRequestHandler(kageVersion: nil),
+      links: .refused)
     guard let root = DeviceOpenFile.realPlace(walked, links: .refused), files.isInsideProject(root),
       let below = Self.below([project, root], path)
     else { throw .outsideTheProject }
