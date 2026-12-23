@@ -35,7 +35,8 @@ struct PushSettingsContent: View {
       Text(
         """
         Kage tells your iPhone or iPad when Claude has a question, needs your permission, finishes or stops with an \
-        error. This Mac sends that through Apple, encrypted so that only your device can read it.
+        error, in Claude's own words, which can name a command or a file. This Mac sends that through Apple, encrypted \
+        so that only your device can read it.
         """
       )
     }
