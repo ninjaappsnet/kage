@@ -9,8 +9,12 @@ final class ChatAllowUITests: XCTestCase {
 
   override func setUp() async throws {
     continueAfterFailure = false
-    app.launch()
-    XCTAssertTrue(app.staticTexts["short command"].firstMatch.waitForExistence(timeout: 90), "no projects came")
+    for _ in 0..<3 {
+      app.launch()
+      if app.staticTexts["main"].firstMatch.waitForExistence(timeout: 45) { return }
+    }
+    picture("no-projects")
+    XCTFail("no projects came")
   }
 
   func testDecidingClaudesCommandsFromTheCard() throws {
@@ -22,6 +26,14 @@ final class ChatAllowUITests: XCTestCase {
     scrollToTheEnd()
     XCTAssertTrue(waitUntil(5) { app.buttons["Allow Once"].isEnabled }, "it can't be allowed at its end")
     picture("2-long-command-end")
+    ask("close-long-command")
+    putsAwayWithoutScrolling("8-closed-long-command")
+
+    open("three questions")
+    XCTAssertTrue(text("Which colour should the button have?").waitForExistence(timeout: 30), "no card")
+    sleep(2)
+    ask("close-three-questions")
+    putsAwayWithoutScrolling("9-closed-question")
 
     open("misleading description")
     XCTAssertTrue(text("rm -rf").waitForExistence(timeout: 30), "no card")
@@ -60,8 +72,7 @@ final class ChatAllowUITests: XCTestCase {
     picture("6-short-command-end")
     tap(app.buttons["Allow Once"])
     XCTAssertTrue(text("Sent to Claude").waitForExistence(timeout: 60), "the Mac's word never came")
-    sleep(2)
-    scrollToTheEnd(showing: "Done")
+    XCTAssertTrue(waitUntil(30) { self.app.buttons["Done"].isHittable }, "Done isn't in sight")
     picture("7-allowed")
   }
 
@@ -82,8 +93,8 @@ final class ChatAllowUITests: XCTestCase {
 
   private var card: XCUIElement { app.scrollViews.element(boundBy: max(app.scrollViews.count - 1, 0)) }
 
-  private func scrollToTheEnd(showing label: String = "Allow Once") {
-    let button = app.buttons[label]
+  private func scrollToTheEnd() {
+    let button = app.buttons["Allow Once"]
     let isWhole = { button.exists && button.isHittable && button.frame.maxY <= self.card.frame.maxY }
     for _ in 0..<120 where !isWhole() {
       let low = card.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
@@ -93,13 +104,33 @@ final class ChatAllowUITests: XCTestCase {
     XCTAssertTrue(isWhole(), "\(button.frame) is cut by the card's edge, \(card.frame)")
   }
 
+  private func putsAwayWithoutScrolling(_ name: String) {
+    let done = app.buttons["Done"]
+    XCTAssertTrue(waitUntil(30) { done.exists && done.isHittable }, "Done isn't in sight")
+    XCTAssertTrue(text("Claude no longer asks this.").isHittable, "the closing line isn't in sight")
+    sleep(1)
+    picture(name)
+    done.tap()
+    XCTAssertTrue(waitUntil(10) { !done.exists }, "the card stays")
+  }
+
+  /// Returns once the script has done it.
+  private func ask(_ name: String) {
+    let bench = URL(fileURLWithPath: environment["KAGE_UI_BENCH"] ?? "/nonexistent")
+    let file = bench.appendingPathComponent(name)
+    FileManager.default.createFile(atPath: file.path, contents: nil)
+    XCTAssertTrue(waitUntil(30) { !FileManager.default.fileExists(atPath: file.path) }, "nobody does \(name)")
+  }
+
   private func open(_ title: String) {
     let isInTab = app.buttons["Show Terminal"].exists || app.buttons["Show Chat"].exists
     if UIDevice.current.userInterfaceIdiom == .phone, isInTab {
       tap(app.navigationBars.buttons.element(boundBy: 0))
     }
     let row = app.staticTexts[title].firstMatch
-    for _ in 0..<6 where !(row.waitForExistence(timeout: 10) && row.isHittable) { app.swipeUp() }
+    for turn in 0..<16 where !(row.waitForExistence(timeout: turn == 0 ? 10 : 2) && row.isHittable) {
+      if turn < 8 { app.swipeUp(velocity: .slow) } else { app.swipeDown(velocity: .slow) }
+    }
     tap(row)
   }
 
