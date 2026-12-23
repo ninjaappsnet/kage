@@ -19,22 +19,22 @@ struct DrawnInk {
   private static let scale: CGFloat = 2
   private static let bar: CGFloat = 10
 
-  init(of texts: [VisibleText], _ size: DynamicTypeSize, width: CGFloat? = nil) throws {
+  init(of texts: [VisibleText], _ size: DynamicTypeSize, _ weight: LegibilityWeight = .regular) throws {
     let content = VStack(alignment: .leading, spacing: Self.room) {
       ForEach(texts.indices, id: \.self) { index in
         texts[index]
-          .fixedSize(horizontal: width == nil, vertical: true)
-          .frame(width: width, alignment: .leading)
+          .fixedSize()
           .padding(.leading, 80)
           .background(alignment: .leading) { Color.black.frame(width: Self.bar) }
       }
     }
-    try self.init(drawing: content.padding(.vertical, Self.room).padding(.trailing, 80), size)
+    try self.init(drawing: content.padding(.vertical, Self.room).padding(.trailing, 80), size, weight)
     try #require(rows.count == texts.count)
   }
 
-  private init(drawing content: some View, _ size: DynamicTypeSize) throws {
-    let renderer = ImageRenderer(content: content.foregroundStyle(.black).dynamicTypeSize(size))
+  private init(drawing content: some View, _ size: DynamicTypeSize, _ weight: LegibilityWeight) throws {
+    let renderer = ImageRenderer(
+      content: content.foregroundStyle(.black).dynamicTypeSize(size).environment(\.legibilityWeight, weight))
     renderer.scale = Self.scale
     let image = try #require(renderer.cgImage)
     let (width, height) = (image.width, image.height)
@@ -63,11 +63,13 @@ struct DrawnInk {
   }
 
   /// The texts of these whose ink leaves their row, as their characters.
-  static func leaving(_ texts: [String], _ font: CardFont, _ size: DynamicTypeSize) throws -> [String] {
+  static func leaving(
+    _ texts: [String], _ font: CardFont, _ size: DynamicTypeSize, _ weight: LegibilityWeight = .regular
+  ) throws -> [String] {
     try stride(from: 0, to: texts.count, by: 12).flatMap { start in
       let some = Array(texts[start..<min(texts.count, start + 12)])
       return try autoreleasepool {
-        let ink = try DrawnInk(of: some.map { VisibleText($0, font) }, size)
+        let ink = try DrawnInk(of: some.map { VisibleText($0, font) }, size, weight)
         return zip(some, ink.rows).filter { $1.above > 0 || $1.below > 0 }
           .map { "\(DrawnNothing.codes($0)) by \($1.above) and \($1.below)" }
       }

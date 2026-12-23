@@ -283,6 +283,28 @@ extension ChatChangeCardTests {
   }
 }
 
+extension ChatChangeCardTests {
+  @Test(
+    .timeLimit(.minutes(5)),
+    arguments: [UIContentSizeCategory.large, .accessibilityLarge, .accessibilityExtraExtraExtraLarge],
+    [CGFloat(320), 402, 700])
+  func everyLineOfAChangeIsDrawnToItsLastRow(_ text: UIContentSizeCategory, _ width: CGFloat) async throws {
+    var made = MadeWords(state: 7)
+    for _ in 0..<4 {
+      let (goes, comes) = ((1...3).map { ($0, made.line()) }, (1...3).map { ($0, made.line()) })
+      let change = ChangeSamples.edited(
+        [
+          goes.map { .goes($0.0, $0.1) } + comes.map { .comes($0.0, $0.1) }
+            + [.stays(before: 4, after: 4, made.line())]
+        ], (4, 4), [ChangeSamples.stay(4...4, 4...4)], at: "/" + made.line())
+      let card = try await ShownCard.shown(change, text)
+      let drawn = DrawnChange(change)
+      let rows = drawn.path.rows + drawn.lines.flatMap(\.drawn.rows)
+      ChatAllowCardTests.expectWhole(try await card.watched(width: width), drawing: rows, width: width)
+    }
+  }
+}
+
 extension ChatAllowCardTests {
   @Test(
     .timeLimit(.minutes(1)), arguments: [AllowSamples.request(1), ChangeSamples.request(1)],
