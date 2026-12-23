@@ -88,7 +88,9 @@ enum HostQueryRuntime {
     params: [String: String],
     clientFD: Int32,
     terminalManager: WorktreeTerminalManager,
-    store: StoreOf<AppFeature>
+    store: StoreOf<AppFeature>,
+    claudeRequests: ClaudeRequests = .shared,
+    claudeChanges: @escaping ClaudeChangeAccess.Read = ClaudeChangeAccess.live
   ) {
     if resource == HostClaudeTabRequest.resource {
       HostClaudeTabRuntime.respond(params: params, clientFD: clientFD, terminalManager: terminalManager, store: store)
@@ -103,7 +105,7 @@ enum HostQueryRuntime {
       HostTabRuntime.respond(params: params, clientFD: clientFD, terminalManager: terminalManager, store: store)
     } else if let query = ClaudeRequestQuery(rawValue: resource) {
       ClaudeRequestRuntime.respond(
-        query, params: params, clientFD: clientFD,
+        query, params: params, clientFD: clientFD, requests: claudeRequests, changes: claudeChanges,
         ownsTab: { surfaceID in store.withState { $0.ownsSurface(surfaceID) } },
         project: { surfaceID in store.withState { $0.projectFolder(ofSurface: surfaceID) } })
     } else {

@@ -11,12 +11,16 @@ struct ChangeCardLeavesNoTraceTests {
   private typealias Traces = CommandLeavesNoTraceTests
 
   private struct Secret {
+    /// Part of the project's path, so also of the path of every file in it.
+    let folder: String
     let name = "kagefile\(UUID().uuidString.prefix(8))"
     let old = "kageold\(UUID().uuidString.prefix(8))"
     let new = "kagenew\(UUID().uuidString.prefix(8))"
     let words = "kagewords\(UUID().uuidString.prefix(8))"
 
-    var all: [String] { [name, old, new, words] }
+    var all: [String] { [folder, name, old, new, words] }
+
+    init(in sample: ClaudeChangeSample) { folder = URL(filePath: sample.made.scratch.path).lastPathComponent }
 
     func message(in sample: ClaudeChangeSample, named prefix: String = "") throws -> Data {
       let path = sample.folder + "/\(prefix)\(name).txt"
@@ -62,7 +66,7 @@ struct ChangeCardLeavesNoTraceTests {
     (host.claudeRequests, host.claudeChange) = (requests, sample)
     let device = try host.addDevice()
     try await host.startSession()
-    let secret = Secret()
+    let secret = Secret(in: sample)
     let start = Date()
     var errors: [String] = []
     let written = try await StandardOutput.written {
@@ -105,7 +109,7 @@ struct ChangeCardLeavesNoTraceTests {
     (host.claudeRequests, host.claudeChange) = (
       ClaudeRequests(isOn: { false }, allowsChanges: { true }), sample
     )
-    let secret = Secret()
+    let secret = Secret(in: sample)
     let start = Date()
     var errors: [String] = []
     let written = try await StandardOutput.written {

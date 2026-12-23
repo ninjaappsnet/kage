@@ -46,6 +46,8 @@ nonisolated struct ClaudeChangeSample: Sendable {
 
   var read: ClaudeChangeAccess.Read { ClaudeChangeAccess.reading(with: calls) }
 
+  var reader: ClaudeFileChangeReader { ClaudeFileChangeReader(project: made.project, calls: calls) }
+
   func access() throws -> ClaudeChangeAccess { try read(message, made.project).get() }
 
   /// The change as a card shows it.

@@ -55,6 +55,14 @@ nonisolated struct ChangedMeanwhile: CustomTestStringConvertible, Sendable {
     }
   }
 
+  static let intoALinkedProject = [false, true].map { isNew in
+    Self("the project became a link to where it was moved" + (isNew ? ", new file" : ""), isNew: isNew) {
+      let moved = $0.made.home + "/elsewhere"
+      try FileManager.default.moveItem(atPath: $0.made.project, toPath: moved)
+      try FileManager.default.createSymbolicLink(atPath: $0.made.project, withDestinationPath: moved)
+    }
+  }
+
   static let dropped: [Self] =
     [
       Self("replaced by a rename") { try replaceByARename($0, "one\ntwo\nmore\n") },
@@ -78,7 +86,7 @@ nonisolated struct ChangedMeanwhile: CustomTestStringConvertible, Sendable {
       },
       Self("the folder is gone", isNew: true) { try FileManager.default.removeItem(atPath: $0.folder) },
       Self("the folder became a link", isNew: true) { try swapFolder($0, forALinkTo: $0.made.project + "/moved") },
-    ] + intoAGuardedFolder
+    ] + intoAGuardedFolder + intoALinkedProject
 
   static let same: [Self] = [
     Self("nothing") { _ in },
@@ -194,24 +202,111 @@ struct ClaudeChangeLastLookTests {
     #expect(!asked.contains { DeviceOpenFile.contains($0, in: ChangedMeanwhile.guarded(sample)) }, "\(asked)")
   }
 
+  /// The model's guard "looksLast", without a clock: whoever still works a change out for the tap finds the file
+  /// changed when they are done.
+  @Test(arguments: [false, true]) func nothingIsWorkedOutBeforeTheHandOver(_ isNew: Bool) throws {
+    let sample = try ClaudeChangeSample(isNew: isNew)
+    defer { sample.remove() }
+    let isShown = LockIsolated(false)
+    let look = try ClaudeChangeLastLook(sample.message, sample.reader) { reading throws(ClaudeFileChange.Silence) in
+      let change = try ClaudeFileChangeReader.change(from: reading)
+      if isShown.value { try? sample.put("somebody else's\ntwo\n") }
+      return change
+    }
+    isShown.setValue(true)
+    let onTheDisk: @Sendable () -> Data? = { try? Data(contentsOf: URL(filePath: sample.path)) }
+    let shown = onTheDisk()
+    var handedOver: [Data?] = []
+    let hook = ClaudeHookConnection(isThere: { true }, answer: { _ in handedOver.append(onTheDisk()) }, close: {})
+    let requests = Self.requests()
+    let id = UUID()
+    let access = ClaudeChangeAccess(change: look.change, isAsShown: look.isAsShown)
+    try #require(requests.ask(id: id, tab: Self.tab, change: access, from: hook))
+    #expect(requests.answer(Self.allow(id), tab: Self.tab) == .sent)
+    #expect(handedOver == [shown], "the file at the hand-over is the one on the card")
+  }
+
+  @Test func aLineFarFromTheChangeCounts() throws {
+    let sample = try ClaudeChangeSample()
+    defer { sample.remove() }
+    let lines = (1...40).map { "line \($0)" }.joined(separator: "\n") + "\n"
+    try sample.put(lines)
+    let message = try JSONSerialization.data(
+      withJSONObject: ClaudeChangeProject.message(
+        "Edit", ["file_path": sample.path, "old_string": "line 2\n", "new_string": "LINE 2\n"]))
+    let access = try sample.read(message, sample.made.project).get()
+    #expect(access.isAsShown())
+    try sample.put(lines.replacing("line 30", with: "LINE 30"))
+    #expect(!access.isAsShown())
+    try sample.put(lines)
+    #expect(access.isAsShown())
+  }
+
+  /// Claude writes to the path in its message, wherever that leads by then.
+  @Test func theLastLookGoesWhereClaudeWrites() throws {
+    let sample = try ClaudeChangeSample()
+    defer { sample.remove() }
+    let link = sample.made.home + "/link"
+    try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: sample.folder)
+    let message = try JSONSerialization.data(
+      withJSONObject: ClaudeChangeProject.message(
+        "Edit", ["file_path": link + "/a.txt", "old_string": "two", "new_string": "three"]))
+    let access = try sample.read(message, link).get()
+    #expect(access.change.place == sample.path && access.isAsShown())
+    try FileManager.default.removeItem(atPath: link)
+    try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: sample.made.project)
+    #expect(!access.isAsShown())
+  }
+
+  private static func source(_ name: String) throws -> String {
+    try String(contentsOf: KageSources.root.appending(path: name), encoding: .utf8)
+  }
+
+  private static func functions(of name: String, with words: String...) throws -> [String] {
+    try source(name).components(separatedBy: "\n  }\n").filter { function in words.contains(where: function.contains) }
+  }
+
+  private static func expectOneStep(_ function: String) {
+    for word in ["async", "await", "Task", "DispatchQueue", "asyncAfter", ".sink", "MainActor.run", "Effect"] {
+      #expect(!function.contains(word), "\(word)")
+    }
+  }
+
+  /// The model's guard "looksLast": the look reads and compares, and that is all.
+  @Test func theLastLookOnlyReadsAndCompares() throws {
+    let looks = try Self.functions(of: "supacode/DeviceGate/ClaudeChangeLastLook.swift", with: "func isAsShown(")
+    let look = try #require(looks.first?.components(separatedBy: "func isAsShown(").last)
+    #expect(looks.count == 1)
+    #expect(look.contains("reader.find("))
+    #expect(
+      look.matches(of: /[A-Za-z.]+\(/).map { String($0.output) } == ["reader.find(", ".elementsEqual("], "\(look)")
+    Self.expectOneStep(look)
+    let finds = try Self.functions(of: "supacode/DeviceGate/ClaudeFileChangeReader.swift", with: "func find(")
+    let find = try #require(finds.first?.components(separatedBy: "func find(").last)
+    #expect(finds.count == 1)
+    for word in ["ClaudeFileChange(", "ClaudeFileCall(", "change(", "newText", "places"] {
+      #expect(!find.contains(word), "\(word)")
+    }
+    Self.expectOneStep(find)
+  }
+
   /// The model's guard "inOneStep": an await between the look and the hand-over gives the file time to change.
   @Test func theLookAndTheHandOverAreOneStep() throws {
-    let source = try String(
-      contentsOf: KageSources.root.appending(path: "supacode/Features/ClaudeRequests/ClaudeRequests.swift"),
-      encoding: .utf8)
     let look = "isAsShown()"
     let handOver = "hook.answer("
-    let functions = source.components(separatedBy: "\n  }\n").filter { $0.contains(look) || $0.contains(handOver) }
+    let functions = try Self.functions(
+      of: "supacode/Features/ClaudeRequests/ClaudeRequests.swift", with: look, handOver)
     let function = try #require(functions.first)
     #expect(functions.count == 1, "one function has them both, and no other has either")
     let lookPlace = try #require(function.range(of: look))
     let handOverPlace = try #require(function.range(of: handOver))
-    #expect(lookPlace.upperBound < handOverPlace.lowerBound)
+    try #require(lookPlace.upperBound < handOverPlace.lowerBound)
+    #expect(
+      function[lookPlace.upperBound..<handOverPlace.lowerBound].split(whereSeparator: \.isWhitespace)
+        == ["{", "request.hook.close()", "return", ".changed", "}", "request."], "nothing else between the two")
     #expect(function.components(separatedBy: look).count == 2 && function.components(separatedBy: handOver).count == 2)
     #expect(function.contains("func handOver("))
-    for word in ["async", "await", "Task", "DispatchQueue", "asyncAfter", ".sink", "MainActor.run", "Effect"] {
-      #expect(!function.contains(word), "\(word)")
-    }
+    Self.expectOneStep(function)
   }
 
   /// With this Mac's own calls instead of a made-up home, in a folder of ours that no guard is about.

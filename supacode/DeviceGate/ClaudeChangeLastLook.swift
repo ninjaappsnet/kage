@@ -2,21 +2,26 @@ import Foundation
 
 /// A change as it is shown, and a look at whether the file is still the one it was worked out from.
 nonisolated struct ClaudeChangeLastLook: Sendable {
+  typealias WorkOut = (ClaudeFileChangeReader.Reading) throws(ClaudeFileChange.Silence) -> ClaudeFileChange
+
   let change: ClaudeChange
-  private let mark: Data?
-  private let message: Data
+  private let path: String
+  private let shown: ClaudeFileChangeReader.Found
   private let reader: ClaudeFileChangeReader
 
-  init(_ message: Data, _ reader: ClaudeFileChangeReader) throws(ClaudeFileChange.Silence) {
-    let found = try reader.change(of: message).get()
-    (change, mark) = (ClaudeChange(found), found.mark)
-    (self.message, self.reader) = (message, reader)
+  init(
+    _ message: Data, _ reader: ClaudeFileChangeReader, workOut: WorkOut = ClaudeFileChangeReader.change(from:)
+  ) throws(ClaudeFileChange.Silence) {
+    let reading = try reader.read(message)
+    change = ClaudeChange(try workOut(reading))
+    (path, shown, self.reader) = (reading.path, reading.found, reader)
   }
 
-  /// Asks every guard of the reader again and compares bytes and place, never size, time or number alone.
+  /// Asks every guard of the reader again and compares place and bytes, never size, time or number alone. Works nothing
+  /// out, so that the allowance follows the read at once.
   func isAsShown() -> Bool {
-    guard case .success(let found) = reader.change(of: message) else { return false }
-    return ClaudeChange(found) == change && found.mark == mark
+    guard let found = try? reader.find(path) else { return false }
+    return found.place.utf8.elementsEqual(shown.place.utf8) && found.text == shown.text
   }
 }
 

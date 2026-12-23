@@ -79,23 +79,25 @@ enum ClaudeAnswersFolderSync {
     guard shouldRun(environment: ProcessInfo.processInfo.environment), let folder = ClaudeAnswersFolder.live else {
       return
     }
-    @Shared(.answersClaudeFromDevices) var isOn
-    @Shared(.allowsClaudesCommandsFromDevices) var allowsCommands
-    @Shared(.allowsClaudesChangesFromDevices) var allowsChanges
-    followTheSwitches(in: folder)
-    following = $isOn.publisher.merge(with: $allowsCommands.publisher, $allowsChanges.publisher)
-      .receive(on: DispatchQueue.main)
-      .sink { _ in MainActor.assumeIsolated { followTheSwitches(in: folder) } }
+    following = followTheSwitches(in: folder)
   }
 
-  private static func followTheSwitches(in folder: ClaudeAnswersFolder) {
+  static func followTheSwitches(in folder: ClaudeAnswersFolder) -> AnyCancellable {
     @Shared(.answersClaudeFromDevices) var isOn
     @Shared(.allowsClaudesCommandsFromDevices) var allowsCommands
     @Shared(.allowsClaudesChangesFromDevices) var allowsChanges
-    do {
-      try folder.follow(isOn: isOn, allowsCommands: allowsCommands, allowsChanges: allowsChanges)
-    } catch {
-      logger.warning("Kage's plugin folder for Claude Code couldn't follow the switch: \(error.localizedDescription)")
+    let (answers, commands, changes) = ($isOn, $allowsCommands, $allowsChanges)
+    let follow = {
+      do {
+        try folder.follow(
+          isOn: answers.wrappedValue, allowsCommands: commands.wrappedValue, allowsChanges: changes.wrappedValue)
+      } catch {
+        logger.warning("Kage's plugin folder for Claude Code couldn't follow the switch: \(error.localizedDescription)")
+      }
     }
+    follow()
+    return $isOn.publisher.merge(with: $allowsCommands.publisher, $allowsChanges.publisher)
+      .receive(on: DispatchQueue.main)
+      .sink { _ in MainActor.assumeIsolated { follow() } }
   }
 }

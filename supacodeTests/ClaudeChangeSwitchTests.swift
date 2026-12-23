@@ -36,7 +36,7 @@ struct ClaudeChangeSwitchTests {
     let ends = try connection()
     ClaudeRequestRuntime.respond(
       query, params: params.merging(["surfaceID": Samples.tab.uuidString]) { $1 }, clientFD: ends.kage,
-      requests: requests, waits: ClaudeWaits(), ownsTab: { _ in true })
+      requests: requests, waits: ClaudeWaits(), ownsTab: { _ in true }, project: { _ in nil })
     return try await answered(ends.client)
   }
 
@@ -183,6 +183,19 @@ struct ClaudeChangeSwitchTests {
     #expect(isListed)
   }
 
+  /// The switch can go off between the hook's two questions.
+  @Test(.timeLimit(.minutes(1))) func withTheSwitchOffNoFileIsRead() async throws {
+    let sample = try ClaudeChangeSample()
+    defer { sample.remove() }
+    let wasRead = LockIsolated(false)
+    let requests = ClaudeRequests(isOn: { true }, allowsCommands: { true }, allowsChanges: { false })
+    let project = sample.made.project
+    let isListed = try await Self.lists(
+      sample, requests, project: { _ in project }, whileReading: { wasRead.setValue(true) })
+    #expect(!wasRead.value && !isListed)
+    #expect(sample.asked.value.isEmpty)
+  }
+
   @Test(.timeLimit(.minutes(1))) func theSwitchCountsAlsoAfterTheCardWasWorkedOut() async throws {
     let sample = try ClaudeChangeSample()
     defer { sample.remove() }
@@ -261,7 +274,7 @@ struct ClaudeChangeSwitchTests {
     let ends = try connection()
     ClaudeRequestRuntime.respond(
       .list, params: params.merging(["surfaceID": Samples.tab.uuidString]) { $1 }, clientFD: ends.kage,
-      requests: requests, waits: waits, ownsTab: { _ in true })
+      requests: requests, waits: waits, ownsTab: { _ in true }, project: { _ in nil })
     let reply = try await answered(ends.client)
     return Data(try #require((reply?["data"] as? [[String: String]])?.first?["json"]).utf8)
   }

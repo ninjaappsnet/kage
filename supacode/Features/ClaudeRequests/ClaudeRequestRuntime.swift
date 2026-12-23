@@ -15,7 +15,7 @@ enum ClaudeRequestRuntime {
   static func respond(
     _ query: ClaudeRequestQuery, params: [String: String], clientFD: Int32, requests: ClaudeRequests = .shared,
     waits: ClaudeWaits = .shared, changes: @escaping ClaudeChangeAccess.Read = ClaudeChangeAccess.live,
-    ownsTab: (UUID) -> Bool, project: @escaping (UUID) -> String? = { _ in nil }
+    ownsTab: (UUID) -> Bool, project: @escaping (UUID) -> String?
   ) {
     guard let tab = params["surfaceID"].flatMap(UUID.init(uuidString:)) else { return refuse(clientFD) }
     switch query {
