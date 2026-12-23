@@ -64,6 +64,54 @@ extension TypingTargetTests {
   }
 }
 
+extension TypingTargetTests {
+  /// Each of the six learns from every photo that arrives whole how long one takes just now.
+  @Test(.timeLimit(.minutes(5)))
+  func everyConnectionTheAppClosesInTheMiddleOfAPhotoEndsOnTheMac() async throws {
+    let paired = try await PairedPhone.pair("Leaving iPhone")
+    let photo = MarkedPhoto()
+    let image = photo.image
+    let open: @Sendable () async throws -> MacLink = {
+      try await MacLink.open(paired.mac.endpoint, key: paired.keys.typing.signingKey)
+    }
+    let cutOff = try await withThrowingTaskGroup(of: Int.self) { group in
+      for _ in 0..<6 {
+        group.addTask {
+          let send: @Sendable (MacLink) async throws -> Duration = { link in
+            let start = ContinuousClock.now
+            _ = try await link.upload(.png, image)
+            return start.duration(to: .now)
+          }
+          let first = try await open()
+          var time = try await send(first)
+          await first.close()
+          var cutOff = 0
+          for _ in 0..<200 {
+            let link = try await open()
+            let upload = Task { try await send(link) }
+            try await Task.sleep(for: time * Double.random(in: 0.2...0.9))
+            upload.cancel()
+            await link.close()
+            switch await upload.result {
+            case .success(let whole): time = whole
+            case .failure(let error):
+              #expect(error is CancellationError)
+              cutOff += 1
+            }
+          }
+          return cutOff
+        }
+      }
+      var cutOff = 0
+      for try await count in group { cutOff += count }
+      return cutOff
+    }
+    #expect(cutOff > 600, "most photos were there before the app closed")
+    #expect(try await paired.hasNoGateRunning(), "a gate outlives its connection")
+    try photo.removeFromTheMac()
+  }
+}
+
 /// A large photo the test finds again on the Mac, whole or cut off.
 private struct MarkedPhoto: Sendable {
   private let start = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]) + Data(UUID().uuidString.utf8)
