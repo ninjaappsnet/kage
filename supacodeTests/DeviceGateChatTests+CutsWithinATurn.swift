@@ -129,10 +129,13 @@ nonisolated private final class DisturbedChat {
 }
 
 extension DeviceGateChatTests {
-  @Test(.timeLimit(.minutes(5)), arguments: DisturbedChat.Start.allCases, DisturbedChat.Change.allCases)
-  fileprivate func noRowThatIsCutWhileTheGateReadsStays(
+  @Test(
+    .offTheMainThread, .timeLimit(.minutes(5)),
+    arguments: DisturbedChat.Start.allCases, DisturbedChat.Change.allCases)
+  @concurrent
+  nonisolated fileprivate func noRowThatIsCutWhileTheGateReadsStays(
     _ start: DisturbedChat.Start, _ change: DisturbedChat.Change
-  ) throws {
+  ) async throws {
     let rowsShorterThanAMark = (0, 256 << 10)
     let rowsLongerThanAMark = (1100, 256 << 10)
     let rowsOfSeveralCalls = (0, 50)
