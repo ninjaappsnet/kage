@@ -65,7 +65,7 @@ extension ChatAnswerWords {
     case .unknown: unknown + " " + gone
     case .notSent: "Not sent. " + gone
     case .other: other + ". " + gone
-    case .sending: sending + " " + gone
+    case .sending: sending
     }
   }
 }

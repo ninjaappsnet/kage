@@ -23,7 +23,7 @@ nonisolated enum CardEnding: CaseIterable {
     case .unknownDecision, .unknownAnswer: "It isn't known whether the answer arrived. Claude no longer asks this."
     case .notSent: "Not sent. Claude no longer asks this."
     case .otherFirst: "Another answer was sent first. Claude no longer asks this."
-    case .onItsWay: "Sending… Claude no longer asks this."
+    case .onItsWay: "Sending…"
     case .untouched: "Claude no longer asks this."
     }
   }
@@ -119,7 +119,9 @@ extension ChatAnswerCardTests {
     #expect(try card.isBetweenTheBars(ending.foot), "\(card.places)")
     #expect(try card.isBetweenTheBars("Done"), "\(card.places)")
     #expect(try #require(card.frame(ending.foot)).minY >= card.seen().maxY - 1, "the words scroll with the card")
-    if let line = ending.line { #expect(card.reader.element(line) == nil, "the outcome is said twice") }
+    if let line = ending.line {
+      #expect(card.reader.all(line).count == (line == ending.foot ? 1 : 0), "the outcome is said twice")
+    }
     #expect(card.reader.element("Your answer") != nil || ending == .untouched, "\(card.reader.labels.suffix(10))")
     if let body = ending.body { #expect(card.reader.element(body) != nil, "\(card.reader.labels.suffix(10))") }
   }
