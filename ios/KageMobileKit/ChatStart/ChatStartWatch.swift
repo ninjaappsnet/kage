@@ -82,7 +82,7 @@ extension ProjectsFeature.State {
     chatStart.starts[place]?.told = notice
   }
 
-  /// A message that is still there says what to do once Claude takes messages, and until then the reason the chat gives.
+  /// Beside a message that is still there stands the reason the chat gives, and once Claude takes messages what to do.
   mutating func tellStarts() {
     for (place, start) in chatStart.starts {
       guard let id = start.tab, let told = start.told else { continue }
