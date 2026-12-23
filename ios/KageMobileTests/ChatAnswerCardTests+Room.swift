@@ -38,6 +38,49 @@ extension ShownCard {
     scroll.setContentOffset(CGPoint(x: 0, y: max(end, -scroll.adjustedContentInset.top)), animated: false)
   }
 
+  func scrollToTheTop() throws {
+    let scroll = try #require(scroll())
+    scroll.setContentOffset(CGPoint(x: 0, y: -scroll.adjustedContentInset.top), animated: false)
+  }
+
+  func scroll(by points: CGFloat) throws {
+    let scroll = try #require(scroll())
+    let end = scroll.contentSize.height + scroll.adjustedContentInset.bottom - scroll.bounds.height
+    let target = min(max(scroll.contentOffset.y + points, -scroll.adjustedContentInset.top), end)
+    scroll.setContentOffset(CGPoint(x: 0, y: target), animated: false)
+  }
+
+  /// What scrolls inside the card, a field for words aside.
+  func innerScrollViews() throws -> [UIScrollView] {
+    let scroll = try #require(scroll())
+    return window.all(UIScrollView.self).filter {
+      $0 !== scroll && $0.isDescendant(of: scroll) && !($0 is UITextView)
+    }
+  }
+
+  func isOn(_ label: String) -> Bool {
+    reader.element(label).map { !$0.accessibilityTraits.contains(.notEnabled) } == true
+  }
+
+  /// Whether this part of the screen, as it is drawn, has more than one colour.
+  func hasInk(in part: CGRect) throws -> Bool {
+    let origin = window.frame.origin
+    let image = UIGraphicsImageRenderer(size: part.size).image { _ in
+      window.drawHierarchy(
+        in: window.bounds.offsetBy(dx: origin.x - part.minX, dy: origin.y - part.minY), afterScreenUpdates: true)
+    }
+    let drawn = try #require(image.cgImage)
+    let (width, height) = (drawn.width, drawn.height)
+    let context = try #require(
+      CGContext(
+        data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width,
+        space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue))
+    context.draw(drawn, in: CGRect(x: 0, y: 0, width: width, height: height))
+    let pixels = try #require(context.data).assumingMemoryBound(to: UInt8.self)
+    let tones = UnsafeBufferPointer(start: pixels, count: width * height)
+    return Int(tones.max() ?? 0) - Int(tones.min() ?? 0) > 60
+  }
+
   func frame(_ label: String) -> CGRect? { reader.element(label)?.accessibilityFrame }
 
   /// A window as high and wide as a small iPhone, at the bottom of the screen, where the keyboard comes up.

@@ -1,7 +1,8 @@
 import ComposableArchitecture
 import SwiftUI
 
-/// What Claude asks in the chat on screen: a card with its questions, or what it waits for in the terminal.
+/// What Claude asks in the chat on screen: a card with its questions or its command, or what it waits for in the
+/// terminal.
 struct ChatAnswerSlot: View {
   @Bindable var projects: StoreOf<ProjectsFeature>
   let tab: ProjectsFeature.OpenTab
@@ -15,13 +16,16 @@ struct ChatAnswerSlot: View {
       let tap = answers.tap(on: card.request.id)
       let mayChoose = answers.mayChoose
       let mayAnswer = answers.mayAnswer(card)
+      let mayDeny = answers.mayDecide(card.refusal, on: card)
+      let mayAllow = answers.mayDecide(.allow, on: card)
       ScrollViewReader { scroll in
         ScrollView {
           ChatAnswerCard(
-            card: card, tap: tap, mayChoose: mayChoose, mayAnswer: mayAnswer,
+            card: card, tap: tap, mayChoose: mayChoose, mayAnswer: mayAnswer, mayDeny: mayDeny, mayAllow: mayAllow,
             send: { projects.send(.chatAnswer($0)) },
             onTypedLine: { scroll.scrollTo(TypedLine(question: $0)) })
         }
+        .id(card.request.id)
       }
       .scrollBounceBehavior(.basedOnSize)
       .background(.bar)
@@ -39,7 +43,7 @@ struct ChatAnswerSlot: View {
 }
 
 /// Where the last line of a question's own words ends.
-private struct TypedLine: Hashable {
+struct TypedLine: Hashable {
   let question: Int
 }
 
@@ -48,12 +52,15 @@ private struct ChatAnswerCard: View {
   let tap: ChatAnswerState.Tap?
   let mayChoose: Bool
   let mayAnswer: Bool
-  let send: (ChatAnswerAction) -> Void
+  let mayDeny: Bool
+  let mayAllow: Bool
+  let send: @MainActor (ChatAnswerAction) -> Void
   /// The own words of this question got a line more or less.
   let onTypedLine: (Int) -> Void
 
   var body: some View {
     VStack(alignment: .leading, spacing: 16) {
+      if let command = card.request.command { ClaudeCommandView(command: command) }
       ForEach(Array(card.request.questions.enumerated()), id: \.offset) { index, question in
         QuestionView(
           question: question, choice: card.picks[index], isEnabled: mayChoose,
@@ -63,6 +70,7 @@ private struct ChatAnswerCard: View {
       }
       if let tap { status(tap.says) }
       if card.picks.contains(where: { !$0.labels.isEmpty || $0.own != nil }) { told }
+      if let decision = tap?.answer.decision, !mayChoose { decided(decision) }
       footer
     }
     .chatWidth()
@@ -78,6 +86,16 @@ private struct ChatAnswerCard: View {
         VisibleText(pair.0.text + " " + Self.said(pair.1))
           .font(.subheadline)
       }
+    }
+  }
+
+  private func decided(_ decision: ClaudeDecision) -> some View {
+    VStack(alignment: .leading, spacing: 4) {
+      Text(toldHeading)
+        .font(.caption)
+        .foregroundStyle(.secondary)
+      VisibleText(ChatAllowWords.said(decision))
+        .font(.subheadline)
     }
   }
 
@@ -108,7 +126,13 @@ private struct ChatAnswerCard: View {
       Button("Send Again") { send(.sendAgainTapped(mayGoAgain.id)) }
         .buttonStyle(.bordered)
         .help("Send the same answer again")
+        .background {
+          if card.request.command != nil { ChatAnswerSight(part: .lastButton, id: card.request.id, send: send) }
+        }
         .frame(maxWidth: .infinity, alignment: .trailing)
+    } else if tap.map(\.says.allowsAnotherTap) ?? true, card.request.command != nil {
+      ClaudeDecisionButtons(
+        card: card, mayDeny: mayDeny, mayAllow: mayAllow, send: send, onTypedLine: { onTypedLine(0) })
     } else if tap.map(\.says.allowsAnotherTap) ?? true {
       Button("Send to Claude") { send(.sendTapped) }
         .buttonStyle(.borderedProminent)
@@ -222,7 +246,7 @@ private struct ChatAnswerWaiting: View {
 }
 
 /// Text from Claude with every hidden and direction character drawn as its code. VoiceOver reads what it draws.
-private struct VisibleText: View {
+struct VisibleText: View {
   let text: String
 
   init(_ text: String) { self.text = text }
@@ -239,66 +263,6 @@ private struct VisibleText: View {
         part.font = .caption.monospaced()
       }
       drawn += part
-    }
-  }
-}
-
-/// Tells when the card comes on the screen with nothing over it, and when something covers it or it leaves.
-private struct ChatAnswerSight: UIViewRepresentable {
-  let id: UUID
-  let send: @MainActor (ChatAnswerAction) -> Void
-
-  func makeCoordinator() -> Sight { Sight() }
-
-  func makeUIView(context: Context) -> UIView {
-    let view = UIView()
-    view.isUserInteractionEnabled = false
-    context.coordinator.watch(view)
-    return view
-  }
-
-  func updateUIView(_ view: UIView, context: Context) { context.coordinator.follow(id, send) }
-
-  static func dismantleUIView(_ view: UIView, coordinator: Sight) { coordinator.leave() }
-
-  /// Looks after every pass of the main run loop: UIKit tells only the presenter that it covered something.
-  @MainActor
-  final class Sight {
-    private let name = UUID()
-    private weak var view: UIView?
-    private var passes: MainLoopPasses?
-    private var id: UUID?
-    private var isSeen = false
-    private var send: @MainActor (ChatAnswerAction) -> Void = { _ in }
-
-    nonisolated deinit {}
-
-    func watch(_ view: UIView) {
-      self.view = view
-      passes = MainLoopPasses { [weak self] in self?.look() }
-    }
-
-    func follow(_ id: UUID, _ send: @escaping @MainActor (ChatAnswerAction) -> Void) {
-      self.send = send
-      guard self.id != id else { return }
-      (self.id, isSeen) = (id, false)
-    }
-
-    /// SwiftUI takes the view away while it updates, when no action may be sent. A new view of the card may be heard
-    /// before this.
-    func leave() {
-      passes = nil
-      guard let id, isSeen else { return }
-      isSeen = false
-      Task { @MainActor [send, name] in send(.cardHidden(id, view: name)) }
-    }
-
-    private func look() {
-      guard let id, let view else { return }
-      let isSeen = view.window != nil && !Presentations.cover(view)
-      guard isSeen != self.isSeen else { return }
-      self.isSeen = isSeen
-      send(isSeen ? .cardShown(id, view: name) : .cardHidden(id, view: name))
     }
   }
 }

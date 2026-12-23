@@ -1,6 +1,7 @@
 import ProjectDescription
 
 let shared: [SourceFileGlob] = [
+  "../supacode/ClaudeSession/ClaudeCommand.swift",
   "../supacode/ClaudeSession/ClaudeQuestions.swift",
   "../supacode/ClaudeSession/ClaudeRequestWire.swift",
   "../supacode/DeviceGate/ClaudeConversation.swift",
