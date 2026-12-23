@@ -1,8 +1,8 @@
 import ComposableArchitecture
 import SwiftUI
 
-/// What Claude asks in the chat on screen: a card with its questions or its command, or what it waits for in the
-/// terminal.
+/// What Claude asks in the chat on screen: a card with its questions, its command or its file change, or what it waits
+/// for in the terminal.
 struct ChatAnswerSlot: View {
   @Bindable var projects: StoreOf<ProjectsFeature>
   let tab: ProjectsFeature.OpenTab
@@ -31,8 +31,10 @@ struct ChatAnswerSlot: View {
         .scrollBounceBehavior(.basedOnSize)
         .scrollIndicatorsFlash(trigger: card.view)
         if !card.isLive {
-          ClosedCardFoot(ending: ChatAnswerWords.ending(after: tap)) { projects.send(.chatAnswer(.putAwayTapped)) }
-            .layoutPriority(1)
+          ClosedCardFoot(ending: ChatAnswerWords.ending(after: tap, on: card.request)) {
+            projects.send(.chatAnswer(.putAwayTapped))
+          }
+          .layoutPriority(1)
         }
       }
       .background(.bar)
@@ -109,6 +111,7 @@ private struct ChatAnswerCard: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 16) {
       if let command = card.request.command { ClaudeCommandView(command: command) }
+      if let change = card.request.change { ClaudeChangeView(change: change) }
       ForEach(Array(card.request.questions.enumerated()), id: \.offset) { index, question in
         QuestionView(
           question: question, choice: card.picks[index], isEnabled: mayChoose,
@@ -141,7 +144,7 @@ private struct ChatAnswerCard: View {
       Text(toldHeading)
         .font(.caption)
         .foregroundStyle(.secondary)
-      VisibleText(ChatAllowWords.said(decision), .words)
+      VisibleText(ChatAllowWords.said(decision, about: card.request), .words)
     }
   }
 
@@ -163,10 +166,10 @@ private struct ChatAnswerCard: View {
         .buttonStyle(.bordered)
         .help("Send the same answer again")
         .background {
-          if card.request.command != nil { ChatAnswerSight(part: .lastButton, id: card.request.id, send: send) }
+          if card.request.isDecided { ChatAnswerSight(part: .lastButton, id: card.request.id, send: send) }
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
-    } else if tap.map(\.says.allowsAnotherTap) ?? true, card.request.command != nil {
+    } else if tap.map(\.says.allowsAnotherTap) ?? true, card.request.isDecided {
       ClaudeDecisionButtons(
         card: card, mayDeny: mayDeny, mayAllow: mayAllow, send: send, onTypedLine: { onTypedLine(0) })
     } else if tap.map(\.says.allowsAnotherTap) ?? true {

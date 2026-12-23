@@ -127,6 +127,41 @@ struct ChatAllowTests {
     #expect(phone.decisions.last == .allow, "spaces count as words")
   }
 
+  @Test(arguments: [AllowSamples.request(1), ChangeSamples.request(1)])
+  func allowOnceSettlesAnewWhenTheWordsForARefusalAreCleared(_ request: ClaudeRequest) async throws {
+    let phone = try await ChatAnswerPhone.arrived()
+    await phone.list([request])
+    await phone.settleWhole()
+    await phone.send(.refusalWordsChanged("x"))
+    await phone.phone.waitForConnections(.seconds(5))
+    await phone.send(.refusalWordsChanged(" "))
+    await phone.tapAllow()
+    await phone.phone.waitForConnections(.milliseconds(699))
+    await phone.tapAllow()
+    #expect(phone.sent.isEmpty, "a finger on its way allowed it when the words were cleared")
+    await phone.phone.waitForConnections(.milliseconds(1))
+    await phone.tapAllow()
+    #expect(phone.decisions == [.allow])
+  }
+
+  @Test(arguments: [AllowSamples.request(1), ChangeSamples.request(1)])
+  func onlyTheStepFromWordsToNoneMakesAllowOnceWait(_ request: ClaudeRequest) async throws {
+    let phone = try await ChatAnswerPhone.arrived()
+    await phone.list([request])
+    await phone.settleWhole()
+    await phone.send(.refusalWordsChanged(" "))
+    #expect(phone.card.map { phone.answers.mayDecide(.allow, on: $0) } == true, "spaces made it wait")
+    await phone.send(.refusalWordsChanged("x"))
+    await phone.send(.refusalWordsChanged(""))
+    #expect(phone.card.map { phone.answers.mayDecide(.deny(), on: $0) } == true, "Don't Allow waits too")
+    await phone.hideButton()
+    await phone.send(.refusalWordsChanged("x"))
+    await phone.send(.refusalWordsChanged(""))
+    await phone.phone.waitForConnections(.seconds(5))
+    await phone.tapAllow()
+    #expect(phone.sent.isEmpty, "clearing the words settled a button that is out of sight")
+  }
+
   @Test
   func spacesAloneAreNoWordsForARefusal() async throws {
     let phone = try await ChatAnswerPhone.arrived()
@@ -271,20 +306,22 @@ struct ChatAllowTests {
       try await card.list([Samples.request(1, command)])
       #expect(await card.shows(word))
     }
-    #expect(Self.files(below: home, holding: word + "planted") == [planted.lastPathComponent])
+    #expect(NoTrace.files(below: home, holding: word + "planted") == [planted.lastPathComponent])
     try FileManager.default.removeItem(at: planted)
     let store = try OSLogStore(scope: .currentProcessIdentifier)
     let logged = try store.getEntries(at: store.position(date: start)).map(\.composedMessage)
     #expect(logged.contains { $0.contains("planted-in-the-log") })
     #expect(written.contains("planted-in-the-output"))
     for secret in [word, words] {
-      #expect(Self.files(below: home, holding: secret).isEmpty)
+      #expect(NoTrace.files(below: home, holding: secret).isEmpty)
       #expect(logged.allSatisfy { !$0.contains(secret) })
       #expect(!written.contains(secret))
     }
   }
+}
 
-  private static func files(below folder: URL, holding text: String) -> [String] {
+enum NoTrace {
+  static func files(below folder: URL, holding text: String) -> [String] {
     let files = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil)?.allObjects as? [URL] ?? []
     return files.filter { url in
       url.path.contains(text) || (try? Data(contentsOf: url))?.range(of: Data(text.utf8)) != nil

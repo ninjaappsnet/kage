@@ -74,9 +74,9 @@ extension MacLink {
         try await ImageUpload.send(image, as: format, over: held, unanswered: unanswered)
       },
       traffic: { connection.traffic.count },
-      requests: { session, listsCommands in
+      requests: { session, listsCommands, listsChanges in
         let feed = ChannelFeed<ClaudeRequestsFrameReader>(
-          .requests(session: session, listsCommands: listsCommands), over: held)
+          .requests(session: session, listsCommands: listsCommands, listsChanges: listsChanges), over: held)
         return AsyncThrowingStream { try await feed.next() }
       },
       answer: { session, answer in

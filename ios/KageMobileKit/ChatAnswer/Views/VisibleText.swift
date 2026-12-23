@@ -9,6 +9,7 @@ struct CardFont: Equatable, Sendable {
   var isSemibold = false
 
   static let command = Self(font: .callout.monospaced(), style: .callout, isMonospaced: true)
+  static let line = Self(font: .footnote.monospaced(), style: .footnote, isMonospaced: true)
   static let folder = Self(font: .subheadline.monospaced(), style: .subheadline, isMonospaced: true)
   static let words = Self(font: .subheadline, style: .subheadline)
   static let question = Self(font: .headline, style: .headline)
@@ -35,13 +36,23 @@ struct DrawnWords: Equatable {
 
   let rows: [Row]
 
-  init(_ text: String) {
+  /// Drawn as their codes besides what is hidden: the `lookalikes`.
+  init(_ text: String, lookalikes: Set<Unicode.Scalar> = []) {
     rows = ClaudeCommand.lines(text).flatMap { line in
-      let pieces = ChatAllowWords.pieces(of: line)
+      let pieces = ChatAllowWords.pieces(of: line, lookalikes: lookalikes)
       return pieces.enumerated().map { index, piece in
-        Row(pieces: ChatAnswerWords.visible(piece), endsItsLine: index == pieces.count - 1)
+        Row(pieces: ChatAnswerWords.visible(piece, lookalikes: lookalikes), endsItsLine: index == pieces.count - 1)
       }
     }
+  }
+
+  init(line: [DrawnScalars.Drawn]) {
+    var (rows, rest) = ([Row](), line[...])
+    while let length = ChatAllowWords.lengthOfAPiece(rest) {
+      rows.append(Row(pieces: ChatAnswerWords.pieces(rest.prefix(length)), endsItsLine: false))
+      rest = rest.dropFirst(length)
+    }
+    self.rows = rows + [Row(pieces: ChatAnswerWords.pieces(rest), endsItsLine: true)]
   }
 
   var words: String {
@@ -55,7 +66,9 @@ struct VisibleText: View {
   private let drawn: DrawnWords
   private let font: CardFont
 
-  init(_ text: String, _ font: CardFont) { (drawn, self.font) = (DrawnWords(text), font) }
+  init(_ text: String, _ font: CardFont) { self.init(DrawnWords(text), font) }
+
+  init(_ drawn: DrawnWords, _ font: CardFont) { (self.drawn, self.font) = (drawn, font) }
 
   var body: some View {
     if drawn.rows.count == 1 {
@@ -97,6 +110,7 @@ private struct RowOfWords: View {
         part.foregroundColor = .secondary
         part.font = CardFont.code.font
       }
+      if piece.isBlank { part.foregroundColor = .secondary }
       drawn += part
     }
   }

@@ -69,12 +69,24 @@ struct ChatAnswerPresenter: Reducer {
       state.chatAnswer.card?.pick(label, in: question)
     case .ownWordsChanged(let question, let words):
       state.chatAnswer.card?.say(words, in: question)
-    case .refusalWordsChanged(let words) where state.chatAnswer.card?.request.command != nil:
-      state.chatAnswer.card?.refusalWords = words
+    case .refusalWordsChanged(let words):
+      return write(words, &state)
     default:
       return .none
     }
     return .send(.typing(.used))
+  }
+
+  /// Without words Allow Once turns on again, while a finger may be on its way to where it was off.
+  private func write(_ words: String, _ state: inout State) -> Effect<Action> {
+    guard let card = state.chatAnswer.card, card.request.isDecided else { return .none }
+    state.chatAnswer.card?.refusalWords = words
+    let used = Effect<Action>.send(.typing(.used))
+    guard card.hasRefusalWords, state.chatAnswer.card?.hasRefusalWords == false, let button = card.button else {
+      return used
+    }
+    state.chatAnswer.card?.sawButton(in: button)
+    return .merge(used, settle(.buttonSettled(card.request.id), CancelID.buttonSettling))
   }
 
   /// The settling time counts only while the card is on the screen with nothing over it. SwiftUI may build its view
@@ -97,7 +109,7 @@ struct ChatAnswerPresenter: Reducer {
     }
   }
 
-  /// The same for the button below a command's last line, whose view goes and comes with the scrolling.
+  /// The same for the button below a command's or a change's last line, whose view goes and comes with the scrolling.
   private func watchButton(_ action: ChatAnswerAction, _ state: inout State) -> Effect<Action> {
     switch action {
     case .buttonShown(let id, let view):
@@ -128,10 +140,10 @@ struct ChatAnswerPresenter: Reducer {
     .merge(.cancel(id: CancelID.settling), .cancel(id: CancelID.buttonSettling))
   }
 
-  /// A reply puts other buttons where a command's were, while a finger may be on its way to one of the old.
+  /// A reply puts other buttons where those of a decision were, while a finger may be on its way to one of the old.
   private func settleAnew(after id: UUID, _ state: inout State) -> Effect<Action> {
     guard let tap = state.chatAnswer.taps.first(where: { $0.id == id }), tap.says.isDone,
-      let card = state.chatAnswer.card, card.request.command != nil, card.request.id == tap.answer.request
+      let card = state.chatAnswer.card, card.request.isDecided, card.request.id == tap.answer.request
     else { return .none }
     state.chatAnswer.card?.settlesAnew()
     return .merge(
@@ -208,7 +220,7 @@ struct ChatAnswerPresenter: Reducer {
     state.chatAnswer.channel = ChatAnswerState.Channel(number: number, place: wanted)
     state.chatAnswer.ended = nil
     let opening: Effect<Action> = .run { send in
-      for try await list in link.requests(wanted.session, wanted.listsCommands) {
+      for try await list in link.requests(wanted.session, wanted.listsCommands, wanted.listsChanges) {
         await send(.chatAnswer(.listed(ChatAnswerAction.Listed(channel: number, list: list))))
       }
       await send(.chatAnswer(.channelEnded(channel: number, isFinal: false)))
@@ -312,6 +324,7 @@ extension ProjectsFeature.State {
       let link = mac.link
     else { return nil }
     return ChatAnswerState.Place(
-      tab: tab, session: session, link: link.generation, listsCommands: mac.snapshot?.listsClaudesCommands == true)
+      tab: tab, session: session, link: link.generation, listsCommands: mac.snapshot?.listsClaudesCommands == true,
+      listsChanges: mac.snapshot?.listsClaudesChanges == true)
   }
 }

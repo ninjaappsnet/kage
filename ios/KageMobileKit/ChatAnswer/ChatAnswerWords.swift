@@ -5,6 +5,8 @@ enum ChatAnswerWords {
   struct Piece: Equatable, Sendable {
     var text: String
     var isHidden = false
+    /// It stands for a tab or a space.
+    var isBlank = false
   }
 
   static let closed = "No longer open. Nothing was sent."
@@ -20,13 +22,18 @@ enum ChatAnswerWords {
 
   /// Characters that draw nothing or change the direction of what follows, each as its code wherever it stands, also
   /// inside an emoji, and so every mark that stands on no letter, goes around it or is one too many on it.
-  static func visible(_ text: String) -> [Piece] {
+  static func visible(_ text: String, lookalikes: Set<Unicode.Scalar> = []) -> [Piece] {
+    pieces(DrawnScalars(text[...], lookalikes: lookalikes))
+  }
+
+  static func pieces(_ scalars: some Sequence<DrawnScalars.Drawn>) -> [Piece] {
     var pieces: [Piece] = []
-    for drawn in DrawnScalars(text[...]) {
-      if !drawn.isHidden, let last = pieces.last, !last.isHidden {
+    for drawn in scalars {
+      let isBlank = drawn.blank != nil
+      if !drawn.isHidden, let last = pieces.last, !last.isHidden, last.isBlank == isBlank {
         pieces[pieces.count - 1].text.unicodeScalars.append(contentsOf: drawn.text.unicodeScalars)
       } else {
-        pieces.append(Piece(text: drawn.text, isHidden: drawn.isHidden))
+        pieces.append(Piece(text: drawn.text, isHidden: drawn.isHidden, isBlank: isBlank))
       }
     }
     return pieces
@@ -59,23 +66,39 @@ enum ChatAnswerWords {
 
 /// A text character by character, as the card draws each: a mark by the letter it stands on, all others alone.
 struct DrawnScalars: Sequence, IteratorProtocol {
+  /// Drawn as a mark in the lines of a file.
+  enum Blank {
+    case tab
+    case space
+
+    var mark: Unicode.Scalar { self == .tab ? "⇥" : "·" }
+  }
+
   struct Drawn {
     var text: String
     var isHidden = false
     var isAMarkOnALetter = false
+    var blank: Blank?
+
+    /// A line may be cut behind it.
+    var isASpace: Bool { text == " " || blank == .space }
   }
 
+  /// Characters of the text that look like a mark drawn beside them, each drawn as its code.
+  private let lookalikes: Set<Unicode.Scalar>
   private var scalars: Substring.UnicodeScalarView.Iterator
   /// Nil behind anything that carries no mark.
   private var marksOnTheLetter: Int?
 
-  init(_ text: Substring) { scalars = text.unicodeScalars.makeIterator() }
+  init(_ text: Substring, lookalikes: Set<Unicode.Scalar> = []) {
+    (scalars, self.lookalikes) = (text.unicodeScalars.makeIterator(), lookalikes)
+  }
 
   mutating func next() -> Drawn? {
     guard let scalar = scalars.next() else { return nil }
     let marks = marksOnTheLetter
     marksOnTheLetter = nil
-    guard !ChatAnswerWords.isHidden(scalar) else { return code(scalar) }
+    guard !ChatAnswerWords.isHidden(scalar), !lookalikes.contains(scalar) else { return code(scalar) }
     switch scalar.properties.generalCategory {
     case .nonspacingMark, .spacingMark:
       guard let marks, marks < ChatAnswerWords.mostMarks else { return code(scalar) }
@@ -90,13 +113,18 @@ struct DrawnScalars: Sequence, IteratorProtocol {
   private func code(_ scalar: Unicode.Scalar) -> Drawn { Drawn(text: ChatAnswerWords.code(scalar), isHidden: true) }
 }
 
+extension DrawnScalars.Drawn {
+  init(_ blank: DrawnScalars.Blank) { self.init(text: String(blank.mark), blank: blank) }
+}
+
 extension ChatAnswerWords {
   /// What the foot of a card says that Claude no longer asks: what became of the tap on it, if there was one.
-  static func ending(after tap: ChatAnswerState.Tap?) -> String {
+  static func ending(after tap: ChatAnswerState.Tap?, on request: ClaudeRequest) -> String {
     switch tap?.says {
     case nil: gone
     case .sent: (tap?.answer.decision.map { ChatAllowWords.button($0) + " sent" } ?? "Sent") + " to Claude."
-    case .unknown: unknown + " " + gone
+    case .unknown: request.change == nil ? unknown + " " + gone : ChatChangeWords.unknown
+    case .changed: ChatChangeWords.dropped
     case .notSent: "Not sent. " + gone
     case .other: other + ". " + gone
     case .sending: sending
@@ -112,6 +140,7 @@ extension ChatAnswerState.Says {
     case .other: ChatAnswerWords.other
     case .notSent(let reason): reason
     case .unknown: ChatAnswerWords.unknown
+    case .changed: ChatChangeWords.dropped
     }
   }
 
@@ -123,7 +152,7 @@ extension ChatAnswerState.Says {
   init(_ result: Result<KageSSHOutput, any Error>, tries: Int) {
     let first = Self(result)
     switch first {
-    case .notSent(ChatAnswerWords.refused), .sent, .other, .unknown, .sending: self = first
+    case .notSent(ChatAnswerWords.refused), .sent, .other, .changed, .unknown, .sending: self = first
     case .notSent: self = tries > 1 ? .unknown : first
     }
   }
@@ -137,7 +166,8 @@ extension ChatAnswerState.Says {
         case .other: .other
         case .closed: .notSent(ChatAnswerWords.closed)
         case .refused: .notSent(ChatAnswerWords.refused)
-        case .changed, nil: .unknown
+        case .changed: .changed
+        case nil: .unknown
         }
     case .success(let output):
       let reason = String(bytes: output.errors, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
