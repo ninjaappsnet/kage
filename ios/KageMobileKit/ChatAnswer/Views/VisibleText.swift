@@ -4,24 +4,15 @@ import UIKit
 /// The fonts Claude's words stand in on a card.
 struct CardFont: Equatable, Sendable {
   let font: Font
-  let style: UIFont.TextStyle
   var isMonospaced = false
-  var isSemibold = false
 
-  static let command = Self(font: .callout.monospaced(), style: .callout, isMonospaced: true)
-  static let folder = Self(font: .subheadline.monospaced(), style: .subheadline, isMonospaced: true)
-  static let words = Self(font: .subheadline, style: .subheadline)
-  static let question = Self(font: .headline, style: .headline)
-  static let heading = Self(font: .caption.weight(.semibold), style: .caption1, isSemibold: true)
-  static let option = Self(font: .body, style: .body)
-  static let code = Self(font: .caption.monospaced(), style: .caption1, isMonospaced: true)
-
-  func measuring(at size: DynamicTypeSize) -> UIFont {
-    let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(size))
-    let plain = UIFontDescriptor.preferredFontDescriptor(withTextStyle: style, compatibleWith: traits)
-    if isSemibold { return .systemFont(ofSize: plain.pointSize, weight: .semibold) }
-    return UIFont(descriptor: isMonospaced ? plain.withDesign(.monospaced) ?? plain : plain, size: 0)
-  }
+  static let command = Self(font: .callout.monospaced(), isMonospaced: true)
+  static let folder = Self(font: .subheadline.monospaced(), isMonospaced: true)
+  static let words = Self(font: .subheadline)
+  static let question = Self(font: .headline)
+  static let heading = Self(font: .caption.weight(.semibold))
+  static let option = Self(font: .body)
+  static let code = Self(font: .caption.monospaced(), isMonospaced: true)
 }
 
 /// Claude's words as the card draws them, in rows one below the other. VoiceOver reads the same value.
@@ -70,21 +61,24 @@ struct VisibleText: View {
   }
 }
 
+/// Its text keeps the height it needs: a stack offers texts of equal flexibility equal shares, and one with a higher
+/// first row than the others would draw "…" in place of its last row.
 private struct RowOfWords: View {
   let row: DrawnWords.Row
   let font: CardFont
 
-  @Environment(\.dynamicTypeSize) private var size
+  @Environment(\.fontResolutionContext) private var fonts
 
   /// The code for text in no language: in any other SwiftUI breaks a long word with a hyphen the command doesn't have.
   private static let withoutHyphens = Locale.Language(languageCode: "zxx")
 
   var body: some View {
-    let room = InkRoom(row, font, size)
+    let room = InkRoom(row, font, fonts)
     Text(words)
       .font(font.font)
       .typesettingLanguage(Self.withoutHyphens, isEnabled: font.isMonospaced)
       .lineSpacing(room.above + room.below)
+      .fixedSize(horizontal: false, vertical: true)
       .padding(.top, room.above)
       .padding(.bottom, room.below)
   }
@@ -110,16 +104,16 @@ private struct InkRoom {
   /// What the measured outlines and the drawn pixels differ by at most.
   private static let margin: CGFloat = 1
 
-  init(_ row: DrawnWords.Row, _ font: CardFont, _ size: DynamicTypeSize) {
+  init(_ row: DrawnWords.Row, _ font: CardFont, _ fonts: Font.Context) {
     guard row.pieces.contains(where: { !$0.isHidden && !$0.text.utf8.allSatisfy { $0 < 0x80 } }) else { return }
-    let (own, code) = (font.measuring(at: size), CardFont.code.measuring(at: size))
+    let (own, code) = (font.font.resolve(in: fonts).ctFont, CardFont.code.font.resolve(in: fonts).ctFont)
     let words = NSMutableAttributedString()
     for piece in row.pieces {
       words.append(NSAttributedString(string: piece.text, attributes: [.font: piece.isHidden ? code : own]))
     }
     let ink = CTLineGetBoundsWithOptions(CTLineCreateWithAttributedString(words), .useGlyphPathBounds)
     guard !ink.isNull else { return }
-    above = max(0, (ink.maxY - own.ascender + Self.margin).rounded(.up))
-    below = max(0, (own.descender - ink.minY + Self.margin).rounded(.up))
+    above = max(0, (ink.maxY - CTFontGetAscent(own) + Self.margin).rounded(.up))
+    below = max(0, (-CTFontGetDescent(own) - ink.minY + Self.margin).rounded(.up))
   }
 }

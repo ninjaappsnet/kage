@@ -14,11 +14,12 @@ extension ChatAllowCardTests {
     String(repeating: "g" + String(repeating: marks, count: 3), count: 12)
   }
 
-  @Test(.timeLimit(.minutes(5)), arguments: [DynamicTypeSize.large, .accessibility5])
-  func everyMarkStaysInTheRowOfItsLetter(_ size: DynamicTypeSize) throws {
+  @Test(
+    .timeLimit(.minutes(5)), arguments: [DynamicTypeSize.large, .accessibility5], [LegibilityWeight.regular, .bold])
+  func everyMarkStaysInTheRowOfItsLetter(_ size: DynamicTypeSize, _ weight: LegibilityWeight) throws {
     #expect(Unicode.Scalar.marks.count > 2_000)
     let texts = Unicode.Scalar.marks.map { "A\($0)\($0)g\($0)\($0)" }
-    let out = try DrawnInk.leaving(texts, .command, size)
+    let out = try DrawnInk.leaving(texts, .command, size, weight)
     #expect(out.isEmpty, "\(out.count) of \(texts.count) reach another row, as \(out.prefix(12))")
   }
 
@@ -32,11 +33,12 @@ extension ChatAllowCardTests {
     #expect(out.isEmpty, "\(out.count) of \(letters.count) reach another row, as \(out.prefix(12))")
   }
 
-  @Test(.timeLimit(.minutes(1)), arguments: [DynamicTypeSize.large, .accessibility5])
-  func marksStayInTheirRowInEveryFontOfTheCards(_ size: DynamicTypeSize) throws {
+  @Test(
+    .timeLimit(.minutes(1)), arguments: [DynamicTypeSize.large, .accessibility5], [LegibilityWeight.regular, .bold])
+  func marksStayInTheirRowInEveryFontOfTheCards(_ size: DynamicTypeSize, _ weight: LegibilityWeight) throws {
     let texts = ["g" + Self.below, "A" + Self.above, "Ế\u{301}\u{301}", "กี้", "ष्ट्रीय", "ꦏꦸ"]
     let out = try [CardFont.command, .words, .folder, .question, .heading, .option].flatMap {
-      try DrawnInk.leaving(texts, $0, size)
+      try DrawnInk.leaving(texts, $0, size, weight)
     }
     #expect(out.isEmpty, "\(out.count) reach another row, as \(out.prefix(12))")
   }
