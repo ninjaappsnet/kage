@@ -199,7 +199,8 @@ nonisolated struct ClaudeFileChangeTests {
   }
 
   /// Every pair of short files of three kinds of lines, with and without a last line end.
-  /// Of a line that goes and one that comes, alike but for spaces, at least one is in a pair, wherever they stand.
+  /// Of two lines of one hunk that differ only in spaces, one that goes and one that comes, at least one is in a pair.
+  /// Lines of different hunks never are.
   @Test func noDifferenceOfSpacesIsLeftUnsaidInShortFiles() throws {
     let lines = ["x", "x ", " x", "}"]
     let one = lines.map { [$0] }
@@ -219,17 +220,20 @@ nonisolated struct ClaudeFileChangeTests {
         hunks = max(hunks, change.hunks.count)
         let named = change.blankDifferences
         let (gone, come) = (Set(named.map(\.goes)), Set(named.map(\.comes)))
-        let rows = change.hunks.joined()
-        let goes = Set(rows.compactMap { if case .goes(let number, _) = $0 { number } else { nil } })
-        let comes = Set(rows.compactMap { if case .comes(let number, _) = $0 { number } else { nil } })
+        var inOneHunk = 0
+        for rows in change.hunks {
+          let goes = Set(rows.compactMap { if case .goes(let number, _) = $0 { number } else { nil } })
+          let comes = Set(rows.compactMap { if case .comes(let number, _) = $0 { number } else { nil } })
+          inOneHunk += named.count { goes.contains($0.goes) && comes.contains($0.comes) }
+          let left = comes.subtracting(come).map { new[$0 - 1] }
+          if goes.subtracting(gone).contains(where: { line in left.contains { isAlike(old[line - 1], $0) } }) {
+            unsaid += 1
+          }
+        }
         let isRight =
-          gone.isSubset(of: goes) && come.isSubset(of: comes) && gone.count == named.count && come.count == named.count
+          inOneHunk == named.count && gone.count == named.count && come.count == named.count
           && named.allSatisfy { isAlike(old[$0.goes - 1], new[$0.comes - 1]) }
         if !isRight { wrong += 1 }
-        let left = comes.subtracting(come).map { new[$0 - 1] }
-        if goes.subtracting(gone).contains(where: { line in left.contains { isAlike(old[line - 1], $0) } }) {
-          unsaid += 1
-        }
       }
     }
     #expect(looked == 84 * 83 + 16 * 15)

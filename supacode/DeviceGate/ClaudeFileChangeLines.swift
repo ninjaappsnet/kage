@@ -114,13 +114,13 @@ nonisolated extension ClaudeFileChange {
     return hunks
   }
 
-  /// First the lines that face each other in a stretch, then those of one hunk, then those of the whole change.
+  /// First the lines that face each other in a stretch, then those a line that stays has kept apart in a hunk.
   private static func blankDifferences(
     _ stretches: [Stretch], _ hunks: [[Row]], _ before: [Line], _ after: [Line]
   ) -> [BlankDifference] {
     var differences = stretches.flatMap { blankDifferences($0, before, after) }
     var (gone, come) = (Set(differences.map(\.goes)), Set(differences.map(\.comes)))
-    for rows in hunks + [Array(hunks.joined())] {
+    for rows in hunks {
       for case .goes(let goes, let old) in rows where !gone.contains(goes) {
         let words = before[goes - 1].withoutBlanks
         let partner = rows.lazy.compactMap { row -> Int? in
