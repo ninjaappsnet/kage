@@ -25,6 +25,7 @@ private struct FilesButtonRow<Row: View>: View {
           .buttonStyle(.borderless)
           .accessibilityLabel("Files of \(worktree.name)")
           .help("Browse the files of \(worktree.name)")
+          .hangingIconLabelsAtAccessibilitySizes()
       }
     }
   }

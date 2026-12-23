@@ -136,7 +136,6 @@ private struct ProjectRows: View {
       WorktreeRow(worktree: worktree)
         .filesButton(worktree.files, onFiles: onFiles)
         .newTabMenu(worktree)
-        .hangingIconLabelsAtAccessibilitySizes()
         .worktreeNews(worktree)
       ForEach(worktree.tabs) { tab in
         TabRow(tab: tab)
@@ -166,6 +165,7 @@ private struct WorktreeRow: View {
         .accessibilityHidden(true)
     }
     .font(.subheadline)
+    .hangingIconLabelsAtAccessibilitySizes()
   }
 }
 
