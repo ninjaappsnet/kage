@@ -45,8 +45,8 @@ struct ClaudeCommandsSettingsSection: View {
     in and what Claude says about it. Allow Once lets Claude run that one command on this Mac, with everything you \
     may do here. Don't Allow refuses it. Both need Face ID on the device, and no lasting permission is ever given. \
     The prompt also stays in the terminal, and whichever answer comes first counts. This works only while Claude \
-    asks each time: in its other modes, such as plan or accept edits, the app shows what Claude wants and opens the \
-    terminal, as before. It also needs Claude started in terminals you open from now on. After you turn this off, no \
-    command can be allowed from a device any more; one you allowed before still runs.
+    asks each time: in its other modes, such as plan or accept edits, the app only says what Claude wants and offers \
+    the terminal, as before. It also needs Claude started in terminals you open from now on. After you turn this \
+    off, no command can be allowed from a device any more; one you allowed before still runs.
     """
 }
