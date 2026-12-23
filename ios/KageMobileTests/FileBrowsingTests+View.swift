@@ -135,7 +135,7 @@ extension FileBrowsingTests {
   }
 
   /// The frames of the texts in each row of the folder list, once they have stopped moving.
-  private static func laidOutRows(of app: AppWithMac, count: Int) async throws -> [[CGRect]] {
+  static func laidOutRows(of app: AppWithMac, count: Int) async throws -> [[CGRect]] {
     var rows: [[CGRect]] = []
     var unchangedFrames = 0
     let isSettled = await app.window.becomes {
@@ -150,7 +150,7 @@ extension FileBrowsingTests {
     return rows
   }
 
-  private static func textFrames(in layer: CALayer) -> [CGRect] {
+  static func textFrames(in layer: CALayer) -> [CGRect] {
     let isText = String(describing: type(of: layer)) == "CGDrawingLayer"
     return (isText ? [layer.convert(layer.bounds, to: nil)] : []) + (layer.sublayers ?? []).flatMap(textFrames)
   }

@@ -55,18 +55,45 @@ private struct MacSection: View {
         ForEach(projects) { ProjectRows(project: $0, onFiles: onFiles) }
       }
     } header: {
+      MacHeader(mac: mac, onForget: onForget, onNotifications: onNotifications)
+    }
+  }
+}
+
+private struct MacHeader: View {
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+  let mac: MacContent
+  let onForget: () -> Void
+  let onNotifications: () -> Void
+
+  var body: some View {
+    if dynamicTypeSize.isAccessibilitySize {
+      VStack(alignment: .leading) {
+        HStack {
+          Image(systemName: "desktopcomputer")
+            .accessibilityHidden(true)
+          Spacer()
+          options
+        }
+        Text(mac.name)
+      }
+    } else {
       HStack {
         Label(mac.name, systemImage: "desktopcomputer")
         Spacer()
-        Menu("Options for \(mac.name)", systemImage: "ellipsis.circle") {
-          Button("Notifications…", systemImage: "bell", action: onNotifications)
-          Button("Forget This Mac", systemImage: "trash", role: .destructive, action: onForget)
-            .disabled(mac.isForgetting)
-        }
-        .labelStyle(.iconOnly)
-        .help("Notifications from \(mac.name), or forget it")
+        options
       }
     }
+  }
+
+  private var options: some View {
+    Menu("Options for \(mac.name)", systemImage: "ellipsis.circle") {
+      Button("Notifications…", systemImage: "bell", action: onNotifications)
+      Button("Forget This Mac", systemImage: "trash", role: .destructive, action: onForget)
+        .disabled(mac.isForgetting)
+    }
+    .labelStyle(.iconOnly)
+    .help("Notifications from \(mac.name), or forget it")
   }
 }
 
@@ -138,6 +165,7 @@ private struct WorktreeRow: View {
         .accessibilityHidden(true)
     }
     .font(.subheadline)
+    .hangingIconLabelsAtAccessibilitySizes()
   }
 }
 
