@@ -42,3 +42,5 @@ ios/KageMobileKit/ChatAnswer/Views/ChatAnswerSlot.swift	^struct ChatAnswerSlot: 
 ios/KageMobileKit/ChatAnswer/Views/ChatAnswerSlot.swift	^private struct ChatAnswerCard: View	^}$
 ios/KageMobileKit/ChatAnswer/Views/ChatChangeCard.swift	^struct ClaudeChangeView	^}$
 ios/KageMobileKit/ChatAnswer/ChatChangeWords.swift	^struct DrawnChange	^}$
+ios/KageMobileKit/ChatAnswer/ChatAnswerWords.swift	^  static func status\(	^  }$
+ios/KageMobileKit/ChatAnswer/ChatAnswerWords.swift	^  static func ending\(	^  }$
