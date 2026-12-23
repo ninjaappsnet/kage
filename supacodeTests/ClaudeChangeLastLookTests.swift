@@ -288,6 +288,9 @@ struct ClaudeChangeLastLookTests {
       #expect(!find.contains(word), "\(word)")
     }
     Self.expectOneStep(find)
+    let access = try Self.source("supacode/Features/DeviceAccess/ClaudeChangeAccess.swift")
+    #expect(access.contains("Self(change: look.change, isAsShown: look.isAsShown)"), "handed on as it is")
+    #expect(access.components(separatedBy: "isAsShown").count == 4, "declared, and handed on once")
   }
 
   /// The model's guard "inOneStep": an await between the look and the hand-over gives the file time to change.
