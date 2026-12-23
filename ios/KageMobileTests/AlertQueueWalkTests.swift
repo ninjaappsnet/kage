@@ -112,6 +112,8 @@ final class ExploredAlerts: WalkedPhone {
     case unread
     case namedFile
     case projectFiles
+    case notificationSettings
+    case addingMac
   }
 
   private let phone: TypingPhone
@@ -250,6 +252,10 @@ final class ExploredAlerts: WalkedPhone {
       let worktree = FilesFeature.Worktree(mac: phone.studio.id, name: "main", path: "/app")
       await phone.send(.projects(.filesTapped(worktree)))
     case .projectFiles: await phone.send(.projects(.files(.dismiss)))
+    case .notificationSettings:
+      await phone.send(.projects(.push(.settingsShown(isShown ? phone.studio.id : nil))))
+    case .addingMac where isShown: await phone.send(.projects(.addMacTapped))
+    case .addingMac: await phone.send(.addingMacChanged(false))
     }
   }
 

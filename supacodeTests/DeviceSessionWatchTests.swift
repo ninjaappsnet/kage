@@ -677,7 +677,7 @@ nonisolated struct DeviceSessionWatchTests {
     #expect(most > 1 << 20 && most <= 21 << 20)
   }
 
-  @Test(arguments: DeviceWatchExplorer.scripts.indices)
+  @Test(.offTheMainThread, .serialized, arguments: DeviceWatchExplorer.scripts.indices)
   func howeverOutputResizesAndAnswersInterleaveTheRulesHold(_ index: Int) {
     var explorer = DeviceWatchExplorer(script: DeviceWatchExplorer.scripts[index])
     explorer.explore()

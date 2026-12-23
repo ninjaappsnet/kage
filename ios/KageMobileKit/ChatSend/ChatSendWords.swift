@@ -69,9 +69,9 @@ extension DeviceSayObstacle {
   var notice: ChatSendState.Notice {
     switch self {
     case .waiting:
-      notice("Not sent: Claude is waiting for an answer. Give it in the terminal first.", offersTerminal: true)
-    case .notRunning: notice("Not sent: Claude isn't running in this tab's terminal.", offersTerminal: true)
-    case .notReady: notice("Not sent: Claude isn't ready yet. The terminal shows why.", offersTerminal: true)
+      notice("Not sent: Claude is waiting for an answer. Give it in the terminal first.", isOfAClaudeNotReady: true)
+    case .notRunning: notice("Not sent: Claude isn't running in this tab's terminal.", isOfAClaudeNotReady: true)
+    case .notReady: notice("Not sent: Claude isn't ready yet. The terminal shows why.", isOfAClaudeNotReady: true)
     case .otherConversation: notice("Not sent: Claude is in another conversation now. Send it again to say it there.")
     case .toolsKeepComing:
       notice("Not sent: Claude started one tool after another. Try again in a moment.", offersTerminal: true)
@@ -106,8 +106,11 @@ extension DeviceSayObstacle {
       offersTerminal: true)
   }
 
-  private func notice(_ text: String, offersTerminal: Bool = false) -> ChatSendState.Notice {
-    ChatSendState.Notice(text: text, offersTerminal: offersTerminal)
+  private func notice(
+    _ text: String, offersTerminal: Bool = false, isOfAClaudeNotReady: Bool = false
+  ) -> ChatSendState.Notice {
+    ChatSendState.Notice(
+      text: text, offersTerminal: offersTerminal || isOfAClaudeNotReady, isOfAClaudeNotReady: isOfAClaudeNotReady)
   }
 
   fileprivate var stopped: String {

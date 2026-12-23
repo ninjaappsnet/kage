@@ -21,6 +21,7 @@ nonisolated enum DeviceGateRefusal: String, Error, Equatable, Sendable {
   case connectionNotRecorded
   case kageUnreadable
   case imageTooLarge
+  case imageStoppedArriving
   case sessionTooOld
   case unknownFolder
   case failed
@@ -40,6 +41,7 @@ nonisolated enum DeviceGateRefusal: String, Error, Equatable, Sendable {
     case .connectionNotRecorded: "This Mac couldn't record the connection, so it was refused."
     case .kageUnreadable: "Kage on this Mac couldn't answer the request."
     case .imageTooLarge: "The image is over 25 MB."
+    case .imageStoppedArriving: "The rest of the image didn't arrive."
     case .sessionTooOld:
       "This session was started by an older Kage, so its size can't be changed from here. "
         + "Close and open the tab again on the Mac."

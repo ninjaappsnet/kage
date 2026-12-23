@@ -36,7 +36,10 @@ struct AppView<Screen: View>: View {
     case .projects:
       projects
         .sheet(isPresented: $store.isAddingMac.sending(\.addingMacChanged)) {
-          if let pairing = store.scope(state: \.pairing, action: \.pairing) { PairingView(store: pairing) }
+          if let pairing = store.scope(state: \.pairing, action: \.pairing) {
+            PairingView(store: pairing)
+              .alert($store.scope(state: \.projects.alertOverNews, action: \.projects.alert))
+          }
         }
     }
   }

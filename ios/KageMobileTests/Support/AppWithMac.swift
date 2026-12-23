@@ -25,7 +25,10 @@ final class AppWithMac {
   let store: StoreOf<AppFeature>
   private let scene: Scene
 
-  init(phase: ScenePhase = .active, biometrics: ScriptedBiometrics = ScriptedBiometrics(isGranting: true)) throws {
+  init(
+    phase: ScenePhase = .active, biometrics: ScriptedBiometrics = ScriptedBiometrics(isGranting: true),
+    size: CGSize = CGSize(width: 402, height: 874)
+  ) throws {
     let list = PairedMacList(keychain: MemoryMacsKeychain().client, service: "test")
     paired = try list.add(.studio())
     let store = AppFeature.store(deviceName: "Contract iPhone") { [mac, typing, clock] in
@@ -46,7 +49,7 @@ final class AppWithMac {
     }
     let scene = Scene(phase)
     (self.store, self.scene) = (store, scene)
-    window = try ShownWindow(AppInScene(store: store, scene: scene))
+    window = try ShownWindow(AppInScene(store: store, scene: scene), size: size)
   }
 
   nonisolated deinit {}

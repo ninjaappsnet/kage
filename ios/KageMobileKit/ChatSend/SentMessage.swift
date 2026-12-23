@@ -44,6 +44,8 @@ struct ChatSendState: Equatable {
   struct Notice: Equatable, Sendable {
     var text: String
     var offersTerminal = false
+    /// The Mac refused a message because Claude isn't ready for one.
+    var isOfAClaudeNotReady = false
   }
 
   struct Taken: Equatable, Sendable {

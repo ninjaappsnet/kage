@@ -55,6 +55,7 @@ private final class StartingPhone: WalkedPhone {
     case macAccepts
     case drops
     case claudeIsIdle
+    case claudeTells(DeviceClaudeStart.Reason)
     case typed(DeviceSayOutcome.Name)
     case closedAtTheMac(Int)
     case listIsAskedFor
@@ -124,6 +125,9 @@ private final class StartingPhone: WalkedPhone {
     }
     if let open = openOrdinal, isChatOpen, !hasChatOpened, world.tabs[open].isOpen, !world.tabs[open].isUsed {
       events.append(.claudeIsIdle)
+      if start.start?.told != nil {
+        events += [.shellBusy, .asks].filter { $0 != start.chatState?.start?.because }.map(Event.claudeTells)
+      }
     }
     events += listEvents
     if world.troubles < bounds.troubles { events += troubles }
@@ -164,7 +168,8 @@ private final class StartingPhone: WalkedPhone {
       world.isDisturbed = false
       if let tab = start.state.openTab { await phone.send(.projects(.chatSend(.sendTapped(tab)))) }
     case .macAccepts: await start.acceptTyping()
-    case .kageOpens, .kageOpensLate, .kageAnswers, .kageRefuses, .typed, .claudeIsIdle: await answer(event)
+    case .kageOpens, .kageOpensLate, .kageAnswers, .kageRefuses, .typed, .claudeIsIdle, .claudeTells:
+      await answer(event)
     case .listIsAskedFor, .listArrives: await lists(event)
     default: await trouble(event)
     }
@@ -193,6 +198,7 @@ private final class StartingPhone: WalkedPhone {
         world.tabs[open].isIdle = true
         await start.isReady("talk \(open)")
       }
+    case .claudeTells(let reason): await start.frame(.starting(DeviceClaudeStart(because: reason)))
     default: break
     }
   }
@@ -315,7 +321,8 @@ private final class StartingPhone: WalkedPhone {
       "box \(start.isBoxOpen) \(start.content?.text ?? "")", "open \(openOrdinal ?? -1)",
       "draft \(tab.flatMap { state.drafts[$0] } ?? "")",
       "notice \(tab.flatMap { state.chatSend.notices[$0]?.text } ?? "")",
-      "sent \(state.chatSend.messages.map { "\($0.phase)" })", "chat \(isChatOpen) \(hasChatOpened)",
+      "sent \(state.chatSend.messages.map { "\($0.phase)" })",
+      "chat \(isChatOpen) \(hasChatOpened) \(start.chatState?.start?.because?.rawValue ?? "")",
       "listed \(state.macs[id: phone.studio.id]?.snapshot?.repositories.last?.worktrees.last?.tabs.count ?? 0)",
       "started \(ids.map { state.macs[id: phone.studio.id]?.startedChats[$0]?.wasListed as Any })",
       "drafts \(state.drafts.count)", "look \(state.chatStart.look?.isCovered == false)",
@@ -350,6 +357,17 @@ private final class StartingPhone: WalkedPhone {
       let notice = start.notice, notice.contains("once Claude is ready") || notice.contains("isn't ready")
     {
       return "Claude is ready and the box says: \(notice)"
+    }
+    if start.isOnScreen, start.above?.tellsOfStart == true, let begun = start.start, let notice = start.notice,
+      state.chatSend.notices[start.tab] == begun.told
+        || start.hasWordOfTheMac && notice == DeviceSayObstacle.waiting.notice.text
+    {
+      let reason = start.above?.startReason
+      if notice != ChatStartRefusedTests.said(reason) {
+        return "the chat says \(reason ?? "nothing") and the box \(notice)"
+      }
+      if !start.hasWordOfTheMac, reason != nil { return "the Mac has said nothing and the box says: \(notice)" }
+      if start.waysToTheTerminal != 1 { return "\(start.waysToTheTerminal) ways to the terminal" }
     }
     if event == .newConversation {
       let isEmptyTabKnown = start.state.openTab.map { state.chatStart.start(of: $0) != nil } ?? false

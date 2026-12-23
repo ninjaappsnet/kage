@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The notification switch of one Mac and what it means.
 struct PushSettingsView: View {
-  let store: StoreOf<ProjectsFeature>
+  @Bindable var store: StoreOf<ProjectsFeature>
   let mac: PairedMac.ID
   @Environment(\.dismiss) private var dismiss
 
@@ -41,6 +41,7 @@ struct PushSettingsView: View {
           .help("Close the notification settings")
       }
     }
+    .alert($store.scope(state: \.alertOverNews, action: \.alert))
   }
 }
 

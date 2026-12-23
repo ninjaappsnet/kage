@@ -35,8 +35,11 @@ final class ChatStartUITests: XCTestCase {
     picture("6-asks")
     ask("claude-is-ready")
     XCTAssertTrue(text("Claude is starting…").waitForNonExistence(timeout: 30), "the chat never opened")
-    XCTAssertTrue(text(message).waitForExistence(timeout: 30), "the message isn't in the chat")
+    XCTAssertTrue(
+      app.staticTexts[message].firstMatch.waitForExistence(timeout: 30), "the message has no row in the chat")
     XCTAssertTrue(app.staticTexts["Sending…"].waitForNonExistence(timeout: 30), "the message never arrived")
+    XCTAssertTrue(app.staticTexts[message].firstMatch.exists, "the message's row is gone")
+    XCTAssertFalse((box.value as? String ?? "").contains(message), "the message is still in the box")
     picture("7-first-message")
   }
 
@@ -64,6 +67,64 @@ final class ChatStartUITests: XCTestCase {
     picture("b-ready-after-the-wait")
   }
 
+  /// Only with a bench that can keep the shell busy and lets the last Claude ask with a card.
+  func testTheReasonInTheBoxFollowsTheChat() throws {
+    try XCTSkipUnless(environment["KAGE_UI_BUSY_SHELL"] != nil, "this bench can't keep the shell busy")
+    ask("shell-is-busy")
+    tapInList(newTab)
+    tap(app.buttons["New Conversation"])
+    XCTAssertTrue(box.waitForExistence(timeout: 10), "there is nowhere to write")
+    write(message)
+    tap(app.buttons["Send"])
+    XCTAssertTrue(text("Nothing was sent. The shell in this tab is still busy").waitForExistence(timeout: 100))
+    showsOneWayToTheTerminal(gone: "asks something first")
+    picture("c-shell-is-busy")
+    ask("shell-goes-on")
+    ask("claude-asks")
+    XCTAssertTrue(text("Nothing was sent. Claude asks something first").waitForExistence(timeout: 30), "an old reason")
+    showsOneWayToTheTerminal(gone: "still busy")
+    picture("d-then-it-asks")
+    ask("claude-asks-in-a-card")
+    XCTAssertTrue(app.buttons["Send to Claude"].waitForExistence(timeout: 30), "there is no card")
+    XCTAssertTrue(text("Nothing was sent. Tap Send once Claude is ready.").waitForExistence(timeout: 10))
+    XCTAssertTrue(app.buttons["Open Terminal"].waitForNonExistence(timeout: 10), "the card isn't the only way")
+    XCTAssertFalse(text("asks something first").exists, "it still gives a reason")
+    XCTAssertEqual(box.value as? String, message)
+    XCTAssertFalse(app.keyboards.firstMatch.exists, "the keyboard is in the way")
+    sleep(1)
+    picture("e-asks-in-a-card")
+    scrollCard(to: text("Which colour should the page have?"))
+    picture("h-the-question-of-the-card")
+    scrollCard(to: app.buttons["Send to Claude"])
+    picture("i-the-end-of-the-card")
+    ask("claude-is-ready")
+    XCTAssertTrue(text("Nothing was sent. Tap Send to send it.").waitForExistence(timeout: 30), "it says nothing new")
+    XCTAssertFalse(app.buttons["Open Terminal"].exists, "it still sends the person to the terminal")
+    XCTAssertEqual(box.value as? String, message)
+    picture("f-ready")
+  }
+
+  func testALongReasonLeavesTheBoxInSightOverTheKeyboard() throws {
+    try XCTSkipUnless(environment["KAGE_UI_BUSY_SHELL"] != nil, "this bench can't ask at length")
+    tapInList(newTab)
+    tap(app.buttons["New Conversation"])
+    XCTAssertTrue(box.waitForExistence(timeout: 10), "there is nowhere to write")
+    write(message)
+    tap(app.buttons["Send"])
+    XCTAssertTrue(app.navigationBars["claude"].waitForExistence(timeout: 40), "the Mac never lists the new tab")
+    ask("claude-asks")
+    XCTAssertTrue(text("Nothing was sent. Claude asks something first").waitForExistence(timeout: 90), "it waits on")
+    ask("claude-asks-at-length")
+    XCTAssertTrue(text("before it reads, edits or runs").waitForExistence(timeout: 30), "an old reason")
+    tap(box)
+    XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "there is no keyboard")
+    sleep(1)
+    picture("g-keyboard-is-up")
+    XCTAssertTrue(box.isHittable, "the text can't be reached")
+    XCTAssertTrue(app.buttons["Send"].isHittable, "Send can't be reached")
+    XCTAssertTrue(app.buttons["Open Terminal"].firstMatch.isHittable, "the terminal can't be reached")
+  }
+
   func testATabOpenedByHandWhoseClaudeAsksFirstSaysWhyWithoutAPlaceToWrite() throws {
     tapInList(asksFirst)
     XCTAssertTrue(text("Claude asks something first").waitForExistence(timeout: 60), "the question isn't told")
@@ -85,6 +146,26 @@ final class ChatStartUITests: XCTestCase {
   private func text(_ part: String) -> XCUIElement {
     let says = NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", part, part)
     return app.descendants(matching: .any).matching(says).firstMatch
+  }
+
+  private func showsOneWayToTheTerminal(gone reason: String) {
+    XCTAssertTrue(text(reason).waitForNonExistence(timeout: 10), "it still says: \(reason)")
+    XCTAssertEqual(app.buttons.matching(identifier: "Open Terminal").count, 1)
+    XCTAssertEqual(box.value as? String, message)
+  }
+
+  private func scrollCard(to part: XCUIElement) {
+    let card = app.scrollViews.containing(.button, identifier: "Send to Claude").firstMatch
+    let isWhole = {
+      part.exists && part.isHittable && part.frame.minY >= card.frame.minY - 1
+        && part.frame.minY + min(part.frame.height, card.frame.height) <= card.frame.maxY + 1
+    }
+    for _ in 0..<24 where !isWhole() {
+      let low = card.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+      let high = card.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
+      low.press(forDuration: 0.05, thenDragTo: high, withVelocity: .default, thenHoldForDuration: 0.1)
+    }
+    XCTAssertTrue(isWhole(), "\(part.frame) is cut by the card's edge, \(card.frame)")
   }
 
   private func write(_ text: String) {
