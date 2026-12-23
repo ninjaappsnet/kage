@@ -147,7 +147,6 @@ struct ChatAllowCardTests {
       text: (1...150).map { "echo other \($0)" }.joined(separator: "\n"), folder: "/Users/someone/project")
     card.app.mac.list(ClaudeRequestList(requests: [Samples.request(2, next)]))
     try #require(await card.reader.finds("Done") != nil, "\(card.reader.labels.suffix(10))")
-    try card.scrollToTheEnd()
     try await card.chat.tap("Done")
     try #require(await card.reader.finds("1, echo other 1") != nil)
     await card.passes()

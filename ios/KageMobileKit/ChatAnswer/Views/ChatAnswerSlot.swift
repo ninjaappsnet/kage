@@ -18,16 +18,19 @@ struct ChatAnswerSlot: View {
       let mayAnswer = answers.mayAnswer(card)
       let mayDeny = answers.mayDecide(card.refusal, on: card)
       let mayAllow = answers.mayDecide(.allow, on: card)
-      ScrollViewReader { scroll in
-        ScrollView {
-          ChatAnswerCard(
-            card: card, tap: tap, mayChoose: mayChoose, mayAnswer: mayAnswer, mayDeny: mayDeny, mayAllow: mayAllow,
-            send: { projects.send(.chatAnswer($0)) },
-            onTypedLine: { scroll.scrollTo(TypedLine(question: $0)) })
+      VStack(spacing: 0) {
+        ScrollViewReader { scroll in
+          ScrollView {
+            ChatAnswerCard(
+              card: card, tap: tap, mayChoose: mayChoose, mayAnswer: mayAnswer, mayDeny: mayDeny, mayAllow: mayAllow,
+              send: { projects.send(.chatAnswer($0)) },
+              onTypedLine: { scroll.scrollTo(TypedLine(question: $0)) })
+          }
+          .id(card.request.id)
         }
-        .id(card.request.id)
+        .scrollBounceBehavior(.basedOnSize)
+        if !card.isLive { ClosedCardFoot { projects.send(.chatAnswer(.putAwayTapped)) } }
       }
-      .scrollBounceBehavior(.basedOnSize)
       .background(.bar)
       .overlay(alignment: .top) { Divider() }
       .background {
@@ -39,6 +42,40 @@ struct ChatAnswerSlot: View {
         .background(.bar)
         .overlay(alignment: .top) { Divider() }
     }
+  }
+}
+
+/// Below what scrolls, so a card taller than its room is put away from wherever it was read.
+private struct ClosedCardFoot: View {
+  let onDone: () -> Void
+
+  var body: some View {
+    ViewThatFits(in: .horizontal) {
+      HStack(spacing: 12) {
+        gone.lineLimit(1)
+        Spacer(minLength: 0)
+        done
+      }
+      VStack(alignment: .leading, spacing: 8) {
+        gone
+        done.frame(maxWidth: .infinity, alignment: .trailing)
+      }
+    }
+    .fixedSize(horizontal: false, vertical: true)
+    .chatWidth()
+    .padding(.vertical, 12)
+    .overlay(alignment: .top) { Divider() }
+  }
+
+  private var gone: some View {
+    Text(ChatAnswerWords.gone)
+      .font(.subheadline)
+  }
+
+  private var done: some View {
+    Button("Done", action: onDone)
+      .buttonStyle(.bordered)
+      .help("Put this card away")
   }
 }
 
@@ -71,7 +108,7 @@ private struct ChatAnswerCard: View {
       if let tap { status(tap.says) }
       if card.picks.contains(where: { !$0.labels.isEmpty || $0.own != nil }) { told }
       if let decision = tap?.answer.decision, !mayChoose { decided(decision) }
-      footer
+      if card.isLive { buttons }
     }
     .chatWidth()
     .padding(.vertical, 12)
@@ -112,17 +149,8 @@ private struct ChatAnswerCard: View {
     (choice.labels + [choice.own].compactMap(\.self)).joined(separator: ", ")
   }
 
-  @ViewBuilder private var footer: some View {
-    if !card.isLive {
-      HStack {
-        Text(ChatAnswerWords.gone)
-          .font(.subheadline)
-        Spacer(minLength: 0)
-        Button("Done") { send(.putAwayTapped) }
-          .buttonStyle(.bordered)
-          .help("Put this card away")
-      }
-    } else if let mayGoAgain {
+  @ViewBuilder private var buttons: some View {
+    if let mayGoAgain {
       Button("Send Again") { send(.sendAgainTapped(mayGoAgain.id)) }
         .buttonStyle(.bordered)
         .help("Send the same answer again")

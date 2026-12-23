@@ -77,10 +77,16 @@ struct ChatAnswerSight: UIViewRepresentable {
 
     private func look() {
       guard let id, let view else { return }
-      let isSeen = view.window != nil && !Presentations.cover(view) && (part == .card || Self.isWhollyInSight(view))
+      let isSeen = !Presentations.cover(view) && (part == .card ? Self.hasRoom(view) : Self.isWhollyInSight(view))
       guard isSeen != self.isSeen else { return }
       self.isSeen = isSeen
       send(isSeen ? part.shown(id, by: name) : part.hidden(id, by: name))
+    }
+
+    /// A keyboard in large text can press the card to a strip too low for a button.
+    private static func hasRoom(_ view: UIView) -> Bool {
+      guard let window = view.window else { return false }
+      return view.convert(view.bounds, to: window).intersection(window.bounds).height >= 44
     }
 
     private static func isWhollyInSight(_ view: UIView) -> Bool {

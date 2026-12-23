@@ -50,6 +50,8 @@ extension ShownCard {
     scroll.setContentOffset(CGPoint(x: 0, y: target), animated: false)
   }
 
+  func offset() throws -> CGFloat { try #require(scroll()).contentOffset.y }
+
   /// What scrolls inside the card, a field for words aside.
   func innerScrollViews() throws -> [UIScrollView] {
     let scroll = try #require(scroll())
@@ -193,6 +195,56 @@ extension ChatAnswerCardTests {
       last = now
       return frames >= 20 && (try? card.seen()).map { now.minY >= $0.minY && now.maxY <= $0.maxY + 1 } == true
     }
+  }
+
+  @Test(
+    .timeLimit(.minutes(2)),
+    arguments: [UIContentSizeCategory.large, .accessibilityLarge, .accessibilityExtraExtraExtraLarge], [true, false])
+  func aClosedCardSaysSoAndIsPutAwayWithoutScrolling(_ text: UIContentSizeCategory, _ isCommand: Bool) async throws {
+    let card = try await ShownCard()
+    try card.fillsTheScreen()
+    card.use(text)
+    let first =
+      isCommand
+      ? AllowSamples.request(1, AllowSamples.long)
+      : ClaudeRequest(id: AnswerSamples.request(1).id, questions: Self.long)
+    let next = ClaudeRequest(id: AnswerSamples.request(2).id, questions: Self.long.reversed())
+    try await card.list([first])
+    try #require(await card.reader.finds(isCommand ? "Allow Once" : "Your own words") != nil, "\(card.reader.labels)")
+    try card.scroll(by: 40)
+    await card.passes()
+    let place = try card.offset()
+    card.app.mac.list(ClaudeRequestList(requests: [next]))
+    try #require(await card.reader.finds("Done") != nil, "\(card.reader.labels.suffix(10))")
+    await card.passes()
+    #expect(try card.offset() == place, "the app scrolled the card")
+    let (bar, box) = try (card.barBottom(), card.boxTop())
+    for label in ["Claude no longer asks this.", "Done"] {
+      let frame = try #require(card.frame(label))
+      #expect(frame.minY >= bar && frame.maxY <= box, "\(label) is at \(frame), between \(bar) and \(box)")
+    }
+    try await card.chat.tap("Done")
+    try #require(await card.reader.finds("Fruit") != nil, "\(card.reader.labels)")
+    await card.passes()
+    let (seen, header) = try (card.seen(), #require(card.frame("Fruit")))
+    #expect(
+      header.minY >= seen.minY && header.maxY <= seen.maxY, "the next card's first row is at \(header) in \(seen)")
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func aCardWithoutRoomIsNotSeen() async throws {
+    let card = try await ShownCard()
+    try card.fillsTheScreen()
+    try await card.list([AnswerSamples.request(1, AnswerSamples.colour)])
+    try #require(await card.app.window.becomes { card.app.state.projects.chatAnswer.card?.view != nil })
+    let window = card.app.window.window
+    let whole = window.frame
+    window.frame.size.height = try whole.height - (card.boxTop() - card.barBottom())
+    #expect(
+      await card.app.window.becomes { card.app.state.projects.chatAnswer.card?.view == nil },
+      "a card pressed to nothing counts as seen: \(card.places)")
+    window.frame = whole
+    #expect(await card.app.window.becomes { card.app.state.projects.chatAnswer.card?.view != nil })
   }
 
   @Test(.timeLimit(.minutes(1)))
