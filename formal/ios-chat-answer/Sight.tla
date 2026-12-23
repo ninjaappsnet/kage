@@ -3,13 +3,15 @@
    card stays: the old view can say that it is gone only a moment later, when the new one may have
    been heard already.
      view     the number of the view that draws the card
-     isBare   nothing lies over it
+     isBare   nothing lies over it, and it has room: a card pressed to nothing by a keyboard isn't seen
      told     what this view said last: nothing of the card is seen, the card, or its button too
      late     views that are gone and whose word of it is on its way
      app      by: the view the app takes the card to be seen in, or Nowhere. isSettled: for 0.7 s.
               hasButton: its button too. isButtonSettled: the button itself for 0.7 s
    A card taller than its room is scrolled as a whole. A part is what the room shows at a time:
      card     the number of the card, one takes the place of the other
+     isOpen   its request still waits. A closed card has no button; its last words and Done stand below what scrolls,
+              so the person puts it away from wherever they had scrolled to
      at       the part in sight
      read     the parts of this card that were in sight with nothing over them
      finger   on its way since before the button was in sight
@@ -19,9 +21,9 @@ EXTENDS Integers
 
 CONSTANTS MaxViews, MaxCards, Parts, Guards
 
-VARIABLES view, isBare, told, late, app, card, at, read, finger, tapped
+VARIABLES view, isBare, told, late, app, card, isOpen, at, read, finger, tapped
 
-scroll == <<card, at, read, finger, tapped>>
+scroll == <<card, isOpen, at, read, finger, tapped>>
 vars == <<view, isBare, told, late, app, scroll>>
 
 Has(g) == g \in Guards
@@ -30,9 +32,9 @@ Unseen == [by |-> Nowhere, isSettled |-> FALSE, hasButton |-> FALSE, isButtonSet
 
 Init ==
   /\ view = 1 /\ isBare = TRUE /\ told = "nothing" /\ late = {} /\ app = Unseen
-  /\ card = 1 /\ at = 1 /\ read = {1} /\ finger = FALSE /\ tapped = "none"
+  /\ card = 1 /\ isOpen = TRUE /\ at = 1 /\ read = {1} /\ finger = FALSE /\ tapped = "none"
 
-HasButton == at = Parts \/ ~Has("belowTheLastLine")
+HasButton == isOpen /\ (at = Parts \/ ~Has("belowTheLastLine"))
 InSight == IF ~isBare THEN "nothing" ELSE IF HasButton THEN "button" ELSE "card"
 
 Seen(v, sight) ==
@@ -55,7 +57,7 @@ IsBuiltAnew ==
   /\ view < MaxViews /\ view' = view + 1 /\ told' = "nothing"
   /\ late' = IF told # "nothing" THEN late \cup {view} ELSE late
   /\ at' = 1 /\ read' = IF isBare THEN read \cup {1} ELSE read
-  /\ UNCHANGED <<isBare, app, card, finger, tapped>>
+  /\ UNCHANGED <<isBare, app, card, isOpen, finger, tapped>>
 
 OldViewIsHeard(v) ==
   /\ v \in late /\ late' = late \ {v} /\ app' = Gone(v)
@@ -63,7 +65,7 @@ OldViewIsHeard(v) ==
 
 SomethingCoversOrUncovers ==
   /\ isBare' = ~isBare /\ read' = IF isBare' THEN read \cup {at} ELSE read
-  /\ UNCHANGED <<view, told, late, app, card, at, finger, tapped>>
+  /\ UNCHANGED <<view, told, late, app, card, isOpen, at, finger, tapped>>
 
 Settles ==
   /\ app.by # Nowhere /\ ~app.isSettled /\ app' = [app EXCEPT !.isSettled = TRUE]
@@ -73,20 +75,26 @@ Settles ==
 ButtonSettles ==
   /\ app.hasButton /\ ~app.isButtonSettled /\ app' = [app EXCEPT !.isButtonSettled = TRUE]
   /\ finger' = FALSE
-  /\ UNCHANGED <<view, isBare, told, late, card, at, read, tapped>>
+  /\ UNCHANGED <<view, isBare, told, late, card, isOpen, at, read, tapped>>
 
 \* A finger moves the card in one pass of the run loop, and the look comes after it. It passes every part on its way.
 Scrolls ==
   /\ told = InSight /\ isBare /\ at' \in {at - 1, at + 1} \cap 1..Parts /\ read' = read \cup {at'}
-  /\ UNCHANGED <<view, isBare, told, late, app, card, finger, tapped>>
+  /\ UNCHANGED <<view, isBare, told, late, app, card, isOpen, finger, tapped>>
 
 FingerSetsOut ==
   /\ told = InSight /\ InSight # "button" /\ ~finger /\ finger' = TRUE
-  /\ UNCHANGED <<view, isBare, told, late, app, card, at, read, tapped>>
+  /\ UNCHANGED <<view, isBare, told, late, app, card, isOpen, at, read, tapped>>
 
-\* The next card in the same place: a scroll view that isn't the card's own stays where it was.
+\* Its request ends: at the Mac, by an answer, or with its hook.
+Closes ==
+  /\ isOpen /\ isOpen' = FALSE
+  /\ UNCHANGED <<view, isBare, told, late, app, card, at, read, finger, tapped>>
+
+\* The person puts the closed card away and the next one is in its place: a scroll view that isn't the card's own
+\* stays where it was.
 NextCardComes ==
-  /\ card < MaxCards /\ card' = card + 1 /\ tapped' = "none"
+  /\ ~isOpen /\ card < MaxCards /\ card' = card + 1 /\ isOpen' = TRUE /\ tapped' = "none"
   /\ at' = IF Has("startsAtTheTop") THEN 1 ELSE at
   /\ read' = IF isBare THEN {at'} ELSE {}
   /\ told' = "nothing" /\ app' = Unseen
@@ -99,11 +107,11 @@ FingerComesDown ==
                THEN IF finger THEN "stray" ELSE "meant"
                ELSE tapped
   /\ finger' = FALSE
-  /\ UNCHANGED <<view, isBare, told, late, app, card, at, read>>
+  /\ UNCHANGED <<view, isBare, told, late, app, card, isOpen, at, read>>
 
 Next ==
   \/ Looks \/ IsBuiltAnew \/ SomethingCoversOrUncovers \/ Settles \/ ButtonSettles
-  \/ Scrolls \/ FingerSetsOut \/ NextCardComes \/ FingerComesDown
+  \/ Scrolls \/ FingerSetsOut \/ Closes \/ NextCardComes \/ FingerComesDown
   \/ \E v \in late : OldViewIsHeard(v)
 
 Spec ==
@@ -124,5 +132,5 @@ NoStrayTap == tapped # "stray"
 \* A card that stays in sight takes a tap in the end, once its button stays in sight.
 SettlesInTheEnd ==
   /\ <>[]isBare => <>[]app.isSettled
-  /\ <>[](isBare /\ at = Parts) => <>[]app.isButtonSettled
+  /\ <>[](isBare /\ isOpen /\ at = Parts) => <>[]app.isButtonSettled
 ====
