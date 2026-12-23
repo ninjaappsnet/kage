@@ -136,7 +136,7 @@ nonisolated struct ClaudeFileChangeTests {
         "one place", "forty places", "a tab for spaces", "the last line end taken away", "dollar signs",
         "Markdown with spaces at a line end", "a new file", "an overwritten file, one line",
         "an overwritten file, most lines lost", "no last line end, changed there", "an empty file filled",
-        "a file emptied",
+        "a file emptied", "spaces beside alike lines",
       ]))
   }
 
@@ -199,38 +199,41 @@ nonisolated struct ClaudeFileChangeTests {
   }
 
   /// Every pair of short files of three kinds of lines, with and without a last line end.
-  /// Of two lines of one hunk that differ only in spaces, one that goes and one that comes, at least one is in a pair.
+  /// Of a line that goes and one that comes, alike but for spaces, at least one is in a pair, wherever they stand.
   @Test func noDifferenceOfSpacesIsLeftUnsaidInShortFiles() throws {
     let lines = ["x", "x ", " x", "}"]
     let one = lines.map { [$0] }
     let two = one.flatMap { first in lines.map { first + [$0] } }
-    let files = one + two + two.flatMap { first in lines.map { first + [$0] } }
+    let farApart = two.map { [$0[0]] + (1...8).map(String.init) + [$0[1]] }
+    let files = one + two + two.flatMap { first in lines.map { first + [$0] } } + farApart
     func isAlike(_ old: String, _ new: String) -> Bool {
       old != new && old.replacing(" ", with: "") == new.replacing(" ", with: "")
     }
-    var unsaid = 0
-    var wrong = 0
+    var (looked, hunks, unsaid, wrong) = (0, 0, 0, 0)
     for old in files {
-      for new in files where old != new && old.count == new.count {
+      for new in files where old != new && (old.count > 3) == (new.count > 3) {
         let change = try ClaudeFileChange(
           place: "/a", old: Array((old.joined(separator: "\n") + "\n").utf8),
           new: Array((new.joined(separator: "\n") + "\n").utf8), places: nil)
+        looked += 1
+        hunks = max(hunks, change.hunks.count)
         let named = change.blankDifferences
-        if named.contains(where: { !isAlike(old[$0.goes - 1], new[$0.comes - 1]) })
-          || Set(named.map(\.goes)).count != named.count || Set(named.map(\.comes)).count != named.count
-        {
-          wrong += 1
-        }
-        for hunk in change.hunks {
-          let goes = hunk.compactMap { if case .goes(let number, _) = $0 { number } else { nil } }
-          let comes = hunk.compactMap { if case .comes(let number, _) = $0 { number } else { nil } }
-          let left = (
-            goes.filter { !named.map(\.goes).contains($0) }, comes.filter { !named.map(\.comes).contains($0) }
-          )
-          if left.0.contains(where: { line in left.1.contains { isAlike(old[line - 1], new[$0 - 1]) } }) { unsaid += 1 }
+        let (gone, come) = (Set(named.map(\.goes)), Set(named.map(\.comes)))
+        let rows = change.hunks.joined()
+        let goes = Set(rows.compactMap { if case .goes(let number, _) = $0 { number } else { nil } })
+        let comes = Set(rows.compactMap { if case .comes(let number, _) = $0 { number } else { nil } })
+        let isRight =
+          gone.isSubset(of: goes) && come.isSubset(of: comes) && gone.count == named.count && come.count == named.count
+          && named.allSatisfy { isAlike(old[$0.goes - 1], new[$0.comes - 1]) }
+        if !isRight { wrong += 1 }
+        let left = comes.subtracting(come).map { new[$0 - 1] }
+        if goes.subtracting(gone).contains(where: { line in left.contains { isAlike(old[line - 1], $0) } }) {
+          unsaid += 1
         }
       }
     }
+    #expect(looked == 84 * 83 + 16 * 15)
+    #expect(hunks == 2)
     #expect(unsaid == 0)
     #expect(wrong == 0)
   }

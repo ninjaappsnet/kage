@@ -78,6 +78,29 @@ nonisolated struct ClaudeFileChangeSilenceTests {
   @Test func aFieldKageDoesNotKnow() throws {
     try message(.unknownField) { _, input in input["note"] = "x" }
     try message(.unknownField) { _, input in input["content"] = "x" }
+    try inAProject { project in
+      let input: [String: Any] = ["file_path": project.project + "/a.txt", "content": "two\n"]
+      let known = try project.change(ClaudeChangeProject.message("Write", input))
+      #expect(known.problem == nil)
+      for name in ["note", "old_string", "replace_all"] {
+        let more = input.merging([name: 1]) { $1 }
+        let unknown = try project.change(ClaudeChangeProject.message("Write", more))
+        #expect(unknown.problem == .unknownField, "\(name)")
+      }
+    }
+  }
+
+  @Test func aMissingReplaceAllCountsAsFalse() throws {
+    try inAProject { project in
+      let path = try project.put("a.txt", "one one\n")
+      func edit(_ old: String) throws -> ClaudeChangeProject.Outcome {
+        try project.change(
+          ClaudeChangeProject.message("Edit", ["file_path": path, "old_string": old, "new_string": "two"]))
+      }
+      let (repeated, single) = (try edit("one"), try edit("one one"))
+      #expect(repeated.problem == .oldTextRepeated)
+      #expect(single.problem == nil)
+    }
   }
 
   @Test func aFieldThatIsMissing() throws {
@@ -339,6 +362,8 @@ nonisolated struct ClaudeFileChangeSilenceTests {
       #expect(try project.edit(path, "two words", "").problem == .leavesTheLineEnd)
       #expect(try project.edit(path, " words", "").problem == .leavesTheLineEnd)
       #expect(try project.edit(path, "one", "", all: true).problem == .leavesTheLineEnd)
+      let later = try project.put("later.txt", "one two\none\n")
+      #expect(try project.edit(later, "one", "", all: true).problem == .leavesTheLineEnd)
       #expect(try project.edit(path, "two words\n", "").problem == nil)
       #expect(try project.edit(path, "two ", "").problem == nil)
       #expect(try project.edit(path, "last", "").problem == nil)

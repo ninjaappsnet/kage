@@ -17,6 +17,39 @@ nonisolated struct ChangeLeavesNoTraceTests {
     }
   }
 
+  /// Whatever isn't declared in these files or listed here could take a path or a content out of them.
+  @Test func theyCallNothingThatIsNotListed() throws {
+    let walk = KageSources.root.appending(path: "supacode/DeviceGate/MacGuardedPlaces.swift")
+    let files = try KageSources.changeFiles() + [("MacGuardedPlaces.swift", String(contentsOf: walk, encoding: .utf8))]
+    let declared = Set(
+      files.flatMap { $0.text.matches(of: /\b(?:func|struct|enum|case|init) *(\w+)/).map { String($0.1) } })
+    let listed: Set = [
+      "Array", "Data", "Int", "Int64", "Set", "String", "Substring", "UInt8", "init", "Self",
+      "JSONDecoder", "container", "decode", "hash", "success", "failure",
+      "stat", "lstat", "readlink", "look", "target", "tool",
+      "NSHomeDirectoryForUser", "NSUserName", "DevicePlace", "DeviceGateFiles", "DeviceOpenFile",
+      "RemoteFileRequestHandler", "hasSecondName", "isAtOrBelow", "isFileOrFolder", "isInsideProject",
+      "isNamedLikeOne", "read", "realPlace", "startsLikeOne",
+      "abs", "allSatisfy", "append", "compactMap", "contains", "count", "dropFirst", "dropLast", "elementsEqual",
+      "enumerated",
+      "filter", "firstIndex", "flatMap", "insert", "isSuperset", "joined", "map", "max", "min", "popFirst", "prefix",
+      "reduce", "reversed", "sorted", "split", "starts", "stride", "zip",
+      "throws",
+    ]
+    for (name, text) in files {
+      let called = Set(
+        text.matches(of: /(\w+)[?!]?\(/).map { String($0.1) }
+          + text.matches(of: /\.(\w+) *\{/).map { String($0.1) })
+      #expect(called.subtracting(declared).subtracting(listed) == [], "\(name)")
+      let words = Set(text.matches(of: /\w+/).map { String($0.output) })
+      let writers: Set = [
+        "print", "debugPrint", "dump", "syslog", "vsyslog", "NSLog", "Logger", "SupaLogger", "puts", "fputs",
+        "stdout", "stderr", "standardOutput", "standardError",
+      ]
+      #expect(words.isDisjoint(with: writers), "\(name)")
+    }
+  }
+
   @Test func theReasonIsOneOfAClosedListAndHoldsNothingElse() throws {
     #expect(MemoryLayout<ClaudeFileChange.Silence>.size == 1)
     for silence in ClaudeFileChange.Silence.allCases {

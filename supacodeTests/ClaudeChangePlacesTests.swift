@@ -72,6 +72,26 @@ nonisolated struct ClaudeChangePlacesTests {
     #expect(changes == 2)
   }
 
+  /// What is checked and what is read come from one open file, so there is one open of the file and one of its folder.
+  @Test func nothingIsOpenedASecondTime() throws {
+    let text = try KageSources.changeFiles().map(\.text).joined()
+    func found(_ pattern: some RegexComponent<Substring>) -> [String] {
+      text.matches(of: pattern).map { String($0.output) }.sorted()
+    }
+    #expect(
+      found(/DeviceOpenFile(?:\.init)?\([^)]*\)/) == [
+        "DeviceOpenFile(name, in: folder, links: .refused)", "DeviceOpenFile(path, links: .refused)",
+      ])
+    #expect(
+      found(/DeviceOpenFile\.\w+[^)]*\)/) == [
+        "DeviceOpenFile.contains(path, in: root)", "DeviceOpenFile.realPlace(walked, links: .refused)",
+      ])
+    #expect(found(/Self\.folder\(/).count == 1)
+    #expect(found(/Self\.text\(of: [^)]*\)/) == ["Self.text(of: file)"])
+    #expect(found(/\w+\.read\(/) == ["file.read("])
+    #expect(Set(found(/\bfiles\.\w+/)) == ["files.isInsideProject"])
+  }
+
   @Test func theDiskIsReachedOnlyThroughTheGuards() throws {
     let files = try KageSources.changeFiles()
     #expect(files.count >= 2)
