@@ -22,7 +22,7 @@ ios/KageMobileKit/ChatAnswer/ChatAnswerPresenter.swift	^extension ChatAnswerStat
 ios/KageMobileKit/ChatAnswer/ChatAnswerPresenter.swift	^extension ChatAnswerState.Tap	8e5fb91ec5a97226029c6611cf232b982512e704c9a3d4d037dac45c95021bc9
 ios/KageMobileKit/ChatAnswer/Views/ChatAnswerSight.swift	^struct ChatAnswerSight	fd00a6fbe82bfbbbfbf59debc28be594cbcbf4b1f3b2fd98b0839d4cc8510718
 ios/KageMobileKit/ChatAnswer/Views/ChatAllowCard.swift	^struct ClaudeDecisionButtons	0ed2431ab72be451fed1edb84c316b2c60b9b193d0ee2367f1a3f95921536d6b
-ios/KageMobileKit/ChatAnswer/ChatAllowWords.swift	^  static func pieces\(	3200aafa940b6b7ee72ae856fce445dca58e157bf3d825d3921331db515af984
+ios/KageMobileKit/ChatAnswer/ChatAllowWords.swift	^  static func pieces\(	8a89ab69ef3efdcb4f3684e55327e94612dea729543a322cadaea244754111a8
 ios/KageMobileKit/Typing/Views/Presentations.swift	^enum Presentations \{	073cf16aed0071739616ff67c770a8bb5de3bcdf6aea94745b504277728af34b
 ios/KageMobileKit/ChatAnswer/ChatAnswerWords.swift	^extension ChatAnswerState.Says	f70d77f372a70160ebe5a04bfd5bade1e15e026555f1f76951262c74cad1703a
 ios/KageMobileKit/Connection/MacLinkLive.swift	^      requests: \{ session, listsCommands, listsChanges in	4989605a03698c313699d4b35b81554a513a1f990165d10b015c0aa11503ba31
@@ -41,6 +41,6 @@ supacode/Features/ClaudeRequests/AppFeature+ClaudeRequests.swift	^  func project
 ios/KageMobileKit/ChatAnswer/Views/ChatAnswerSlot.swift	^struct ChatAnswerSlot: View	274672002d21247db2b0bec793cfa575dbac9a3f95a3de6086f3b59c88c6e38a
 ios/KageMobileKit/ChatAnswer/Views/ChatAnswerSlot.swift	^private struct ChatAnswerCard: View	1effb6e32559c7e921795cd92db12065c3825d1bd929f86c3289582cb3b395e3
 ios/KageMobileKit/ChatAnswer/Views/ChatChangeCard.swift	^struct ClaudeChangeView	5079e20b991a130238903baae1877d255c516cce16f536371aa5c0fe1b140a3b
-ios/KageMobileKit/ChatAnswer/ChatChangeWords.swift	^struct DrawnChange	79dc901c64c7477142d3619eb44e3fd76ed07dadb715d62fd1f67106d1e9aaac
+ios/KageMobileKit/ChatAnswer/ChatChangeWords.swift	^struct DrawnChange	a77bf7e3721c2cbfd5e2dfb1baff2a9a404a01d3d65439fef6d3dba886d53f46
 ios/KageMobileKit/ChatAnswer/ChatAnswerWords.swift	^  static func status\(	73e0e05e8ced999923c2d75adfb31d00ebcbc3ceafab97ca9c705b14fd791489
 ios/KageMobileKit/ChatAnswer/ChatAnswerWords.swift	^  static func ending\(	7d9b38c2224bf3c2b9ff13d16b52e3f6d4ae445795254d9706647438e87bb992

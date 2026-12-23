@@ -25,7 +25,7 @@ struct DrawnChange: Equatable {
   init(_ change: ClaudeChange) {
     let marks = BlankMarks(change)
     title = ChatChangeWords.title(change.kind)
-    path = DrawnWords(change.place, lookalikes: marks.lookalikes)
+    path = DrawnWords(path: change.place, lookalikes: marks.lookalikes)
     sentences = ChatChangeWords.sentences(about: change) + marks.legend
     parts = Self.parts(of: change, marks)
   }

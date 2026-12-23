@@ -245,6 +245,18 @@ struct ChatChangeCardTests {
     #expect(try DrawnChange(Samples.shared("hidden characters")).seen.contains("+ 2|a⟨U+202E⟩b⟨U+200B⟩c"))
   }
 
+  /// A path has one line, whatever is in it.
+  @Test func everyLineEndInThePathIsItsCode() {
+    for (end, code) in LineEnds.codes {
+      let path = DrawnChange(Samples.edited([[.comes(1, "one")]], (0, 1), at: LineEnds.path(with: end))).path
+      #expect(path.words == LineEnds.path(with: code))
+      #expect(path.rows.count == 1, "\(code) breaks the path")
+    }
+    let beside = Samples.edited([[.comes(1, "a ")]], (0, 1), at: "/a·\nb")
+    #expect(DrawnChange(beside).path.words == "/a⟨U+00B7⟩⟨U+000A⟩b")
+    #expect(DrawnWords("ls\nmake").words == "ls\nmake", "a line end of a command is no break any more")
+  }
+
   @Test func voiceOverSaysWhatBecomesOfALineAndNamesTheMarks() throws {
     #expect(
       DrawnChange(Samples.realMarks).lines.map(\.read) == [

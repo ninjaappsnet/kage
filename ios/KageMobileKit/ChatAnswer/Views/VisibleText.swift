@@ -27,14 +27,18 @@ struct DrawnWords: Equatable {
 
   let rows: [Row]
 
-  /// Drawn as their codes besides what is hidden: the `lookalikes`.
-  init(_ text: String, lookalikes: Set<Unicode.Scalar> = []) {
+  init(_ text: String) {
     rows = ClaudeCommand.lines(text).flatMap { line in
-      let pieces = ChatAllowWords.pieces(of: line, lookalikes: lookalikes)
+      let pieces = ChatAllowWords.pieces(of: line)
       return pieces.enumerated().map { index, piece in
-        Row(pieces: ChatAnswerWords.visible(piece, lookalikes: lookalikes), endsItsLine: index == pieces.count - 1)
+        Row(pieces: ChatAnswerWords.visible(piece), endsItsLine: index == pieces.count - 1)
       }
     }
+  }
+
+  /// A path is one line, so a line end in it is drawn as its code too, as the `lookalikes` are.
+  init(path: String, lookalikes: Set<Unicode.Scalar>) {
+    self.init(line: Array(DrawnScalars(path[...], lookalikes: lookalikes.union(["\n"]))))
   }
 
   init(line: [DrawnScalars.Drawn]) {

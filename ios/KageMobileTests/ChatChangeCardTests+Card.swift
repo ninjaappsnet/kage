@@ -8,6 +8,15 @@ nonisolated enum DropWords {
   static let unknown = "It isn't known whether the answer arrived. Check the terminal."
 }
 
+nonisolated enum LineEnds {
+  static let codes = [
+    ("\n", "⟨U+000A⟩"), ("\r", "⟨U+000D⟩"), ("\u{2028}", "⟨U+2028⟩"), ("\u{2029}", "⟨U+2029⟩"),
+    ("\u{85}", "⟨U+0085⟩"), ("\r\n", "⟨U+000D⟩⟨U+000A⟩"),
+  ]
+
+  static func path(with end: String) -> String { "/Users/someone/project/" + end + "README.md" }
+}
+
 /// What became of a tap on the card of a change, in the words of its foot.
 nonisolated enum ChangeEnding: CaseIterable {
   case allowed
@@ -103,6 +112,72 @@ extension ChatChangeCardTests {
       signs.append(try card.picture(of: sign))
     }
     #expect(!signs[1].isAlike(signs[2]), "both signs look the same")
+  }
+
+  @Test(.timeLimit(.minutes(1)), arguments: LineEnds.codes.indices)
+  func theCardDrawsALineEndInThePathAsItsCode(_ index: Int) async throws {
+    let (end, code) = LineEnds.codes[index]
+    let card = try await ShownCard.shown(
+      ChangeSamples.edited([[.comes(1, "one")]], (0, 1), at: LineEnds.path(with: end), kind: .created))
+    #expect(card.reader.element("File, " + LineEnds.path(with: code)) != nil, "\(card.reader.labels.prefix(8))")
+  }
+
+  /// The same number looks the same in another row of another card, and another number doesn't.
+  @Test(.timeLimit(.minutes(1)), arguments: [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge])
+  func theNumberOfEveryLineIsDrawnBeforeIt(_ text: UIContentSizeCategory) async throws {
+    var drawn: [[Int: ScreenPart]] = []
+    for numbers in [[1, 4, 7], [4, 7, 1]] {
+      let rows = numbers.map { ClaudeChange.Row.stays(before: $0, after: $0, "row") }
+      let card = try await ShownCard.shown(ChangeSamples.edited([rows + [.comes(9, "new")]], (8, 9)), text)
+      var parts: [Int: ScreenPart] = [:]
+      for number in numbers {
+        let label = "Stays, line \(number), row"
+        _ = try await card.pictureAtRest(of: label)
+        let row = try #require(card.frame(label))
+        let gutter = CGRect(
+          x: row.minX + 2, y: row.minY + 1, width: text == .large ? 24 : 90,
+          height: text == .large ? row.height - 2 : row.height * 0.4)
+        #expect(try card.hasInk(in: gutter), "no number stands before line \(number)")
+        parts[number] = try card.picture(of: gutter)
+      }
+      drawn.append(parts)
+    }
+    for number in [1, 4, 7] {
+      let (first, second) = try (#require(drawn[0][number]), #require(drawn[1][number]))
+      #expect(first.isAlike(second), "\(number) looks different in another row")
+      for other in [1, 4, 7] where other != number {
+        #expect(!first.isAlike(try #require(drawn[1][other])), "\(number) and \(other) look the same")
+      }
+    }
+  }
+
+  @Test(
+    .timeLimit(.minutes(2)),
+    arguments: [UIContentSizeCategory.large, .accessibilityLarge, .accessibilityExtraExtraExtraLarge],
+    [CGFloat(320), 402])
+  func theSentencesBetweenTheLinesAreDrawnWhole(_ text: UIContentSizeCategory, _ width: CGFloat) async throws {
+    for change in [
+      ChangeSamples.renumbered, ChangeSamples.oneStays(isRenumbered: true), ChangeSamples.realMarks,
+      try ChangeSamples.shared("an indented block"),
+    ] {
+      let drawn = DrawnChange(change)
+      #expect(drawn.parts.contains { if case .sentence = $0 { true } else { false } })
+      let texts = try await ShownCard.shown(change, text).watched(width: width)
+      ChatAllowCardTests.expectWhole(
+        texts, drawing: drawn.path.rows + drawn.lines.flatMap(\.drawn.rows), width: width)
+    }
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func sendAgainOnAChangeSendsTheSameAnswerOnceMore() async throws {
+    let card = try await ShownCard.shown(ChangeSamples.long)
+    try await card.decide(.unknown)
+    try #require(await card.reader.finds("Send Again") != nil, "\(card.reader.labels.suffix(8))")
+    try await card.settleWhole()
+    try await card.chat.tap("Send Again")
+    #expect(await card.app.window.becomes(within: 5) { card.app.typing.answered.count == 2 }, "it didn't go out")
+    let answers = card.app.typing.answered.map(\.answer)
+    #expect(answers.allSatisfy { $0 == answers[0] && $0.decision == .allow })
   }
 
   @Test(.timeLimit(.minutes(1)))

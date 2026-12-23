@@ -22,8 +22,8 @@ enum ChatAnswerWords {
 
   /// Characters that draw nothing or change the direction of what follows, each as its code wherever it stands, also
   /// inside an emoji, and so every mark that stands on no letter, goes around it or is one too many on it.
-  static func visible(_ text: String, lookalikes: Set<Unicode.Scalar> = []) -> [Piece] {
-    pieces(DrawnScalars(text[...], lookalikes: lookalikes))
+  static func visible(_ text: String) -> [Piece] {
+    pieces(DrawnScalars(text[...]))
   }
 
   static func pieces(_ scalars: some Sequence<DrawnScalars.Drawn>) -> [Piece] {

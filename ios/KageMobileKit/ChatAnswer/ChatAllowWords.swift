@@ -36,11 +36,11 @@ enum ChatAllowWords {
   static let longestPiece = 400
 
   /// Text in the pieces it is drawn in, one below the other: a line is cut behind a space where it has one.
-  static func pieces(of text: String, lookalikes: Set<Unicode.Scalar> = []) -> [String] {
+  static func pieces(of text: String) -> [String] {
     ClaudeCommand.lines(text).flatMap { line in
       var pieces: [String] = []
       var rest = line[...]
-      while let end = endOfAPiece(rest, lookalikes) {
+      while let end = endOfAPiece(rest) {
         pieces.append(String(rest[..<end]))
         rest = rest[end...]
       }
@@ -48,8 +48,8 @@ enum ChatAllowWords {
     }
   }
 
-  private static func endOfAPiece(_ line: Substring, _ lookalikes: Set<Unicode.Scalar>) -> String.Index? {
-    lengthOfAPiece(DrawnScalars(line, lookalikes: lookalikes)).map {
+  private static func endOfAPiece(_ line: Substring) -> String.Index? {
+    lengthOfAPiece(DrawnScalars(line)).map {
       line.unicodeScalars.index(line.startIndex, offsetBy: $0)
     }
   }
