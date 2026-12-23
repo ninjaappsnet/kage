@@ -117,6 +117,49 @@ struct ChatStartRefusedTests {
     }
   }
 
+  nonisolated static let absences: [Between] = [.theList, .anotherTab, .theTerminal]
+
+  @Test(.timeLimit(.minutes(1)), arguments: absences)
+  func aReadyClaudeIsNotSaidToBeUnreadyWhileTheMacHasSaidNothingYet(_ absence: Between) async throws {
+    let start = try await ChatStartPhone.waiting()
+    await start.isListed()
+    await start.tells(.shellBusy)
+    await start.send(.patienceOver(start.place, tab: try #require(UUID(uuidString: start.tab.tab))))
+    await start.isReady()
+    #expect(start.notice == Self.ready)
+    await start.happens(absence)
+    await start.isUndone(absence)
+    #expect(start.above?.tellsOfStart == true && !start.hasWordOfTheMac, "the Mac has answered already")
+    #expect(start.notice == Self.said(nil) && !start.offersTerminal, "\(start.notice ?? "")")
+    await start.isReady("later")
+    #expect(start.notice == Self.ready && start.waysToTheTerminal == 0 && start.said.isEmpty)
+    await start.happens(absence)
+    await start.isUndone(absence)
+    await start.tells(.unknown)
+    start.expectsOneReason(.unknown)
+  }
+
+  @Test(.timeLimit(.minutes(1)), arguments: refusals, absences)
+  func aRefusedTapKeepsItsNoticeWhileTheMacHasSaidNothingYet(
+    _ why: DeviceSayObstacle, _ absence: Between
+  ) async throws {
+    let start = try await ChatStartPhone.waiting()
+    await start.isListed()
+    await start.isReady()
+    await start.answerSaying(.notTyped(why))
+    await start.happens(absence)
+    await start.isUndone(absence)
+    #expect(start.above?.tellsOfStart == true && !start.hasWordOfTheMac, "the Mac has answered already")
+    #expect(start.notice == why.notice.text && start.waysToTheTerminal == 1, "\(start.notice ?? "")")
+    await start.isReady("later")
+    #expect(start.notice == why.notice.text, "\(start.notice ?? "")")
+    await start.happens(absence)
+    await start.isUndone(absence)
+    await start.tells(.shellBusy)
+    start.expectsOneReason(.shellBusy)
+    #expect(start.said == ["hello"] && start.draft == "hello" && start.phone.problems == [])
+  }
+
   @Test(.timeLimit(.minutes(1)), arguments: refusals)
   func inAConversationThatHasBegunARefusedTapKeepsItsNotice(_ why: DeviceSayObstacle) async throws {
     let start = try await ChatStartPhone.waiting()
@@ -507,6 +550,9 @@ extension ChatStartRefusedTests {
 }
 
 extension ChatStartPhone {
+  /// The Mac has said since the chat was opened that its Claude is starting.
+  var hasWordOfTheMac: Bool { state.macs[id: tab.mac]?.chat.start != nil }
+
   func tells(_ why: ChatStartRefusedTests.Why) async {
     let requests = why == .asksInACard ? [AnswerSamples.request(1, AnswerSamples.colour)] : []
     await phone.after { mac.list(ClaudeRequestList(requests: requests)) }

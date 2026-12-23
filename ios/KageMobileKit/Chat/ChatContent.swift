@@ -24,7 +24,8 @@ struct ChatContent: Equatable {
   var status: Status?
   /// It says that Claude is starting, why it isn't ready as far as the Mac knows, and has a way to the terminal.
   let tellsOfStart: Bool
-  /// Why Claude isn't ready, for the box under a chat that says so. Nil beside a card, which says it itself.
+  /// Why Claude isn't ready, for the box under a chat that says so. Nil beside a card, which says it itself, and until
+  /// the Mac has said that Claude is starting.
   let startReason: String?
   /// The place of a start has a way to the terminal.
   private(set) var offersTerminalAtStart: Bool
@@ -53,7 +54,8 @@ struct ChatContent: Equatable {
       place = .loading
     }
     tellsOfStart = if case .starting = place { true } else { status?.isOfStart == true }
-    startReason = tellsOfStart ? reason ?? (hasCard ? nil : DeviceClaudeStart.noReason) : nil
+    let hasWordOfTheMac = tellsOfStart && chat.start != nil
+    startReason = hasWordOfTheMac ? reason ?? (hasCard ? nil : DeviceClaudeStart.noReason) : nil
   }
 
   /// What the chat of the tab shows above its box: what the box says already isn't said twice.

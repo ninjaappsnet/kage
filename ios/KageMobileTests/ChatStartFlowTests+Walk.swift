@@ -359,12 +359,14 @@ private final class StartingPhone: WalkedPhone {
       return "Claude is ready and the box says: \(notice)"
     }
     if start.isOnScreen, start.above?.tellsOfStart == true, let begun = start.start, let notice = start.notice,
-      state.chatSend.notices[start.tab] == begun.told || notice == DeviceSayObstacle.waiting.notice.text
+      state.chatSend.notices[start.tab] == begun.told
+        || start.hasWordOfTheMac && notice == DeviceSayObstacle.waiting.notice.text
     {
       let reason = start.above?.startReason
       if notice != ChatStartRefusedTests.said(reason) {
         return "the chat says \(reason ?? "nothing") and the box \(notice)"
       }
+      if !start.hasWordOfTheMac, reason != nil { return "the Mac has said nothing and the box says: \(notice)" }
       if start.waysToTheTerminal != 1 { return "\(start.waysToTheTerminal) ways to the terminal" }
     }
     if event == .newConversation {
