@@ -16,9 +16,9 @@ nonisolated struct ClaudeAnswersFolder: Sendable {
       cli: resources.appending(path: "bin/supacode", directoryHint: .notDirectory))
   }
 
-  func follow(isOn: Bool, allowsCommands: Bool = false) throws {
+  func follow(isOn: Bool, allowsCommands: Bool = false, allowsChanges: Bool = false) throws {
     let hooks = root.appending(path: "hooks", directoryHint: .isDirectory)
-    guard isOn || allowsCommands else {
+    guard isOn || allowsCommands || allowsChanges else {
       if FileManager.default.fileExists(atPath: hooks.path(percentEncoded: false)) {
         try FileManager.default.removeItem(at: hooks)
       }
@@ -27,8 +27,9 @@ nonisolated struct ClaudeAnswersFolder: Sendable {
     try place(".claude-plugin/plugin.json")
     try linkTheCommand()
     try place("hooks/hooks.json") { questions in
-      guard allowsCommands else { return questions }
-      return try Self.hooks(questions, for: (isOn ? [.question] : []) + [.command])
+      guard allowsCommands || allowsChanges else { return questions }
+      let kinds = [(isOn, ClaudeRequestKind.question), (allowsCommands, .command), (allowsChanges, .change)]
+      return try Self.hooks(questions, for: kinds.filter(\.0).map(\.1))
     }
   }
 
@@ -78,23 +79,25 @@ enum ClaudeAnswersFolderSync {
     guard shouldRun(environment: ProcessInfo.processInfo.environment), let folder = ClaudeAnswersFolder.live else {
       return
     }
-    @Shared(.answersClaudeFromDevices) var isOn
-    @Shared(.allowsClaudesCommandsFromDevices) var allowsCommands
-    follow(isOn, allowsCommands, in: folder)
-    following = $isOn.publisher.merge(with: $allowsCommands.publisher).receive(on: DispatchQueue.main).sink { _ in
-      MainActor.assumeIsolated {
-        @Shared(.answersClaudeFromDevices) var isOn
-        @Shared(.allowsClaudesCommandsFromDevices) var allowsCommands
-        follow(isOn, allowsCommands, in: folder)
-      }
-    }
+    following = followTheSwitches(in: folder)
   }
 
-  private static func follow(_ isOn: Bool, _ allowsCommands: Bool, in folder: ClaudeAnswersFolder) {
-    do {
-      try folder.follow(isOn: isOn, allowsCommands: allowsCommands)
-    } catch {
-      logger.warning("Kage's plugin folder for Claude Code couldn't follow the switch: \(error.localizedDescription)")
+  static func followTheSwitches(in folder: ClaudeAnswersFolder) -> AnyCancellable {
+    @Shared(.answersClaudeFromDevices) var isOn
+    @Shared(.allowsClaudesCommandsFromDevices) var allowsCommands
+    @Shared(.allowsClaudesChangesFromDevices) var allowsChanges
+    let (answers, commands, changes) = ($isOn, $allowsCommands, $allowsChanges)
+    let follow = {
+      do {
+        try folder.follow(
+          isOn: answers.wrappedValue, allowsCommands: commands.wrappedValue, allowsChanges: changes.wrappedValue)
+      } catch {
+        logger.warning("Kage's plugin folder for Claude Code couldn't follow the switch: \(error.localizedDescription)")
+      }
     }
+    follow()
+    return $isOn.publisher.merge(with: $allowsCommands.publisher, $allowsChanges.publisher)
+      .receive(on: DispatchQueue.main)
+      .sink { _ in MainActor.assumeIsolated { follow() } }
   }
 }

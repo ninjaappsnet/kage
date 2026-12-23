@@ -11,6 +11,28 @@ struct DeviceGateLostSessionTests {
   private static let window = TerminalWindow(rows: 31, columns: 57)
   private static let socketName = "z/" + DeviceGateHost.session
 
+  @Test(.timeLimit(.minutes(1)))
+  func aSessionEndsWithTheProcessThatRunsTheTests() async throws {
+    let host = try DeviceGateHost()
+    defer { host.shutdown() }
+    try await host.startSession()
+    let session = host.sessionProcesses.value
+    #expect(session.count == 2 && session.allSatisfy(\.isRunning))
+    try #require(host.sessionGuards.first).closeLife()
+    #expect(try await host.eventually { !session.contains(where: \.isRunning) })
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func theGuardOfASessionEndsWithItsHost() async throws {
+    let host = try DeviceGateHost()
+    try await host.startSession()
+    let sessionGuard = try #require(host.sessionGuards.first)
+    #expect(sessionGuard.isRunning)
+    host.shutdown()
+    while sessionGuard.isRunning { try await ClaudeHookBench.pause(0.05) }
+    #expect(!FileManager.default.fileExists(atPath: host.root.path(percentEncoded: false)))
+  }
+
   @Test(.timeLimit(.minutes(2)), arguments: [DeviceAccess.typing, .view])
   func aSessionWhoseDaemonDiedIsRefusedAndNothingIsStarted(_ access: DeviceAccess) async throws {
     let host = try DeviceGateHost()

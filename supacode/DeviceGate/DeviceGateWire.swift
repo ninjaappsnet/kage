@@ -57,7 +57,9 @@ nonisolated extension DeviceGateRequest {
     case .watch(let session), .named(let session), .attach(let session), .type(let session), .say(let session),
       .answer(let session):
       [session]
-    case .requests(let session, let listsCommands):
+    case .requests(let session, _, listsChanges: true):
+      [session, DeviceGateRequest.commandsWord, DeviceGateRequest.changesWord]
+    case .requests(let session, let listsCommands, _):
       [session] + (listsCommands ? [DeviceGateRequest.commandsWord] : [])
     case .chat(let session, let lastRow, let reportsStart):
       [session] + (lastRow?.arguments ?? []) + (reportsStart ? [DeviceGateRequest.startWord] : [])

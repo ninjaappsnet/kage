@@ -17,6 +17,8 @@ struct ChatAnswerState: Equatable {
     var link: Int
     /// The Mac's Kage knows the word that asks for commands too.
     var listsCommands: Bool
+    /// And the one that asks for file changes.
+    var listsChanges: Bool
   }
 
   /// The one request drawn, as Kage's hook was handed it. It keeps its place once it is closed, without buttons, until
@@ -33,7 +35,7 @@ struct ChatAnswerState: Equatable {
     private(set) var view: UUID?
     /// It has been on the screen, with nothing over it, for ``ChatAnswerPresenter/settling``.
     var isSettled = false
-    /// The view of the button below a command's last line that is wholly on the screen with nothing over it.
+    /// The view of the button below a command's or a change's last line, wholly on the screen with nothing over it.
     private(set) var button: UUID?
     /// That button has been there for ``ChatAnswerPresenter/settling``.
     var isButtonSettled = false
@@ -56,10 +58,10 @@ struct ChatAnswerState: Equatable {
     var refusal: ClaudeDecision { .deny(words: hasRefusalWords ? refusalWords : nil) }
 
     /// What the button below the last line sends counts only once that button has been in sight.
-    var takesItsLastButton: Bool { isSettled && (request.command == nil || isButtonSettled) }
+    var takesItsLastButton: Bool { isSettled && (!request.isDecided || isButtonSettled) }
 
     var isAnswered: Bool {
-      request.command == nil && picks.count == request.questions.count
+      !request.isDecided && picks.count == request.questions.count
         && zip(picks, request.questions).allSatisfy { $0.fits($1) }
     }
   }
@@ -83,12 +85,14 @@ struct ChatAnswerState: Equatable {
     case notSent(String)
     /// It may have been handed over or not.
     case unknown
+    /// The file changed after it was shown, so Kage dropped the allowance and left the prompt to the Mac.
+    case changed
 
     /// A new answer to the same request may go out after this one.
     var isDone: Bool {
       switch self {
       case .other, .notSent, .unknown: true
-      case .sending, .sent: false
+      case .sending, .sent, .changed: false
       }
     }
 
@@ -135,9 +139,9 @@ struct ChatAnswerState: Equatable {
     card.isLive && card.isSettled && card.isAnswered && tap(on: card.request.id).map(\.says.allowsAnotherTap) != false
   }
 
-  /// Allow Once needs the whole command to have been read past, and no words for a refusal beside it.
+  /// Allow Once needs the whole command or change to have been read past, and no words for a refusal beside it.
   func mayDecide(_ decision: ClaudeDecision, on card: Card) -> Bool {
-    guard card.request.command != nil, card.isLive, card.isSettled, decision.isSayable,
+    guard card.request.isDecided, card.isLive, card.isSettled, decision.isSayable,
       tap(on: card.request.id).map(\.says.allowsAnotherTap) != false
     else { return false }
     return decision == .allow ? card.isButtonSettled && !card.hasRefusalWords : true
@@ -158,7 +162,8 @@ public enum ChatAnswerAction: Equatable, Sendable {
   /// Something covers the card, or this view of it is gone: it waits the settling time again.
   case cardHidden(UUID, view: UUID)
   case cardSettled(UUID)
-  /// The button below a command's last line is wholly on the screen with nothing over it, drawn by this view.
+  /// The button below a command's or a change's last line is wholly on the screen with nothing over it, drawn by this
+  /// view.
   case buttonShown(UUID, view: UUID)
   case buttonHidden(UUID, view: UUID)
   case buttonSettled(UUID)

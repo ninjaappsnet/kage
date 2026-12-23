@@ -5,9 +5,17 @@ import SupacodeSettingsShared
 enum ClaudeRequestRuntime {
   private static let logger = SupaLogger("ClaudeRequests")
 
+  private struct AskedChange {
+    var id: UUID
+    var tab: UUID
+    var message: Data
+    var clientFD: Int32
+  }
+
   static func respond(
     _ query: ClaudeRequestQuery, params: [String: String], clientFD: Int32, requests: ClaudeRequests = .shared,
-    waits: ClaudeWaits = .shared, ownsTab: (UUID) -> Bool
+    waits: ClaudeWaits = .shared, changes: @escaping ClaudeChangeAccess.Read = ClaudeChangeAccess.live,
+    ownsTab: (UUID) -> Bool, project: @escaping (UUID) -> String?
   ) {
     guard let tab = params["surfaceID"].flatMap(UUID.init(uuidString:)) else { return refuse(clientFD) }
     switch query {
@@ -17,11 +25,19 @@ enum ClaudeRequestRuntime {
       let says = Dictionary(uniqueKeysWithValues: kinds.map { ($0.mayAnswer, "1") })
       AgentHookSocketServer.sendQueryResponse(clientFD: clientFD, data: [says])
     case .ask:
-      guard ownsTab(tab), let id = params["id"].flatMap(UUID.init(uuidString:)),
-        ask(id: id, tab: tab, params, from: ClaudeHookConnection(clientFD: clientFD), requests)
-      else { return refuse(clientFD) }
+      guard ownsTab(tab), let id = params["id"].flatMap(UUID.init(uuidString:)) else { return refuse(clientFD) }
+      if ClaudeChange.toolNames.contains(params["tool"] ?? "") {
+        let message = Data((params["message"] ?? "").utf8)
+        return keep(AskedChange(id: id, tab: tab, message: message, clientFD: clientFD), requests, changes, project)
+      }
+      guard ask(id: id, tab: tab, params, from: ClaudeHookConnection(clientFD: clientFD), requests) else {
+        return refuse(clientFD)
+      }
     case .list:
-      reply(list(tab, withCommands: params[ClaudeRequestQuery.withCommands] == "1", requests, waits), to: clientFD)
+      let list = list(
+        tab, withCommands: params[ClaudeRequestQuery.withCommands] == "1",
+        withChanges: params[ClaudeRequestQuery.withChanges] == "1", requests, waits)
+      reply(list, to: clientFD)
     case .answer:
       let json = Data((params["answer"] ?? "").utf8)
       guard let answer = try? JSONDecoder().decode(ClaudeRequestAnswer.self, from: json) else {
@@ -49,16 +65,34 @@ enum ClaudeRequestRuntime {
     }
   }
 
-  private static func list(
-    _ tab: UUID, withCommands: Bool, _ requests: ClaudeRequests, _ waits: ClaudeWaits
-  ) -> ClaudeRequestList {
-    let open = requests.list(tab: tab, withCommands: withCommands)
-    let commands: ClaudeWaits.ListedCommands =
-      if open.contains(where: { $0.command != nil }) { .listed } else {
-        withCommands && requests.mayAnswer(.command) ? .missing : .notAsked
+  /// The file is read beside the main actor, so what may have changed by then is asked again before the change is kept.
+  private static func keep(
+    _ asked: AskedChange, _ requests: ClaudeRequests, _ read: @escaping ClaudeChangeAccess.Read,
+    _ project: @escaping (UUID) -> String?
+  ) {
+    guard requests.mayAnswer(.change), let folder = project(asked.tab) else { return refuse(asked.clientFD) }
+    Task {
+      switch await Task.detached(operation: { read(asked.message, folder) }).value {
+      case .success(let change):
+        let hook = ClaudeHookConnection(clientFD: asked.clientFD)
+        guard project(asked.tab) == folder, requests.ask(id: asked.id, tab: asked.tab, change: change, from: hook)
+        else { return refuse(asked.clientFD) }
+      case .failure(let problem):
+        logger.warning("A change stays in the terminal: \(problem.words)")
+        refuse(asked.clientFD)
       }
+    }
+  }
+
+  private static func list(
+    _ tab: UUID, withCommands: Bool, withChanges: Bool, _ requests: ClaudeRequests, _ waits: ClaudeWaits
+  ) -> ClaudeRequestList {
+    let open = requests.list(tab: tab, withCommands: withCommands, withChanges: withChanges)
+    let mayList = withCommands && requests.mayAnswer(.command) || withChanges && requests.mayAnswer(.change)
+    let permissions: ClaudeWaits.ListedPermissions =
+      if open.contains(where: \.isDecided) { .listed } else { mayList ? .missing : .notAsked }
     return ClaudeRequestList(
-      requests: open, waiting: waits.waiting(tab: tab, hasRequest: !open.isEmpty, commands: commands))
+      requests: open, waiting: waits.waiting(tab: tab, hasRequest: !open.isEmpty, permissions: permissions))
   }
 
   static func reply(_ value: some Encodable, to clientFD: Int32) {

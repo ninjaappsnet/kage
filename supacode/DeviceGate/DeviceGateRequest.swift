@@ -97,8 +97,9 @@ nonisolated enum DeviceGateRequest: Equatable, Sendable {
   /// Removes the device whose key asks from this Mac, and no other: its keys, its notifications and its record.
   case forgetThisDevice
   /// What Claude asks in the session's tab through Kage's hook, as whole lists while they change. With `listsCommands`
-  /// also the shell commands it asks permission for, which an app from before can't read.
-  case requests(session: String, listsCommands: Bool = false)
+  /// also the shell commands it asks permission for, with `listsChanges` the file changes too, which an app from before
+  /// can't read.
+  case requests(session: String, listsCommands: Bool = false, listsChanges: Bool = false)
   /// One answer to one of those requests, by its id, and Kage's reply.
   case answer(session: String)
   /// Starts Claude Code as that account in a new tab of the worktree. The same id never opens a second tab.
@@ -109,6 +110,7 @@ nonisolated enum DeviceGateRequest: Equatable, Sendable {
   static let fittingSides = 2...1000
   static let startWord = "starting"
   static let commandsWord = "commands"
+  static let changesWord = "changes"
 
   static func parse(_ command: String?) -> Result<DeviceGateRequest, DeviceGateRefusal> {
     guard let command, !command.isEmpty else { return .failure(.noCommand) }
@@ -240,9 +242,14 @@ nonisolated enum DeviceGateAction: String, Sendable, CaseIterable {
   }
 
   private static func requests(_ arguments: [String]) -> DeviceGateRequest? {
-    let listsCommands = arguments.count == 2 && arguments.last == DeviceGateRequest.commandsWord
-    return session(listsCommands ? arguments.dropLast() : arguments)
-      .map { .requests(session: $0, listsCommands: listsCommands) }
+    guard let session = Self.session(Array(arguments.prefix(1))) else { return nil }
+    return switch Array(arguments.dropFirst()) {
+    case []: .requests(session: session)
+    case [DeviceGateRequest.commandsWord]: .requests(session: session, listsCommands: true)
+    case [DeviceGateRequest.commandsWord, DeviceGateRequest.changesWord]:
+      .requests(session: session, listsCommands: true, listsChanges: true)
+    default: nil
+    }
   }
 
   private static func startClaude(_ arguments: [String]) -> DeviceGateRequest? {
@@ -316,7 +323,7 @@ nonisolated extension DeviceGateRequest {
     switch self {
     case .snapshot, .files, .image, .push, .forgetThisDevice: nil
     case .watch(let session), .chat(let session, _, _), .named(let session), .attach(let session), .type(let session),
-      .fit(let session, _, _), .say(let session), .requests(let session, _), .answer(let session):
+      .fit(let session, _, _), .say(let session), .requests(let session, _, _), .answer(let session):
       session
     case .startTab(let worktreeID, _), .closeTab(let worktreeID, _), .newTab(let worktreeID, _, _),
       .readNotifications(let worktreeID, _), .pullRequest(let worktreeID, _, _), .startClaude(let worktreeID, _, _):

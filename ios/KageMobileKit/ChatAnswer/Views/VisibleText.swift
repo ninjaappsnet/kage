@@ -7,6 +7,7 @@ struct CardFont: Equatable, Sendable {
   var isMonospaced = false
 
   static let command = Self(font: .callout.monospaced(), isMonospaced: true)
+  static let line = Self(font: .footnote.monospaced(), isMonospaced: true)
   static let folder = Self(font: .subheadline.monospaced(), isMonospaced: true)
   static let words = Self(font: .subheadline)
   static let question = Self(font: .headline)
@@ -35,6 +36,20 @@ struct DrawnWords: Equatable {
     }
   }
 
+  /// A path is one line, so a line end in it is drawn as its code too, as the `lookalikes` are.
+  init(path: String, lookalikes: Set<Unicode.Scalar> = []) {
+    self.init(line: Array(DrawnScalars(path[...], lookalikes: lookalikes.union(["\n"]))))
+  }
+
+  init(line: [DrawnScalars.Drawn]) {
+    var (rows, rest) = ([Row](), line[...])
+    while let length = ChatAllowWords.lengthOfAPiece(rest) {
+      rows.append(Row(pieces: ChatAnswerWords.pieces(rest.prefix(length)), endsItsLine: false))
+      rest = rest.dropFirst(length)
+    }
+    self.rows = rows + [Row(pieces: ChatAnswerWords.pieces(rest), endsItsLine: true)]
+  }
+
   var words: String {
     rows.indices.map { rows[$0].words + (rows[$0].endsItsLine && $0 < rows.count - 1 ? "\n" : "") }.joined()
   }
@@ -46,7 +61,9 @@ struct VisibleText: View {
   private let drawn: DrawnWords
   private let font: CardFont
 
-  init(_ text: String, _ font: CardFont) { (drawn, self.font) = (DrawnWords(text), font) }
+  init(_ text: String, _ font: CardFont) { self.init(DrawnWords(text), font) }
+
+  init(_ drawn: DrawnWords, _ font: CardFont) { (self.drawn, self.font) = (drawn, font) }
 
   var body: some View {
     if drawn.rows.count == 1 {
@@ -91,6 +108,7 @@ private struct RowOfWords: View {
         part.foregroundColor = .secondary
         part.font = CardFont.code.font
       }
+      if piece.isBlank { part.foregroundColor = .secondary }
       drawn += part
     }
   }

@@ -430,10 +430,10 @@ struct PushSettingsContent: Equatable {
 
   static func explanation(_ name: String) -> String {
     "When Claude on \(name) asks a question, wants a permission, finishes a turn or stops with an error, \(name) "
-      + "sends a notification here. Its words are encrypted so that only this device can read them, but iOS shows "
-      + "them outside Kage's Face ID, as Show Previews in the Settings app says: When Unlocked, the default, shows "
-      + "them only once this device is unlocked; Always shows them on the Lock Screen too. Tapping one opens its chat "
-      + "after Face ID."
+      + "sends a notification here. Its words are Claude's own and can name a command or a file. They are encrypted "
+      + "so that only this device can read them, but iOS shows them outside Kage's Face ID, as Show Previews in the "
+      + "Settings app says: When Unlocked, the default, shows them only once this device is unlocked; Always shows "
+      + "them on the Lock Screen too. Tapping one opens its chat after Face ID."
   }
 
   static func notReached(_ name: String) -> String {

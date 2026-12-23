@@ -8,8 +8,8 @@ final class ClaudeWaits {
   /// A hook needs a moment to bring its question; until then nothing is said about one.
   static let headStartOfTheHook: Duration = .seconds(1)
 
-  /// Whether the list goes to an app that shows commands, while devices may allow them, and holds one.
-  enum ListedCommands {
+  /// Whether the list goes to an app that shows commands or changes, while devices may allow them, and holds one.
+  enum ListedPermissions {
     case notAsked
     case missing
     case listed
@@ -46,10 +46,10 @@ final class ClaudeWaits {
 
   func promptReturned(tab: UUID) { waits[tab] = nil }
 
-  func waiting(tab: UUID, hasRequest: Bool, commands: ListedCommands = .notAsked) -> ClaudeWaiting? {
+  func waiting(tab: UUID, hasRequest: Bool, permissions: ListedPermissions = .notAsked) -> ClaudeWaiting? {
     guard let wait = waits[tab] else { return nil }
     let isExpected = now() - wait.since < Self.headStartOfTheHook
-    return switch (wait.waiting.kind, commands) {
+    return switch (wait.waiting.kind, permissions) {
     case (.question, _): hasRequest || isExpected ? nil : wait.waiting
     case (.permission, .listed): nil
     case (.permission, .missing): isExpected ? nil : wait.waiting

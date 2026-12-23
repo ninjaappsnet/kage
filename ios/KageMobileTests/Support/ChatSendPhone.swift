@@ -9,6 +9,8 @@ struct ChatSendPhone {
   let tab: ProjectsFeature.OpenTab
   /// What Studio's snapshot says about commands.
   var listsCommands: Bool?
+  /// The same about file changes.
+  var listsChanges: Bool?
 
   init(isHosted: Bool = false) throws {
     phone = try TypingPhone(isHosted: isHosted)
@@ -43,6 +45,7 @@ struct ChatSendPhone {
     let mac = mac ?? phone.studio
     var snapshot = mac == phone.studio ? MacSnapshot.withClaude(activity) : .mini()
     snapshot.listsClaudesCommands = listsCommands
+    snapshot.listsClaudesChanges = listsChanges
     await phone.after { phone.view(mac).answer(.success(snapshot.answer)) }
   }
 

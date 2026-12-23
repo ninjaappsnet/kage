@@ -34,6 +34,7 @@ final class ScriptedMac: Sendable {
     var number: Int
     var session: String
     var listsCommands: Bool
+    var listsChanges: Bool
     var lists: AsyncThrowingStream<ClaudeRequestList, any Error>.Continuation
     var isOver = false
   }
@@ -300,7 +301,7 @@ final class ScriptedMac: Sendable {
           return script.arrivals
         }
       },
-      requests: { session, listsCommands in self.requests(session, listsCommands, on: id) },
+      requests: { self.requests($0, $1, $2, on: id) },
       answer: { _, _ in
         self.script.withLock { $0.problems.append("answers Claude over the view connection") }
         throw KageSSHError.closed
@@ -308,7 +309,7 @@ final class ScriptedMac: Sendable {
   }
 
   private func requests(
-    _ session: String, _ listsCommands: Bool, on id: Int
+    _ session: String, _ listsCommands: Bool, _ listsChanges: Bool, on id: Int
   ) -> AsyncThrowingStream<ClaudeRequestList, any Error> {
     let (stream, lists) = AsyncThrowingStream.makeStream(of: ClaudeRequestList.self)
     let index = script.withLock { script in
@@ -318,7 +319,8 @@ final class ScriptedMac: Sendable {
       }
       script.requests.append(
         Requests(
-          number: script.requests.count + 1, session: session, listsCommands: listsCommands, lists: lists))
+          number: script.requests.count + 1, session: session, listsCommands: listsCommands,
+          listsChanges: listsChanges, lists: lists))
       return script.requests.count - 1
     }
     lists.onTermination = { _ in
@@ -495,6 +497,7 @@ extension MacSnapshot {
       },
     ]
     fields["listsClaudesCommands"] = listsClaudesCommands
+    fields["listsClaudesChanges"] = listsClaudesChanges
     if let claudeAccounts {
       fields["claudeAccounts"] = claudeAccounts.map {
         ["id": $0.id, "name": $0.name, "menuTitle": $0.name, "isDefault": $0.isDefault] as [String: Any]

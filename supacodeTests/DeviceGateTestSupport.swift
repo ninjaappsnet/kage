@@ -41,8 +41,10 @@ final class DeviceGateHost {
   /// The account a new tab of each worktree gets, as the snapshot of a Kage that can start Claude for a device says it.
   nonisolated let newTabAccounts = LockIsolated<[String: String]>([:])
   private let server: AgentHookSocketServer
+  private(set) var sessionGuards: [SessionGuard] = []
   /// Answers what is asked about Claude's requests, in place of ``replies``.
   var claudeRequests: ClaudeRequests?
+  var claudeChange: ClaudeChangeSample?
 
   nonisolated let socketName: String
 
@@ -75,7 +77,9 @@ final class DeviceGateHost {
       queries.withValue { $0.append(params.merging(["resource": resource]) { _, new in new }) }
       if let requests = self?.claudeRequests, let query = ClaudeRequestQuery(rawValue: resource) {
         return ClaudeRequestRuntime.respond(
-          query, params: params, clientFD: client, requests: requests, ownsTab: { _ in true })
+          query, params: params, clientFD: client, requests: requests,
+          changes: self?.claudeChange?.read ?? ClaudeChangeAccess.live, ownsTab: { _ in true },
+          project: { _ in self?.claudeChange?.made.project })
       }
       if breaksOff.value.contains(resource) {
         close(client)
@@ -96,6 +100,7 @@ final class DeviceGateHost {
   nonisolated deinit {}
 
   func shutdown() {
+    sessionGuards.forEach { $0.stop() }
     for process in sessionProcesses.value where process.isRunning {
       kill(process.pid, SIGKILL)
     }
@@ -267,6 +272,7 @@ final class DeviceGateHost {
 
   func startSession(_ name: String = DeviceGateHost.session, running program: String...) async throws {
     let zmx = try #require(Bundle.main.resourceURL?.appending(path: "zmx/zmx"))
+    sessionGuards.append(try SessionGuard(zmx: zmx, session: name, environment: processEnvironment()))
     let started = try await run(zmx, ["run", name, "-d"] + (program.isEmpty ? ["cat"] : program))
     try #require(started.status == 0, "\(started)")
     let shell = try #require(try await shellProcess(name))

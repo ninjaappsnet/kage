@@ -6,6 +6,8 @@ usage() {
 usage: guards.sh <folder for the logs> [<guard>...]
 Leaves out one guard of the design at a time and expects TLC to find the harm it is there
 to prevent. Exit 0: every one of them was found.
+afterTheLook is no guard: it shows that what nobody claims, a file nobody touches between
+Kage's last look and Claude's writing, really doesn't hold.
 EOF
 }
 
@@ -31,10 +33,24 @@ onAtTheAnswer Allow PROPERTY NothingAfterTheSwitch
 onlyToThoseWhoAsk Allow INVARIANT OnlyToThoseWhoAsk
 saysWhich Allow INVARIANT RunsOnlyWhatWasAllowed
 settlesAfterAReply Allow INVARIANT OnlyWhatWasMeant
+itsOwnSwitch Change PROPERTY NothingAfterTheSwitch
+onAfterReading Change PROPERTY NothingAfterTheSwitch
+noticesWhileItReads Change INVARIANT ClosedCardsClose
+looksAgain Change INVARIANT OnlyTheFileShown
+byPlace Change INVARIANT OnlyTheFileShown
+looksLast Change INVARIANT OnlyTheFileShown
+inOneStep Change INVARIANT OnlyTheFileShown
+onlyAllowLooks Change INVARIANT OnlyAnAllowanceIsDropped
+closesAtTheDrop Change INVARIANT ADropIsTheEnd
+remembersTheDrop Change INVARIANT TheSameTapHearsTheSame
+dropIsNoAnswer Change INVARIANT SaysOnlyWhatIsKnown
+dropIsFinal Change PROPERTY NoTapAfterADrop
+afterTheLook Change PROPERTY UntouchedUntilWritten
 byView Sight PROPERTY SettlesInTheEnd
 startsAtTheTop Sight INVARIANT TappedOnlyWhenWhole
 belowTheLastLine Sight INVARIANT TappedOnlyWhenWhole
 settlesItself Sight INVARIANT NoStrayTap
+settlesAfterWords Sight INVARIANT NoStrayTap
 '
 
 [[ $# -gt 0 && "$1" != -* ]] || { usage; exit 2; }

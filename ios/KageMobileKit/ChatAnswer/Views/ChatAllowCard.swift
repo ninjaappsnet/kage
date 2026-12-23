@@ -12,13 +12,9 @@ struct ClaudeCommandView: View {
       lines
       VStack(alignment: .leading, spacing: 12) {
         ForEach(ChatAllowWords.facts(of: command), id: \.name) { fact in
-          VStack(alignment: .leading, spacing: 2) {
-            Text(fact.name)
-              .font(.caption)
-              .foregroundStyle(.secondary)
-            VisibleText(fact.value, fact.isCode ? .folder : .words)
-          }
-          .accessibilityElement(children: .combine)
+          NamedWords(
+            name: fact.name,
+            words: fact.isPath ? VisibleText(DrawnWords(path: fact.value), .folder) : VisibleText(fact.value, .words))
         }
       }
     }
@@ -41,6 +37,21 @@ struct ClaudeCommandView: View {
         .accessibilityElement(children: .combine)
       }
     }
+  }
+}
+
+struct NamedWords: View {
+  let name: String
+  let words: VisibleText
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 2) {
+      Text(name)
+        .font(.caption)
+        .foregroundStyle(.secondary)
+      words
+    }
+    .accessibilityElement(children: .combine)
   }
 }
 
@@ -72,7 +83,7 @@ struct ClaudeDecisionButtons: View {
           .overlay(alignment: .bottom) { Color.clear.frame(height: 44).id(TypedLine(question: 0)) }
       }
       if card.hasRefusalWords {
-        Text(ChatAllowWords.wordsStand)
+        Text(ChatAllowWords.wordsStand(for: card.request))
           .font(.caption)
           .foregroundStyle(.secondary)
       }
@@ -80,11 +91,11 @@ struct ClaudeDecisionButtons: View {
         Button(ChatAllowWords.button(card.refusal)) { send(.denyTapped) }
           .buttonStyle(.bordered)
           .disabled(!mayDeny)
-          .help("Refuse this command")
+          .help(ChatAllowWords.help(card.refusal, about: card.request))
         Button(ChatAllowWords.button(.allow)) { send(.allowTapped) }
           .buttonStyle(.bordered)
           .disabled(!mayAllow)
-          .help("Let Claude run this one command on the Mac")
+          .help(ChatAllowWords.help(.allow, about: card.request))
           .background { ChatAnswerSight(part: .lastButton, id: card.request.id, send: send) }
       }
       .frame(maxWidth: .infinity, alignment: .trailing)

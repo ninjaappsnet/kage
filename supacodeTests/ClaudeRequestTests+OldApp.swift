@@ -20,7 +20,8 @@ extension ClaudeRequestTests {
     let end = FileHandle(fileDescriptor: ends[1], closeOnDealloc: true)
     let params = ["surfaceID": Samples.tab.uuidString].merging(params) { $1 }
     ClaudeRequestRuntime.respond(
-      .list, params: params, clientFD: ends[0], requests: requests, waits: waits, ownsTab: { _ in true })
+      .list, params: params, clientFD: ends[0], requests: requests, waits: waits, ownsTab: { _ in true },
+      project: { _ in nil })
     let line = try #require(try end.readToEnd())
     let reply = try #require(try JSONSerialization.jsonObject(with: line) as? [String: Any])
     let json = try #require((reply["data"] as? [[String: String]])?.first?["json"])

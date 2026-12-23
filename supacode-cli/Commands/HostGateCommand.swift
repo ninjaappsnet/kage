@@ -218,8 +218,10 @@ nonisolated struct DeviceGate {
       try fit.run()
       return 0
     case .say(let session, let processID): return try say(session, processID)
-    case .claudeRequests(let session, let processID, let listsCommands):
-      return try listClaudeRequests(session, processID, listsCommands, kage, log)
+    case .claudeRequests(let session, let processID, let listsCommands, let listsChanges):
+      var requests = claudeRequests(session, processID: processID, kage: kage)
+      (requests.listsCommands, requests.listsChanges) = (listsCommands, listsChanges)
+      return try list(requests, log)
     case .answerClaude(let session): return try answerClaude(session, kage, log)
     case .saveImage(let format):
       print(try DeviceImageInbox().save(format, from: .standardInput))
@@ -282,12 +284,8 @@ nonisolated struct DeviceGate {
     }
   }
 
-  private func listClaudeRequests(
-    _ session: String, _ processID: pid_t?, _ listsCommands: Bool, _ kage: RunningKage, _ log: DeviceGateLog
-  ) throws -> Int32 {
+  private func list(_ requests: HostGateClaudeRequests, _ log: DeviceGateLog) throws -> Int32 {
     do {
-      var requests = claudeRequests(session, processID: processID, kage: kage)
-      requests.listsCommands = listsCommands
       try requests.serveList()
       return 0
     } catch DeviceGateRefusal.kageNotRunning {

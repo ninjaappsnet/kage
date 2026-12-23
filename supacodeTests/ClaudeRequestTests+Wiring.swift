@@ -1,4 +1,5 @@
 import ComposableArchitecture
+import ConcurrencyExtras
 import Darwin
 import DependenciesTestSupport
 import Foundation
@@ -49,12 +50,14 @@ extension ClaudeRequestTests {
 
   private static func ask(
     _ query: ClaudeRequestQuery, _ params: [String: String],
-    _ kage: (manager: WorktreeTerminalManager, store: StoreOf<AppFeature>)
+    _ kage: (manager: WorktreeTerminalManager, store: StoreOf<AppFeature>),
+    _ requests: ClaudeRequests = .shared, _ changes: @escaping ClaudeChangeAccess.Read = ClaudeChangeAccess.live
   ) async throws -> [String: Any] {
     var ends: [Int32] = [-1, -1]
     try #require(socketpair(AF_UNIX, SOCK_STREAM, 0, &ends) == 0)
     HostQueryRuntime.respond(
-      resource: query.rawValue, params: params, clientFD: ends[0], terminalManager: kage.manager, store: kage.store)
+      resource: query.rawValue, params: params, clientFD: ends[0], terminalManager: kage.manager, store: kage.store,
+      claudeRequests: requests, claudeChanges: changes)
     let end = FileHandle(fileDescriptor: ends[1], closeOnDealloc: true)
     var reply = Data()
     for try await byte in end.bytes { reply.append(byte) }
@@ -75,6 +78,29 @@ extension ClaudeRequestTests {
       #expect(try await Self.ask(.owner, ["surfaceID": UUID().uuidString], kage)["ok"] as? Bool == false)
       #expect(try await Self.ask(.owner, [:], kage)["ok"] as? Bool == false)
     }
+  }
+
+  @Test(.timeLimit(.minutes(1))) func theProjectOfAChangeIsTheFolderOfItsTabsWorktree() async throws {
+    let surface = UUID()
+    let kage = await Self.kage(showing: surface)
+    #expect(
+      kage.1.withState { $0.projectFolder(ofSurface: surface) }
+        == Self.worktree.workingDirectory.path(percentEncoded: false))
+    #expect(kage.1.withState { $0.projectFolder(ofSurface: UUID()) } == nil)
+  }
+
+  @Test(.timeLimit(.minutes(1))) func kageReadsAChangeForTheProjectOfItsTab() async throws {
+    let surface = UUID()
+    let kage = await Self.kage(showing: surface)
+    let read = LockIsolated<[String]>([])
+    let changes: ClaudeChangeAccess.Read = { message, project in
+      read.withValue { $0 += [String(bytes: message, encoding: .utf8) ?? "", project] }
+      return .failure(ClaudeChangeAccess.Problem(words: "made up"))
+    }
+    let params = ["surfaceID": surface.uuidString, "id": UUID().uuidString, "tool": "Edit", "message": "made up"]
+    let requests = ClaudeRequests(isOn: { false }, allowsChanges: { true })
+    #expect(try await Self.ask(.ask, params, kage, requests, changes)["ok"] as? Bool == false)
+    #expect(read.value == ["made up", Self.worktree.workingDirectory.path(percentEncoded: false)])
   }
 
   @Test func whatATerminalReportsReachesTheList() async {
