@@ -25,6 +25,21 @@ struct ClaudeAnswersSettingsSection: View {
     """
 }
 
+private struct ClaudeSwitchParagraphs: View {
+  let paragraphs: [String]
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      ForEach(paragraphs, id: \.self) { paragraph in
+        Text(paragraph)
+          .fixedSize(horizontal: false, vertical: true)
+      }
+    }
+    .font(.callout)
+    .foregroundStyle(.secondary)
+  }
+}
+
 struct ClaudeCommandsSettingsSection: View {
   @Shared(.allowsClaudesCommandsFromDevices) private var isOn
 
@@ -33,23 +48,24 @@ struct ClaudeCommandsSettingsSection: View {
       Toggle("Allow Claude's commands from your devices", isOn: Binding($isOn))
         .help("Show the shell commands Claude asks permission for in the Kage app, to allow or refuse them there")
     } footer: {
-      Text(Self.explanation)
-        .font(.callout)
-        .foregroundStyle(.secondary)
-        .fixedSize(horizontal: false, vertical: true)
+      ClaudeSwitchParagraphs(paragraphs: Self.explanation)
     }
   }
 
-  static let explanation = """
+  static let explanation = [
+    """
     When Claude asks for permission to run a shell command, the Kage app shows the whole command, the folder it runs \
     in and what Claude says about it. Allow Once lets Claude run that one command on this Mac, with everything you \
     may do here. Don't Allow refuses it. Both work only while typing is unlocked on the \
     device: that takes Face ID, and it locks again 5 minutes after the last use. No lasting permission is ever given. \
     The prompt also stays in the terminal, and whichever answer comes first counts. This works only while Claude \
     asks each time: in its other modes, such as plan or accept edits, the app only says what Claude wants and offers \
-    the terminal, as before. It also needs Claude started in terminals you open from now on. After you turn this \
-    off, no command can be allowed from a device any more; one you allowed before still runs.
+    the terminal, as before. It also needs Claude started in terminals you open from now on.
+    """,
     """
+    After you turn this off, no command can be allowed from a device any more; one you allowed before still runs.
+    """,
+  ]
 }
 
 struct ClaudeChangesSettingsSection: View {
@@ -61,10 +77,12 @@ struct ClaudeChangesSettingsSection: View {
     app on your paired devices its full path, every line that goes or comes, and three lines around each change. Allow \
     Once lets Claude make that one change on this Mac. Don't Allow refuses it. Both work only while typing is unlocked \
     on the device: that takes Face ID, and it locks again 5 minutes after the last use. No lasting permission is ever \
-    given. The prompt also stays in the terminal, and whichever answer comes first counts. After you turn this off, \
-    Kage reads no file for this and sends none of its lines, and no file change can be allowed from a device any \
-    more; one you allowed before still happens. A notification, on a device where you turned them on, names the file \
-    in Claude's own words either way.
+    given. The prompt also stays in the terminal, and whichever answer comes first counts.
+    """,
+    """
+    After you turn this off, Kage reads no file for this and sends none of its lines, and no file change can be \
+    allowed from a device any more; one you allowed before still happens. A notification, on a device where you \
+    turned them on, names the file in Claude's own words either way.
     """,
     """
     Decided on this Mac or in the terminal, as before: hidden files and files that look like keys, files outside the \
@@ -81,14 +99,7 @@ struct ClaudeChangesSettingsSection: View {
       Toggle(Self.name, isOn: Binding($isOn))
         .help(Self.help)
     } footer: {
-      VStack(alignment: .leading, spacing: 8) {
-        ForEach(Self.explanation, id: \.self) { paragraph in
-          Text(paragraph)
-            .fixedSize(horizontal: false, vertical: true)
-        }
-      }
-      .font(.callout)
-      .foregroundStyle(.secondary)
+      ClaudeSwitchParagraphs(paragraphs: Self.explanation)
     }
   }
 }
