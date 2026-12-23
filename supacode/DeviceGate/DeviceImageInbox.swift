@@ -7,19 +7,17 @@ nonisolated struct DeviceImageInbox: Sendable {
 
   nonisolated enum Problem: Error, Equatable, Sendable {
     case folder
+    case unreadable
     case unwritable
   }
 
   var base = "/tmp"
+  var longestSilence = Duration.seconds(60)
 
   var folder: String { base + "/kage-" + NSUserName() }
 
   func save(_ format: DeviceImageFormat, from input: FileHandle) throws -> String {
-    var data = Data()
-    while let chunk = try input.read(upToCount: 1 << 16), !chunk.isEmpty {
-      data.append(chunk)
-      guard data.count <= Self.largestImage else { throw DeviceGateRefusal.imageTooLarge }
-    }
+    let data = try image(arrivingOn: input.fileDescriptor)
     guard Self.isImage(data, format) else { throw DeviceGateRefusal.notAnImage }
     try prepareFolder()
     let path = folder + "/device-" + UUID().uuidString.lowercased() + "." + format.rawValue
@@ -32,6 +30,32 @@ nonisolated struct DeviceImageInbox: Sendable {
       throw Problem.unwritable
     }
     return path
+  }
+
+  private func image(arrivingOn descriptor: Int32) throws -> Data {
+    var data = Data()
+    while true {
+      let chunk = try nextBytes(on: descriptor)
+      guard !chunk.isEmpty else { return data }
+      data.append(chunk)
+      guard data.count <= Self.largestImage else { throw DeviceGateRefusal.imageTooLarge }
+    }
+  }
+
+  private func nextBytes(on descriptor: Int32) throws -> Data {
+    let deadline = ContinuousClock.now + longestSilence
+    var arrival = pollfd(fd: descriptor, events: Int16(POLLIN), revents: 0)
+    var ready: Int32
+    repeat {
+      let rest = max(0, ContinuousClock.now.duration(to: deadline) / .milliseconds(1))
+      ready = poll(&arrival, 1, Int32(rest.rounded(.up)))
+    } while ready < 0 && errno == EINTR
+    guard ready != 0 else { throw DeviceGateRefusal.imageStoppedArriving }
+    guard ready > 0 else { throw Problem.unreadable }
+    var bytes = [UInt8](repeating: 0, count: 1 << 16)
+    let count = read(descriptor, &bytes, bytes.count)
+    guard count >= 0 else { throw Problem.unreadable }
+    return Data(bytes.prefix(count))
   }
 
   static func isImage(_ data: Data, _ format: DeviceImageFormat) -> Bool {
