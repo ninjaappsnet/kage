@@ -56,6 +56,20 @@ enum ChatAnswerWords {
   }
 }
 
+extension ChatAnswerWords {
+  /// What the foot of a card says that Claude no longer asks: what became of the tap on it, if there was one.
+  static func ending(after tap: ChatAnswerState.Tap?) -> String {
+    switch tap?.says {
+    case nil: gone
+    case .sent: (tap?.answer.decision.map { ChatAllowWords.button($0) + " sent" } ?? "Sent") + " to Claude."
+    case .unknown: unknown + " " + gone
+    case .notSent: "Not sent. " + gone
+    case .other: other + ". " + gone
+    case .sending: sending + " " + gone
+    }
+  }
+}
+
 extension ChatAnswerState.Says {
   var words: String {
     switch self {

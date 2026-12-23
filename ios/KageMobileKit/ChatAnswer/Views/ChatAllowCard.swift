@@ -73,25 +73,31 @@ struct ClaudeDecisionButtons: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
-      TextField(ChatAllowWords.wordsForClaude, text: words, axis: .vertical)
-        .textFieldStyle(.roundedBorder)
-        .accessibilityLabel(ChatAllowWords.wordsForClaude)
-        .focused($isTyping)
-        .onGeometryChange(for: CGFloat.self, of: \.size.height) { _ in
-          if isTyping { onTypedLine() }
-        }
-        .overlay(alignment: .bottom) { Color.clear.frame(height: 44).id(TypedLine(question: 0)) }
+      VStack(alignment: .leading, spacing: 4) {
+        Text(ChatAllowWords.wordsForClaude)
+          .font(.caption)
+          .foregroundStyle(.secondary)
+          .fixedSize(horizontal: false, vertical: true)
+        TextField("", text: words, axis: .vertical)
+          .textFieldStyle(.roundedBorder)
+          .accessibilityLabel(ChatAllowWords.wordsForClaude)
+          .focused($isTyping)
+          .onGeometryChange(for: CGFloat.self, of: \.size.height) { _ in
+            if isTyping { onTypedLine() }
+          }
+          .overlay(alignment: .bottom) { Color.clear.frame(height: 44).id(TypedLine(question: 0)) }
+      }
       if card.hasRefusalWords {
         Text(ChatAllowWords.wordsStand)
           .font(.caption)
           .foregroundStyle(.secondary)
       }
       layout {
-        Button("Don't Allow") { send(.denyTapped) }
+        Button(ChatAllowWords.button(card.refusal)) { send(.denyTapped) }
           .buttonStyle(.bordered)
           .disabled(!mayDeny)
           .help("Refuse this command")
-        Button("Allow Once") { send(.allowTapped) }
+        Button(ChatAllowWords.button(.allow)) { send(.allowTapped) }
           .buttonStyle(.bordered)
           .disabled(!mayAllow)
           .help("Let Claude run this one command on the Mac")

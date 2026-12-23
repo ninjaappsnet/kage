@@ -25,7 +25,7 @@ struct ChatView: View {
           onSend: { projects.send(.chatSend(.sendTapped(tab))) }, onOpenTerminal: openTerminal,
           onCoverChanged: { projects.send(.chatStart(.coverChanged(tab, $0))) }
         )
-        .layoutPriority(1)
+        .layoutPriority(projects.chatAnswer.card(in: tab) == nil ? 1 : 0)
       }
     }
     .navigationTitle(content.title)

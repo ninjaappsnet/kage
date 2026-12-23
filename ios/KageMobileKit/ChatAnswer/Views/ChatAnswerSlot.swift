@@ -29,7 +29,11 @@ struct ChatAnswerSlot: View {
           .id(card.request.id)
         }
         .scrollBounceBehavior(.basedOnSize)
-        if !card.isLive { ClosedCardFoot { projects.send(.chatAnswer(.putAwayTapped)) } }
+        .scrollIndicatorsFlash(trigger: card.view)
+        if !card.isLive {
+          ClosedCardFoot(ending: ChatAnswerWords.ending(after: tap)) { projects.send(.chatAnswer(.putAwayTapped)) }
+            .layoutPriority(1)
+        }
       }
       .background(.bar)
       .overlay(alignment: .top) { Divider() }
@@ -45,32 +49,39 @@ struct ChatAnswerSlot: View {
   }
 }
 
-/// Below what scrolls, so a card taller than its room is put away from wherever it was read.
+/// Below what scrolls, so a card taller than its room says what became of it, and is put away, from wherever it was
+/// read. Where even the foot gets less room than its words need, as over a keyboard in large text, they scroll.
 private struct ClosedCardFoot: View {
+  let ending: String
   let onDone: () -> Void
 
   var body: some View {
     ViewThatFits(in: .horizontal) {
       HStack(spacing: 12) {
-        gone.lineLimit(1)
+        words.lineLimit(1)
         Spacer(minLength: 0)
         done
       }
       VStack(alignment: .leading, spacing: 8) {
-        gone
+        ViewThatFits(in: .vertical) {
+          whole
+          ScrollView { whole.frame(maxWidth: .infinity, alignment: .leading) }
+        }
         done.frame(maxWidth: .infinity, alignment: .trailing)
+          .layoutPriority(1)
       }
     }
-    .fixedSize(horizontal: false, vertical: true)
     .chatWidth()
     .padding(.vertical, 12)
     .overlay(alignment: .top) { Divider() }
   }
 
-  private var gone: some View {
-    Text(ChatAnswerWords.gone)
+  private var words: some View {
+    Text(ending)
       .font(.subheadline)
   }
+
+  private var whole: some View { words.fixedSize(horizontal: false, vertical: true) }
 
   private var done: some View {
     Button("Done", action: onDone)
@@ -105,7 +116,7 @@ private struct ChatAnswerCard: View {
           onOwnWords: { send(.ownWordsChanged(question: index, $0)) }, onTypedLine: { onTypedLine(index) },
           typedLine: TypedLine(question: index))
       }
-      if let tap { status(tap.says) }
+      if card.isLive, let tap { status(tap.says) }
       if card.picks.contains(where: { !$0.labels.isEmpty || $0.own != nil }) { told }
       if let decision = tap?.answer.decision, !mayChoose { decided(decision) }
       if card.isLive { buttons }
@@ -138,8 +149,7 @@ private struct ChatAnswerCard: View {
 
   private var toldHeading: String {
     if mayChoose || mayGoAgain != nil { return "Claude will be told" }
-    let mayHaveArrived = tap.map { !$0.says.allowsAnotherTap } ?? false
-    return mayHaveArrived ? "Your answer" : "Not sent"
+    return tap == nil ? "Not sent" : "Your answer"
   }
 
   /// The tap that Send Again sends once more.

@@ -60,6 +60,13 @@ enum ChatAllowWords {
     return nil
   }
 
+  static func button(_ decision: ClaudeDecision) -> String {
+    switch decision {
+    case .allow: "Allow Once"
+    case .deny: "Don't Allow"
+    }
+  }
+
   static func said(_ decision: ClaudeDecision) -> String {
     switch decision {
     case .allow: "Allow this command once"

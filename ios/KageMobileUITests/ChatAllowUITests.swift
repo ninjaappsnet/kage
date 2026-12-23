@@ -56,12 +56,15 @@ final class ChatAllowUITests: XCTestCase {
     scrollToTheEnd()
     tap(words)
     words.typeText("Use make check instead.")
+    sleep(1)
+    picture("5-words-while-typing")
     scrollToTheEnd()
     XCTAssertFalse(app.buttons["Allow Once"].isEnabled, "it can be allowed beside words against it")
     sleep(1)
     picture("5-words-for-a-refusal")
     tap(app.buttons["Don't Allow"])
-    XCTAssertTrue(text("Sent to Claude").waitForExistence(timeout: 60), "the Mac's word never came")
+    XCTAssertTrue(
+      waitUntil(60) { self.text("Don't Allow sent to Claude.").isHittable }, "the refusal's outcome isn't in sight")
 
     open("short command")
     XCTAssertTrue(text("ls -l").waitForExistence(timeout: 30), "no card")
@@ -71,9 +74,18 @@ final class ChatAllowUITests: XCTestCase {
     sleep(1)
     picture("6-short-command-end")
     tap(app.buttons["Allow Once"])
-    XCTAssertTrue(text("Sent to Claude").waitForExistence(timeout: 60), "the Mac's word never came")
+    XCTAssertTrue(waitUntil(60) { self.text("Allow Once sent to Claude.").isHittable }, "the outcome isn't in sight")
     XCTAssertTrue(waitUntil(30) { self.app.buttons["Done"].isHittable }, "Done isn't in sight")
     picture("7-allowed")
+
+    open("lost answer")
+    XCTAssertTrue(text("make install").waitForExistence(timeout: 30), "no card")
+    scrollToTheEnd()
+    tap(app.buttons["Allow Once"])
+    let unknown = "It isn't known whether the answer arrived. Claude no longer asks this."
+    XCTAssertTrue(waitUntil(60) { self.text(unknown).isHittable }, "the outcome isn't in sight")
+    XCTAssertTrue(waitUntil(30) { self.app.buttons["Done"].isHittable }, "Done isn't in sight")
+    picture("10-not-known")
   }
 
   override func tearDown() async throws {
@@ -81,8 +93,8 @@ final class ChatAllowUITests: XCTestCase {
   }
 
   private var words: XCUIElement {
-    let hint = "Tell Claude why not (optional)"
-    let named = NSPredicate(format: "label == %@ OR placeholderValue == %@", hint, hint)
+    let kinds = [XCUIElement.ElementType.textView, .textField].map(\.rawValue)
+    let named = NSPredicate(format: "label == %@ AND elementType IN %@", "Tell Claude why not (optional)", kinds)
     return app.descendants(matching: .any).matching(named).firstMatch
   }
 

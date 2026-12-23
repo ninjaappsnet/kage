@@ -198,6 +198,23 @@ struct ChatAllowCardTests {
     #expect(await card.shows("Don't allow this command: Use make instead."), "\(card.reader.labels)")
   }
 
+  @Test(.timeLimit(.minutes(1)), arguments: [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge])
+  func theFieldForARefusalHasItsWholeNameAboveIt(_ text: UIContentSizeCategory) async throws {
+    let card = try await shown(Samples.short, text)
+    try card.scrollToTheEnd()
+    await card.passes()
+    let field = try await card.ownWords().frameInWindow
+    let name = try #require(
+      card.reader.all(ChatAllowWords.wordsForClaude).map(\.accessibilityFrame).first { $0.maxY <= field.minY + 1 },
+      "nothing names the field at \(field)")
+    let line = UIFont.preferredFont(
+      forTextStyle: .caption1, compatibleWith: UITraitCollection(preferredContentSizeCategory: text))
+    let whole = (ChatAllowWords.wordsForClaude as NSString).boundingRect(
+      with: CGSize(width: field.width, height: .greatestFiniteMagnitude), options: .usesLineFragmentOrigin,
+      attributes: [.font: line], context: nil)
+    #expect(name.height >= whole.height - 2, "the name is \(name.height) high and needs \(whole.height)")
+  }
+
   /// The limits of ``ClaudeCommand`` are what a card draws to its last line, not a guess.
   @Test(
     .timeLimit(.minutes(3)),

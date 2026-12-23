@@ -265,7 +265,7 @@ extension ChatAnswerCardTests {
     try card.fillsTheScreen()
     let lines = [
       "Claude will be told", "Your answer", "Which colour? Blue", "Sending…", "Sent to Claude",
-      "Claude no longer asks this.",
+      "Sent to Claude.",
     ]
     try await card.list([AnswerSamples.request(1, AnswerSamples.colour)])
     try await card.pick("Blue")
@@ -280,9 +280,8 @@ extension ChatAnswerCardTests {
     #expect(await card.shows("Sent to Claude"))
     #expect(card.order(of: lines) == ["Sent to Claude", "Your answer", "Which colour? Blue"])
     card.app.mac.list(ClaudeRequestList(requests: []))
-    #expect(await card.shows("Claude no longer asks this."))
-    #expect(
-      card.order(of: lines) == ["Sent to Claude", "Your answer", "Which colour? Blue", "Claude no longer asks this."])
+    #expect(await card.shows("Sent to Claude."))
+    #expect(card.order(of: lines) == ["Your answer", "Which colour? Blue", "Sent to Claude."])
   }
 
   @Test(.timeLimit(.minutes(1)))
@@ -297,11 +296,12 @@ extension ChatAnswerCardTests {
     card.app.typing.answerRun(.failure(KageSSHError.closed))
     let unknown = "It isn't known whether the answer arrived."
     #expect(await card.shows(unknown))
-    let lines = [unknown, "Claude will be told", "Your answer", "Which colour? Red", "Send Again"]
+    let closed = unknown + " Claude no longer asks this."
+    let lines = [unknown, "Claude will be told", "Your answer", "Which colour? Red", "Send Again", closed]
     #expect(card.order(of: lines) == [unknown, "Claude will be told", "Which colour? Red", "Send Again"])
     card.app.mac.list(ClaudeRequestList(requests: []))
-    #expect(await card.shows("Claude no longer asks this."))
-    #expect(card.order(of: lines) == [unknown, "Your answer", "Which colour? Red"])
+    #expect(await card.shows(closed))
+    #expect(card.order(of: lines) == ["Your answer", "Which colour? Red", closed])
   }
 
   @Test(.timeLimit(.minutes(1)))
@@ -329,9 +329,10 @@ extension ChatAnswerCardTests {
     card.app.typing.answerRun(.success(AnswerSamples.reply(.closed)))
     #expect(await card.shows(ChatAnswerWords.closed))
     card.app.mac.list(ClaudeRequestList(requests: []))
-    #expect(await card.shows("Claude no longer asks this."))
-    let lines = [ChatAnswerWords.closed, "Claude will be told", "Your answer", "Not sent", "Which colour? Red"]
-    #expect(card.order(of: lines) == [ChatAnswerWords.closed, "Not sent", "Which colour? Red"])
+    let closed = "Not sent. Claude no longer asks this."
+    #expect(await card.shows(closed))
+    let lines = [ChatAnswerWords.closed, "Claude will be told", "Your answer", "Not sent", "Which colour? Red", closed]
+    #expect(card.order(of: lines) == ["Your answer", "Which colour? Red", closed])
   }
 
   @Test(.timeLimit(.minutes(1)))
