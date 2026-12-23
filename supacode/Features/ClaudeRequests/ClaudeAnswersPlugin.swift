@@ -4,6 +4,10 @@ import SupacodeSettingsShared
 
 nonisolated extension SharedKey where Self == AppStorageKey<Bool>.Default {
   static var answersClaudeFromDevices: Self { Self[.appStorage("answersClaudeFromDevices"), default: false] }
+
+  static var allowsClaudesCommandsFromDevices: Self {
+    Self[.appStorage("allowsClaudesCommandsFromDevices"), default: false]
+  }
 }
 
 nonisolated enum ClaudeAnswersPlugin {
@@ -16,8 +20,9 @@ nonisolated enum ClaudeAnswersPlugin {
 
   static func variables(isLocal: Bool, over environment: [String: String]) -> [String: String] {
     @Shared(.answersClaudeFromDevices) var isOn
+    @Shared(.allowsClaudesCommandsFromDevices) var allowsCommands
     return variables(
-      isOn: isOn, isLocal: isLocal, folder: folder,
+      isOn: isOn || allowsCommands, isLocal: isLocal, folder: folder,
       alreadySet: environment[variable] ?? ProcessInfo.processInfo.environment[variable])
   }
 

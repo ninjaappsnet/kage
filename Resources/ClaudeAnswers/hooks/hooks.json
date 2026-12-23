@@ -1,5 +1,5 @@
 {
-  "description": "Shows questions of Claude on the devices paired with Kage and takes their answers.",
+  "description": "Shows what Claude asks on the devices paired with Kage and takes their answers.",
   "hooks": {
     "PermissionRequest": [
       {

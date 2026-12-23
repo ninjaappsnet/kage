@@ -131,7 +131,8 @@ nonisolated enum HostSnapshotBuilder {
       repositories: repositories,
       claudeAccounts: inputs.claudeAccounts,
       repositoryOperations: inputs.repositoryOperations,
-      homePath: inputs.homePath
+      homePath: inputs.homePath,
+      listsClaudesCommands: true
     )
   }
 

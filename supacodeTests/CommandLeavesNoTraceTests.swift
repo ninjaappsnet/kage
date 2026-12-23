@@ -1,0 +1,184 @@
+import Darwin
+import Foundation
+import OSLog
+import SupacodeSettingsShared
+import Testing
+
+@testable import supacode
+
+/// A made-up command goes from the hook through Kage and the gate to a device and its answer back. Afterwards its
+/// words are nowhere: not in what Kage and the gate wrote out or logged, not in a file of the home.
+@MainActor
+@Suite(.serialized)
+struct CommandLeavesNoTraceTests {
+  private typealias Samples = ClaudeQuestionSamples
+
+  private static let session = DeviceGateHost.session
+
+  private struct Secret {
+    let command = "kagecommand\(UUID().uuidString.prefix(8))"
+    let folder = "/tmp/kagefolder\(UUID().uuidString.prefix(8))"
+    let description = "kagedescription\(UUID().uuidString.prefix(8))"
+    let words = "kagewords\(UUID().uuidString.prefix(8))"
+
+    var all: [String] { [command, folder, description, words] }
+
+    func input(more: [String: Any] = [:]) throws -> Data {
+      let tool: [String: Any] = ["command": "echo \(command)", "description": description]
+      let json = try JSONSerialization.data(withJSONObject: tool.merging(more) { $1 })
+      let text = try #require(String(bytes: json, encoding: .utf8))
+      return try ClaudeHookBench.commandInput(text, changing: ["cwd": folder])
+    }
+  }
+
+  private static func startHook(_ input: Data, on host: DeviceGateHost) throws -> DeviceGateStream {
+    let sessions = host.paths.home.appending(path: ".claude/sessions", directoryHint: .isDirectory)
+    try FileManager.default.createDirectory(at: sessions, withIntermediateDirectories: true)
+    try Data(#"{"status":"waiting","waitingFor":"permission prompt"}"#.utf8)
+      .write(to: sessions.appending(path: "\(getpid()).json"))
+    let environment = host.processEnvironment([
+      "SUPACODE_SURFACE_ID": Samples.tab.uuidString, "CLAUDE_PID": String(getpid()),
+      "CLAUDE_CODE_SESSION_ATTENDED": "1", "CLAUDE_CODE_ENTRYPOINT": "cli", "KAGE_SOCKET_PATH_ONLY": "1",
+    ])
+    let cli = try #require(Bundle.main.resourceURL?.appending(path: "bin/supacode"))
+    let hook = try DeviceGateStream(
+      cli, ["host", "claude-request"], environment: environment.filter { $0.key != "CLAUDE_CONFIG_DIR" }, lifetime: 30)
+    try hook.send(input)
+    try hook.closeInput()
+    return hook
+  }
+
+  /// Starts the hook again when Kage, which shares this process with every other test, was too slow for it.
+  private static func ask(
+    _ input: Data, on host: DeviceGateHost, _ requests: ClaudeRequests
+  ) async throws -> (hook: DeviceGateStream, request: ClaudeRequest) {
+    while true {
+      let hook = try startHook(input, on: host)
+      while hook.isRunning {
+        if let request = requests.list(tab: Samples.tab, withCommands: true).first { return (hook, request) }
+        try await ClaudeHookBench.pause(0.05)
+      }
+    }
+  }
+
+  private static func files(below folder: URL, holding secrets: [String]) -> [String] {
+    let paths = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil)?.allObjects as? [URL] ?? []
+    return paths.filter { url in
+      if secrets.contains(where: url.path.contains) { return true }
+      guard let data = try? Data(contentsOf: url) else { return false }
+      return secrets.contains { data.range(of: Data($0.utf8)) != nil }
+    }
+    .map(\.path)
+  }
+
+  private static func logged(since start: Date) throws -> [String] {
+    let store = try OSLogStore(scope: .currentProcessIdentifier)
+    return try store.getEntries(at: store.position(date: start)).map(\.composedMessage)
+  }
+
+  @Test func theSearchFindsWhatIsThere() async throws {
+    let folder = URL(filePath: "/tmp/kn-\(UUID().uuidString.prefix(8))", directoryHint: .isDirectory)
+    try FileManager.default.createDirectory(at: folder.appending(path: "a"), withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    try Data("x secret y".utf8).write(to: folder.appending(path: "a/b"))
+    #expect(Self.files(below: folder, holding: ["secret"]).count == 1)
+    #expect(Self.files(below: folder, holding: ["other"]).isEmpty)
+    let start = Date()
+    let written = try await StandardOutput.written {
+      SupaLogger("NoTrace").info("planted-in-the-output")
+      Logger(subsystem: "net.ninjaapps.kage.tests", category: "NoTrace").notice("planted-in-the-log")
+    }
+    #expect(written.contains("planted-in-the-output"))
+    #expect(try Self.logged(since: start).contains { $0.contains("planted-in-the-log") })
+  }
+
+  @Test(.timeLimit(.minutes(2)), arguments: [true, false])
+  func aCommandLeavesNoTrace(_ isAllowed: Bool) async throws {
+    let host = try DeviceGateHost()
+    defer { host.shutdown() }
+    let requests = ClaudeRequests(isOn: { false }, allowsCommands: { true })
+    host.claudeRequests = requests
+    let device = try host.addDevice()
+    try await host.startSession()
+    let secret = Secret()
+    let start = Date()
+    var errors: [String] = []
+    let written = try await StandardOutput.written {
+      let (hook, request) = try await Self.ask(try secret.input(), on: host, requests)
+      defer { hook.stop() }
+      let kageWasTooSlow: Int32 = 69
+      var list = try host.openGate("kage1 requests \(Self.session) commands", as: device, .view)
+      defer { list.stop() }
+      while await !list.waits(for: secret.command), await list.exitStatus() == kageWasTooSlow {
+        list = try host.openGate("kage1 requests \(Self.session) commands", as: device, .view)
+      }
+      #expect(list.holds(secret.command) && list.holds(secret.description))
+      let decision = isAllowed ? ClaudeDecision.allow : .deny(words: secret.words)
+      let line = try DeviceClaudeRequestsWire.line(
+        ClaudeRequestAnswer(request: request.id, tap: UUID(), decision: decision))
+      let answering = try host.openGate("kage1 answer \(Self.session)", as: device, .typing)
+      defer { answering.stop() }
+      try answering.send(line)
+      try answering.closeInput()
+      #expect(await answering.waits(for: "\n"))
+      #expect(try DeviceClaudeRequestsWire.reply(answering.bytes) == .sent)
+      _ = await answering.exit()
+      errors = [answering.errorText]
+      #expect(await hook.waits(for: isAllowed ? #""behavior":"allow""# : secret.words))
+      #expect(await hook.exitStatus() == 0)
+      try list.closeInput()
+      _ = await list.exit()
+      errors.append(list.errorText)
+      errors.append(hook.errorText)
+    }
+    for word in secret.all {
+      #expect(!written.contains(word), "Kage wrote it out")
+      #expect(errors.allSatisfy { !$0.contains(word) }, "a command line tool wrote it out")
+      #expect(try !host.logText().contains(word), "the gate logged it")
+      #expect(try Self.logged(since: start).allSatisfy { !$0.contains(word) }, "it was logged")
+    }
+    let files = Self.files(below: host.root, holding: secret.all)
+    #expect(files.isEmpty, "\(files)")
+    #expect(try host.logEntries().contains { $0.action == "answer" })
+  }
+
+  @Test(.timeLimit(.minutes(1))) func aFieldKageDoesNotKnowIsLoggedByItsNameAlone() async throws {
+    let host = try DeviceGateHost()
+    defer { host.shutdown() }
+    let requests = ClaudeRequests(isOn: { false }, allowsCommands: { true })
+    host.claudeRequests = requests
+    let secret = Secret()
+    let written = try await StandardOutput.written {
+      let hook = try Self.startHook(try secret.input(more: ["shell_kind": secret.words]), on: host)
+      defer { hook.stop() }
+      #expect(await !hook.waits { !hook.bytes.isEmpty })
+      #expect(await hook.exitStatus() == 0)
+    }
+    #expect(written.contains("shell_kind"))
+    #expect(secret.all.allSatisfy { !written.contains($0) })
+  }
+}
+
+/// What this process, which is Kage here, writes to its standard output meanwhile. It is passed on afterwards.
+@MainActor
+enum StandardOutput {
+  static func written(during work: () async throws -> Void) async throws -> String {
+    let file = URL(filePath: "/tmp/ko-\(UUID().uuidString.prefix(8))")
+    try Data().write(to: file)
+    defer { try? FileManager.default.removeItem(at: file) }
+    let end = open(file.path, O_WRONLY | O_APPEND)
+    fflush(nil)
+    let own = dup(STDOUT_FILENO)
+    dup2(end, STDOUT_FILENO)
+    close(end)
+    let result: Result<Void, any Error>
+    do { result = .success(try await work()) } catch { result = .failure(error) }
+    fflush(nil)
+    dup2(own, STDOUT_FILENO)
+    close(own)
+    let written = try Data(contentsOf: file)
+    try FileHandle.standardOutput.write(contentsOf: written)
+    try result.get()
+    return try #require(String(bytes: written, encoding: .utf8))
+  }
+}

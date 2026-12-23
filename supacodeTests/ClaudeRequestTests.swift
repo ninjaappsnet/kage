@@ -198,7 +198,7 @@ struct ClaudeRequestTests {
     } operation: {
       @Shared(.answersClaudeFromDevices) var isOn
       $isOn.withLock { $0 = true }
-      let requests = ClaudeRequests.followingTheSwitch()
+      let requests = ClaudeRequests.followingTheSwitches()
       let (closed, close) = AsyncStream<Void>.makeStream()
       let connection = ClaudeHookConnection(isThere: { true }, answer: { _ in }, close: { close.finish() })
       let input = Samples.input(Samples.colour)

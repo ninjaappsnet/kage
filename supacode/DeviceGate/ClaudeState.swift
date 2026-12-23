@@ -8,8 +8,6 @@ nonisolated struct ClaudeState: Decodable, Equatable, Sendable {
 
   var isWaiting: Bool { status == "waiting" }
 
-  var asksAQuestion: Bool { isWaiting && waitingFor == "input needed" }
-
   var waiting: ClaudeWaiting.Kind? {
     guard isWaiting else { return nil }
     return switch waitingFor {

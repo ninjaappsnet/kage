@@ -19,7 +19,33 @@ struct ClaudeAnswersSettingsSection: View {
   static let explanation = """
     When Claude asks you a question, the Kage app shows it and can send your answer. The question also stays in the \
     terminal, and whichever answer comes first counts. This works for Claude started in terminals you open from now \
-    on. Permissions and plans are still decided on this Mac or in the terminal. Claude Code's own settings aren't \
-    changed, and turning this off stops it at once.
+    on. This switch is only about questions: commands have their own below, and plans and every other permission are \
+    decided on this Mac or in the terminal. Claude Code's own settings aren't changed, and turning this off stops it \
+    at once.
+    """
+}
+
+struct ClaudeCommandsSettingsSection: View {
+  @Shared(.allowsClaudesCommandsFromDevices) private var isOn
+
+  var body: some View {
+    Section {
+      Toggle("Allow Claude's commands from your devices", isOn: Binding($isOn))
+        .help("Show the shell commands Claude asks permission for in the Kage app, to allow or refuse them there")
+    } footer: {
+      Text(Self.explanation)
+        .font(.callout)
+        .foregroundStyle(.secondary)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+  }
+
+  static let explanation = """
+    When Claude asks for permission to run a shell command, the Kage app shows the whole command, the folder it runs \
+    in and what Claude says about it. Allow Once lets Claude run that one command on this Mac, with everything you \
+    may do here. Don't Allow refuses it. Both need Face ID on the device, and no lasting permission is ever given. \
+    The prompt also stays in the terminal, and whichever answer comes first counts. This works for Claude started in \
+    terminals you open from now on. After you turn this off, no command can be allowed from a device any more; one you \
+    allowed before still runs.
     """
 }

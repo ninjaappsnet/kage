@@ -55,9 +55,9 @@ final class ClaudeHookBench {
   var answersTheOwner = true
   private var server: AgentHookSocketServer?
 
-  init(isOn: Bool = true, runsKage: Bool = true) throws {
+  init(isOn: Bool = true, allowsCommands: @escaping () -> Bool = { false }, runsKage: Bool = true) throws {
     folder = try KageSocketFolder()
-    requests = ClaudeRequests(isOn: { isOn })
+    requests = ClaudeRequests(isOn: { isOn }, allowsCommands: allowsCommands)
     if runsKage { try startKage(at: folder.socketOfThisProcess) }
   }
 
@@ -154,7 +154,7 @@ final class ClaudeHookBench {
 
   private func request(of hook: DeviceGateStream) async throws -> ClaudeRequest? {
     while hook.isRunning {
-      if let request = requests.list(tab: ClaudeQuestionSamples.tab).last { return request }
+      if let request = requests.list(tab: ClaudeQuestionSamples.tab, withCommands: true).last { return request }
       try await pause(0.05)
     }
     return nil
@@ -166,7 +166,9 @@ final class ClaudeHookBench {
     queries.setValue([])
   }
 
-  func pause(_ seconds: Double) async throws {
+  func pause(_ seconds: Double) async throws { try await Self.pause(seconds) }
+
+  static func pause(_ seconds: Double) async throws {
     let process = Process()
     process.executableURL = URL(filePath: "/bin/sleep")
     process.arguments = [String(seconds)]
