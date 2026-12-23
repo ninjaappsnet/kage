@@ -160,10 +160,8 @@ private struct BlankMarks {
 
 enum ChatChangeWords {
   static let file = "File"
-  static let dropped =
-    "Your Allow Once wasn't passed on: the file changed after this was shown. Claude wasn't told anything. "
-    + "If it still asks, answer in the terminal."
-  static let unknown = "It isn't known whether the answer arrived. If Claude still asks, answer in the terminal."
+  static let dropped = "Allow Once wasn't passed on: the file changed. Answer in the terminal."
+  static let unknown = "It isn't known whether the answer arrived. Check the terminal."
   private static let howToRead = "Lines marked − go, lines marked + come. Lines without a mark stay."
 
   static func title(_ kind: ClaudeChange.Kind) -> String {

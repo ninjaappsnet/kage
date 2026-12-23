@@ -4,10 +4,8 @@ import UIKit
 @testable import KageMobileKit
 
 nonisolated enum DropWords {
-  static let dropped =
-    "Your Allow Once wasn't passed on: the file changed after this was shown. Claude wasn't told anything. "
-    + "If it still asks, answer in the terminal."
-  static let unknown = "It isn't known whether the answer arrived. If Claude still asks, answer in the terminal."
+  static let dropped = "Allow Once wasn't passed on: the file changed. Answer in the terminal."
+  static let unknown = "It isn't known whether the answer arrived. Check the terminal."
 }
 
 /// What became of a tap on the card of a change, in the words of its foot.
@@ -255,6 +253,12 @@ extension ChatChangeCardTests {
     if ending == .dropped {
       #expect(await card.shows(DropWords.dropped), "\(card.reader.labels)")
       #expect(card.reader.element("Allow Once") == nil && card.reader.element("Send Again") == nil)
+      let answer = try await card.pictureAtRest(of: "Allow this file change once").darkest
+      #expect(abs(try await card.pictureAtRest(of: DropWords.dropped).darkest - answer) < 20, "the outcome is paler")
+    }
+    if ending == .unknown {
+      #expect(await card.shows(DropWords.unknown), "\(card.reader.labels)")
+      #expect(card.reader.element("Send Again") != nil)
     }
     try await card.close()
     #expect(try card.isBetweenTheBars(ending.foot), "\(card.places)")

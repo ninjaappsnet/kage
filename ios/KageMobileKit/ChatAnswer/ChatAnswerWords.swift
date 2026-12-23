@@ -118,6 +118,11 @@ extension DrawnScalars.Drawn {
 }
 
 extension ChatAnswerWords {
+  /// What an open card says of the tap on it.
+  static func status(_ says: ChatAnswerState.Says, on request: ClaudeRequest) -> String {
+    says == .unknown && request.change != nil ? ChatChangeWords.unknown : says.words
+  }
+
   /// What the foot of a card says that Claude no longer asks: what became of the tap on it, if there was one.
   static func ending(after tap: ChatAnswerState.Tap?, on request: ClaudeRequest) -> String {
     switch tap?.says {

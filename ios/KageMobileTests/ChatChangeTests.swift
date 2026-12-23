@@ -9,9 +9,7 @@ import Testing
 struct ChatChangeTests {
   private typealias Samples = ChangeSamples
 
-  private static let dropped =
-    "Your Allow Once wasn't passed on: the file changed after this was shown. Claude wasn't told anything. "
-    + "If it still asks, answer in the terminal."
+  private static let dropped = "Allow Once wasn't passed on: the file changed. Answer in the terminal."
 
   private static func settled(_ change: ClaudeChange = Samples.short) async throws -> ChatAnswerPhone {
     let phone = try await ChatAnswerPhone.arrived()

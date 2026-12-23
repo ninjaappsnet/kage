@@ -184,9 +184,9 @@ private struct ChatAnswerCard: View {
   private func status(_ says: ChatAnswerState.Says) -> some View {
     HStack(spacing: 8) {
       if says == .sending { ProgressView().controlSize(.small) }
-      Text(says.words)
+      Text(ChatAnswerWords.status(says, on: card.request))
         .font(.subheadline)
-        .foregroundStyle(says == .sent ? .primary : .secondary)
+        .foregroundStyle(says == .sent || says == .changed ? .primary : .secondary)
     }
     .accessibilityElement(children: .combine)
   }

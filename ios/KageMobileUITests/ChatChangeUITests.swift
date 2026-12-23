@@ -30,13 +30,12 @@ final class ChatChangeUITests: XCTestCase {
     looks(at: "the file changed", "9-file-changed")
     tap(app.buttons["Allow Once"])
     isPutAway(
-      saying: "Your Allow Once wasn't passed on: the file changed after this was shown. Claude wasn't told anything. "
-        + "If it still asks, answer in the terminal.", "9-file-changed-foot")
+      saying: "Allow Once wasn't passed on: the file changed. Answer in the terminal.", "9-file-changed-foot")
 
     looks(at: "a lost reply", "10-lost-reply")
     tap(app.buttons["Allow Once"])
     isPutAway(
-      saying: "It isn't known whether the answer arrived. If Claude still asks, answer in the terminal.",
+      saying: "It isn't known whether the answer arrived. Check the terminal.",
       "10-lost-reply-foot")
   }
 
