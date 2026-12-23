@@ -1,6 +1,9 @@
 supacode/Features/ClaudeRequests/ClaudeRequests.swift	^final class ClaudeRequests	^}$
 supacode/Features/ClaudeRequests/ClaudeHookConnection.swift	^extension ClaudeHookConnection	^}$
 supacode/Features/ClaudeRequests/ClaudeRequestRuntime.swift	^enum ClaudeRequestRuntime	^}$
+supacode/ClaudeSession/ClaudeCommand.swift	^  static func read\(	^  }$
+supacode/ClaudeSession/ClaudeRequestWire.swift	^nonisolated extension ClaudeRequestAnswer: Codable	^}$
+supacode-cli/Commands/HostClaudeRequestCommand.swift	^  private nonisolated enum Asked	^  }$
 supacode-cli/Commands/HostClaudeRequestCommand.swift	^  func answer\(\)	^  }$
 supacode-cli/Commands/HostClaudeRequestCommand.swift	^  private var isOver	^  }$
 supacode-cli/Commands/HostClaudeRequestCommand.swift	^  private func kageOfThisTerminal	^  }$
@@ -16,9 +19,11 @@ ios/KageMobileKit/ChatAnswer/ChatAnswerState.swift	^struct ChatAnswerState	^}$
 ios/KageMobileKit/ChatAnswer/ChatAnswerPresenter.swift	^struct ChatAnswerPresenter	^}$
 ios/KageMobileKit/ChatAnswer/ChatAnswerPresenter.swift	^extension ChatAnswerState \{	^}$
 ios/KageMobileKit/ChatAnswer/ChatAnswerPresenter.swift	^extension ChatAnswerState.Tap	^}$
-ios/KageMobileKit/ChatAnswer/Views/ChatAnswerSlot.swift	^private struct ChatAnswerSight	^}$
+ios/KageMobileKit/ChatAnswer/Views/ChatAnswerSight.swift	^struct ChatAnswerSight	^}$
+ios/KageMobileKit/ChatAnswer/Views/ChatAllowCard.swift	^struct ClaudeDecisionButtons	^}$
+ios/KageMobileKit/ChatAnswer/ChatAllowWords.swift	^  static func pieces\(	^  }$
 ios/KageMobileKit/Typing/Views/Presentations.swift	^enum Presentations \{	^}$
 ios/KageMobileKit/ChatAnswer/ChatAnswerWords.swift	^extension ChatAnswerState.Says	^}$
-ios/KageMobileKit/Connection/MacLinkLive.swift	^      requests: \{ session in	^      \}\)$
+ios/KageMobileKit/Connection/MacLinkLive.swift	^      requests: \{ session, listsCommands in	^      \}\)$
 ios/KageMobileKit/Typing/TypingLockFeature+Connection.swift	^  private static func carryOut	^  }$
 ios/KageMobileKit/ChatAnswer/ChatAnswerPresenter.swift	^extension ProjectsFeature.State \{	^}$

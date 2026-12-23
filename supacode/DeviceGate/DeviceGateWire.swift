@@ -55,8 +55,10 @@ nonisolated extension DeviceGateRequest {
     switch self {
     case .snapshot, .files: []
     case .watch(let session), .named(let session), .attach(let session), .type(let session), .say(let session),
-      .requests(let session), .answer(let session):
+      .answer(let session):
       [session]
+    case .requests(let session, let listsCommands):
+      [session] + (listsCommands ? [DeviceGateRequest.commandsWord] : [])
     case .chat(let session, let lastRow, let reportsStart):
       [session] + (lastRow?.arguments ?? []) + (reportsStart ? [DeviceGateRequest.startWord] : [])
     case .fit(let session, let rows, let columns): [session, String(rows), String(columns)]

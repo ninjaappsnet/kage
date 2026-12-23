@@ -16,9 +16,9 @@ nonisolated struct ClaudeAnswersFolder: Sendable {
       cli: resources.appending(path: "bin/supacode", directoryHint: .notDirectory))
   }
 
-  func follow(isOn: Bool) throws {
+  func follow(isOn: Bool, allowsCommands: Bool = false) throws {
     let hooks = root.appending(path: "hooks", directoryHint: .isDirectory)
-    guard isOn else {
+    guard isOn || allowsCommands else {
       if FileManager.default.fileExists(atPath: hooks.path(percentEncoded: false)) {
         try FileManager.default.removeItem(at: hooks)
       }
@@ -26,12 +26,28 @@ nonisolated struct ClaudeAnswersFolder: Sendable {
     }
     try place(".claude-plugin/plugin.json")
     try linkTheCommand()
-    try place("hooks/hooks.json")
+    try place("hooks/hooks.json") { questions in
+      guard allowsCommands else { return questions }
+      return try Self.hooks(questions, for: (isOn ? [.question] : []) + [.command])
+    }
   }
 
-  private func place(_ name: String) throws {
+  private nonisolated enum Problem: Error { case unknownTemplate }
+
+  /// The template's entry for questions, once for each kind whose switch is on.
+  private static func hooks(_ template: Data, for kinds: [ClaudeRequestKind]) throws -> Data {
+    guard var file = try JSONSerialization.jsonObject(with: template) as? [String: Any],
+      var hooks = file["hooks"] as? [String: Any], let entries = hooks["PermissionRequest"] as? [[String: Any]],
+      entries.count == 1
+    else { throw Problem.unknownTemplate }
+    hooks["PermissionRequest"] = kinds.flatMap(\.hookedTools).map { entries[0].merging(["matcher": $0]) { $1 } }
+    file["hooks"] = hooks
+    return try JSONSerialization.data(withJSONObject: file, options: [.prettyPrinted, .sortedKeys])
+  }
+
+  private func place(_ name: String, _ change: (Data) throws -> Data = { $0 }) throws {
     let target = root.appending(path: name, directoryHint: .notDirectory)
-    let content = try Data(contentsOf: template.appending(path: name, directoryHint: .notDirectory))
+    let content = try change(Data(contentsOf: template.appending(path: name, directoryHint: .notDirectory)))
     try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
     try content.write(to: target, options: .atomic)
   }
@@ -63,15 +79,20 @@ enum ClaudeAnswersFolderSync {
       return
     }
     @Shared(.answersClaudeFromDevices) var isOn
-    follow(isOn, in: folder)
-    following = $isOn.publisher.receive(on: DispatchQueue.main).sink { isOn in
-      MainActor.assumeIsolated { follow(isOn, in: folder) }
+    @Shared(.allowsClaudesCommandsFromDevices) var allowsCommands
+    follow(isOn, allowsCommands, in: folder)
+    following = $isOn.publisher.merge(with: $allowsCommands.publisher).receive(on: DispatchQueue.main).sink { _ in
+      MainActor.assumeIsolated {
+        @Shared(.answersClaudeFromDevices) var isOn
+        @Shared(.allowsClaudesCommandsFromDevices) var allowsCommands
+        follow(isOn, allowsCommands, in: folder)
+      }
     }
   }
 
-  private static func follow(_ isOn: Bool, in folder: ClaudeAnswersFolder) {
+  private static func follow(_ isOn: Bool, _ allowsCommands: Bool, in folder: ClaudeAnswersFolder) {
     do {
-      try folder.follow(isOn: isOn)
+      try folder.follow(isOn: isOn, allowsCommands: allowsCommands)
     } catch {
       logger.warning("Kage's plugin folder for Claude Code couldn't follow the switch: \(error.localizedDescription)")
     }

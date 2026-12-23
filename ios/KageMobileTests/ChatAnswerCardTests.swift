@@ -212,7 +212,9 @@ struct ChatAnswerCardTests {
       ChatAnswerWords.plain(String($0)) == String($0)
     }
     #expect(left.count > 100_000)
-    let blank = try DrawnNothing.withoutInk(left, in: font).filter { $0 != " " && $0 != "\n" }
+    let marks = Unicode.Scalar.marks.filter { $0.properties.generalCategory != .enclosingMark }
+    #expect(marks.allSatisfy { ChatAnswerWords.plain("a\($0)") == "a\($0)" })
+    let blank = try DrawnNothing.withoutInk(left + marks, in: font).filter { $0 != " " && $0 != "\n" }
     #expect(blank.isEmpty, "\(blank.count) of \(left.count) draw nothing: \(blank.map(DrawnNothing.code))")
   }
 

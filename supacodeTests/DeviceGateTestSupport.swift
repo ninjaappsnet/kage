@@ -41,6 +41,8 @@ final class DeviceGateHost {
   /// The account a new tab of each worktree gets, as the snapshot of a Kage that can start Claude for a device says it.
   nonisolated let newTabAccounts = LockIsolated<[String: String]>([:])
   private let server: AgentHookSocketServer
+  /// Answers what is asked about Claude's requests, in place of ``replies``.
+  var claudeRequests: ClaudeRequests?
 
   nonisolated let socketName: String
 
@@ -56,7 +58,7 @@ final class DeviceGateHost {
     let project = projectPath ?? root.appending(path: projectFolder).path(percentEncoded: false)
     listed = LockIsolated(Self.snapshot(project: project))
     server.onQuery = {
-      [queries, answersSnapshot, beforeSnapshot, listed, replies, refusals, breaksOff, newTabAccounts]
+      [weak self, queries, answersSnapshot, beforeSnapshot, listed, replies, refusals, breaksOff, newTabAccounts]
       resource, params, client in
       if resource == "host-snapshot" {
         let json = Self.json(listed.value, newTabAccounts: newTabAccounts.value)
@@ -71,6 +73,10 @@ final class DeviceGateHost {
         return
       }
       queries.withValue { $0.append(params.merging(["resource": resource]) { _, new in new }) }
+      if let requests = self?.claudeRequests, let query = ClaudeRequestQuery(rawValue: resource) {
+        return ClaudeRequestRuntime.respond(
+          query, params: params, clientFD: client, requests: requests, ownsTab: { _ in true })
+      }
       if breaksOff.value.contains(resource) {
         close(client)
         return
@@ -345,6 +351,7 @@ nonisolated final class DeviceGateStream: Sendable {
   private let chunks: AsyncStream<Data>
   private let exits: AsyncStream<Exit>
   private let received = LockIsolated(Data())
+  private let errors: URL
 
   init(_ executable: URL, _ arguments: [String], environment: [String: String], lifetime: Double = 60) throws {
     let process = Process()
@@ -359,7 +366,9 @@ nonisolated final class DeviceGateStream: Sendable {
     process.environment = environment
     process.standardInput = input
     process.standardOutput = output
-    process.standardError = FileHandle.nullDevice
+    errors = FileManager.default.temporaryDirectory.appending(path: "gate-errors-\(UUID().uuidString)")
+    try Data().write(to: errors)
+    process.standardError = try FileHandle(forWritingTo: errors)
     _ = fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
     process.terminationHandler = {
       exit.yield(Exit(status: $0.terminationStatus, instant: .now))
@@ -398,6 +407,10 @@ nonisolated final class DeviceGateStream: Sendable {
   func holds(_ text: String) -> Bool { received.value.range(of: Data(text.utf8)) != nil }
 
   var bytes: Data { received.value }
+
+  var errorText: String { (try? String(contentsOf: errors, encoding: .utf8)) ?? "" }
+
+  deinit { try? FileManager.default.removeItem(at: errors) }
 
   var processID: pid_t { process.value.processIdentifier }
 

@@ -7,6 +7,8 @@ import Foundation
 struct ChatSendPhone {
   let phone: TypingPhone
   let tab: ProjectsFeature.OpenTab
+  /// What Studio's snapshot says about commands.
+  var listsCommands: Bool?
 
   init(isHosted: Bool = false) throws {
     phone = try TypingPhone(isHosted: isHosted)
@@ -39,7 +41,8 @@ struct ChatSendPhone {
 
   func report(_ activity: MacSnapshot.Activity = .idle, on mac: PairedMac? = nil) async {
     let mac = mac ?? phone.studio
-    let snapshot = mac == phone.studio ? MacSnapshot.withClaude(activity) : .mini()
+    var snapshot = mac == phone.studio ? MacSnapshot.withClaude(activity) : .mini()
+    snapshot.listsClaudesCommands = listsCommands
     await phone.after { phone.view(mac).answer(.success(snapshot.answer)) }
   }
 

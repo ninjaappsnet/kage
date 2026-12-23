@@ -14,6 +14,7 @@ struct ChatAnswerPresenter: Reducer {
   private enum CancelID: Hashable {
     case channel
     case settling
+    case buttonSettling
   }
 
   @Dependency(\.continuousClock) var clock
@@ -42,23 +43,38 @@ struct ChatAnswerPresenter: Reducer {
       return end(channel, isFinal: isFinal, &state)
     case .cardShown, .cardHidden, .cardSettled:
       return watch(action, &state)
-    case .optionTapped(let question, let label):
-      guard state.chatAnswer.mayChoose else { return .none }
-      state.chatAnswer.card?.pick(label, in: question)
-      return .send(.typing(.used))
-    case .ownWordsChanged(let question, let words):
-      guard state.chatAnswer.mayChoose else { return .none }
-      state.chatAnswer.card?.say(words, in: question)
-      return .send(.typing(.used))
+    case .buttonShown, .buttonHidden, .buttonSettled:
+      return watchButton(action, &state)
+    case .optionTapped, .ownWordsChanged, .refusalWordsChanged:
+      return choose(action, &state)
     case .sendTapped:
       return send(&state)
+    case .allowTapped:
+      return decide(.allow, &state)
+    case .denyTapped:
+      return state.chatAnswer.card.map { decide($0.refusal, &state) } ?? .none
     case .sendAgainTapped(let id):
       return sendAgain(id, &state)
     case .putAwayTapped:
       guard state.chatAnswer.card?.isLive == false else { return .none }
       state.chatAnswer.putAway()
-      return .cancel(id: CancelID.settling)
+      return Self.stopSettling
     }
+  }
+
+  private func choose(_ action: ChatAnswerAction, _ state: inout State) -> Effect<Action> {
+    guard state.chatAnswer.mayChoose else { return .none }
+    switch action {
+    case .optionTapped(let question, let label):
+      state.chatAnswer.card?.pick(label, in: question)
+    case .ownWordsChanged(let question, let words):
+      state.chatAnswer.card?.say(words, in: question)
+    case .refusalWordsChanged(let words) where state.chatAnswer.card?.request.command != nil:
+      state.chatAnswer.card?.refusalWords = words
+    default:
+      return .none
+    }
+    return .send(.typing(.used))
   }
 
   /// The settling time counts only while the card is on the screen with nothing over it. SwiftUI may build its view
@@ -68,11 +84,7 @@ struct ChatAnswerPresenter: Reducer {
     case .cardShown(let id, let view):
       guard state.chatAnswer.card?.request.id == id else { return .none }
       state.chatAnswer.card?.seen(in: view)
-      return .run { [clock] send in
-        try await clock.sleep(for: Self.settling)
-        await send(.chatAnswer(.cardSettled(id)))
-      }
-      .cancellable(id: CancelID.settling, cancelInFlight: true)
+      return settle(.cardSettled(id), CancelID.settling)
     case .cardHidden(let id, let view):
       guard let card = state.chatAnswer.card, card.request.id == id, card.view == view else { return .none }
       state.chatAnswer.card?.seen(in: nil)
@@ -83,6 +95,48 @@ struct ChatAnswerPresenter: Reducer {
     default:
       return .none
     }
+  }
+
+  /// The same for the button below a command's last line, whose view goes and comes with the scrolling.
+  private func watchButton(_ action: ChatAnswerAction, _ state: inout State) -> Effect<Action> {
+    switch action {
+    case .buttonShown(let id, let view):
+      guard state.chatAnswer.card?.request.id == id else { return .none }
+      state.chatAnswer.card?.sawButton(in: view)
+      return settle(.buttonSettled(id), CancelID.buttonSettling)
+    case .buttonHidden(let id, let view):
+      guard let card = state.chatAnswer.card, card.request.id == id, card.button == view else { return .none }
+      state.chatAnswer.card?.sawButton(in: nil)
+      return .cancel(id: CancelID.buttonSettling)
+    case .buttonSettled(let id):
+      if state.chatAnswer.card?.request.id == id { state.chatAnswer.card?.isButtonSettled = true }
+      return .none
+    default:
+      return .none
+    }
+  }
+
+  private func settle(_ settled: ChatAnswerAction, _ id: CancelID) -> Effect<Action> {
+    .run { [clock] send in
+      try await clock.sleep(for: Self.settling)
+      await send(.chatAnswer(settled))
+    }
+    .cancellable(id: id, cancelInFlight: true)
+  }
+
+  private static var stopSettling: Effect<Action> {
+    .merge(.cancel(id: CancelID.settling), .cancel(id: CancelID.buttonSettling))
+  }
+
+  /// A reply puts other buttons where a command's were, while a finger may be on its way to one of the old.
+  private func settleAnew(after id: UUID, _ state: inout State) -> Effect<Action> {
+    guard let tap = state.chatAnswer.taps.first(where: { $0.id == id }), tap.says.isDone,
+      let card = state.chatAnswer.card, card.request.command != nil, card.request.id == tap.answer.request
+    else { return .none }
+    state.chatAnswer.card?.settlesAnew()
+    return .merge(
+      card.view == nil ? .none : settle(.cardSettled(card.request.id), CancelID.settling),
+      card.button == nil ? .none : settle(.buttonSettled(card.request.id), CancelID.buttonSettling))
   }
 
   private func end(_ channel: Int, isFinal: Bool, _ state: inout State) -> Effect<Action> {
@@ -96,7 +150,17 @@ struct ChatAnswerPresenter: Reducer {
   /// The request and the choices are those of the card at the tap, never looked up again.
   private func send(_ state: inout State) -> Effect<Action> {
     guard let card = state.chatAnswer.card, state.chatAnswer.mayAnswer(card) else { return .none }
-    let answer = ClaudeRequestAnswer(request: card.request.id, tap: uuid(), choices: card.picks)
+    return goOut(ClaudeRequestAnswer(request: card.request.id, tap: uuid(), choices: card.picks), from: card, &state)
+  }
+
+  private func decide(_ decision: ClaudeDecision, _ state: inout State) -> Effect<Action> {
+    guard let card = state.chatAnswer.card, state.chatAnswer.mayDecide(decision, on: card) else { return .none }
+    return goOut(ClaudeRequestAnswer(request: card.request.id, tap: uuid(), decision: decision), from: card, &state)
+  }
+
+  private func goOut(
+    _ answer: ClaudeRequestAnswer, from card: ChatAnswerState.Card, _ state: inout State
+  ) -> Effect<Action> {
     let tap = ChatAnswerState.Tap(answer: answer, mac: card.tab.mac, session: card.session)
     state.chatAnswer.taps.append(tap)
     return .send(.typing(.run(tap.action)))
@@ -104,8 +168,8 @@ struct ChatAnswerPresenter: Reducer {
 
   private func sendAgain(_ id: UUID, _ state: inout State) -> Effect<Action> {
     guard let index = state.chatAnswer.taps.firstIndex(where: { $0.id == id }),
-      state.chatAnswer.taps[index].says == .unknown, let card = state.chatAnswer.card, card.isLive, card.isSettled,
-      card.request.id == state.chatAnswer.taps[index].answer.request
+      state.chatAnswer.taps[index].says == .unknown, let card = state.chatAnswer.card, card.isLive,
+      card.takesItsLastButton, card.request.id == state.chatAnswer.taps[index].answer.request
     else { return .none }
     state.chatAnswer.taps[index].says = .sending
     state.chatAnswer.taps[index].tries += 1
@@ -120,7 +184,7 @@ struct ChatAnswerPresenter: Reducer {
       state.chatAnswer.taps[index].says == .sending
     else { return .none }
     state.chatAnswer.taps[index].says = ChatAnswerState.Says(result, tries: state.chatAnswer.taps[index].tries)
-    return .none
+    return settleAnew(after: id, &state)
   }
 
   /// One channel, for the chat on screen while its Mac's connection is open. A card of another chat goes.
@@ -129,7 +193,7 @@ struct ChatAnswerPresenter: Reducer {
     var leaving: Effect<Action> = .none
     if let card = state.chatAnswer.card, card.tab != shown {
       state.chatAnswer.card = nil
-      leaving = .cancel(id: CancelID.settling)
+      leaving = Self.stopSettling
     }
     if state.chatAnswer.listed?.tab != shown { state.chatAnswer.listed = nil }
     let wanted = state.wantedRequests
@@ -144,7 +208,7 @@ struct ChatAnswerPresenter: Reducer {
     state.chatAnswer.channel = ChatAnswerState.Channel(number: number, place: wanted)
     state.chatAnswer.ended = nil
     let opening: Effect<Action> = .run { send in
-      for try await list in link.requests(wanted.session) {
+      for try await list in link.requests(wanted.session, wanted.listsCommands) {
         await send(.chatAnswer(.listed(ChatAnswerAction.Listed(channel: number, list: list))))
       }
       await send(.chatAnswer(.channelEnded(channel: number, isFinal: false)))
@@ -181,8 +245,11 @@ extension ChatAnswerState {
   /// A card drawn again while a tap on its request may still count shows that tap's choices.
   private func draw(_ request: ClaudeRequest, tab: ProjectsFeature.OpenTab, session: String) -> Card {
     var card = Card(tab: tab, session: session, request: request)
-    if let tap = tap(on: request.id), !tap.says.allowsAnotherTap, tap.answer.choices.count == card.picks.count {
-      card.picks = tap.answer.choices
+    guard let tap = tap(on: request.id), !tap.says.allowsAnotherTap else { return card }
+    switch tap.answer.content {
+    case .choices(let choices) where choices.count == card.picks.count: card.picks = choices
+    case .decision(.deny(let words)): card.refusalWords = words ?? ""
+    default: break
     }
     return card
   }
@@ -244,6 +311,7 @@ extension ProjectsFeature.State {
     guard let tab = chatOnScreen, let mac = macs[id: tab.mac], let session = mac.chat.surroundings.place?.session,
       let link = mac.link
     else { return nil }
-    return ChatAnswerState.Place(tab: tab, session: session, link: link.generation)
+    return ChatAnswerState.Place(
+      tab: tab, session: session, link: link.generation, listsCommands: mac.snapshot?.listsClaudesCommands == true)
   }
 }

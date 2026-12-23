@@ -33,6 +33,7 @@ final class ScriptedMac: Sendable {
   struct Requests {
     var number: Int
     var session: String
+    var listsCommands: Bool
     var lists: AsyncThrowingStream<ClaudeRequestList, any Error>.Continuation
     var isOver = false
   }
@@ -299,21 +300,25 @@ final class ScriptedMac: Sendable {
           return script.arrivals
         }
       },
-      requests: { session in self.requests(session, on: id) },
+      requests: { session, listsCommands in self.requests(session, listsCommands, on: id) },
       answer: { _, _ in
         self.script.withLock { $0.problems.append("answers Claude over the view connection") }
         throw KageSSHError.closed
       })
   }
 
-  private func requests(_ session: String, on id: Int) -> AsyncThrowingStream<ClaudeRequestList, any Error> {
+  private func requests(
+    _ session: String, _ listsCommands: Bool, on id: Int
+  ) -> AsyncThrowingStream<ClaudeRequestList, any Error> {
     let (stream, lists) = AsyncThrowingStream.makeStream(of: ClaudeRequestList.self)
     let index = script.withLock { script in
       script.calls += 1
       if script.link != id || script.stage != .open {
         script.problems.append("lists Claude's requests on a connection that is over")
       }
-      script.requests.append(Requests(number: script.requests.count + 1, session: session, lists: lists))
+      script.requests.append(
+        Requests(
+          number: script.requests.count + 1, session: session, listsCommands: listsCommands, lists: lists))
       return script.requests.count - 1
     }
     lists.onTermination = { _ in
@@ -489,6 +494,7 @@ extension MacSnapshot {
         ["id": project.id, "name": project.name, "worktrees": worktrees] as [String: Any]
       },
     ]
+    fields["listsClaudesCommands"] = listsClaudesCommands
     if let claudeAccounts {
       fields["claudeAccounts"] = claudeAccounts.map {
         ["id": $0.id, "name": $0.name, "menuTitle": $0.name, "isDefault": $0.isDefault] as [String: Any]

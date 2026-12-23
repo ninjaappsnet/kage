@@ -4,13 +4,13 @@ import Dispatch
 import Foundation
 
 extension HostCommand {
-  /// Claude Code runs this when it asks a question (`Resources/ClaudeAnswers`). It waits for an answer from a paired
-  /// device and prints it. In every other case it leaves with status 0 and without a word, which is the only end
-  /// that leaves Claude Code's own prompt as it was.
+  /// Claude Code runs this when it asks a question or for permission to run a command (`ClaudeAnswersFolder`). It
+  /// waits for an answer from a paired device and prints it. In every other case it leaves with status 0 and without a
+  /// word, which is the only end that leaves Claude Code's own prompt as it was.
   struct ClaudeRequest: ParsableCommand {
     static let configuration = CommandConfiguration(
       commandName: "claude-request",
-      abstract: "Wait for a paired device to answer a question of Claude. Claude Code starts it.",
+      abstract: "Wait for a paired device to answer what Claude asks. Claude Code starts it.",
       shouldDisplay: false
     )
 
@@ -34,21 +34,72 @@ nonisolated struct ClaudeRequestHook {
   private static let timeForTheState: Double = 1
   private static let timeForAKage = 2
   private static let look: Double = 0.5
+  /// Claude Code's word for the permission mode in which it asks for every command that isn't allowed yet. In any other
+  /// one an allowance may have no effect.
+  private static let asksEachTime = "default"
 
   private nonisolated struct Event: Decodable {
     var hookEventName: String
     var toolName: String
     var agentID: String?
+    var folder: String?
 
     private enum CodingKeys: String, CodingKey {
       case hookEventName = "hook_event_name"
       case toolName = "tool_name"
       case agentID = "agent_id"
+      case folder = "cwd"
+    }
+  }
+
+  private nonisolated enum Asked {
+    case questions(ClaudeQuestions)
+    /// Kage reads the command and refuses one it can't show whole.
+    case command(folder: String)
+
+    var kind: ClaudeRequestKind {
+      switch self {
+      case .questions: .question
+      case .command: .command
+      }
+    }
+
+    init?(_ event: Event, mode: String?, input: Data) {
+      switch event.toolName {
+      case ClaudeQuestions.toolName:
+        guard let questions = ClaudeQuestions(input: input) else { return nil }
+        self = .questions(questions)
+      case ClaudeCommand.toolName:
+        guard mode == ClaudeRequestHook.asksEachTime, let folder = event.folder, folder.hasPrefix("/") else {
+          return nil
+        }
+        self = .command(folder: folder)
+      default: return nil
+      }
+    }
+
+    func isWaiting(_ state: ClaudeState) -> Bool {
+      switch self {
+      case .questions: state.waiting == .question
+      case .command: state.waiting == .permission
+      }
+    }
+
+    func decision(_ answer: ClaudeRequestAnswer.Content) -> [String: Any]? {
+      switch (self, answer) {
+      case (.questions(let questions), .choices(let choices)):
+        questions.answered(with: choices).flatMap { try? JSONSerialization.jsonObject(with: $0) }
+          .map { ["behavior": "allow", "updatedInput": $0] }
+      case (.command, .decision(.allow)): ["behavior": "allow"]
+      case (.command, .decision(.deny(let words))):
+        ["behavior": "deny"].merging(words.map { ["message": $0] } ?? [:]) { $1 }
+      default: nil
+      }
     }
   }
 
   private let id = UUID()
-  private let questions: ClaudeQuestions
+  private let asked: Asked
   private let input: String
   private let tab: UUID
   private let claude: pid_t
@@ -64,15 +115,16 @@ nonisolated struct ClaudeRequestHook {
 
   init?(input: Data?, environment: [String: String], longest: Double) {
     guard let input, let event = try? JSONDecoder().decode(Event.self, from: input),
-      event.hookEventName == "PermissionRequest", event.toolName == ClaudeQuestions.toolName, event.agentID == nil,
+      event.hookEventName == "PermissionRequest", event.agentID == nil,
       environment["CLAUDE_CODE_SESSION_ATTENDED"] == "1", environment["CLAUDE_CODE_ENTRYPOINT"] == "cli",
       let tab = environment["SUPACODE_SURFACE_ID"].flatMap(UUID.init(uuidString:)),
       let claude = environment["CLAUDE_PID"].flatMap(pid_t.init), claude > 0,
       let json = (try? JSONSerialization.jsonObject(with: input)) as? [String: Any], let tool = json["tool_input"],
       JSONSerialization.isValidJSONObject(tool), let raw = try? JSONSerialization.data(withJSONObject: tool),
-      let questions = ClaudeQuestions(input: raw), let text = String(data: raw, encoding: .utf8)
+      let asked = Asked(event, mode: json["permission_mode"] as? String, input: raw),
+      let text = String(data: raw, encoding: .utf8)
     else { return nil }
-    self.questions = questions
+    self.asked = asked
     self.input = text
     self.tab = tab
     self.claude = claude
@@ -85,10 +137,8 @@ nonisolated struct ClaudeRequestHook {
 
   func answer() -> Data? {
     guard waitsForAnAnswer(), let kage = kageOfThisTerminal(), let reply = reply(of: kage),
-      reply.request == id, let input = questions.answered(with: reply.choices),
-      let updated = try? JSONSerialization.jsonObject(with: input)
+      reply.request == id, let decision = asked.decision(reply.content)
     else { return nil }
-    let decision: [String: Any] = ["behavior": "allow", "updatedInput": updated]
     let output: [String: Any] = ["hookEventName": "PermissionRequest", "decision": decision]
     return try? JSONSerialization.data(withJSONObject: ["hookSpecificOutput": output])
   }
@@ -96,7 +146,7 @@ nonisolated struct ClaudeRequestHook {
   private func waitsForAnAnswer() -> Bool {
     let end = Date(timeIntervalSinceNow: Self.timeForTheState)
     repeat {
-      if ClaudeState.of(claude, in: folder)?.asksAQuestion == true { return true }
+      if ClaudeState.of(claude, in: folder).map(asked.isWaiting) == true { return true }
       Thread.sleep(forTimeInterval: 0.05)
     } while Date() < end
     return false
@@ -113,7 +163,8 @@ nonisolated struct ClaudeRequestHook {
     let others = KageSocketChoice.isPathOnly(environment) ? [] : (try? SocketDiscovery.listAll()) ?? []
     let mine = ([given].compactMap(\.self) + others.filter { $0 != given }).filter { socket in
       let params = ["surfaceID": tab.uuidString]
-      return ClaudeRequestSocket.ask(.owner, at: socket, params, timeoutSeconds: Self.timeForAKage)?["mayAnswer"] == "1"
+      let says = ClaudeRequestSocket.ask(.owner, at: socket, params, timeoutSeconds: Self.timeForAKage)
+      return says?[asked.kind.mayAnswer] == "1"
     }
     return mine.count == 1 ? mine.first : nil
   }
@@ -121,8 +172,11 @@ nonisolated struct ClaudeRequestHook {
   private func reply(of kage: String) -> ClaudeRequestAnswer? {
     let replies = DispatchSemaphore(value: 0)
     let reply = ReplyBox()
-    Thread.detachNewThread {
-      let params = ["surfaceID": tab.uuidString, "id": id.uuidString, "input": input]
+    var params = ["surfaceID": tab.uuidString, "id": id.uuidString, "input": input]
+    if case .command(let folder) = asked {
+      params.merge(["tool": ClaudeCommand.toolName, "folder": folder]) { $1 }
+    }
+    Thread.detachNewThread { [params] in
       reply.fill(ClaudeRequestSocket.ask(.ask, at: kage, params, timeoutSeconds: 0)?["json"])
       replies.signal()
     }

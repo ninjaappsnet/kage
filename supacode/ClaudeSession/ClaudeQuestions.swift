@@ -26,7 +26,7 @@ nonisolated struct ClaudeChoice: Codable, Equatable, Sendable {
     return question.allowsSeveral ? count > 0 : count == 1
   }
 
-  private static func isSayable(_ words: String) -> Bool {
+  static func isSayable(_ words: String) -> Bool {
     words.count <= longestOwn && !words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
       && !words.unicodeScalars.contains {
         $0.properties.generalCategory == .control && !"\n\t".unicodeScalars.contains($0)

@@ -15,6 +15,8 @@ struct ChatAnswerState: Equatable {
     var tab: ProjectsFeature.OpenTab
     var session: String
     var link: Int
+    /// The Mac's Kage knows the word that asks for commands too.
+    var listsCommands: Bool
   }
 
   /// The one request drawn, as Kage's hook was handed it. It keeps its place once it is closed, without buttons, until
@@ -24,11 +26,17 @@ struct ChatAnswerState: Equatable {
     var session: String
     var request: ClaudeRequest
     var picks: [ClaudeChoice]
+    /// What Claude is told with Don't Allow.
+    var refusalWords = ""
     var isLive = true
     /// The view of it that is on the screen with nothing over it.
     private(set) var view: UUID?
     /// It has been on the screen, with nothing over it, for ``ChatAnswerPresenter/settling``.
     var isSettled = false
+    /// The view of the button below a command's last line that is wholly on the screen with nothing over it.
+    private(set) var button: UUID?
+    /// That button has been there for ``ChatAnswerPresenter/settling``.
+    var isButtonSettled = false
 
     init(tab: ProjectsFeature.OpenTab, session: String, request: ClaudeRequest) {
       (self.tab, self.session, self.request) = (tab, session, request)
@@ -38,12 +46,25 @@ struct ChatAnswerState: Equatable {
     /// The settling time starts anew.
     mutating func seen(in view: UUID?) { (self.view, isSettled) = (view, false) }
 
+    mutating func sawButton(in view: UUID?) { (button, isButtonSettled) = (view, false) }
+
+    mutating func settlesAnew() { (isSettled, isButtonSettled) = (false, false) }
+
+    /// Only spaces are no words.
+    var hasRefusalWords: Bool { !refusalWords.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    var refusal: ClaudeDecision { .deny(words: hasRefusalWords ? refusalWords : nil) }
+
+    /// What the button below the last line sends counts only once that button has been in sight.
+    var takesItsLastButton: Bool { isSettled && (request.command == nil || isButtonSettled) }
+
     var isAnswered: Bool {
-      picks.count == request.questions.count && zip(picks, request.questions).allSatisfy { $0.fits($1) }
+      request.command == nil && picks.count == request.questions.count
+        && zip(picks, request.questions).allSatisfy { $0.fits($1) }
     }
   }
 
-  /// One tap on Send, with the request and the choices it was made on.
+  /// One tap on Send, Allow Once or Don't Allow, with the request and the choices it was made on.
   struct Tap: Equatable, Identifiable, Sendable {
     var answer: ClaudeRequestAnswer
     var mac: PairedMac.ID
@@ -113,6 +134,14 @@ struct ChatAnswerState: Equatable {
   func mayAnswer(_ card: Card) -> Bool {
     card.isLive && card.isSettled && card.isAnswered && tap(on: card.request.id).map(\.says.allowsAnotherTap) != false
   }
+
+  /// Allow Once needs the whole command to have been read past, and no words for a refusal beside it.
+  func mayDecide(_ decision: ClaudeDecision, on card: Card) -> Bool {
+    guard card.request.command != nil, card.isLive, card.isSettled, decision.isSayable,
+      tap(on: card.request.id).map(\.says.allowsAnotherTap) != false
+    else { return false }
+    return decision == .allow ? card.isButtonSettled && !card.hasRefusalWords : true
+  }
 }
 
 @CasePathable
@@ -129,9 +158,16 @@ public enum ChatAnswerAction: Equatable, Sendable {
   /// Something covers the card, or this view of it is gone: it waits the settling time again.
   case cardHidden(UUID, view: UUID)
   case cardSettled(UUID)
+  /// The button below a command's last line is wholly on the screen with nothing over it, drawn by this view.
+  case buttonShown(UUID, view: UUID)
+  case buttonHidden(UUID, view: UUID)
+  case buttonSettled(UUID)
   case optionTapped(question: Int, label: String)
   case ownWordsChanged(question: Int, String)
   case sendTapped
+  case refusalWordsChanged(String)
+  case allowTapped
+  case denyTapped
   /// The same tap goes out again: the same request, the same choices and the same id.
   case sendAgainTapped(UUID)
   case putAwayTapped

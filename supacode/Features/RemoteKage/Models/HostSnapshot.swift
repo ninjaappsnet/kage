@@ -32,6 +32,8 @@ nonisolated struct HostSnapshot: Codable, Equatable, Sendable {
   var repositoryOperations: [RepositoryOperation]?
   /// The host's home folder, nil from a host that predates it.
   var homePath: String?
+  /// `kage1 requests` knows its word for commands. Nil from a host that predates it.
+  var listsClaudesCommands: Bool?
 
   /// One of the host's Claude accounts (`ClaudeAccount` on the host).
   nonisolated struct ClaudeAccountInfo: Codable, Equatable, Sendable, Identifiable {

@@ -1,7 +1,8 @@
 import ComposableArchitecture
 import SwiftUI
 
-/// What Claude asks in the chat on screen: a card with its questions, or what it waits for in the terminal.
+/// What Claude asks in the chat on screen: a card with its questions or its command, or what it waits for in the
+/// terminal.
 struct ChatAnswerSlot: View {
   @Bindable var projects: StoreOf<ProjectsFeature>
   let tab: ProjectsFeature.OpenTab
@@ -15,15 +16,25 @@ struct ChatAnswerSlot: View {
       let tap = answers.tap(on: card.request.id)
       let mayChoose = answers.mayChoose
       let mayAnswer = answers.mayAnswer(card)
-      ScrollViewReader { scroll in
-        ScrollView {
-          ChatAnswerCard(
-            card: card, tap: tap, mayChoose: mayChoose, mayAnswer: mayAnswer,
-            send: { projects.send(.chatAnswer($0)) },
-            onTypedLine: { scroll.scrollTo(TypedLine(question: $0)) })
+      let mayDeny = answers.mayDecide(card.refusal, on: card)
+      let mayAllow = answers.mayDecide(.allow, on: card)
+      VStack(spacing: 0) {
+        ScrollViewReader { scroll in
+          ScrollView {
+            ChatAnswerCard(
+              card: card, tap: tap, mayChoose: mayChoose, mayAnswer: mayAnswer, mayDeny: mayDeny, mayAllow: mayAllow,
+              send: { projects.send(.chatAnswer($0)) },
+              onTypedLine: { scroll.scrollTo(TypedLine(question: $0)) })
+          }
+          .id(card.request.id)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .scrollIndicatorsFlash(trigger: card.view)
+        if !card.isLive {
+          ClosedCardFoot(ending: ChatAnswerWords.ending(after: tap)) { projects.send(.chatAnswer(.putAwayTapped)) }
+            .layoutPriority(1)
         }
       }
-      .scrollBounceBehavior(.basedOnSize)
       .background(.bar)
       .overlay(alignment: .top) { Divider() }
       .background {
@@ -38,8 +49,49 @@ struct ChatAnswerSlot: View {
   }
 }
 
+/// Below what scrolls, so a card taller than its room says what became of it, and is put away, from wherever it was
+/// read. Where even the foot gets less room than its words need, as over a keyboard in large text, they scroll.
+private struct ClosedCardFoot: View {
+  let ending: String
+  let onDone: () -> Void
+
+  var body: some View {
+    ViewThatFits(in: .horizontal) {
+      HStack(spacing: 12) {
+        words.lineLimit(1)
+        Spacer(minLength: 0)
+        done
+      }
+      VStack(alignment: .leading, spacing: 8) {
+        ViewThatFits(in: .vertical) {
+          whole
+          ScrollView { whole.frame(maxWidth: .infinity, alignment: .leading) }
+        }
+        done.frame(maxWidth: .infinity, alignment: .trailing)
+          .layoutPriority(1)
+      }
+    }
+    .chatWidth()
+    .padding(.vertical, 12)
+    .overlay(alignment: .top) { Divider() }
+  }
+
+  private var words: some View {
+    Text(ending)
+      .font(.subheadline)
+  }
+
+  private var whole: some View { words.fixedSize(horizontal: false, vertical: true) }
+
+  private var done: some View {
+    Button("Done", action: onDone)
+      .buttonStyle(.bordered)
+      .help("Put this card away")
+  }
+}
+
 /// Where the last line of a question's own words ends.
-private struct TypedLine: Hashable {
+struct TypedLine: Hashable {
   let question: Int
 }
 
@@ -48,12 +100,15 @@ private struct ChatAnswerCard: View {
   let tap: ChatAnswerState.Tap?
   let mayChoose: Bool
   let mayAnswer: Bool
-  let send: (ChatAnswerAction) -> Void
+  let mayDeny: Bool
+  let mayAllow: Bool
+  let send: @MainActor (ChatAnswerAction) -> Void
   /// The own words of this question got a line more or less.
   let onTypedLine: (Int) -> Void
 
   var body: some View {
     VStack(alignment: .leading, spacing: 16) {
+      if let command = card.request.command { ClaudeCommandView(command: command) }
       ForEach(Array(card.request.questions.enumerated()), id: \.offset) { index, question in
         QuestionView(
           question: question, choice: card.picks[index], isEnabled: mayChoose,
@@ -61,9 +116,10 @@ private struct ChatAnswerCard: View {
           onOwnWords: { send(.ownWordsChanged(question: index, $0)) }, onTypedLine: { onTypedLine(index) },
           typedLine: TypedLine(question: index))
       }
-      if let tap { status(tap.says) }
+      if card.isLive, let tap { status(tap.says) }
       if card.picks.contains(where: { !$0.labels.isEmpty || $0.own != nil }) { told }
-      footer
+      if let decision = tap?.answer.decision, !mayChoose { decided(decision) }
+      if card.isLive { buttons }
     }
     .chatWidth()
     .padding(.vertical, 12)
@@ -75,16 +131,23 @@ private struct ChatAnswerCard: View {
         .font(.caption)
         .foregroundStyle(.secondary)
       ForEach(Array(zip(card.request.questions, card.picks).enumerated()), id: \.offset) { _, pair in
-        VisibleText(pair.0.text + " " + Self.said(pair.1))
-          .font(.subheadline)
+        VisibleText(pair.0.text + " " + Self.said(pair.1), .words)
       }
+    }
+  }
+
+  private func decided(_ decision: ClaudeDecision) -> some View {
+    VStack(alignment: .leading, spacing: 4) {
+      Text(toldHeading)
+        .font(.caption)
+        .foregroundStyle(.secondary)
+      VisibleText(ChatAllowWords.said(decision), .words)
     }
   }
 
   private var toldHeading: String {
     if mayChoose || mayGoAgain != nil { return "Claude will be told" }
-    let mayHaveArrived = tap.map { !$0.says.allowsAnotherTap } ?? false
-    return mayHaveArrived ? "Your answer" : "Not sent"
+    return tap == nil ? "Not sent" : "Your answer"
   }
 
   /// The tap that Send Again sends once more.
@@ -94,21 +157,18 @@ private struct ChatAnswerCard: View {
     (choice.labels + [choice.own].compactMap(\.self)).joined(separator: ", ")
   }
 
-  @ViewBuilder private var footer: some View {
-    if !card.isLive {
-      HStack {
-        Text(ChatAnswerWords.gone)
-          .font(.subheadline)
-        Spacer(minLength: 0)
-        Button("Done") { send(.putAwayTapped) }
-          .buttonStyle(.bordered)
-          .help("Put this card away")
-      }
-    } else if let mayGoAgain {
+  @ViewBuilder private var buttons: some View {
+    if let mayGoAgain {
       Button("Send Again") { send(.sendAgainTapped(mayGoAgain.id)) }
         .buttonStyle(.bordered)
         .help("Send the same answer again")
+        .background {
+          if card.request.command != nil { ChatAnswerSight(part: .lastButton, id: card.request.id, send: send) }
+        }
         .frame(maxWidth: .infinity, alignment: .trailing)
+    } else if tap.map(\.says.allowsAnotherTap) ?? true, card.request.command != nil {
+      ClaudeDecisionButtons(
+        card: card, mayDeny: mayDeny, mayAllow: mayAllow, send: send, onTypedLine: { onTypedLine(0) })
     } else if tap.map(\.says.allowsAnotherTap) ?? true {
       Button("Send to Claude") { send(.sendTapped) }
         .buttonStyle(.borderedProminent)
@@ -143,16 +203,14 @@ private struct QuestionView: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
       HStack {
-        VisibleText(question.header)
-          .font(.caption.weight(.semibold))
+        VisibleText(question.header, .heading)
           .foregroundStyle(.secondary)
         Spacer(minLength: 0)
         Text(question.allowsSeveral ? "Choose any" : "Choose one")
           .font(.caption)
           .foregroundStyle(.secondary)
       }
-      VisibleText(question.text)
-        .font(.headline)
+      VisibleText(question.text, .question)
       ForEach(question.options, id: \.label) { option in
         Button {
           onPick(option.label)
@@ -162,9 +220,8 @@ private struct QuestionView: View {
               .foregroundStyle(choice.labels.contains(option.label) ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
               .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-              VisibleText(option.label)
-              VisibleText(option.description)
-                .font(.subheadline)
+              VisibleText(option.label, .option)
+              VisibleText(option.description, .words)
                 .foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)
@@ -209,8 +266,7 @@ private struct ChatAnswerWaiting: View {
         Text("Claude's words, shortened")
           .font(.caption)
           .foregroundStyle(.secondary)
-        VisibleText(words)
-          .font(.subheadline.monospaced())
+        VisibleText(words, .folder)
       }
       OpenTerminalButton(action: onOpenTerminal)
         .buttonStyle(.borderedProminent)
@@ -218,87 +274,5 @@ private struct ChatAnswerWaiting: View {
     .frame(maxWidth: .infinity, alignment: .leading)
     .chatWidth()
     .padding(.vertical, 12)
-  }
-}
-
-/// Text from Claude with every hidden and direction character drawn as its code. VoiceOver reads what it draws.
-private struct VisibleText: View {
-  let text: String
-
-  init(_ text: String) { self.text = text }
-
-  var body: some View {
-    Text(Self.drawn(text))
-  }
-
-  private static func drawn(_ text: String) -> AttributedString {
-    ChatAnswerWords.visible(text).reduce(into: AttributedString()) { drawn, piece in
-      var part = AttributedString(piece.text)
-      if piece.isHidden {
-        part.foregroundColor = .secondary
-        part.font = .caption.monospaced()
-      }
-      drawn += part
-    }
-  }
-}
-
-/// Tells when the card comes on the screen with nothing over it, and when something covers it or it leaves.
-private struct ChatAnswerSight: UIViewRepresentable {
-  let id: UUID
-  let send: @MainActor (ChatAnswerAction) -> Void
-
-  func makeCoordinator() -> Sight { Sight() }
-
-  func makeUIView(context: Context) -> UIView {
-    let view = UIView()
-    view.isUserInteractionEnabled = false
-    context.coordinator.watch(view)
-    return view
-  }
-
-  func updateUIView(_ view: UIView, context: Context) { context.coordinator.follow(id, send) }
-
-  static func dismantleUIView(_ view: UIView, coordinator: Sight) { coordinator.leave() }
-
-  /// Looks after every pass of the main run loop: UIKit tells only the presenter that it covered something.
-  @MainActor
-  final class Sight {
-    private let name = UUID()
-    private weak var view: UIView?
-    private var passes: MainLoopPasses?
-    private var id: UUID?
-    private var isSeen = false
-    private var send: @MainActor (ChatAnswerAction) -> Void = { _ in }
-
-    nonisolated deinit {}
-
-    func watch(_ view: UIView) {
-      self.view = view
-      passes = MainLoopPasses { [weak self] in self?.look() }
-    }
-
-    func follow(_ id: UUID, _ send: @escaping @MainActor (ChatAnswerAction) -> Void) {
-      self.send = send
-      guard self.id != id else { return }
-      (self.id, isSeen) = (id, false)
-    }
-
-    /// SwiftUI takes the view away while it updates, when no action may be sent. A new view of the card may be heard
-    /// before this.
-    func leave() {
-      passes = nil
-      guard let id, isSeen else { return }
-      isSeen = false
-      Task { @MainActor [send, name] in send(.cardHidden(id, view: name)) }
-    }
-
-    private func look() {
-      guard let id, let view else { return }
-      let isSeen = view.window != nil && !Presentations.cover(view)
-      guard isSeen != self.isSeen else { return }
-      self.isSeen = isSeen
-      send(isSeen ? .cardShown(id, view: name) : .cardHidden(id, view: name))
-    }
   }
 }

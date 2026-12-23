@@ -7,6 +7,7 @@ nonisolated struct HostGateClaudeRequests {
   var session: String
   var kage: Kage
   var claude: ClaudeStateWatch
+  var listsCommands = false
   var input: Int32 = STDIN_FILENO
   var output: Int32 = STDOUT_FILENO
   var look: Int32 = 400
@@ -14,11 +15,11 @@ nonisolated struct HostGateClaudeRequests {
   var now: () -> ContinuousClock.Instant = { .now }
 
   func serveList() throws {
-    let tab = try tab()
+    let params = ["surfaceID": try tab()].merging(listsCommands ? [ClaudeRequestQuery.withCommands: "1"] : [:]) { $1 }
     var lists = DeviceClaudeRequests()
     var claude = claude
     while true {
-      guard let json = kage(.list, ["surfaceID": tab])?["json"],
+      guard let json = kage(.list, params)?["json"],
         let list = try? DeviceClaudeRequestsWire.list(Data(json.utf8))
       else { throw DeviceGateRefusal.kageNotRunning }
       let now = now()

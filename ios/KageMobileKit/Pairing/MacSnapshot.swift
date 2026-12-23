@@ -43,6 +43,8 @@ public struct MacSnapshot: Decodable, Equatable, Sendable {
   public var machineName: String
   public var repositories: [Project]
   public var claudeAccounts: [ClaudeAccount]?
+  /// `kage1 requests` knows its word for commands. Nil from a Kage from before.
+  var listsClaudesCommands: Bool?
 
   public init(machineName: String, repositories: [Project]) {
     self.machineName = machineName
