@@ -61,6 +61,42 @@ struct ProjectsLayoutTests {
     }
   }
 
+  @Test(.timeLimit(.minutes(3)), arguments: windows)
+  func atAccessibilitySizesAWorktreesLinesStartAtOneEdgeBesideItsIcons(window: CGSize) async throws {
+    let app = try AppWithMac(size: window)
+    let isPad = window.width >= 600
+    app.window.window.traitOverrides.horizontalSizeClass = isPad ? .regular : .compact
+    var snapshot = MacSnapshot.studio()
+    snapshot.repositories[0].worktrees[0].name = Self.branch
+    snapshot.repositories[0].worktrees[0].branch = Self.branch
+    snapshot.repositories[0].worktrees[0].path = "/app"
+    #expect(await app.connects(answering: snapshot))
+    let reader = AccessibilityClient(app.window)
+
+    for category: UIContentSizeCategory in [
+      .accessibilityMedium, .accessibilityLarge, .accessibilityExtraLarge, .accessibilityExtraExtraLarge,
+      .accessibilityExtraExtraExtraLarge,
+    ] {
+      app.window.window.traitOverrides.preferredContentSizeCategory = category
+      let files = try await Self.settledFrames(["Files of \(Self.branch)"], of: app, reader, category)[0]
+      let list = try #require(app.window.window.all(UICollectionView.self).first)
+      let cell = try #require(
+        list.all(UICollectionViewCell.self).first {
+          !$0.isHidden && $0.frameInWindow.contains(CGPoint(x: files.midX, y: files.midY))
+        })
+      let texts = FileBrowsingTests.textFrames(in: cell.layer).sorted { $0.minY < $1.minY }
+      let line = UIFont.preferredFont(
+        forTextStyle: .body, compatibleWith: UITraitCollection(preferredContentSizeCategory: category)
+      ).lineHeight
+      try #require(texts.count >= 2, "\(category.rawValue): no name and Files in \(texts)")
+      for text in texts {
+        #expect(abs(text.minX - texts[0].minX) < 1, "\(category.rawValue): \(text) starts apart from \(texts[0])")
+        #expect(
+          text.minX - cell.frameInWindow.minX > line * 0.8, "\(category.rawValue): \(text) runs under its icon")
+      }
+    }
+  }
+
   private static func oneLine(_ word: String, _ size: DynamicTypeSize) -> CGSize {
     let text = Text(word).font(.headline).fixedSize().dynamicTypeSize(size)
     return UIHostingController(rootView: text).sizeThatFits(in: CGSize(width: 10_000, height: 10_000))

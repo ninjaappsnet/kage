@@ -25,6 +25,8 @@ extension FileBrowsingTests {
       let rows = try await Self.laidOutRows(of: app, count: Self.longNames.count)
       let font = Self.body(at: category)
       let leading = try #require(Self.cells(of: app).first).frameInWindow.minX
+      let edges = rows.compactMap { row in row.map(\.minX).min() }
+      #expect((edges.max() ?? 0) - (edges.min() ?? 0) < 1, "\(category.rawValue): the rows start apart: \(edges)")
       for (row, name) in zip(rows, Self.longNames) {
         let texts = row.sorted { $0.minY < $1.minY }
         let shown = try #require(texts.first, "\(category.rawValue): \(name) has no text")

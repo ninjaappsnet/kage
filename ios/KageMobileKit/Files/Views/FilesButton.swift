@@ -16,7 +16,7 @@ private struct FilesButtonRow<Row: View>: View {
 
   var body: some View {
     let isStacked = textSize.isAccessibilitySize
-    let layout = isStacked ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
+    let layout = isStacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout())
     layout {
       row
       if let worktree {

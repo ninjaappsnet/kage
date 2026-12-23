@@ -212,13 +212,3 @@ private struct FileRowLabel: View {
     return row.place == nil ? "Link to something missing or not shown to this device" : "Link"
   }
 }
-
-/// Keeps every line of a title beside the icon: a list's own label style runs the lines after the first under it.
-private struct HangingIconLabelStyle: LabelStyle {
-  func makeBody(configuration: Configuration) -> some View {
-    HStack(alignment: .firstTextBaseline, spacing: 12) {
-      configuration.icon
-      configuration.title
-    }
-  }
-}
