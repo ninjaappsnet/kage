@@ -98,6 +98,18 @@ nonisolated struct ClaudeGuardedPlaceTests {
     #expect(try disk.write(project + "/a.txt", in: project) == nil)
   }
 
+  /// Swift takes a slash and a combining accent behind it for one character, the disk doesn't.
+  @Test func aNameWithACombiningAccentRightBehindAGuardedName() throws {
+    let disk = try MadeUpDisk()
+    defer { disk.remove() }
+    let guarded = try disk.project("home/Documents/\u{301}app")
+    #expect(try disk.write(guarded + "/a.txt", in: guarded) == .guardedPlace)
+    let project = try disk.project("home/app")
+    try disk.link(project + "/out", to: "../Documents/\u{301}app")
+    #expect(try disk.write(project + "/out/a.txt", in: project) == .guardedPlace)
+    #expect(disk.asked(at: disk.home + "/Documents") == [])
+  }
+
   @Test func aProjectThatIsALinkIntoAGuardedFolder() throws {
     let disk = try MadeUpDisk()
     defer { disk.remove() }
@@ -286,7 +298,7 @@ private nonisolated final class MadeUpDisk: @unchecked Sendable {
 
   func forgetWhatWasAsked() { record = [] }
 
-  func asked(at place: String) -> [String] { record.filter { $0 == place || $0.hasPrefix(place + "/") } }
+  func asked(at place: String) -> [String] { record.filter { DeviceOpenFile.contains($0, in: place) } }
 
   func places(answering says: ((String) -> Look)? = nil) -> MacGuardedPlaces {
     if let says { change { path, look in path.hasPrefix(self.home) ? look : says(path) } }

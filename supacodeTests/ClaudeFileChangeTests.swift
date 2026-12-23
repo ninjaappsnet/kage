@@ -114,6 +114,20 @@ private nonisolated enum Applied {
 }
 
 nonisolated struct ClaudeFileChangeTests {
+  /// Beside a line that stays because it is alike, the two sides of one difference end up apart.
+  @Test func aDifferenceOfSpacesBesideAnAlikeLineIsNamed() throws {
+    let project = try ClaudeChangeProject()
+    defer { project.remove() }
+    typealias Difference = ClaudeFileChange.BlankDifference
+    let path = try project.put("a.txt", "}  \n}\n")
+    #expect(try project.write(path, "}\n}\n").get().blankDifferences == [Difference(goes: 1, comes: 2)])
+    try project.put("a.txt", "a {\n  b {\n    c\n  }\n}\n")
+    let nested = try project.write(path, "a {\n  b {\n    c\n    }\n  }\n").get()
+    #expect(nested.blankDifferences == [Difference(goes: 5, comes: 4)])
+    try project.put("a.txt", "x\n")
+    #expect(try project.write(path, "y\n").get().blankDifferences == [])
+  }
+
   @Test func theSetHoldsEveryCaseTheContractNames() {
     let names = RecordedChange.all.map(\.name)
     #expect(Set(names).count == names.count)
@@ -185,6 +199,42 @@ nonisolated struct ClaudeFileChangeTests {
   }
 
   /// Every pair of short files of three kinds of lines, with and without a last line end.
+  /// Of two lines of one hunk that differ only in spaces, one that goes and one that comes, at least one is in a pair.
+  @Test func noDifferenceOfSpacesIsLeftUnsaidInShortFiles() throws {
+    let lines = ["x", "x ", " x", "}"]
+    let one = lines.map { [$0] }
+    let two = one.flatMap { first in lines.map { first + [$0] } }
+    let files = one + two + two.flatMap { first in lines.map { first + [$0] } }
+    func isAlike(_ old: String, _ new: String) -> Bool {
+      old != new && old.replacing(" ", with: "") == new.replacing(" ", with: "")
+    }
+    var unsaid = 0
+    var wrong = 0
+    for old in files {
+      for new in files where old != new && old.count == new.count {
+        let change = try ClaudeFileChange(
+          place: "/a", old: Array((old.joined(separator: "\n") + "\n").utf8),
+          new: Array((new.joined(separator: "\n") + "\n").utf8), places: nil)
+        let named = change.blankDifferences
+        if named.contains(where: { !isAlike(old[$0.goes - 1], new[$0.comes - 1]) })
+          || Set(named.map(\.goes)).count != named.count || Set(named.map(\.comes)).count != named.count
+        {
+          wrong += 1
+        }
+        for hunk in change.hunks {
+          let goes = hunk.compactMap { if case .goes(let number, _) = $0 { number } else { nil } }
+          let comes = hunk.compactMap { if case .comes(let number, _) = $0 { number } else { nil } }
+          let left = (
+            goes.filter { !named.map(\.goes).contains($0) }, comes.filter { !named.map(\.comes).contains($0) }
+          )
+          if left.0.contains(where: { line in left.1.contains { isAlike(old[line - 1], new[$0 - 1]) } }) { unsaid += 1 }
+        }
+      }
+    }
+    #expect(unsaid == 0)
+    #expect(wrong == 0)
+  }
+
   @Test func theChangeMakesTheNewFileForEveryPairOfShortFiles() throws {
     let project = try ClaudeChangeProject()
     defer { project.remove() }

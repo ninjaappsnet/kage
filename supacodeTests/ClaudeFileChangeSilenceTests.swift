@@ -154,6 +154,23 @@ nonisolated struct ClaudeFileChangeSilenceTests {
     }
   }
 
+  /// Swift takes a slash and a combining accent behind it for one character, the disk doesn't.
+  @Test func aNameThatBeginsWithACombiningAccent() throws {
+    try inAProject { project in
+      try project.put("Folder/a.txt", "one\n")
+      try project.scratch.makeDirectory("home/away")
+      try FileManager.default.createSymbolicLink(
+        atPath: project.project + "/out", withDestinationPath: project.home + "/away")
+      let name = "/\u{301}new.txt"
+      for (folder, problem) in [("/out", Silence.link), ("/missing", .noFolder), ("/folder", .otherSpelling)] {
+        #expect(try project.write(project.project + folder + name, "two\n").problem == problem, "\(folder)")
+      }
+      #expect(try project.write(project.project + "/Folder" + name, "two\n").problem == nil)
+      #expect(try project.write(project.project + name, "two\n").problem == nil)
+      #expect(try project.write(project.project + "/.hidden" + name, "two\n").problem == .hiddenName)
+    }
+  }
+
   @Test func theProjectItselfMayBeReachedThroughALink() throws {
     try inAProject { project in
       try project.put("a.txt", "one\n")

@@ -52,7 +52,7 @@ nonisolated extension ClaudeFileChange {
       places: places ?? stretches.count, lineCount: Sides(before: before.count, after: after.count),
       lacksLastLineEnd: Sides(before: Self.lacksLastLineEnd(before), after: Self.lacksLastLineEnd(after)),
       hunks: hunks.map { $0.map(\.row) }, stays: Self.stays(matches),
-      blankDifferences: stretches.flatMap { Self.blankDifferences($0, before, after) },
+      blankDifferences: Self.blankDifferences(stretches, hunks.map { $0.map(\.row) }, before, after),
       mark: old.map { Data(SHA256.hash(data: $0)) })
   }
 
@@ -112,6 +112,29 @@ nonisolated extension ClaudeFileChange {
       if continues { hunks[hunks.count - 1] += rows } else { hunks.append(rows) }
     }
     return hunks
+  }
+
+  /// First the lines that face each other in a stretch, then those a line that stays has kept apart in a hunk.
+  private static func blankDifferences(
+    _ stretches: [Stretch], _ hunks: [[Row]], _ before: [Line], _ after: [Line]
+  ) -> [BlankDifference] {
+    var differences = stretches.flatMap { blankDifferences($0, before, after) }
+    var (gone, come) = (Set(differences.map(\.goes)), Set(differences.map(\.comes)))
+    for hunk in hunks {
+      for case .goes(let goes, let old) in hunk where !gone.contains(goes) {
+        let partner = hunk.lazy.compactMap { row -> Int? in
+          guard case .comes(let comes, let new) = row, !come.contains(comes), !old.utf8.elementsEqual(new.utf8),
+            before[goes - 1].withoutBlanks == after[comes - 1].withoutBlanks
+          else { return nil }
+          return comes
+        }.first
+        guard let partner else { continue }
+        gone.insert(goes)
+        come.insert(partner)
+        differences.append(BlankDifference(goes: goes, comes: partner))
+      }
+    }
+    return differences.sorted { $0.goes < $1.goes }
   }
 
   private static func blankDifferences(

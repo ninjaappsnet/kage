@@ -40,7 +40,7 @@ nonisolated struct ClaudeFileChangeReader: Sendable {
     guard let root = DeviceOpenFile.realPlace(walked, links: .refused), files.isInsideProject(root),
       let below = Self.below([project, root], path)
     else { throw .outsideTheProject }
-    let names = below.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+    let names = Self.names(in: below)
     guard let name = names.last, !names.contains(where: { ["", ".", ".."].contains($0) }) else { throw .otherSpelling }
     guard !names.contains(where: { $0.utf8.first == UInt8(ascii: ".") }) else { throw .hiddenName }
     let place = ([root] + names).joined(separator: "/")
@@ -67,6 +67,11 @@ nonisolated struct ClaudeFileChangeReader: Sendable {
       return Substring(path.utf8.dropFirst(root.utf8.count + 1))
     }
     return nil
+  }
+
+  /// Splits on bytes, as the disk does: a slash and a combining accent behind it are one Character.
+  private static func names(in path: Substring) -> [String] {
+    path.utf8.split(separator: UInt8(ascii: "/"), omittingEmptySubsequences: false).map { String(Substring($0)) }
   }
 
   private static func checkWalk(
