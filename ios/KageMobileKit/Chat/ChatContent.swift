@@ -23,18 +23,23 @@ struct ChatContent: Equatable {
   /// What is said under the chat.
   var status: Status?
   /// It says that Claude is starting, why it isn't ready as far as the Mac knows, and has a way to the terminal.
-  var tellsOfStart: Bool {
-    if case .starting = place { true } else { status?.isOfStart == true }
-  }
+  let tellsOfStart: Bool
+  /// Why Claude isn't ready, for the box under a chat that says so. Nil beside a card, which says it itself, and until
+  /// the Mac has said that Claude is starting.
+  let startReason: String?
+  /// The place of a start has a way to the terminal.
+  private(set) var offersTerminalAtStart: Bool
 
-  /// With a card for what Claude asks, the chat doesn't send the person to the terminal for it.
+  /// With a card for what Claude asks, a starting chat doesn't send the person to the terminal.
   init(_ mac: MacConnectionFeature.State, hasCard: @autoclosure () -> Bool = false) {
     let chat = mac.chat
-    let reason = chat.start?.because == .asks && hasCard() ? nil : chat.start?.reason
     title = mac.viewedTab?.title ?? "Chat"
     lines = chat.rows?.lines ?? []
     hasOlder = chat.rows?.hasOlder ?? false
     let isStarting = chat.start != nil || mac.isWaitingForItsClaude
+    let hasCard = isStarting && hasCard()
+    let reason = chat.start?.because == .asks && hasCard ? nil : chat.start?.reason
+    offersTerminalAtStart = !hasCard
     if !lines.isEmpty {
       (place, status) = (.lines, Self.status(mac, startsLate: reason))
     } else if let problem = chat.problem, !(isStarting && problem.goesAwayOnceClaudeStarts) {
@@ -48,6 +53,17 @@ struct ChatContent: Equatable {
     } else {
       place = .loading
     }
+    tellsOfStart = if case .starting = place { true } else { status?.isOfStart == true }
+    let hasWordOfTheMac = tellsOfStart && chat.start != nil
+    startReason = hasWordOfTheMac ? reason ?? (hasCard ? nil : DeviceClaudeStart.noReason) : nil
+  }
+
+  /// What the chat of the tab shows above its box: what the box says already isn't said twice.
+  init(_ mac: MacConnectionFeature.State, in projects: ProjectsFeature.State, _ tab: ProjectsFeature.OpenTab) {
+    self.init(mac, hasCard: projects.hasLiveCard(in: tab))
+    guard let notice = projects.chatSend.notices[tab] else { return }
+    if case .starting(let reason?) = place, notice.text.contains(reason) { place = .starting(nil) }
+    if notice.offersTerminal { (status, offersTerminalAtStart) = (nil, false) }
   }
 
   private static func status(_ mac: MacConnectionFeature.State, startsLate reason: String?) -> Status? {
@@ -75,6 +91,11 @@ struct ChatContent: Equatable {
     if activities.contains(.compacting) { return Status(text: "Compacting the conversation…", isWorking: true) }
     return activities.contains(.busy) ? Status(text: "Claude is working…", isWorking: true) : nil
   }
+}
+
+extension ProjectsFeature.State {
+  /// A card for what Claude asks can be answered in the chat of the tab.
+  func hasLiveCard(in tab: ProjectsFeature.OpenTab) -> Bool { chatAnswer.card(in: tab)?.isLive == true }
 }
 
 extension MacConnectionFeature.State {

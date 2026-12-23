@@ -13,7 +13,7 @@ struct ChatStartWatch: Reducer {
       if let look = state.chatStart.look, look.tab != state.openTab { state.chatStart.look = nil }
       if let id = state.chatStart.withdrawn, state.chatSend.message(id) == nil { state.chatStart.withdrawn = nil }
       let effects = state.chatStart.starts.map { follow($0.value, in: $0.key, &state) }
-      state.tellReadyStarts()
+      state.tellStarts()
       return .merge(effects)
     }
   }
@@ -82,19 +82,33 @@ extension ProjectsFeature.State {
     chatStart.starts[place]?.told = notice
   }
 
-  /// A message that is still there says only what to do once Claude takes messages.
-  mutating func tellReadyStarts() {
+  /// Beside a message that is still there stands the reason the chat gives, and once Claude takes messages what to do.
+  /// That Claude wasn't ready for a tap gives way to it as soon as the Mac says that Claude is starting.
+  mutating func tellStarts() {
     for (place, start) in chatStart.starts {
-      guard let id = start.tab, let told = start.told, told != .readyNow else { continue }
+      guard let id = start.tab else { continue }
       let tab = ProjectsFeature.OpenTab(place, id)
-      guard chatSend.notices[tab] == told, takesMessages(in: tab) else { continue }
-      tellStarted(id, in: place, .readyNow)
+      guard let now = chatSend.notices[tab], now == start.told || now.isOfAClaudeNotReady,
+        let notice = noticeOfStart(in: tab, after: now), notice != now
+      else { continue }
+      tellStarted(id, in: place, notice)
     }
+  }
+
+  private func noticeOfStart(
+    in tab: ProjectsFeature.OpenTab, after now: ChatSendState.Notice
+  ) -> ChatSendState.Notice? {
+    if takesMessages(in: tab) { return now.isOfAClaudeNotReady ? nil : .readyNow }
+    guard chatOnScreen(of: tab) != nil, let mac = macs[id: tab.mac] else { return nil }
+    if now.isOfAClaudeNotReady, mac.chat.start == nil { return nil }
+    let content = ChatContent(mac, hasCard: hasLiveCard(in: tab))
+    let staysUntilThen = now == .readyNow || now.isOfAClaudeNotReady
+    return staysUntilThen && !content.tellsOfStart ? nil : .notReady(content.startReason)
   }
 
   private func takesMessages(in tab: ProjectsFeature.OpenTab) -> Bool {
     guard let chat = chatOnScreen(of: tab), macs[id: tab.mac]?.phase == .connected else { return false }
-    return chat.channel?.hasOpened == true && chat.rows != nil
+    return chat.channel?.hasOpened == true && chat.rows != nil && chat.start == nil
   }
 
   /// Why a first message that something came between goes no further.
