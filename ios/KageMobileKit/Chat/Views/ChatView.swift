@@ -8,8 +8,7 @@ struct ChatView: View {
   let tab: ProjectsFeature.OpenTab
 
   var body: some View {
-    let content = ChatContent(store.state, hasCard: projects.chatAnswer.card(in: tab)?.isLive == true)
-      .with(messages)
+    let content = ChatContent(store.state, in: projects.state, tab).with(messages)
     VStack(spacing: 0) {
       ChatAnswerRoom {
         place(content)
@@ -17,14 +16,16 @@ struct ChatView: View {
         ChatAnswerSlot(
           projects: projects, tab: tab, tellsOfWaiting: !content.tellsOfStart, onOpenTerminal: openTerminal)
       }
-      if let status = content.status, notice?.offersTerminal != true {
+      if let status = content.status {
         ChatStatusBar(status: status, isLast: !projects.state.hasMessageBox(in: tab), onOpenTerminal: openTerminal)
       }
       if projects.state.hasMessageBox(in: tab) {
         ChatSendBar(
           notice: notice, draft: draft, canSend: projects.state.canSendMessage(in: tab),
           onSend: { projects.send(.chatSend(.sendTapped(tab))) }, onOpenTerminal: openTerminal,
-          onCoverChanged: { projects.send(.chatStart(.coverChanged(tab, $0))) })
+          onCoverChanged: { projects.send(.chatStart(.coverChanged(tab, $0))) }
+        )
+        .layoutPriority(1)
       }
     }
     .navigationTitle(content.title)
@@ -50,9 +51,9 @@ struct ChatView: View {
       ProgressView("Loading the chat…")
     case .starting(let reason):
       ChatStartingView(
-        reason: untold(reason),
+        reason: reason,
         sendsWhenReady: projects.chatStart.start(of: tab)?.isWaiting == true,
-        onOpenTerminal: terminalNotOffered)
+        onOpenTerminal: content.offersTerminalAtStart ? { openTerminal() } : nil)
     case .empty:
       ContentUnavailableView("No messages yet.", systemImage: "bubble.left.and.text.bubble.right")
     case .unavailable(let reason):
@@ -72,16 +73,6 @@ struct ChatView: View {
   }
 
   private var notice: ChatSendState.Notice? { projects.chatSend.notices[tab] }
-
-  private func untold(_ reason: String?) -> String? {
-    guard let reason, notice?.text.contains(reason) != true else { return nil }
-    return reason
-  }
-
-  private var terminalNotOffered: (() -> Void)? {
-    if notice?.offersTerminal == true { return nil }
-    return { openTerminal() }
-  }
 
   private var messages: [ChatLine] {
     let mayGoAgain = projects.state.canSendMessage(in: tab)

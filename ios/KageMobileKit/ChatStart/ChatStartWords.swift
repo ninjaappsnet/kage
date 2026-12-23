@@ -60,12 +60,15 @@ extension ChatSendState.Notice {
     Self(text: "That tab was closed on \(mac). Nothing was sent.")
   }
 
-  static func outOfPatience(_ start: DeviceClaudeStart?) -> Self {
-    nothingSent(start?.reason ?? "Claude isn't ready yet. The terminal shows why.", offersTerminal: true)
+  /// Said while Claude isn't ready, with the reason the chat gives for it.
+  static func notReady(_ reason: String?) -> Self {
+    reason.map { nothingSent($0, offersTerminal: true) } ?? .sendIt
   }
 }
 
 extension DeviceClaudeStart {
+  static let noReason = "Claude isn't ready yet. The terminal shows why."
+
   /// Why Claude isn't ready, as far as the Mac knows.
   var reason: String? {
     switch because {
@@ -75,7 +78,7 @@ extension DeviceClaudeStart {
     case .asks:
       ["Claude asks something first", words.map { ": \($0)" }, ". Answer it in the terminal."]
         .compactMap(\.self).joined()
-    case .noStateFile: "Claude isn't ready yet. The terminal shows why."
+    case .noStateFile: Self.noReason
     }
   }
 }
