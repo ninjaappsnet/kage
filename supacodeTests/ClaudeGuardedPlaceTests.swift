@@ -149,11 +149,11 @@ nonisolated struct ClaudeGuardedPlaceTests {
     let disk = try MadeUpDisk()
     defer { disk.remove() }
     let ghost = disk.home + "/ghost"
-    disk.change({ path, look in path == ghost ? .there(disk: disk.number, isLink: true) : look }) { _ in "Documents" }
+    disk.pretend(ghost, leadsTo: "Documents")
     #expect(try disk.write(ghost + "/a.txt", in: ghost) == .guardedPlace)
     let project = try disk.project("home/app")
     let inside = project + "/ghost"
-    disk.change({ path, look in path == inside ? .there(disk: disk.number, isLink: true) : look }) { _ in "../Music" }
+    disk.pretend(inside, leadsTo: "../Music")
     #expect(try disk.write(inside + "/a.txt", in: project) == .guardedPlace)
     #expect(try disk.write(inside + "/deeper/a.txt", in: project) == .guardedPlace)
   }
@@ -244,7 +244,7 @@ private nonisolated final class MadeUpDisk: @unchecked Sendable {
   let number: dev_t
   private var record: [String] = []
   private var says: (String, Look) -> Look = { $1 }
-  private var leadsTo: ((String) -> String)?
+  private var pretended: (link: String, target: String)?
   private var swapping: (place: String, swap: () throws -> Void)?
   private(set) var hasSwapped = false
 
@@ -273,8 +273,12 @@ private nonisolated final class MadeUpDisk: @unchecked Sendable {
     try link(path, to: target)
   }
 
-  func change(_ says: @escaping (String, Look) -> Look, leadsTo: ((String) -> String)? = nil) {
-    (self.says, self.leadsTo) = (says, leadsTo)
+  func change(_ says: @escaping (String, Look) -> Look) { self.says = says }
+
+  /// A link that is only there in what this stand-in says.
+  func pretend(_ link: String, leadsTo target: String) {
+    says = { path, look in path == link ? .there(disk: self.number, isLink: true) : look }
+    pretended = (link, target)
   }
 
   /// Once, right after the place was asked for.
@@ -311,7 +315,8 @@ private nonisolated final class MadeUpDisk: @unchecked Sendable {
       },
       target: { path in
         self.record.append(path)
-        return self.leadsTo?(path) ?? MacGuardedPlaces.Calls.live.target(path)
+        if let pretended = self.pretended, pretended.link == path { return pretended.target }
+        return MacGuardedPlaces.Calls.live.target(path)
       })
   }
 }
