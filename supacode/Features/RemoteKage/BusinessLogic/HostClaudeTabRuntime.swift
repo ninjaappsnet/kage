@@ -104,7 +104,8 @@ enum HostQueryRuntime {
     } else if let query = ClaudeRequestQuery(rawValue: resource) {
       ClaudeRequestRuntime.respond(
         query, params: params, clientFD: clientFD,
-        ownsTab: { surfaceID in store.withState { $0.ownsSurface(surfaceID) } })
+        ownsTab: { surfaceID in store.withState { $0.ownsSurface(surfaceID) } },
+        project: { surfaceID in store.withState { $0.projectFolder(ofSurface: surfaceID) } })
     } else {
       HostSnapshotRuntime.respond(clientFD: clientFD, store: store)
     }

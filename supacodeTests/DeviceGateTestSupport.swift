@@ -43,6 +43,7 @@ final class DeviceGateHost {
   private let server: AgentHookSocketServer
   /// Answers what is asked about Claude's requests, in place of ``replies``.
   var claudeRequests: ClaudeRequests?
+  var claudeChange: ClaudeChangeSample?
 
   nonisolated let socketName: String
 
@@ -75,7 +76,9 @@ final class DeviceGateHost {
       queries.withValue { $0.append(params.merging(["resource": resource]) { _, new in new }) }
       if let requests = self?.claudeRequests, let query = ClaudeRequestQuery(rawValue: resource) {
         return ClaudeRequestRuntime.respond(
-          query, params: params, clientFD: client, requests: requests, ownsTab: { _ in true })
+          query, params: params, clientFD: client, requests: requests,
+          changes: self?.claudeChange?.read ?? ClaudeChangeAccess.live, ownsTab: { _ in true },
+          project: { _ in self?.claudeChange?.made.project })
       }
       if breaksOff.value.contains(resource) {
         close(client)

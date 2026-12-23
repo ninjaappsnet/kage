@@ -77,6 +77,15 @@ extension ClaudeRequestTests {
     }
   }
 
+  @Test(.timeLimit(.minutes(1))) func theProjectOfAChangeIsTheFolderOfItsTabsWorktree() async throws {
+    let surface = UUID()
+    let kage = await Self.kage(showing: surface)
+    #expect(
+      kage.1.withState { $0.projectFolder(ofSurface: surface) }
+        == Self.worktree.workingDirectory.path(percentEncoded: false))
+    #expect(kage.1.withState { $0.projectFolder(ofSurface: UUID()) } == nil)
+  }
+
   @Test func whatATerminalReportsReachesTheList() async {
     let surface = UUID()
     let kage = await Self.kage(showing: surface)

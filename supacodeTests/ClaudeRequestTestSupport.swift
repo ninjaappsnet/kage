@@ -53,11 +53,16 @@ final class ClaudeHookBench {
   let requests: ClaudeRequests
   var ownsTheTab = true
   var answersTheOwner = true
+  var sample: ClaudeChangeSample?
   private var server: AgentHookSocketServer?
 
-  init(isOn: Bool = true, allowsCommands: @escaping () -> Bool = { false }, runsKage: Bool = true) throws {
+  init(
+    isOn: Bool = true, allowsCommands: @escaping () -> Bool = { false },
+    allowsChanges: @escaping () -> Bool = { false },
+    runsKage: Bool = true
+  ) throws {
     folder = try KageSocketFolder()
-    requests = ClaudeRequests(isOn: { isOn }, allowsCommands: allowsCommands)
+    requests = ClaudeRequests(isOn: { isOn }, allowsCommands: allowsCommands, allowsChanges: allowsChanges)
     if runsKage { try startKage(at: folder.socketOfThisProcess) }
   }
 
@@ -72,7 +77,8 @@ final class ClaudeHookBench {
       queries.withValue { $0.append(params.merging(["query": resource]) { $1 }) }
       guard answersTheOwner, let query = ClaudeRequestQuery(rawValue: resource) else { return }
       ClaudeRequestRuntime.respond(
-        query, params: params, clientFD: client, requests: requests, ownsTab: { _ in self.ownsTheTab })
+        query, params: params, clientFD: client, requests: requests, changes: sample?.read ?? ClaudeChangeAccess.live,
+        ownsTab: { _ in self.ownsTheTab }, project: { _ in self.sample?.made.project })
       if query == .owner { afterTheOwner?() }
     }
     self.server = server
@@ -154,7 +160,8 @@ final class ClaudeHookBench {
 
   private func request(of hook: DeviceGateStream) async throws -> ClaudeRequest? {
     while hook.isRunning {
-      if let request = requests.list(tab: ClaudeQuestionSamples.tab, withCommands: true).last { return request }
+      let open = requests.list(tab: ClaudeQuestionSamples.tab, withCommands: true, withChanges: true)
+      if let request = open.last { return request }
       try await pause(0.05)
     }
     return nil

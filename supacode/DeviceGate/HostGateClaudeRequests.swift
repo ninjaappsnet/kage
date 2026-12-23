@@ -8,6 +8,7 @@ nonisolated struct HostGateClaudeRequests {
   var kage: Kage
   var claude: ClaudeStateWatch
   var listsCommands = false
+  var listsChanges = false
   var input: Int32 = STDIN_FILENO
   var output: Int32 = STDOUT_FILENO
   var look: Int32 = 400
@@ -15,7 +16,9 @@ nonisolated struct HostGateClaudeRequests {
   var now: () -> ContinuousClock.Instant = { .now }
 
   func serveList() throws {
-    let params = ["surfaceID": try tab()].merging(listsCommands ? [ClaudeRequestQuery.withCommands: "1"] : [:]) { $1 }
+    var params = ["surfaceID": try tab()]
+    if listsCommands { params[ClaudeRequestQuery.withCommands] = "1" }
+    if listsChanges { params[ClaudeRequestQuery.withChanges] = "1" }
     var lists = DeviceClaudeRequests()
     var claude = claude
     while true {

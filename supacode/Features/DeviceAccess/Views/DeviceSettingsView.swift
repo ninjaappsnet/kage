@@ -23,6 +23,7 @@ struct DeviceSettingsView: View {
       PushSettingsSections()
       ClaudeAnswersSettingsSection()
       ClaudeCommandsSettingsSection()
+      ClaudeChangesSettingsSection()
     }
     .formStyle(.grouped)
     .task { store.send(.task) }

@@ -103,7 +103,7 @@ extension ChatAnswerState.Says {
         case .other: .other
         case .closed: .notSent(ChatAnswerWords.closed)
         case .refused: .notSent(ChatAnswerWords.refused)
-        case nil: .unknown
+        case .changed, nil: .unknown
         }
     case .success(let output):
       let reason = String(bytes: output.errors, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""

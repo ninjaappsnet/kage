@@ -19,9 +19,9 @@ struct ClaudeAnswersSettingsSection: View {
   static let explanation = """
     When Claude asks you a question, the Kage app shows it and can send your answer. The question also stays in the \
     terminal, and whichever answer comes first counts. This works for Claude started in terminals you open from now \
-    on. This switch is only about questions: commands have their own below, and plans and every other permission are \
-    decided on this Mac or in the terminal. Claude Code's own settings aren't changed, and turning this off stops it \
-    at once.
+    on. This switch is only about questions: commands and file changes each have their own below, and plans and every \
+    other permission are decided on this Mac or in the terminal. Claude Code's own settings aren't changed, and \
+    turning this off stops it at once.
     """
 }
 
@@ -50,4 +50,44 @@ struct ClaudeCommandsSettingsSection: View {
     the terminal, as before. It also needs Claude started in terminals you open from now on. After you turn this \
     off, no command can be allowed from a device any more; one you allowed before still runs.
     """
+}
+
+struct ClaudeChangesSettingsSection: View {
+  static let name = "Allow Claude's file changes from your devices"
+  static let help = "Show the file changes Claude asks permission for in the Kage app, to allow or refuse them there"
+  static let explanation = [
+    """
+    When Claude asks for permission to change or create a file, Kage reads that file on this Mac and sends the Kage \
+    app on your paired devices its full path, every line that goes or comes, and three lines around each change. Allow \
+    Once lets Claude make that one change on this Mac. Don't Allow refuses it. Both work only while typing is unlocked \
+    on the device: that takes Face ID, and it locks again 5 minutes after the last use. No lasting permission is ever \
+    given. The prompt also stays in the terminal, and whichever answer comes first counts. After you turn this off, \
+    nothing of a file is sent and no file change can be allowed from a device any more; one you allowed before still \
+    happens.
+    """,
+    """
+    Decided on this Mac or in the terminal, as before: hidden files and files that look like keys, files outside the \
+    tab's project, very large changes, plans, and every project on another disk or in a folder macOS guards, such as \
+    Desktop, Documents, Downloads and iCloud Drive. So is everything while Claude isn't asking each time (plan or \
+    accept edits mode), and in terminals opened before you turned this on.
+    """,
+  ]
+
+  @Shared(.allowsClaudesChangesFromDevices) private var isOn
+
+  var body: some View {
+    Section {
+      Toggle(Self.name, isOn: Binding($isOn))
+        .help(Self.help)
+    } footer: {
+      VStack(alignment: .leading, spacing: 8) {
+        ForEach(Self.explanation, id: \.self) { paragraph in
+          Text(paragraph)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+      }
+      .font(.callout)
+      .foregroundStyle(.secondary)
+    }
+  }
 }

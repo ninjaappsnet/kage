@@ -31,7 +31,7 @@ struct CommandLeavesNoTraceTests {
     }
   }
 
-  private static func startHook(_ input: Data, on host: DeviceGateHost) throws -> DeviceGateStream {
+  static func startHook(_ input: Data, on host: DeviceGateHost) throws -> DeviceGateStream {
     let sessions = host.paths.home.appending(path: ".claude/sessions", directoryHint: .isDirectory)
     try FileManager.default.createDirectory(at: sessions, withIntermediateDirectories: true)
     try Data(#"{"status":"waiting","waitingFor":"permission prompt"}"#.utf8)
@@ -61,7 +61,7 @@ struct CommandLeavesNoTraceTests {
     }
   }
 
-  private static func files(below folder: URL, holding secrets: [String]) -> [String] {
+  static func files(below folder: URL, holding secrets: [String]) -> [String] {
     let paths = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil)?.allObjects as? [URL] ?? []
     return paths.filter { url in
       if secrets.contains(where: url.path.contains) { return true }
@@ -71,7 +71,7 @@ struct CommandLeavesNoTraceTests {
     .map(\.path)
   }
 
-  private static func logged(since start: Date) throws -> [String] {
+  static func logged(since start: Date) throws -> [String] {
     let store = try OSLogStore(scope: .currentProcessIdentifier)
     return try store.getEntries(at: store.position(date: start)).map(\.composedMessage)
   }
@@ -162,7 +162,12 @@ struct CommandLeavesNoTraceTests {
 /// What this process, which is Kage here, writes to its standard output meanwhile. It is passed on afterwards.
 @MainActor
 enum StandardOutput {
+  private static var isTaken = false
+
   static func written(during work: () async throws -> Void) async throws -> String {
+    while isTaken { try await ClaudeHookBench.pause(0.02) }
+    isTaken = true
+    defer { isTaken = false }
     let file = URL(filePath: "/tmp/ko-\(UUID().uuidString.prefix(8))")
     try Data().write(to: file)
     defer { try? FileManager.default.removeItem(at: file) }

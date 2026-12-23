@@ -1,0 +1,243 @@
+import ConcurrencyExtras
+import Darwin
+import Foundation
+import Testing
+
+@testable import supacode
+
+/// What becomes of the file between the card and the tap, on real files.
+nonisolated struct ChangedMeanwhile: CustomTestStringConvertible, Sendable {
+  var testDescription: String
+  var isNew = false
+  var happens: @Sendable (ClaudeChangeSample) throws -> Void
+
+  init(_ description: String, isNew: Bool = false, _ happens: @escaping @Sendable (ClaudeChangeSample) throws -> Void) {
+    (testDescription, self.isNew, self.happens) = (description, isNew, happens)
+  }
+
+  private static func replaceByARename(_ sample: ClaudeChangeSample, _ text: String) throws {
+    let other = sample.folder + "/other.txt"
+    try Data(text.utf8).write(to: URL(filePath: other))
+    try #require(rename(other, sample.path) == 0)
+  }
+
+  private static func times(of path: String) throws -> Darwin.stat {
+    var info = Darwin.stat()
+    try #require(lstat(path, &info) == 0)
+    return info
+  }
+
+  private static func writeKeepingSizeAndTime(_ sample: ClaudeChangeSample, _ text: String) throws {
+    let before = try times(of: sample.path)
+    let file = open(sample.path, O_WRONLY)
+    try #require(file >= 0)
+    defer { close(file) }
+    let bytes = Array(text.utf8)
+    try #require(pwrite(file, bytes, bytes.count, 0) == bytes.count)
+    try #require(futimens(file, [before.st_atimespec, before.st_mtimespec]) == 0)
+    let after = try times(of: sample.path)
+    try #require(after.st_size == before.st_size && after.st_ino == before.st_ino)
+    try #require(after.st_mtimespec.tv_sec == before.st_mtimespec.tv_sec)
+    try #require(after.st_mtimespec.tv_nsec == before.st_mtimespec.tv_nsec)
+  }
+
+  private static func swapFolder(_ sample: ClaudeChangeSample, forALinkTo target: String) throws {
+    try FileManager.default.moveItem(atPath: sample.folder, toPath: target)
+    try FileManager.default.createSymbolicLink(atPath: sample.folder, withDestinationPath: target)
+  }
+
+  static func guarded(_ sample: ClaudeChangeSample) -> String { sample.made.home + "/Documents" }
+
+  static let intoAGuardedFolder = [false, true].map { isNew in
+    Self("a folder above became a link into a guarded folder" + (isNew ? ", new file" : ""), isNew: isNew) {
+      try $0.made.scratch.makeDirectory("home/Documents")
+      try swapFolder($0, forALinkTo: guarded($0) + "/src")
+    }
+  }
+
+  static let dropped: [Self] =
+    [
+      Self("replaced by a rename") { try replaceByARename($0, "one\ntwo\nmore\n") },
+      Self("other bytes, the same size and time") { try writeKeepingSizeAndTime($0, "ONE\ntwo\n") },
+      Self("removed") { try FileManager.default.removeItem(atPath: $0.path) },
+      Self("another place for the old text") { try $0.put("zero\none\ntwo\n") },
+      Self("a second name") { try FileManager.default.linkItem(atPath: $0.path, toPath: $0.folder + "/second.txt") },
+      Self("no longer readable") { try #require(chmod($0.path, 0) == 0) },
+      Self("the file became a link") {
+        let other = $0.folder + "/other.txt"
+        try FileManager.default.moveItem(atPath: $0.path, toPath: other)
+        try FileManager.default.createSymbolicLink(atPath: $0.path, withDestinationPath: other)
+      },
+      Self("a folder above became a link") { try swapFolder($0, forALinkTo: $0.made.project + "/moved") },
+      Self("the name was taken", isNew: true) { try $0.put("") },
+      Self("the name was taken by a link that leads nowhere", isNew: true) {
+        try FileManager.default.createSymbolicLink(atPath: $0.path, withDestinationPath: "/nowhere")
+      },
+      Self("the name was taken by a folder", isNew: true) {
+        try FileManager.default.createDirectory(atPath: $0.path, withIntermediateDirectories: false)
+      },
+      Self("the folder is gone", isNew: true) { try FileManager.default.removeItem(atPath: $0.folder) },
+      Self("the folder became a link", isNew: true) { try swapFolder($0, forALinkTo: $0.made.project + "/moved") },
+    ] + intoAGuardedFolder
+
+  static let same: [Self] = [
+    Self("nothing") { _ in },
+    Self("nothing, new file", isNew: true) { _ in },
+    Self("changed and changed back") {
+      try $0.put("else")
+      try $0.put(ClaudeChangeSample.text)
+    },
+    Self("made again with the same bytes") {
+      try FileManager.default.removeItem(atPath: $0.path)
+      try $0.put(ClaudeChangeSample.text)
+    },
+    Self("replaced by a rename with the same bytes") { try replaceByARename($0, ClaudeChangeSample.text) },
+    Self("the name taken and free again", isNew: true) {
+      try $0.put("else")
+      try FileManager.default.removeItem(atPath: $0.path)
+    },
+  ]
+}
+
+@MainActor
+struct ClaudeChangeLastLookTests {
+  private static let tab = ClaudeQuestionSamples.tab
+
+  private static func requests() -> ClaudeRequests {
+    ClaudeRequests(isOn: { false }, allowsChanges: { true })
+  }
+
+  private static func allow(_ request: UUID) -> ClaudeRequestAnswer {
+    ClaudeRequestAnswer(request: request, tap: UUID(), decision: .allow)
+  }
+
+  @Test(arguments: ChangedMeanwhile.dropped)
+  func anAllowanceForAnotherFileIsDropped(_ meanwhile: ChangedMeanwhile) throws {
+    let sample = try ClaudeChangeSample(isNew: meanwhile.isNew)
+    defer { sample.remove() }
+    let requests = Self.requests()
+    let hook = FakeHookConnection()
+    let id = try requests.ask(sample, from: hook)
+    try meanwhile.happens(sample)
+    let allow = Self.allow(id)
+    #expect(requests.answer(allow, tab: Self.tab) == .changed)
+    #expect(hook.answers.isEmpty && hook.wasClosed)
+    #expect(requests.list(tab: Self.tab, withCommands: true, withChanges: true).isEmpty)
+    #expect(requests.answer(allow, tab: Self.tab) == .changed)
+    #expect(requests.answer(Self.allow(id), tab: Self.tab) == .closed)
+    #expect(hook.answers.isEmpty)
+  }
+
+  @Test(arguments: ChangedMeanwhile.same)
+  func anAllowanceForTheSameFileIsHandedOver(_ meanwhile: ChangedMeanwhile) throws {
+    let sample = try ClaudeChangeSample(isNew: meanwhile.isNew)
+    defer { sample.remove() }
+    let requests = Self.requests()
+    let hook = FakeHookConnection()
+    let id = try requests.ask(sample, from: hook)
+    #expect(
+      requests.list(tab: Self.tab, withCommands: true, withChanges: true)
+        == [ClaudeRequest(id: id, change: sample.change)])
+    try meanwhile.happens(sample)
+    let allow = Self.allow(id)
+    #expect(requests.answer(allow, tab: Self.tab) == .sent)
+    #expect(hook.answers == [allow])
+    try sample.put("else")
+    #expect(requests.answer(allow, tab: Self.tab) == .sent)
+    #expect(requests.answer(Self.allow(id), tab: Self.tab) == .other)
+    #expect(hook.answers == [allow])
+  }
+
+  @Test(arguments: ChangedMeanwhile.dropped)
+  func aRefusalGoesThroughWhateverBecameOfTheFile(_ meanwhile: ChangedMeanwhile) throws {
+    let sample = try ClaudeChangeSample(isNew: meanwhile.isNew)
+    defer { sample.remove() }
+    let requests = Self.requests()
+    let hook = FakeHookConnection()
+    let id = try requests.ask(sample, from: hook)
+    try meanwhile.happens(sample)
+    let deny = ClaudeRequestAnswer(request: id, tap: UUID(), decision: .deny(words: "Not that one."))
+    sample.asked.setValue([])
+    #expect(requests.answer(deny, tab: Self.tab) == .sent)
+    #expect(hook.answers == [deny])
+    #expect(sample.asked.value.isEmpty, "a refusal looks at nothing")
+  }
+
+  @Test func aDropIsTheEndOfTheRequest() throws {
+    let sample = try ClaudeChangeSample()
+    defer { sample.remove() }
+    let requests = Self.requests()
+    let hook = FakeHookConnection()
+    let id = try requests.ask(sample, from: hook)
+    try sample.put("else")
+    let allow = Self.allow(id)
+    #expect(requests.answer(allow, tab: Self.tab) == .changed)
+    try sample.put(ClaudeChangeSample.text)
+    #expect(requests.answer(allow, tab: Self.tab) == .changed)
+    let deny = ClaudeRequestAnswer(request: id, tap: UUID(), decision: .deny())
+    #expect(requests.answer(deny, tab: Self.tab) == .closed)
+    #expect(!requests.ask(id: id, tab: Self.tab, change: try sample.access(), from: hook.connection))
+    #expect(hook.answers.isEmpty)
+  }
+
+  @Test(arguments: ChangedMeanwhile.intoAGuardedFolder)
+  func theLastLookAsksNothingAtAGuardedPlace(_ meanwhile: ChangedMeanwhile) throws {
+    let sample = try ClaudeChangeSample(isNew: meanwhile.isNew)
+    defer { sample.remove() }
+    let requests = Self.requests()
+    let id = try requests.ask(sample, from: FakeHookConnection())
+    try meanwhile.happens(sample)
+    sample.asked.setValue([])
+    #expect(requests.answer(Self.allow(id), tab: Self.tab) == .changed)
+    let asked = sample.asked.value
+    #expect(asked.contains(sample.folder), "it looked")
+    #expect(!asked.contains { DeviceOpenFile.contains($0, in: ChangedMeanwhile.guarded(sample)) }, "\(asked)")
+  }
+
+  /// The model's guard "inOneStep": an await between the look and the hand-over gives the file time to change.
+  @Test func theLookAndTheHandOverAreOneStep() throws {
+    let source = try String(
+      contentsOf: KageSources.root.appending(path: "supacode/Features/ClaudeRequests/ClaudeRequests.swift"),
+      encoding: .utf8)
+    let look = "isAsShown()"
+    let handOver = "hook.answer("
+    let functions = source.components(separatedBy: "\n  }\n").filter { $0.contains(look) || $0.contains(handOver) }
+    let function = try #require(functions.first)
+    #expect(functions.count == 1, "one function has them both, and no other has either")
+    let lookPlace = try #require(function.range(of: look))
+    let handOverPlace = try #require(function.range(of: handOver))
+    #expect(lookPlace.upperBound < handOverPlace.lowerBound)
+    #expect(function.components(separatedBy: look).count == 2 && function.components(separatedBy: handOver).count == 2)
+    #expect(function.contains("func handOver("))
+    for word in ["async", "await", "Task", "DispatchQueue", "asyncAfter", ".sink", "MainActor.run", "Effect"] {
+      #expect(!function.contains(word), "\(word)")
+    }
+  }
+
+  @Test func equalMeansEqualBytes() throws {
+    let sample = try ClaudeChangeSample()
+    defer { sample.remove() }
+    let change = sample.change
+    func with(_ alter: (inout ClaudeChange) -> Void) -> ClaudeChange {
+      var other = change
+      alter(&other)
+      return other
+    }
+    #expect(change == with { _ in })
+    let (one, two) = ("caf\u{E9}", "cafe\u{301}")
+    #expect(one == two)
+    #expect(with { $0.place = one } != with { $0.place = two })
+    for row in [ClaudeChange.Row.goes, ClaudeChange.Row.comes] {
+      #expect(with { $0.hunks = [[row(1, one)]] } != with { $0.hunks = [[row(1, two)]] })
+    }
+    #expect(ClaudeChange.Row.stays(before: 1, after: 1, one) != .stays(before: 1, after: 1, two))
+    #expect(ClaudeChange.Row.goes(1, one) != .comes(1, one))
+    let others = [
+      with { $0.place = "/other" }, with { $0.kind = .overwritten }, with { $0.places = 2 },
+      with { $0.lineCount.after = 3 }, with { $0.lacksLastLineEnd.after = true }, with { $0.hunks = [] },
+      with { $0.stays = [] }, with { $0.blankDifferences = [.init(goes: 2, comes: 2)] },
+    ]
+    #expect(others.allSatisfy { $0 != change })
+    #expect(others.count == Mirror(reflecting: change).children.count)
+  }
+}

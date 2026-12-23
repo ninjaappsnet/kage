@@ -4,6 +4,7 @@ nonisolated struct ClaudeRequest: Equatable, Identifiable, Sendable {
   nonisolated enum Content: Equatable, Sendable {
     case questions([ClaudeQuestion])
     case command(ClaudeCommand)
+    case change(ClaudeChange)
   }
 
   var id: UUID
@@ -13,12 +14,26 @@ nonisolated struct ClaudeRequest: Equatable, Identifiable, Sendable {
 
   init(id: UUID, command: ClaudeCommand) { (self.id, content) = (id, .command(command)) }
 
+  init(id: UUID, change: ClaudeChange) { (self.id, content) = (id, .change(change)) }
+
+  /// Answered with a decision, not with choices.
+  var isDecided: Bool {
+    switch content {
+    case .questions: false
+    case .command, .change: true
+    }
+  }
+
   var questions: [ClaudeQuestion] {
     if case .questions(let questions) = content { questions } else { [] }
   }
 
   var command: ClaudeCommand? {
     if case .command(let command) = content { command } else { nil }
+  }
+
+  var change: ClaudeChange? {
+    if case .change(let change) = content { change } else { nil }
   }
 }
 
@@ -28,19 +43,22 @@ nonisolated extension ClaudeRequest: Codable {
     case id
     case questions
     case command
+    case change
   }
 
   init(from decoder: any Decoder) throws {
     let values = try decoder.container(keyedBy: CodingKeys.self)
     let id = try values.decode(UUID.self, forKey: .id)
-    guard values.contains(.command) else {
+    guard values.allKeys.count <= 2 else {
+      throw DecodingError.dataCorruptedError(forKey: .id, in: values, debugDescription: "Two kinds in one request")
+    }
+    if values.contains(.command) {
+      self.init(id: id, command: try values.decode(ClaudeCommand.self, forKey: .command))
+    } else if values.contains(.change) {
+      self.init(id: id, change: try values.decode(ClaudeChange.self, forKey: .change))
+    } else {
       self.init(id: id, questions: try values.decode([ClaudeQuestion].self, forKey: .questions))
-      return
     }
-    guard !values.contains(.questions) else {
-      throw DecodingError.dataCorruptedError(forKey: .command, in: values, debugDescription: "Two kinds in one request")
-    }
-    self.init(id: id, command: try values.decode(ClaudeCommand.self, forKey: .command))
   }
 
   func encode(to encoder: any Encoder) throws {
@@ -49,6 +67,7 @@ nonisolated extension ClaudeRequest: Codable {
     switch content {
     case .questions(let questions): try values.encode(questions, forKey: .questions)
     case .command(let command): try values.encode(command, forKey: .command)
+    case .change(let change): try values.encode(change, forKey: .change)
     }
   }
 }
@@ -148,6 +167,9 @@ nonisolated enum ClaudeAnswerReply: String, Codable, Sendable {
   case other
   case closed
   case refused
+  /// The file isn't the one on the card any more, so the allowance was dropped and the prompt left to the Mac. Only an
+  /// app that asked for changes can hear it.
+  case changed
 }
 
 nonisolated enum ClaudeRequestQuery: String, Sendable {
@@ -158,12 +180,15 @@ nonisolated enum ClaudeRequestQuery: String, Sendable {
 
   /// With it a list holds commands too. Only an app that can show them says it.
   static let withCommands = "commands"
+  /// The same for file changes.
+  static let withChanges = "changes"
 }
 
 /// What a request of Claude's is about. Each has a switch of its own.
 nonisolated enum ClaudeRequestKind: CaseIterable, Sendable {
   case question
   case command
+  case change
 
   /// The tools whose requests Claude Code hands to Kage's hook. The hook is silent for Monitor, whose command goes on
   /// running: named here, it no longer comes as a request of Bash.
@@ -171,6 +196,7 @@ nonisolated enum ClaudeRequestKind: CaseIterable, Sendable {
     switch self {
     case .question: [ClaudeQuestions.toolName]
     case .command: [ClaudeCommand.toolName, "Monitor"]
+    case .change: ClaudeChange.toolNames
     }
   }
 
@@ -179,6 +205,7 @@ nonisolated enum ClaudeRequestKind: CaseIterable, Sendable {
     switch self {
     case .question: "mayAnswer"
     case .command: "mayAnswerCommands"
+    case .change: "mayAnswerChanges"
     }
   }
 }

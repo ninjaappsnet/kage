@@ -223,9 +223,9 @@ extension ClaudeRequestTests {
       tab: Samples.tab)
     let waiting = ClaudeWaiting(kind: .permission, words: "Bash: ls")
     #expect(waits.waiting(tab: Samples.tab, hasRequest: false) == waiting)
-    #expect(waits.waiting(tab: Samples.tab, hasRequest: false, commands: .missing) == nil)
+    #expect(waits.waiting(tab: Samples.tab, hasRequest: false, permissions: .missing) == nil)
     now += ClaudeWaits.headStartOfTheHook
-    #expect(waits.waiting(tab: Samples.tab, hasRequest: false, commands: .missing) == waiting)
-    #expect(waits.waiting(tab: Samples.tab, hasRequest: true, commands: .listed) == nil)
+    #expect(waits.waiting(tab: Samples.tab, hasRequest: false, permissions: .missing) == waiting)
+    #expect(waits.waiting(tab: Samples.tab, hasRequest: true, permissions: .listed) == nil)
   }
 }
