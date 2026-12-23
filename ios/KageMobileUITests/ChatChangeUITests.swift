@@ -39,6 +39,27 @@ final class ChatChangeUITests: XCTestCase {
       "10-lost-reply-foot")
   }
 
+  func testEveryRowOfAChangeIsSeenOnTheWayDown() throws {
+    walks(down: "only the indentation", "2-indentation")
+    walks(down: "hidden characters in a change", "7-hidden-characters")
+    walks(down: "real marks", "8-real-marks")
+  }
+
+  private func walks(down title: String, _ name: String) {
+    open(title)
+    XCTAssertTrue(text("Claude asks to ").waitForExistence(timeout: 30), "no card")
+    sleep(2)
+    var step = 1
+    picture("\(name)-walk-01")
+    while !isAtTheEnd, step < 60 {
+      drag()
+      sleep(1)
+      step += 1
+      picture(name + String(format: "-walk-%02d", step))
+    }
+    XCTAssertTrue(isAtTheEnd, "the end wasn't reached in \(step) steps")
+  }
+
   private func looks(at title: String, _ name: String, inTheMiddle: Bool = false) {
     open(title)
     XCTAssertTrue(text("Claude asks to ").waitForExistence(timeout: 30), "no card")
@@ -75,14 +96,23 @@ final class ChatChangeUITests: XCTestCase {
 
   private var card: XCUIElement { app.scrollViews.element(boundBy: max(app.scrollViews.count - 1, 0)) }
 
-  private func scrollToTheEnd() {
+  private var isAtTheEnd: Bool {
     let button = app.buttons["Allow Once"]
-    let isWhole = { button.exists && button.isHittable && button.frame.maxY <= self.card.frame.maxY }
-    for _ in 0..<30 where !isWhole() {
+    return button.exists && button.isHittable && button.frame.maxY <= card.frame.maxY
+  }
+
+  private func scrollToTheEnd() {
+    for _ in 0..<30 where !isAtTheEnd {
       for _ in 0..<5 { flick() }
       sleep(1)
     }
-    XCTAssertTrue(isWhole(), "\(button.frame) is cut by the card's edge, \(card.frame)")
+    XCTAssertTrue(isAtTheEnd, "\(app.buttons["Allow Once"].frame) is cut by the card's edge, \(card.frame)")
+  }
+
+  private func drag() {
+    let low = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.74))
+    let high = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.46))
+    low.press(forDuration: 0.02, thenDragTo: high, withVelocity: 300, thenHoldForDuration: 0.5)
   }
 
   /// By places on the screen, because looking an element up among hundreds of lines takes seconds.
