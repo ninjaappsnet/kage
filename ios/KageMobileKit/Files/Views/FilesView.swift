@@ -156,30 +156,39 @@ private struct FileRowLabel: View {
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
   var body: some View {
-    Label {
-      if dynamicTypeSize.isAccessibilitySize {
+    if dynamicTypeSize.isAccessibilitySize {
+      Label {
         VStack(alignment: .leading, spacing: 2) {
           name
           size
         }
-      } else {
+      } icon: {
+        icon
+      }
+      .labelStyle(HangingIconLabelStyle())
+    } else {
+      Label {
         HStack(alignment: .firstTextBaseline) {
           name
           Spacer()
           size
         }
+      } icon: {
+        icon
       }
-    } icon: {
-      Image(systemName: row.isFolder ? "folder.fill" : row.place == nil ? "questionmark.folder" : "doc")
-        .foregroundStyle(row.isFolder ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
-        .accessibilityLabel(row.isFolder ? "Folder" : "File")
     }
+  }
+
+  private var icon: some View {
+    Image(systemName: row.isFolder ? "folder.fill" : row.place == nil ? "questionmark.folder" : "doc")
+      .foregroundStyle(row.isFolder ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+      .accessibilityLabel(row.isFolder ? "Folder" : "File")
   }
 
   private var name: some View {
     VStack(alignment: .leading, spacing: 2) {
       Text(row.name.fileNameOnOneLine)
-        .lineLimit(2)
+        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
         .truncationMode(.middle)
       if let note {
         Text(note)
