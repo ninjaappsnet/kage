@@ -58,6 +58,18 @@ extension ChatStartRefusedTests {
     #expect(await reader.finds(where: { $0.contains("Nothing was sent. " + words) }) != nil, "\(reader.labels)")
     #expect(await app.window.becomes { reader.element(words) == nil }, "\(reader.labels)")
     #expect(reader.all("Open Terminal").count == 1, "\(reader.labels)")
+    app.mac.sendChat(.starting(DeviceClaudeStart(because: .shellBusy)))
+    let later = "Nothing was sent. The shell in this tab is still busy, so Claude hasn't started there."
+    #expect(await reader.finds(where: { $0.contains(later) }) != nil, "\(reader.labels)")
+    #expect(!reader.labels.contains { $0.contains(words) }, "\(reader.labels)")
+    #expect(reader.labels.count { $0.contains("still busy") } == 1, "\(reader.labels)")
+    #expect(reader.all("Open Terminal").count == 1, "\(reader.labels)")
+    app.mac.sendChat(.starting(DeviceClaudeStart()))
+    #expect(
+      await reader.finds(where: { $0.contains("Nothing was sent. Tap Send once Claude is ready.") }) != nil,
+      "\(reader.labels)")
+    #expect(!reader.labels.contains { $0.contains("still busy") }, "\(reader.labels)")
+    #expect(reader.all("Open Terminal").count == 1, "\(reader.labels)")
   }
 
   @Test(.timeLimit(.minutes(1)), arguments: [true, false])

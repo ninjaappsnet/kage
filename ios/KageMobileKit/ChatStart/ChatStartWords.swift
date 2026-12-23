@@ -60,8 +60,9 @@ extension ChatSendState.Notice {
     Self(text: "That tab was closed on \(mac). Nothing was sent.")
   }
 
-  static func outOfPatience(_ start: DeviceClaudeStart?) -> Self {
-    nothingSent(start?.reason ?? "Claude isn't ready yet. The terminal shows why.", offersTerminal: true)
+  /// Said while Claude isn't ready, with the reason the chat gives for it.
+  static func notReady(_ reason: String?) -> Self {
+    reason.map { nothingSent($0, offersTerminal: true) } ?? .sendIt
   }
 }
 

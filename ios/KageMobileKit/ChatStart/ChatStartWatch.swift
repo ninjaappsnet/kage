@@ -13,7 +13,7 @@ struct ChatStartWatch: Reducer {
       if let look = state.chatStart.look, look.tab != state.openTab { state.chatStart.look = nil }
       if let id = state.chatStart.withdrawn, state.chatSend.message(id) == nil { state.chatStart.withdrawn = nil }
       let effects = state.chatStart.starts.map { follow($0.value, in: $0.key, &state) }
-      state.tellReadyStarts()
+      state.tellStarts()
       return .merge(effects)
     }
   }
@@ -82,19 +82,30 @@ extension ProjectsFeature.State {
     chatStart.starts[place]?.told = notice
   }
 
-  /// A message that is still there says only what to do once Claude takes messages.
-  mutating func tellReadyStarts() {
+  /// A message that is still there says what to do once Claude takes messages, and until then the reason the chat gives.
+  mutating func tellStarts() {
     for (place, start) in chatStart.starts {
-      guard let id = start.tab, let told = start.told, told != .readyNow else { continue }
+      guard let id = start.tab, let told = start.told else { continue }
       let tab = ProjectsFeature.OpenTab(place, id)
-      guard chatSend.notices[tab] == told, takesMessages(in: tab) else { continue }
-      tellStarted(id, in: place, .readyNow)
+      guard chatSend.notices[tab] == told, let notice = noticeOfStart(in: tab, after: told), notice != told else {
+        continue
+      }
+      tellStarted(id, in: place, notice)
     }
+  }
+
+  private func noticeOfStart(
+    in tab: ProjectsFeature.OpenTab, after told: ChatSendState.Notice
+  ) -> ChatSendState.Notice? {
+    if takesMessages(in: tab) { return .readyNow }
+    guard chatOnScreen(of: tab) != nil, let mac = macs[id: tab.mac] else { return nil }
+    let content = ChatContent(mac, hasCard: hasLiveCard(in: tab))
+    return told == .readyNow && !content.tellsOfStart ? nil : .notReady(content.startReason)
   }
 
   private func takesMessages(in tab: ProjectsFeature.OpenTab) -> Bool {
     guard let chat = chatOnScreen(of: tab), macs[id: tab.mac]?.phase == .connected else { return false }
-    return chat.channel?.hasOpened == true && chat.rows != nil
+    return chat.channel?.hasOpened == true && chat.rows != nil && chat.start == nil
   }
 
   /// Why a first message that something came between goes no further.
