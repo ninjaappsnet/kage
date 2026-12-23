@@ -43,7 +43,8 @@ struct ClaudeCommandsSettingsSection: View {
   static let explanation = """
     When Claude asks for permission to run a shell command, the Kage app shows the whole command, the folder it runs \
     in and what Claude says about it. Allow Once lets Claude run that one command on this Mac, with everything you \
-    may do here. Don't Allow refuses it. Both need Face ID on the device, and no lasting permission is ever given. \
+    may do here. Don't Allow refuses it. Both work only while typing is unlocked on the \
+    device: that takes Face ID, and it locks again 5 minutes after the last use. No lasting permission is ever given. \
     The prompt also stays in the terminal, and whichever answer comes first counts. This works only while Claude \
     asks each time: in its other modes, such as plan or accept edits, the app only says what Claude wants and offers \
     the terminal, as before. It also needs Claude started in terminals you open from now on. After you turn this \
