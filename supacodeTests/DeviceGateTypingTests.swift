@@ -263,6 +263,82 @@ struct DeviceGateTypingTests {
     #expect(script.output.isEmpty)
   }
 
+  @Test(.timeLimit(.minutes(3)))
+  func aPhotoThatStopsArrivingEndsItsGateAndSavesNothing() async throws {
+    let host = try DeviceGateHost()
+    defer { host.shutdown() }
+    let device = try host.addDevice()
+    let mark = Data(UUID().uuidString.utf8)
+    let begin = Date.now
+    let gate = try host.openGate("kage1 image png", as: device, .typing, lifetime: 120)
+    defer { gate.stop() }
+    try gate.send(Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]) + mark)
+    let sent = ContinuousClock.now
+    let status = await gate.exitStatus()
+    let silence = sent.duration(to: .now)
+    #expect(silence > .seconds(55) && silence < .seconds(105), "the gate ended after \(silence)")
+    #expect(status == 77, "the gate waited until the test ended it")
+    #expect(gate.bytes.isEmpty)
+    let last = try host.logEntries().last
+    #expect(last?.event == .refused)
+    #expect(last?.reason == "imageStoppedArriving")
+    #expect(last?.action == "image")
+    let folder = URL(filePath: "/tmp/kage-\(NSUserName())")
+    let files = try? FileManager.default.contentsOfDirectory(
+      at: folder, includingPropertiesForKeys: [.contentModificationDateKey])
+    let savedMeanwhile = (files ?? []).filter {
+      let saved = try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+      return saved.map { $0 >= begin } ?? false
+    }
+    #expect(!savedMeanwhile.contains { (try? Data(contentsOf: $0))?.contains(mark) == true })
+  }
+
+  @concurrent
+  @Test(.timeLimit(.minutes(1)), .offTheMainThread)
+  nonisolated func aPhotoOfWhichNothingArrivesIsGivenUpToo() async throws {
+    let base = "/tmp/kg-\(UUID().uuidString.prefix(8))"
+    try FileManager.default.createDirectory(atPath: base, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(atPath: base) }
+    let photo = Pipe()
+    let inbox = DeviceImageInbox(base: base, longestSilence: .seconds(1))
+    #expect(throws: DeviceGateRefusal.imageStoppedArriving) {
+      try inbox.save(.png, from: photo.fileHandleForReading)
+    }
+    withExtendedLifetime(photo) {}
+    #expect(try FileManager.default.contentsOfDirectory(atPath: base).isEmpty)
+  }
+
+  @concurrent
+  @Test(.timeLimit(.minutes(2)), .offTheMainThread)
+  nonisolated func aPhotoWithPausesIsSavedWholeHoweverLongItTakes() async throws {
+    let base = "/tmp/kg-\(UUID().uuidString.prefix(8))"
+    try FileManager.default.createDirectory(atPath: base, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(atPath: base) }
+    let photo = Pipe()
+    let sender = Process()
+    sender.executableURL = URL(filePath: "/bin/sh")
+    sender.arguments = [
+      "-c",
+      #"""
+      printf '\211PNG\r\n\032\n'
+      for part in 1 2 3 4; do
+        sleep 3
+        head -c 100000 /dev/zero | tr '\0' "$part"
+      done
+      """#,
+    ]
+    sender.standardOutput = photo
+    let start = ContinuousClock.now
+    try sender.run()
+    let inbox = DeviceImageInbox(base: base, longestSilence: .seconds(10))
+    let path = try inbox.save(.png, from: photo.fileHandleForReading)
+    #expect(start.duration(to: .now) > inbox.longestSilence)
+    let whole = "1234".utf8.reduce(into: Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])) {
+      $0.append(Data(repeating: $1, count: 100_000))
+    }
+    #expect(FileManager.default.contents(atPath: path) == whole)
+  }
+
   @Test func anImageFolderThatIsALinkIsRefused() throws {
     let base = "/tmp/kg-\(UUID().uuidString.prefix(8))"
     try FileManager.default.createDirectory(atPath: base + "/elsewhere", withIntermediateDirectories: true)

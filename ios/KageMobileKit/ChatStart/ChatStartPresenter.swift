@@ -70,7 +70,7 @@ struct ChatStartPresenter: Reducer {
     case .patienceOver(let place, let tab):
       guard let start = state.chatStart.starts[place], start.tab == tab, start.isWaiting else { return .none }
       state.chatStart.starts[place]?.phase = .resting
-      state.tellStarted(tab, in: place, .outOfPatience(state.chatOnScreen(of: OpenTab(place, tab))?.start))
+      state.tellStarted(tab, in: place, .sendIt)
       return .none
     }
   }

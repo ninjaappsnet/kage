@@ -16,7 +16,7 @@ struct ChatSendBar: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
-      if let notice { ChatSendNotice(notice: notice, onOpenTerminal: onOpenTerminal) }
+      if let notice { ChatSendNotice(notice: notice, onOpenTerminal: onOpenTerminal, scrolls: true) }
       HStack(alignment: .bottom, spacing: 8) {
         if let path { InsertPathButton(path: path, keyboard: keyboard) }
         ComposeBox(
@@ -30,6 +30,7 @@ struct ChatSendBar: View {
           .disabled(!mayGo)
           .help("Send the message to Claude (⌘Return)")
       }
+      .layoutPriority(1)
     }
     .chatWidth()
     .padding(.vertical, 8)
@@ -57,6 +58,8 @@ struct ChatSendNotice: View {
   let notice: ChatSendState.Notice
   /// Nil where there is no terminal to open.
   let onOpenTerminal: (() -> Void)?
+  /// Where it gets less room than its words need, as over a keyboard in large text, they scroll above the button.
+  var scrolls = false
 
   var body: some View {
     ViewThatFits(in: .horizontal) {
@@ -66,11 +69,23 @@ struct ChatSendNotice: View {
         button
       }
       VStack(alignment: .leading, spacing: 8) {
-        text.fixedSize(horizontal: false, vertical: true)
-        button
+        words
+        button.layoutPriority(1)
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
+  }
+
+  @ViewBuilder private var words: some View {
+    let whole = text.fixedSize(horizontal: false, vertical: true)
+    if scrolls {
+      ViewThatFits(in: .vertical) {
+        whole
+        ScrollView { whole.frame(maxWidth: .infinity, alignment: .leading) }
+      }
+    } else {
+      whole
+    }
   }
 
   private var text: some View {

@@ -55,6 +55,24 @@ struct ChatStartPhone {
   var offersTerminal: Bool { state.chatSend.notices[tab]?.offersTerminal ?? false }
   var said: [String] { typing.said.map(\.message.text) }
   var chat: ChatContent? { state.macs[id: phone.studio.id].map { ChatContent($0) } }
+  var chatState: ChatFeature.State? { state.macs[id: phone.studio.id]?.chat }
+  /// What the chat shows above the box.
+  var above: ChatContent? { state.macs[id: tab.mac].map { ChatContent($0, in: state, tab) } }
+  /// Every text on screen that says why Claude isn't ready.
+  var reasonsShown: [String] {
+    var texts = [notice, above?.status?.text].compactMap(\.self)
+    if case .starting(let reason?) = above?.place { texts.append(reason) }
+    return texts.flatMap { text in Self.reasons.filter { text.contains($0) } }
+  }
+  /// How often Open Terminal is on screen.
+  var waysToTheTerminal: Int {
+    guard let above else { return 0 }
+    var ways = [offersTerminal, above.status?.offersTerminal == true]
+    if case .starting = above.place { ways.append(above.offersTerminalAtStart) }
+    return ways.count(where: \.self)
+  }
+  private static let reasons = ChatStartRefusedTests.reasons.compactMap(\.1)
+
   var isOnScreen: Bool { state.openTab == tab && state.macs[id: tab.mac]?.face(of: tab.tab) == .chat }
 
   func send(_ action: ChatStartAction) async { await phone.send(.projects(.chatStart(action))) }
