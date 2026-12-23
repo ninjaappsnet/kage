@@ -1,6 +1,6 @@
 ---
 name: verify-model-ios-chat-answer
-description: Model-checks how a question of Claude is answered, and a shell command or a file change allowed or refused, from the iOS app (the waiting hook, Kage's list of open requests, the switches, the last look at a file, the card, taps, answers at the Mac, two prompts at once, dropped connections, late and repeated answers, Kage or Claude ending) with TLA+, and checks the model still matches the code. Run it after changing Kage's Claude hook, ClaudeRequests, how the gate lists requests or passes an answer on, or the app's card.
+description: Model-checks how a question of Claude is answered, and a shell command or a file change allowed or refused, from the iOS app (the waiting hook, Kage's list of open requests, the switches, the last look at a file, the card, taps, answers at the Mac, two prompts at once, dropped connections, late and repeated answers, Kage or Claude ending) with TLA+, and checks the model still matches the code. Run it after changing Kage's Claude hook, ClaudeRequests, how Kage reads the file of a change or looks at it a last time (ClaudeFileChangeReader, ClaudeChangeLastLook, ClaudeChangeAccess), how the gate lists requests or passes an answer on, or the app's cards (ClaudeChangeView and DrawnChange for a file change).
 ---
 
 # Verify the answering model
@@ -39,7 +39,7 @@ Exit 0: the properties hold in the model and the covered code is unchanged since
 
 ## What it covers
 
-`formal/ios-chat-answer/covers.tsv` lists the regions. When `drift.sh check` exits 3, read the changed regions, update the model if the behaviour changed (formal-verify skill, maintain branch), run TLC, and only then run `drift.sh record` on the same file from the repository root. Never record to make the check pass without reading the change.
+`formal/ios-chat-answer/covers.tsv` lists the regions. For file changes they are `ClaudeChange`, `ClaudeFileChangeReader` (`find`, which asks every guard), `ClaudeChangeLastLook`, `ClaudeChangeAccess`, `ClaudeRequests` (`handOver`: the look and the hand-over in one step) and, in the app, `ClaudeChangeView` and `DrawnChange`. When `drift.sh check` exits 3, read the changed regions, update the model if the behaviour changed (formal-verify skill, maintain branch), run TLC, and only then run `drift.sh record` on the same file from the repository root. Never record to make the check pass without reading the change.
 
 ## Bounds and assumptions
 
