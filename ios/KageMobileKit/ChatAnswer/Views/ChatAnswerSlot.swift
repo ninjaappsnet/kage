@@ -131,8 +131,7 @@ private struct ChatAnswerCard: View {
         .font(.caption)
         .foregroundStyle(.secondary)
       ForEach(Array(zip(card.request.questions, card.picks).enumerated()), id: \.offset) { _, pair in
-        VisibleText(pair.0.text + " " + Self.said(pair.1))
-          .font(.subheadline)
+        VisibleText(pair.0.text + " " + Self.said(pair.1), .words)
       }
     }
   }
@@ -142,8 +141,7 @@ private struct ChatAnswerCard: View {
       Text(toldHeading)
         .font(.caption)
         .foregroundStyle(.secondary)
-      VisibleText(ChatAllowWords.said(decision))
-        .font(.subheadline)
+      VisibleText(ChatAllowWords.said(decision), .words)
     }
   }
 
@@ -205,16 +203,14 @@ private struct QuestionView: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
       HStack {
-        VisibleText(question.header)
-          .font(.caption.weight(.semibold))
+        VisibleText(question.header, .heading)
           .foregroundStyle(.secondary)
         Spacer(minLength: 0)
         Text(question.allowsSeveral ? "Choose any" : "Choose one")
           .font(.caption)
           .foregroundStyle(.secondary)
       }
-      VisibleText(question.text)
-        .font(.headline)
+      VisibleText(question.text, .question)
       ForEach(question.options, id: \.label) { option in
         Button {
           onPick(option.label)
@@ -224,9 +220,8 @@ private struct QuestionView: View {
               .foregroundStyle(choice.labels.contains(option.label) ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
               .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-              VisibleText(option.label)
-              VisibleText(option.description)
-                .font(.subheadline)
+              VisibleText(option.label, .option)
+              VisibleText(option.description, .words)
                 .foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)
@@ -271,8 +266,7 @@ private struct ChatAnswerWaiting: View {
         Text("Claude's words, shortened")
           .font(.caption)
           .foregroundStyle(.secondary)
-        VisibleText(words)
-          .font(.subheadline.monospaced())
+        VisibleText(words, .folder)
       }
       OpenTerminalButton(action: onOpenTerminal)
         .buttonStyle(.borderedProminent)
@@ -280,27 +274,5 @@ private struct ChatAnswerWaiting: View {
     .frame(maxWidth: .infinity, alignment: .leading)
     .chatWidth()
     .padding(.vertical, 12)
-  }
-}
-
-/// Text from Claude with every hidden and direction character drawn as its code. VoiceOver reads what it draws.
-struct VisibleText: View {
-  let text: String
-
-  init(_ text: String) { self.text = text }
-
-  var body: some View {
-    Text(Self.drawn(text))
-  }
-
-  private static func drawn(_ text: String) -> AttributedString {
-    ChatAnswerWords.visible(text).reduce(into: AttributedString()) { drawn, piece in
-      var part = AttributedString(piece.text)
-      if piece.isHidden {
-        part.foregroundColor = .secondary
-        part.font = .caption.monospaced()
-      }
-      drawn += part
-    }
   }
 }
