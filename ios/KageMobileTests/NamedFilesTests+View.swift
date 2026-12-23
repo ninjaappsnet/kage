@@ -12,7 +12,7 @@ extension NamedFilesTests {
     let app: AppWithMac
     let reader: AccessibilityClient
 
-    @MainActor var scroll: UIScrollView? { app.window.first(ChatCollectionView.self) }
+    @MainActor var list: ChatCollectionView? { app.window.first(ChatCollectionView.self) }
     @MainActor var files: ScriptedFiles { app.mac.namedFiles }
     @MainActor var isCovered: Bool { app.window.window.rootViewController?.presentedViewController != nil }
 
@@ -51,18 +51,23 @@ extension NamedFilesTests {
     let talk = Self.talk(45)
     let chat = try await openChat(talk.page(1...40))
     try #require(await chat.reader.finds(Self.text(40)) != nil)
-    let scroll = try #require(chat.scroll)
+    let list = try #require(chat.list)
     for _ in 1...6 {
-      scroll.setContentOffset(CGPoint(x: 0, y: scroll.contentOffset.y - 300), animated: false)
-      _ = await chat.app.window.becomes(within: 0.1) { false }
+      list.setContentOffset(CGPoint(x: 0, y: list.contentOffset.y - 300), animated: false)
+      list.layoutIfNeeded()
     }
-    let read = try #require(chat.reader.messages.first { $0.label.hasPrefix("Number") && $0.top > 200 })
+    var onScreen: (label: String, top: CGFloat)?
+    _ = await chat.app.window.becomes {
+      onScreen = chat.reader.messages.first { $0.label.hasPrefix("Number") && (200..<600).contains($0.top) }
+      return onScreen != nil
+    }
+    let read = try #require(onScreen, "\(chat.reader.labels)")
 
     chat.tap("/tmp/notes.txt")
     try await chat.isFile(Data("some notes".utf8))
     #expect(await chat.reader.finds("some notes") != nil, "\(chat.reader.labels)")
     chat.app.mac.sendChat(.added(talk.page(41...45)))
-    #expect(await chat.app.window.becomes { chat.app.connection?.chat.rows?.lines.count == 45 })
+    #expect(await chat.app.window.becomes { list.numberOfItems(inSection: 0) == 45 }, "the list didn't take the rows")
     #expect(try #require(await chat.reader.finds("Done")).accessibilityActivate())
     #expect(await chat.app.window.becomes { !chat.isCovered && chat.app.state.projects.named == nil })
 
