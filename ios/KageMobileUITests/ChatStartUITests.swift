@@ -67,6 +67,35 @@ final class ChatStartUITests: XCTestCase {
     picture("b-ready-after-the-wait")
   }
 
+  /// Only with a bench that can keep the shell busy and lets the last Claude ask with a card.
+  func testTheReasonInTheBoxFollowsTheChat() throws {
+    try XCTSkipUnless(environment["KAGE_UI_BUSY_SHELL"] != nil, "this bench can't keep the shell busy")
+    ask("shell-is-busy")
+    tapInList(newTab)
+    tap(app.buttons["New Conversation"])
+    XCTAssertTrue(box.waitForExistence(timeout: 10), "there is nowhere to write")
+    write(message)
+    tap(app.buttons["Send"])
+    XCTAssertTrue(text("Nothing was sent. The shell in this tab is still busy").waitForExistence(timeout: 100))
+    showsOneWayToTheTerminal(gone: "asks something first")
+    picture("c-shell-is-busy")
+    ask("shell-goes-on")
+    ask("claude-asks")
+    XCTAssertTrue(text("Nothing was sent. Claude asks something first").waitForExistence(timeout: 30), "an old reason")
+    showsOneWayToTheTerminal(gone: "still busy")
+    picture("d-then-it-asks")
+    ask("claude-asks-in-a-card")
+    XCTAssertTrue(app.buttons["Send to Claude"].waitForExistence(timeout: 30), "there is no card")
+    XCTAssertTrue(text("Nothing was sent. Tap Send once Claude is ready.").waitForExistence(timeout: 10))
+    showsOneWayToTheTerminal(gone: "asks something first")
+    picture("e-asks-in-a-card")
+    ask("claude-is-ready")
+    XCTAssertTrue(text("Nothing was sent. Tap Send to send it.").waitForExistence(timeout: 30), "it says nothing new")
+    XCTAssertFalse(app.buttons["Open Terminal"].exists, "it still sends the person to the terminal")
+    XCTAssertEqual(box.value as? String, message)
+    picture("f-ready")
+  }
+
   func testATabOpenedByHandWhoseClaudeAsksFirstSaysWhyWithoutAPlaceToWrite() throws {
     tapInList(asksFirst)
     XCTAssertTrue(text("Claude asks something first").waitForExistence(timeout: 60), "the question isn't told")
@@ -88,6 +117,12 @@ final class ChatStartUITests: XCTestCase {
   private func text(_ part: String) -> XCUIElement {
     let says = NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", part, part)
     return app.descendants(matching: .any).matching(says).firstMatch
+  }
+
+  private func showsOneWayToTheTerminal(gone reason: String) {
+    XCTAssertTrue(text(reason).waitForNonExistence(timeout: 10), "it still says: \(reason)")
+    XCTAssertEqual(app.buttons.matching(identifier: "Open Terminal").count, 1)
+    XCTAssertEqual(box.value as? String, message)
   }
 
   private func write(_ text: String) {
