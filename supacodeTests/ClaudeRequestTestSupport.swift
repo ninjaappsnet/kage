@@ -81,6 +81,9 @@ final class ClaudeHookBench {
     try #require(server.socketPath == socket)
     server.onQuery = { [weak self] resource, params, client in
       guard let self else { return AgentHookSocketServer.sendCommandResponse(clientFD: client, ok: false) }
+      if resource == TestKageSocket.lastWord {
+        return AgentHookSocketServer.sendCommandResponse(clientFD: client, ok: true)
+      }
       received.withValue { $0.append(resource) }
       queries.withValue { $0.append(params.merging(["query": resource]) { $1 }) }
       guard answersTheOwner, let query = ClaudeRequestQuery(rawValue: resource) else { return }
@@ -169,7 +172,7 @@ final class ClaudeHookBench {
     return hook
   }
 
-  private nonisolated static let shortestPatienceOfAHook: Duration = .seconds(1)
+  nonisolated static let shortestPatienceOfAHook: Duration = .seconds(1)
 
   func request(
     alsoAsking others: [ClaudeHookBench] = [], askedBy start: () async throws -> DeviceGateStream

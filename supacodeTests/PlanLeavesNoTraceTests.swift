@@ -14,8 +14,6 @@ struct PlanLeavesNoTraceTests {
   private static let asksForPlans = "kage1 requests \(DeviceGateHost.session) commands changes reasons plans"
   private static let tab = ClaudeQuestionSamples.tab
 
-  private struct NotAsked: Error {}
-
   private struct Secret {
     let plan = "kageplan\(UUID().uuidString.prefix(8))"
     let place = "kageplace\(UUID().uuidString.prefix(8))"
@@ -56,18 +54,16 @@ struct PlanLeavesNoTraceTests {
     #expect(files.isEmpty, "\(files)")
   }
 
-  private static func ask(
-    _ input: Data, on host: DeviceGateHost, _ requests: ClaudeRequests
+  static func ask(
+    _ input: Data, on host: DeviceGateHost, _ requests: ClaudeRequests, lifetime: Double = 110
   ) async throws -> (hook: DeviceGateStream, request: ClaudeRequest) {
-    let tries = 5
-    for _ in 0..<tries {
-      let hook = try Traces.startHook(input, on: host, lifetime: 110)
+    while true {
+      let hook = try Traces.startHook(input, on: host, lifetime: lifetime)
       while hook.isRunning {
         if let request = requests.list(tab: tab, withPlans: true).first { return (hook, request) }
         try await ClaudeHookBench.pause(0.05)
       }
     }
-    throw NotAsked()
   }
 
   @Test(.timeLimit(.minutes(2)), arguments: [ClaudeAnswerReply.sent, .refused])
@@ -83,12 +79,8 @@ struct PlanLeavesNoTraceTests {
     let written = try await StandardOutput.written {
       let (hook, request) = try await Self.ask(try secret.message(), on: host, requests)
       defer { hook.stop() }
-      let kageWasTooSlow: Int32 = 69
-      var list = try host.openGate(Self.asksForPlans, as: device, .view)
+      let (list, before) = try await Traces.openList(Self.asksForPlans, on: host, as: device, until: secret.plan)
       defer { list.stop() }
-      while await !list.waits(for: secret.plan), await list.exitStatus() == kageWasTooSlow {
-        list = try host.openGate(Self.asksForPlans, as: device, .view)
-      }
       #expect(list.holds(secret.plan))
       #expect(!list.holds(secret.place), "the device was told the file's place")
       let words = end == .sent ? secret.words : secret.words + String(repeating: "x", count: 4_000)
@@ -107,7 +99,7 @@ struct PlanLeavesNoTraceTests {
       #expect(await hook.exitStatus() == 0)
       try list.closeInput()
       _ = await list.exit()
-      errors = [answering.errorText, list.errorText, hook.errorText]
+      errors = before + [answering.errorText, list.errorText, hook.errorText]
     }
     try await Self.expectNoTrace(of: secret, host, written: written, errors: errors, since: start)
     #expect(try host.logEntries().contains { $0.action == "answer" })
@@ -139,11 +131,11 @@ struct PlanLeavesNoTraceTests {
     try await host.startSession()
     let secret = Secret()
     let input = try secret.message(String(repeating: secret.plan + "\n", count: 401))
+    let socket = host.root.appending(path: host.socketName).path(percentEncoded: false)
     let start = Date()
     var errors: [String] = []
     let written = try await StandardOutput.written {
-      let tries = 3
-      for _ in 0..<tries where !host.queries.value.contains(where: { $0["resource"] == "claude-change-too-long" }) {
+      repeat {
         waits.report(
           ProgramStatusReport(
             state: .blocked, kind: .permission, app: "claude-code", message: ClaudePlanSamples.words),
@@ -153,30 +145,52 @@ struct PlanLeavesNoTraceTests {
         #expect(await !hook.waits { !hook.bytes.isEmpty })
         #expect(await hook.exitStatus() == 0)
         errors.append(hook.errorText)
-      }
+        try #require(await TestKageSocket.hasHeardAll(at: socket))
+      } while !host.queries.value.contains { $0["resource"] == "claude-change-too-long" }
       #expect(host.queries.value.allSatisfy { query in secret.all.allSatisfy { !query.values.joined().contains($0) } })
-      let list = try host.openGate(Self.asksForPlans, as: device, .view, lifetime: 20)
+      let (list, before) = try await Traces.openList(Self.asksForPlans, on: host, as: device, until: "planTooLong")
       defer { list.stop() }
-      _ = await list.waits(for: "planTooLong")
       #expect(list.holds("planTooLong"), "\(String(bytes: list.bytes, encoding: .utf8) ?? "")")
       #expect(secret.all.allSatisfy { !list.holds($0) }, "the device was told more than the word")
       try list.closeInput()
       _ = await list.exit()
-      errors.append(list.errorText)
+      errors += before + [list.errorText]
     }
     try await Self.expectNoTrace(of: secret, host, written: written, errors: errors, since: start)
   }
+
+  /// The ends the hook and the gate were started with, bytes already here, and the name of Kage's log. Everything
+  /// else that reads or writes this way could be about the plan's file.
+  private static let knownUses = [
+    "supacode/Features/ClaudeRequests/ClaudeRequestRuntime.swift": [#"SupaLogger("ClaudeRequests")"#],
+    "supacode/DeviceGate/HostGateClaudeRequests.swift": [
+      "FileHandle(fileDescriptor: output, closeOnDealloc: false).write(contentsOf: data)",
+      "line.append(contentsOf: buffer.prefix(count))",
+    ],
+    "supacode-cli/Commands/HostClaudeRequestCommand.swift": [
+      "FileHandle.standardOutput.write(contentsOf: answer",
+      "FileHandle.standardInput.read(upToCount: longestInput + 1)",
+    ],
+  ]
 
   @Test func whatCarriesAPlanWritesAndReadsNothing() throws {
     for name in [
       "supacode/ClaudeSession/ClaudePlan.swift", "supacode/ClaudeSession/ClaudeRequestWire.swift",
       "supacode/Features/ClaudeRequests/ClaudeRequests.swift", "supacode/Features/ClaudeRequests/ClaudeWaits.swift",
+      "supacode/Features/ClaudeRequests/ClaudeRequestRuntime.swift",
+      "supacode/Features/ClaudeRequests/ClaudeHookConnection.swift",
+      "supacode/DeviceGate/DeviceClaudeRequests.swift", "supacode/DeviceGate/DeviceClaudeRequestsWire.swift",
       "supacode/DeviceGate/HostGateClaudeRequests.swift", "supacode-cli/Commands/HostClaudeRequestCommand.swift",
     ] {
-      let text = try String(contentsOf: KageSources.root.appending(path: name), encoding: .utf8)
+      var text = try String(contentsOf: KageSources.root.appending(path: name), encoding: .utf8)
+      for use in Self.knownUses[name] ?? [] {
+        let around = text.components(separatedBy: use)
+        #expect(around.count == 2, "\(name) has \(use) \(around.count - 1) times")
+        text = around.joined()
+      }
       for token in [
         "Logger", "print(", "NSLog", "os_log", "UserDefaults", "write(to", "createFile", "Pasteboard", "FileManager",
-        "contentsOf: URL", "contentsOfFile", "open(",
+        "FileHandle", "contentsOf", "open(",
       ] {
         #expect(!text.contains(token), "\(name) has \(token)")
       }

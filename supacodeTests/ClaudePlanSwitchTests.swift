@@ -171,27 +171,80 @@ struct ClaudePlanSwitchTests {
     #expect(requests.list(tab: Samples.tab, withPlans: true).isEmpty && hook.wasClosed)
   }
 
-  @Test(.timeLimit(.minutes(1))) func turningPlansOffClosesOnlyPlansAtOnce() async throws {
+  /// Every switch says its value as soon as Kage follows it, and Kage hears that late: a first "off" of another switch
+  /// could close what the switch under test should have closed. With all four on there is none.
+  private static func withEverySwitchOn(_ body: (ClaudeRequests) async throws -> Void) async throws {
     try await withDependencies {
       $0.defaultAppStorage = .inMemory
     } operation: { () async throws in
       @Shared(.answersClaudeFromDevices) var answers
+      @Shared(.allowsClaudesCommandsFromDevices) var commands
+      @Shared(.allowsClaudesChangesFromDevices) var changes
+      @Shared(.sendsClaudesPlansBackFromDevices) var plans
+      for isOn in [$answers, $commands, $changes, $plans] { isOn.withLock { $0 = true } }
+      try await body(ClaudeRequests.followingTheSwitches())
+    }
+  }
+
+  /// Kage hears of a switch on the main queue, one word after the other. This returns after every word said before.
+  private static func kageHeardOfTheSwitches() async {
+    await withCheckedContinuation { heard in DispatchQueue.main.async { heard.resume() } }
+  }
+
+  @Test func turningPlansOffClosesOnlyPlansAtOnce() async throws {
+    try await Self.withEverySwitchOn { requests in
       @Shared(.sendsClaudesPlansBackFromDevices) var sends
-      $answers.withLock { $0 = true }
-      let requests = ClaudeRequests.followingTheSwitches()
-      let question = FakeHookConnection()
-      let plan = ClaudePlanSamples.plan
-      #expect(!requests.ask(id: UUID(), tab: Samples.tab, plan: plan, from: question.connection))
-      $sends.withLock { $0 = true }
-      let (closed, close) = AsyncStream<Void>.makeStream()
-      let hook = ClaudeHookConnection(isThere: { true }, answer: { _ in }, close: { close.finish() })
-      try #require(requests.ask(id: UUID(), tab: Samples.tab, plan: plan, from: hook))
+      let (hook, question, command) = (FakeHookConnection(), FakeHookConnection(), FakeHookConnection())
+      _ = try requests.ask(from: hook)
       let input = Samples.input(Samples.colour)
       #expect(requests.ask(id: UUID(), tab: Samples.tab, input: input, from: question.connection))
+      let sample = ClaudeCommandSamples.command
+      #expect(requests.ask(id: UUID(), tab: Samples.tab, command: sample, from: command.connection))
+      await Self.kageHeardOfTheSwitches()
+      #expect(!hook.wasClosed)
       $sends.withLock { $0 = false }
-      for await _ in closed {}
-      #expect(!question.wasClosed)
-      #expect(!requests.mayAnswer(.plan) && requests.mayAnswer(.question))
+      await Self.kageHeardOfTheSwitches()
+      #expect(hook.wasClosed && !question.wasClosed && !command.wasClosed)
+      #expect(!requests.mayAnswer(.plan) && requests.mayAnswer(.question) && requests.mayAnswer(.command))
+      let plan = ClaudePlanSamples.plan
+      #expect(!requests.ask(id: UUID(), tab: Samples.tab, plan: plan, from: hook.connection))
+    }
+  }
+
+  @Test func turningCommandsOffLeavesThePlanOpen() async throws {
+    try await Self.withEverySwitchOn { requests in
+      @Shared(.allowsClaudesCommandsFromDevices) var allows
+      let (plan, command) = (FakeHookConnection(), FakeHookConnection())
+      let id = try requests.ask(from: plan)
+      let sample = ClaudeCommandSamples.command
+      #expect(requests.ask(id: UUID(), tab: Samples.tab, command: sample, from: command.connection))
+      await Self.kageHeardOfTheSwitches()
+      $allows.withLock { $0 = false }
+      await Self.kageHeardOfTheSwitches()
+      #expect(command.wasClosed && !plan.wasClosed)
+      #expect(requests.list(tab: Samples.tab, withCommands: true, withPlans: true).map(\.id) == [id])
+      let answer = ClaudeRequestAnswer(request: id, tap: UUID(), decision: ClaudePlanSamples.sentBack)
+      #expect(requests.answer(answer, tab: Samples.tab) == .sent)
+      #expect(plan.answers == [answer])
+    }
+  }
+
+  /// Nothing lists or answers between the switch and the hook's end, because either would close the plan too.
+  @Test(.timeLimit(.minutes(2))) func turningPlansOffEndsTheHookOfAnOpenPlanSilently() async throws {
+    try await Self.withEverySwitchOn { requests in
+      @Shared(.sendsClaudesPlansBackFromDevices) var sends
+      let host = try DeviceGateHost()
+      defer { host.shutdown() }
+      (host.claudeRequests, host.claudeWaits) = (requests, ClaudeWaits())
+      let message = try ClaudePlanSamples.message(try ClaudePlanSamples.input())
+      let (hook, request) = try await PlanLeavesNoTraceTests.ask(message, on: host, requests, lifetime: 30)
+      defer { hook.stop() }
+      $sends.withLock { $0 = false }
+      #expect(await !hook.waits { !hook.bytes.isEmpty })
+      #expect(await hook.exitStatus() == 0)
+      let answer = ClaudeRequestAnswer(request: request.id, tap: UUID(), decision: ClaudePlanSamples.sentBack)
+      #expect(requests.answer(answer, tab: Samples.tab) == .closed)
+      #expect(requests.list(tab: Samples.tab, withPlans: true).isEmpty)
     }
   }
 
