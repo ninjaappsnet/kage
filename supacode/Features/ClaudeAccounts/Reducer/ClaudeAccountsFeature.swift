@@ -218,7 +218,7 @@ struct ClaudeAccountsFeature {
 
       case .statusLoaded(let id, .success(let status)):
         state.statuses[id] = .loaded(status)
-        if status.loggedIn, !state.file.loggedInAccountIDs.contains(id) {
+        if status.isLogin(now: now), !state.file.loggedInAccountIDs.contains(id) {
           state.$file.withLock { _ = $0.loggedInAccountIDs.insert(id) }
         }
         let reminder = remindIfNeeded(state: &state, accountID: id, status: status)
@@ -502,9 +502,6 @@ struct ClaudeAccountsFeature {
     }
   }
 
-  /// Notifies when an account needs logging in again, at most once a day per
-  /// account. Accounts that were never logged in, or that the user logged out
-  /// themselves, stay quiet: there is nothing to remind them about.
   private static let logger = SupaLogger("ClaudeAccounts")
 
   /// An expired access token while the login itself is valid: Claude Code renews
@@ -535,6 +532,9 @@ struct ClaudeAccountsFeature {
     }
   }
 
+  /// Notifies when an account needs logging in again: once for each end of a login, warnings before it at most
+  /// once a day, and never more than one notification per account a day. Accounts that were never logged in, or
+  /// that the user logged out themselves, stay quiet.
   private func remindIfNeeded(state: inout State, accountID: ClaudeAccountID, status: ClaudeAuthStatus) -> Effect<
     Action
   > {
@@ -555,7 +555,12 @@ struct ClaudeAccountsFeature {
       return .none
     }
     let sentAt = now
-    state.$file.withLock { $0.lastReminderAt[accountID] = sentAt }
+    state.$file.withLock { file in
+      file.lastReminderAt[accountID] = sentAt
+      if !status.isLogin(now: sentAt) {
+        file.loggedInAccountIDs.remove(accountID)
+      }
+    }
     return .run { [notifications] _ in
       await notifications.send("Claude login needs attention", message, nil)
     }
