@@ -113,7 +113,7 @@ extension TerminalKey {
     return key
   }
 
-  fileprivate var text: String {
+  var text: String {
     switch code {
     case .text(let text): text
     case .character(let character): String(shifted ?? character)

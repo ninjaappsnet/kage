@@ -90,6 +90,13 @@ nonisolated enum DeviceTypingSignal: UInt8, Sendable {
   case opened = 1
 }
 
+/// What the app types into a session at once. The gate doesn't look at it.
+nonisolated enum DeviceTypingLimit {
+  /// The most bytes of one text. zmx drops what it can't hold for a program that isn't reading, without a word; two
+  /// texts of this size fit, with what is typed around them.
+  static let longestText = 100_000
+}
+
 nonisolated extension DeviceChatLastRow {
   fileprivate var arguments: [String] { [conversation, String(upTo), mark] }
 

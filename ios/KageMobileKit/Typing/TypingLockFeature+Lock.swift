@@ -7,6 +7,7 @@ extension TypingLockFeature {
   func take(_ surroundings: Surroundings, _ state: inout State) -> Effect<Action> {
     let before = state.surroundings
     state.surroundings = surroundings
+    if surroundings.shown != before.shown { state.inputProblem = nil }
     guard let pass = surroundings.pass else { return lock(&state, because: nil) }
     if surroundings.shown != before.shown {
       state.problem = nil

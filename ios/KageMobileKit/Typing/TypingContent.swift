@@ -20,6 +20,8 @@ struct TypingContent: Equatable, Sendable {
   var isReady = false
   /// Why typing is off, or why it doesn't reach the session.
   var reason: String?
+  /// Why the last text wasn't typed. It is still where it came from.
+  var inputProblem: String?
 
   /// What is typed goes to the session, or will as soon as it is open and its screen is live.
   var isOn: Bool { lock == .unlocked && rest == nil }
