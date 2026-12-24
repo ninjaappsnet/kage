@@ -134,6 +134,29 @@ nonisolated struct ClaudeMCPRemovedServersTests {
     }
   }
 
+  /// The settings before stand in Kage's record only while a replacement or a put-back is unfinished.
+  @Test(arguments: [false, true]) func theSettingsBeforeLeaveKagesRecordWhenTheReplacementEnds(
+    isRefused: Bool
+  ) async throws {
+    let old: JSONValue = ["type": "stdio", "command": "/made-up/before", "args": []]
+    let bench = try await synced(["x": old], [main, work])
+    bench.disk.servers["main"]?["x"] = other
+    if isRefused { bench.refuse { [other] id, settings in id == "work" && settings == other } }
+    func holdsThem(_ bench: ClaudeMCPBench) throws -> Bool {
+      let record = try #require(bench.disk.record)
+      return String(bytes: record, encoding: .utf8)?.contains("before\":{") == true
+    }
+    let whole = ClaudeMCPBench(bench.disk)
+    if isRefused { whole.refuse { [other] id, settings in id == "work" && settings == other } }
+    try await whole.sync([main, work])
+    let removal = try #require((1...whole.steps).first { whole.commandCount(afterStep: $0) == 1 })
+    let during = ClaudeMCPBench(bench.disk, stopAfter: removal)
+    try? await during.sync([main, work])
+    #expect(try holdsThem(during))
+    #expect(try !holdsThem(whole))
+    #expect(whole.servers(work)["x"] == (isRefused ? old : other))
+  }
+
   @Test func entriesGoAfterNinetyDaysAlsoWhenNothingElseHappens() async throws {
     let bench = try await synced(["x": one], [main, work])
     bench.disk.servers["main"] = ["x": other]
@@ -437,7 +460,7 @@ extension ClaudeMCPRemovedServersTests {
       #expect(try await sync([:], .takes).contains("in no account any more"))
     }
     #expect(claude.refusals.value >= 5)
-    let logged = try CommandLeavesNoTraceTests.logged(since: start)
+    let logged = try await CommandLeavesNoTraceTests.logged(since: start)
     for hidden in [secret, claude.words] {
       #expect(!written.contains(hidden))
       #expect(!logged.contains { $0.contains(hidden) })

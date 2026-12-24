@@ -110,6 +110,48 @@ nonisolated struct ClaudeMCPLostServerTests {
     #expect(hasX(bench, main))
   }
 
+  /// The server comes back by a late command of Kage's, or by a person with settings of their own.
+  @Test(arguments: [false, true]) func aServerNotedGoneThatKageNeverReadThereAgainStaysOutAfterAFolderMadeAnew(
+    byAPerson: Bool
+  ) async throws {
+    let before = try await synced(["x": one], [main, work])
+    before.disk.servers["work"]?["x"] = nil
+    try await before.sync([main, work])
+    before.disk.servers["main"]?["z"] = two
+    let whole = ClaudeMCPBench(before.disk)
+    try await whole.sync([main, work])
+    let addition = try #require((1...whole.steps).first { whole.commandCount(afterStep: $0) == 1 })
+    let bench = ClaudeMCPBench(before.disk)
+    let back = byAPerson ? three : one
+    bench.afterStep(addition - 2) { $0.servers["work"]?["x"] = back }
+    bench.afterStep(addition - 1) { $0.servers["work"] = nil }
+    for _ in 1...3 { try await bench.sync([main, work]) }
+    #expect(bench.commands == ["add z to work"])
+    #expect(bench.servers(main) == ["x": one, "z": two])
+    #expect(bench.servers(work) == ["z": two])
+    let named = try bench.lines([main, work]).filter { $0.hasPrefix("x is missing in Work and stays in the other") }
+    #expect(named.count == 1)
+    #expect(named.first?.contains("claude mcp add-json --scope user x") == true)
+  }
+
+  @Test func aServerNotedGoneThatKageReadsThereAgainComesBackAfterAFolderMadeAnew() async throws {
+    let before = try await synced(["x": one], [main, work])
+    before.disk.servers["work"]?["x"] = nil
+    try await before.sync([main, work])
+    before.disk.servers["main"]?["z"] = two
+    let whole = ClaudeMCPBench(before.disk)
+    try await whole.sync([main, work])
+    let addition = try #require((1...whole.steps).first { whole.commandCount(afterStep: $0) == 1 })
+    for back in 1...(addition - 3) {
+      let bench = ClaudeMCPBench(before.disk)
+      bench.afterStep(back) { [one] in $0.servers["work"]?["x"] = one }
+      bench.afterStep(addition - 1) { $0.servers["work"] = nil }
+      for _ in 1...3 { try await bench.sync([main, work]) }
+      #expect(bench.servers(work).keys.sorted() == ["x", "z"], "back after step \(back) of \(whole.steps)")
+      #expect(!bench.commands.contains { $0.hasPrefix("remove") })
+    }
+  }
+
   @Test func p2AnOlderKageInBetweenThatFindsAnEmptySetLosesNothing() async throws {
     let bench = ClaudeMCPBench(MadeUpClaudeDisk(servers: ["main": [:]], syncedSet: [:]))
     try await bench.sync([main])

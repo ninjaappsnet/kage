@@ -163,11 +163,11 @@ nonisolated private struct Writer {
   }
 
   /// Reads the account again. What was there at the sync's first look and is missing now went in these seconds:
-  /// not taken for gone, the next sync adds it again.
+  /// not taken for gone, the next sync adds it again. What was gone and is there again counts as gone no longer.
   private mutating func look() async throws -> JSONValue? {
     let servers = try await places.read(account)
-    for (other, mark) in entry.lastRead where other != name && mark != ClaudeMCPMark.nothing {
-      if servers?[other] == nil { entry.lastRead[other] = nil }
+    for (other, mark) in entry.lastRead where other != name {
+      if (servers?[other] == nil) != (mark == ClaudeMCPMark.nothing) { entry.lastRead[other] = nil }
     }
     return servers?[name]
   }
