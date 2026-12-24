@@ -6,7 +6,8 @@
    acknowledgement. While something the Mac sent stays unacknowledged it also changes with
    nothing arriving (both measured, undocumented; that macOS sends again at those moments is
    a guess). Here that is a step that may happen at any time while ack holds: it can keep a
-   gate waiting and never makes one leave. A gate looks at the timer every Look ticks while it
+   gate waiting, and three in a row can arm one, which then leaves only after a whole limit
+   of silence. A gate looks at the timer every Look ticks while it
    waits with nothing to read. It trusts the timer after it changed at three looks in a
    row, and never again after it read input while the timer stood still. It leaves when
    the timer stood still for Limit ticks of the Mac's awake time.
