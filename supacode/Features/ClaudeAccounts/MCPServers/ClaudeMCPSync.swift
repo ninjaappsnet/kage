@@ -5,113 +5,82 @@ import SupacodeSettingsShared
 nonisolated struct ClaudeMCPSyncPlaces: Sendable {
   typealias Servers = [String: JSONValue]
 
+  /// False while the account's config folder is missing altogether, such as on a volume that isn't plugged in.
+  var isReachable: @Sendable (ClaudeAccount) -> Bool
   /// An account's servers; nil when its `.claude.json` or the key is missing.
   var read: @Sendable (ClaudeAccount) async throws -> Servers?
-  var add: @Sendable (ClaudeAccount, String, JSONValue) async throws -> Void
+  /// What Claude Code would save for that account, tried in an empty folder; nil when it refuses the settings.
+  var trial: @Sendable (ClaudeAccount, String, JSONValue) async throws -> JSONValue?
+  /// False when Claude Code refuses.
+  var add: @Sendable (ClaudeAccount, String, JSONValue) async throws -> Bool
   var remove: @Sendable (ClaudeAccount, String) async throws -> Void
   var record: @Sendable () throws -> ClaudeMCPSyncRecord?
   var saveRecord: @Sendable (ClaudeMCPSyncRecord) throws -> Void
   var removed: @Sendable () throws -> ClaudeMCPRemovedServers
   var saveRemoved: @Sendable (ClaudeMCPRemovedServers) throws -> Void
-  /// `mcpServersBaseline`, for an older Kage.
-  var syncedSet: @Sendable () -> Servers?
-  var saveSyncedSet: @Sendable (Servers?) -> Void
+  /// Deletes files that couldn't be read and were moved aside long ago.
+  var dropExpiredAside: @Sendable (Date) throws -> Void
+  /// `mcpServersBaseline`, the set an older Kage starts from.
+  var olderKagesSet: @Sendable () -> Servers?
+  var clearOlderKagesSet: @Sendable () async throws -> Void
 }
 
 /// Copies personal MCP servers between the accounts. It may be stopped after any step: what it is doing is saved
 /// before it does it. The order is modelled in formal/claude-mcp-servers.
 nonisolated struct ClaudeMCPSync: Sendable {
-  typealias Servers = ClaudeMCPServerSync.Servers
-
   var accounts: [ClaudeAccount]
   var places: ClaudeMCPSyncPlaces
   var now: Date
 
+  func report() throws -> ClaudeMCPSyncReport {
+    ClaudeMCPSyncReport(
+      record: try places.record() ?? ClaudeMCPSyncRecord(), removed: try places.removed(), accounts: accounts,
+      keptIn: ClaudeMCPRemovedServers.shownPath)
+  }
+
   func run() async throws {
     try dropExpired()
+    while try await pass() {}
+  }
+
+  /// Returns whether a trial refused something new: then other settings may have to go round.
+  private func pass() async throws -> Bool {
     let saved = try places.record()
+    let away = Set(accounts.filter { !places.isReachable($0) }.map(\.id))
+    let present = accounts.filter { !away.contains($0.id) }
     var seen: [ClaudeMCPServerSync.Account] = []
-    for account in accounts {
-      seen.append(.init(id: account.id, servers: try await places.read(account)))
-    }
-    let syncedSet = ClaudeMCPMark.of(set: places.syncedSet())
-    let start = saved.flatMap { $0.syncedSets.contains(syncedSet) ? $0 : nil } ?? Self.takeover(saved, seen)
-    let plan = ClaudeMCPServerSync.plan(record: start, accounts: seen)
+    for account in present { seen.append(.init(id: account.id, servers: try await places.read(account))) }
+    let plan = ClaudeMCPServerSync.plan(record: saved ?? ClaudeMCPSyncRecord(), accounts: seen, awayIDs: away)
+    let olderKagesSet = places.olderKagesSet()
+    try keepWhatIsGone(plan, olderKagesSet)
+
     var record = plan.record
-    if !plan.work.isEmpty { record.syncedSets = [syncedSet, ClaudeMCPMark.nothing] }
+    record.putBack.removeAll { $0.date.addingTimeInterval(ClaudeMCPRemovedServers.timeKept) <= now }
     if record != saved { try places.saveRecord(record) }
-    if !plan.work.isEmpty, places.syncedSet() != nil { places.saveSyncedSet(nil) }
+    if olderKagesSet != nil { try await places.clearOlderKagesSet() }
 
+    var isRefusedAnew = false
     for work in plan.work {
-      guard let account = accounts.first(where: { $0.id == work.accountID }) else { continue }
-      try await write(work, to: account, &record)
+      guard let account = present.first(where: { $0.id == work.accountID }) else { continue }
+      let observed = seen.first { $0.id == account.id }?.servers?[work.name]
+      var writer = Writer(name: work.name, account: account, places: places, now: now, record: record)
+      if try await writer.write(over: observed, isPutBack: work.isPutBack) == .refusedByTrial { isRefusedAnew = true }
+      record = writer.record
     }
-    try finish(&record)
+    return isRefusedAnew
   }
 
-  /// The first launch with this version, or an older Kage synced in between: nobody counts as having synced.
-  private static func takeover(
-    _ saved: ClaudeMCPSyncRecord?, _ seen: [ClaudeMCPServerSync.Account]
-  ) -> ClaudeMCPSyncRecord {
-    var agreed = saved?.agreed ?? [:]
-    for account in seen.reversed() { agreed.merge(account.servers ?? [:]) { $1 } }
-    return ClaudeMCPSyncRecord(agreed: agreed)
-  }
-
-  private func write(
-    _ work: ClaudeMCPServerSync.Work, to account: ClaudeAccount, _ record: inout ClaudeMCPSyncRecord
-  ) async throws {
-    let (name, goal) = (work.name, ClaudeMCPMark.of(work.after))
-    if let before = work.before { try keep(before, work, account) }
-    record.accounts[account.id]?.writing[name] = goal
-    try places.saveRecord(record)
-
-    let current = try await mark(of: name, in: account)
-    guard current != goal else { return try settle(name, goal, account, &record) }
-    guard current == ClaudeMCPMark.of(work.before) else {
-      record.accounts[account.id]?.writing[name] = nil
-      if work.after == nil { record.accounts[account.id]?.lastRead[name] = nil }
-      return try places.saveRecord(record)
+  private func keepWhatIsGone(_ plan: ClaudeMCPServerSync.Plan, _ olderKagesSet: [String: JSONValue]?) throws {
+    let onlyInItsSet = (olderKagesSet ?? [:]).filter { plan.record.agreed[$0.key] == nil }
+    guard !plan.gone.isEmpty || !onlyInItsSet.isEmpty else { return }
+    let removed = try places.removed()
+    var kept = removed
+    for servers in [onlyInItsSet, plan.gone] {
+      for (name, settings) in servers.sorted(by: { $0.key < $1.key }) {
+        kept.keep(settings, of: name, replacedIn: nil, on: now)
+      }
     }
-
-    if work.before != nil { try await remove(name, from: account) }
-    if let after = work.after { try await places.add(account, name, after) }
-    // Both commands ended well: what stands there now, unless it is nothing, came after them.
-    let result = try await mark(of: name, in: account)
-    if result == goal || result != ClaudeMCPMark.nothing { try settle(name, goal, account, &record) }
-  }
-
-  private func mark(of name: String, in account: ClaudeAccount) async throws -> String {
-    ClaudeMCPMark.of(try await places.read(account)?[name])
-  }
-
-  private func settle(
-    _ name: String, _ goal: String, _ account: ClaudeAccount, _ record: inout ClaudeMCPSyncRecord
-  ) throws {
-    let isThere = goal != ClaudeMCPMark.nothing
-    record.accounts[account.id]?.writing[name] = nil
-    record.accounts[account.id]?.lastRead[name] = isThere ? goal : nil
-    if isThere {
-      record.accounts[account.id]?.synced.insert(name)
-    } else {
-      record.accounts[account.id]?.synced.remove(name)
-    }
-    try places.saveRecord(record)
-  }
-
-  /// A server that is already gone counts as removed.
-  private func remove(_ name: String, from account: ClaudeAccount) async throws {
-    do {
-      try await places.remove(account, name)
-    } catch {
-      guard try await places.read(account)?[name] == nil else { throw error }
-    }
-  }
-
-  private func keep(_ settings: JSONValue, _ work: ClaudeMCPServerSync.Work, _ account: ClaudeAccount) throws {
-    var removed = try places.removed()
-    removed.keep(settings, of: work.name, in: account, replaced: work.after != nil, on: now)
-    try places.saveRemoved(removed)
+    if kept != removed { try places.saveRemoved(kept) }
   }
 
   private func dropExpired() throws {
@@ -119,17 +88,151 @@ nonisolated struct ClaudeMCPSync: Sendable {
     var left = removed
     left.dropExpired(on: now)
     if left != removed { try places.saveRemoved(left) }
+    try places.dropExpiredAside(now)
+  }
+}
+
+/// Gives one account one server.
+nonisolated private struct Writer {
+  enum Outcome { case done, refusedByTrial }
+
+  let name: String
+  let account: ClaudeAccount
+  let places: ClaudeMCPSyncPlaces
+  let now: Date
+  var record: ClaudeMCPSyncRecord
+
+  private var entry: ClaudeMCPSyncRecord.Account {
+    get { record.accounts[account.id] ?? .init() }
+    set { record.accounts[account.id] = newValue }
   }
 
-  /// An older Kage gets the set to go on from once every account has it, and none while a sync is unfinished.
-  private func finish(_ record: inout ClaudeMCPSyncRecord) throws {
-    let goal = record.agreed.mapValues { ClaudeMCPMark.of($0) }
-    guard record.accounts.values.allSatisfy({ $0.lastRead == goal && $0.writing.isEmpty }) else { return }
-    let set = places.syncedSet()
-    let marks = [ClaudeMCPMark.of(set: set), ClaudeMCPMark.of(set: record.agreed)]
-    guard set != record.agreed || !record.syncedSets.contains(marks[1]) else { return }
-    record.syncedSets = marks
+  mutating func write(over observed: JSONValue?, isPutBack: Bool) async throws -> Outcome {
+    guard let settings = record.agreed[name] else { return .done }
+    let goal = ClaudeMCPMark.of(settings)
+    if ![goal, entry.writing[name]?.saved].contains(ClaudeMCPMark.of(observed)) {
+      guard ClaudeMCPServerName.isAccepted(name), let trial = try await places.trial(account, name, settings) else {
+        try await refuse(goal)
+        return .refusedByTrial
+      }
+      entry.writing[name]?.saved = ClaudeMCPMark.of(trial)
+    }
+
+    if let current = try await look() {
+      let mark = ClaudeMCPMark.of(current)
+      if mark == goal || mark == entry.writing[name]?.saved {
+        try settle(mark, goal)
+        return .done
+      }
+      guard mark == ClaudeMCPMark.of(observed) else {
+        entry.writing[name] = nil
+        try places.saveRecord(record)
+        return .done
+      }
+      try keep(current)
+      entry.writing[name]?.before = current
+      try places.saveRecord(record)
+      try await remove()
+    } else {
+      try places.saveRecord(record)
+    }
+
+    if try await places.add(account, name, settings) {
+      try await confirm(goal, isPutBack: isPutBack)
+    } else {
+      try await accountRefused(goal)
+    }
+    return .done
+  }
+
+  /// Reads the account again. What was there at the sync's first look and is missing now went in these seconds:
+  /// not taken for gone, the next sync adds it again.
+  private mutating func look() async throws -> JSONValue? {
+    let servers = try await places.read(account)
+    for (other, mark) in entry.lastRead where other != name && mark != ClaudeMCPMark.nothing {
+      if servers?[other] == nil { entry.lastRead[other] = nil }
+    }
+    return servers?[name]
+  }
+
+  private mutating func settle(_ mark: String?, _ goal: String?) throws {
+    entry.writing[name] = nil
+    entry.lastRead[name] = mark
+    entry.given[name] = mark == nil ? nil : goal
     try places.saveRecord(record)
-    places.saveSyncedSet(record.agreed)
+  }
+
+  private mutating func confirm(_ goal: String, isPutBack: Bool) async throws {
+    guard let current = try await look() else { return try places.saveRecord(record) }
+    if isPutBack {
+      let (server, place) = (name, account.id)
+      record.putBack.removeAll { $0.name == server && $0.accountID == place }
+      record.putBack.append(.init(name: name, accountID: account.id, date: now))
+    }
+    let mark = ClaudeMCPMark.of(current)
+    try settle(mark == entry.writing[name]?.saved || mark == goal ? mark : nil, goal)
+  }
+
+  /// The trial refused the settings: they are never written. A server a stopped replacement took out gets the ones
+  /// before back.
+  private mutating func refuse(_ goal: String) async throws {
+    let current = try await look()
+    if current == nil, let before = entry.writing[name]?.before {
+      try await putBack(before, goal)
+    } else {
+      entry.refused[name] = goal
+      entry.writing[name] = nil
+      try places.saveRecord(record)
+    }
+  }
+
+  /// The account refused what the trial took. Without settings from before, or when it refuses those too, the
+  /// server stays owed.
+  private mutating func accountRefused(_ goal: String) async throws {
+    guard try await look() == nil else { throw ClaudeAccountsError.commandFailed(changedMeanwhile) }
+    guard let before = entry.writing[name]?.before else { return try places.saveRecord(record) }
+    try await putBack(before, goal)
+  }
+
+  private mutating func putBack(_ before: JSONValue, _ goal: String) async throws {
+    guard try await places.add(account, name, before), let current = try await look() else {
+      return try places.saveRecord(record)
+    }
+    entry.refused[name] = goal
+    try settle(ClaudeMCPMark.of(current), nil)
+  }
+
+  private var changedMeanwhile: String {
+    "The MCP server \(name) changed in \(account.name) while Kage was writing it. The next sync goes on."
+  }
+
+  /// A server that is already gone counts as removed.
+  private func remove() async throws {
+    do {
+      try await places.remove(account, name)
+    } catch {
+      guard try await places.read(account)?[name] == nil else { throw error }
+    }
+  }
+
+  private func keep(_ settings: JSONValue) throws {
+    var removed = try places.removed()
+    removed.keep(settings, of: name, replacedIn: account, on: now)
+    try places.saveRemoved(removed)
+  }
+}
+
+/// What `claude mcp` takes as a name. Any other never reaches a command line, where "-x" would be an option.
+nonisolated enum ClaudeMCPServerName {
+  static func isAccepted(_ name: String) -> Bool {
+    !name.isEmpty && !name.hasPrefix("-")
+      && name.utf8.allSatisfy { byte in
+        switch byte {
+        case UInt8(ascii: "a")...UInt8(ascii: "z"), UInt8(ascii: "A")...UInt8(ascii: "Z"),
+          UInt8(ascii: "0")...UInt8(ascii: "9"), UInt8(ascii: "-"), UInt8(ascii: "_"):
+          true
+        default: false
+        }
+      }
   }
 }

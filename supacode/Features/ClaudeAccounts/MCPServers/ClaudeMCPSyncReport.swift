@@ -1,0 +1,110 @@
+import Foundation
+
+/// What Settings says about the personal MCP servers, in names only.
+nonisolated struct ClaudeMCPSyncReport: Equatable, Sendable {
+  var lines: [String] = []
+
+  init() {}
+
+  init(
+    record: ClaudeMCPSyncRecord, removed: ClaudeMCPRemovedServers, accounts: [ClaudeAccount], keptIn file: String
+  ) {
+    let names = Dictionary(accounts.map { ($0.id, $0.name) }) { first, _ in first }
+    func entries(_ isMeant: (ClaudeMCPSyncRecord.Account, String) -> Bool) -> [String: [String]] {
+      record.agreed.keys.reduce(into: [:]) { found, server in
+        let places = accounts.filter { account in record.accounts[account.id].map { isMeant($0, server) } == true }
+        if !places.isEmpty { found[server] = places.map(\.name) }
+      }
+    }
+    lines += Self.grouped(entries { $0.lastRead[$1] == ClaudeMCPMark.nothing }).map(Self.missing)
+    let unfinished = entries { $0.writing[$1] != nil }
+    lines += Self.grouped(unfinished).map { servers, places in
+      "\(Self.list(servers)) still \(servers.count == 1 ? "has" : "have") to go to \(Self.list(places)). "
+        + "Kage tries again at every sync."
+    }
+    let refused = entries { $0.refused[$1] != nil && $0.refused[$1] == ClaudeMCPMark.of(record.agreed[$1]) }
+    lines += Self.grouped(refused.filter { ClaudeMCPServerName.isAccepted($0.key) }).map { servers, places in
+      "Claude Code refuses the settings of \(Self.list(servers)) in \(Self.list(places)). "
+        + "Kage left things as they were there and tries again when the settings change."
+    }
+    lines += Self.grouped(refused.filter { !ClaudeMCPServerName.isAccepted($0.key) }).map { servers, places in
+      "Kage can't copy \(Self.list(servers)) to \(Self.list(places)): a name can only have letters, digits, "
+        + "hyphens and underscores, and no hyphen in front."
+    }
+    let putBack = record.putBack.map { Event(date: $0.date, server: $0.name, place: names[$0.accountID]) }
+    lines += Self.byDay(putBack).map { day in
+      "On \(day.shown) Kage put \(Self.list(day.servers)) back into \(Self.list(day.places)) from its own record, "
+        + "because no account had \(day.servers.count == 1 ? "it" : "them") any more."
+    }
+    lines += Self.kept(removed, isHeld: { record.agreed[$0] != nil }, file: file)
+  }
+
+  private static func missing(_ servers: [String], _ places: [String]) -> String {
+    let pronoun = servers.count == 1 ? "it" : "them"
+    return """
+      \(list(servers)) \(servers.count == 1 ? "is" : "are") missing in \(list(places)) and \(
+        servers.count == 1 ? "stays" : "stay") in the other accounts. To have \(pronoun) there again, open a tab with \
+      that account and add \(pronoun) with claude mcp add --scope user. To remove \(pronoun) everywhere, \
+      open a tab with each other account and run \(list(servers.map { "claude mcp remove --scope user \($0)" })).
+      """
+  }
+
+  private static func kept(_ removed: ClaudeMCPRemovedServers, isHeld: (String) -> Bool, file: String) -> [String] {
+    func events(_ isMeant: (String, ClaudeMCPRemovedServers.Server.Place) -> Bool) -> [Event] {
+      removed.servers.flatMap { server in
+        server.places.filter { isMeant(server.name, $0) }
+          .map { Event(date: $0.date, server: server.name, place: $0.account) }
+      }
+    }
+    let goneLines = byDay(events { $1.accountID == nil && !isHeld($0) }).map { day in
+      "\(list(day.servers)) \(day.servers.count == 1 ? "is" : "are") in no account any more. "
+        + "The last settings are kept until \(until(day.last)) in \(file)."
+    }
+    let replacedLines = byDay(events { $1.accountID != nil }).map { day in
+      "On \(day.shown) Kage replaced the settings of \(list(day.servers)) in \(list(day.places)). "
+        + "The ones before are kept until \(until(day.last)) in \(file)."
+    }
+    return goneLines + replacedLines
+  }
+
+  private struct Event {
+    var date: Date
+    var server: String
+    var place: String?
+  }
+
+  private struct Day {
+    var shown: String
+    var servers: [String]
+    var places: [String]
+    var last: Date
+  }
+
+  /// One entry per day, the last day first.
+  private static func byDay(_ events: [Event]) -> [Day] {
+    Dictionary(grouping: events) { Calendar.current.startOfDay(for: $0.date) }
+      .sorted { $0.key > $1.key }
+      .map { day, events in
+        Day(
+          shown: shown(day), servers: Set(events.map(\.server)).sorted(),
+          places: Set(events.compactMap(\.place)).sorted(), last: events.map(\.date).max() ?? day)
+      }
+  }
+
+  /// Servers of the same accounts share a line.
+  private static func grouped(_ places: [String: [String]]) -> [([String], [String])] {
+    Dictionary(grouping: places, by: \.value)
+      .map { ($0.value.map(\.key).sorted(), $0.key) }
+      .sorted { ($0.0.first ?? "") < ($1.0.first ?? "") }
+  }
+
+  private static func until(_ date: Date) -> String {
+    shown(date.addingTimeInterval(ClaudeMCPRemovedServers.timeKept))
+  }
+
+  private static func shown(_ date: Date) -> String { date.formatted(date: .long, time: .omitted) }
+
+  private static func list(_ words: [String]) -> String {
+    words.formatted(.list(type: .and).locale(Locale(identifier: "en_US")))
+  }
+}

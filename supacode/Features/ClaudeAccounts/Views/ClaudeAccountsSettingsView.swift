@@ -98,8 +98,8 @@ struct ClaudeAccountsSettingsView: View {
             .help("Copy MCP servers added with --scope user to every account now")
           }
         }
-        if let removed = store.mcpRemoved {
-          Text(removed.text(file: ClaudeMCPRemovedServers.shownPath))
+        ForEach(store.mcpReport.lines, id: \.self) { line in
+          Text(line)
             .font(.caption)
             .foregroundStyle(.secondary)
             .textSelection(.enabled)

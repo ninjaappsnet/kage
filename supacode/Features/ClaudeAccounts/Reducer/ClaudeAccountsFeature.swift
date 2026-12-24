@@ -25,8 +25,8 @@ struct ClaudeAccountsFeature {
     var isAddAccountPresented = false
     var login: LoginState?
     var mcpSync: MCPSyncState = .idle
-    /// What the last sync that took servers out of an account, or replaced them, did.
-    var mcpRemoved: ClaudeMCPRemovedServers.Notice?
+    /// What the last sync did and what it leaves to the person.
+    var mcpReport = ClaudeMCPSyncReport()
     /// Asked for, or an account added, while a sync ran: one more follows it.
     var isMCPSyncOwed = false
     var errorMessage: String?
@@ -117,7 +117,7 @@ struct ClaudeAccountsFeature {
     case logoutButtonTapped(ClaudeAccountID)
     case logoutCompleted(ClaudeAccountID, Result<Void, Error>)
     case syncMCPServersButtonTapped
-    case mcpSyncCompleted(Result<Void, Error>, ClaudeMCPRemovedServers.Notice?)
+    case mcpSyncCompleted(Result<Void, Error>, ClaudeMCPSyncReport)
     case newTabRequested(ClaudeAccountID, Worktree)
     /// Restart a tab under another account; nil targets the selected tab.
     case restartTabRequested(ClaudeAccountID, Worktree, tabID: TabID?)
@@ -187,6 +187,7 @@ struct ClaudeAccountsFeature {
           // Re-link on every launch: Claude Code replacing a linked file with a
           // real one (an atomic save) would otherwise silently stop sharing it.
           .run { [client] send in
+            client.removeLeftoverTrials()
             for account in accounts {
               guard let directory = account.configDirectoryURL else { continue }
               await send(.accountPrepared(account, Result { try await client.prepareDirectory(directory) }))
@@ -467,18 +468,18 @@ struct ClaudeAccountsFeature {
         let sync = ClaudeMCPSync(
           accounts: state.file.allAccounts, places: ClaudeMCPSyncPlaces(client: client, file: state.$file), now: now)
         return .run { send in
-          await send(.mcpSyncCompleted(Result { try await sync.run() }, try? sync.places.removed().notice))
+          await send(.mcpSyncCompleted(Result { try await sync.run() }, (try? sync.report()) ?? ClaudeMCPSyncReport()))
         }
         .cancellable(id: CancelID.mcpSync, cancelInFlight: true)
 
-      case .mcpSyncCompleted(.success, let notice):
+      case .mcpSyncCompleted(.success, let report):
         state.mcpSync = .synced(now)
-        state.mcpRemoved = notice
+        state.mcpReport = report
         return state.isMCPSyncOwed ? .send(.syncMCPServersButtonTapped) : .none
 
-      case .mcpSyncCompleted(.failure(let error), let notice):
+      case .mcpSyncCompleted(.failure(let error), let report):
         state.mcpSync = .failed(error.localizedDescription)
-        state.mcpRemoved = notice
+        state.mcpReport = report
         return state.isMCPSyncOwed ? .send(.syncMCPServersButtonTapped) : .none
 
       case .newTabRequested(let accountID, let worktree):

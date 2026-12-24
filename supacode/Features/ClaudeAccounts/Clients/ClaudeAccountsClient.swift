@@ -30,7 +30,14 @@ nonisolated struct ClaudeAccountsClient: Sendable {
   var prepareDirectory: @Sendable (URL) async throws -> ClaudeAccountLayout.Report
   /// Nil when the account's `.claude.json` or its `mcpServers` key is missing.
   var readMCPServers: @Sendable (ClaudeAccount) async throws -> ClaudeMCPServerSync.Servers?
-  var addMCPServer: @Sendable (ClaudeAccount, String, JSONValue) async throws -> Void
+  /// False when the account's config folder is missing altogether, such as on a volume that isn't plugged in.
+  var isConfigFolderReachable: @Sendable (ClaudeAccount) -> Bool
+  /// What Claude Code would save for the account, tried in an empty folder; nil when it refuses the settings.
+  var tryMCPServer: @Sendable (ClaudeAccount, String, JSONValue) async throws -> JSONValue?
+  /// Deletes what a trial that was stopped left behind.
+  var removeLeftoverTrials: @Sendable () -> Void
+  /// False when Claude Code refuses.
+  var addMCPServer: @Sendable (ClaudeAccount, String, JSONValue) async throws -> Bool
   var removeMCPServer: @Sendable (ClaudeAccount, String) async throws -> Void
   /// Plan usage for the account's stored login; see `ClaudeCredentials.fetchUsage`.
   var usage: @Sendable (ClaudeAccount) async throws -> ClaudeUsage
@@ -62,16 +69,22 @@ nonisolated extension ClaudeAccountsClient: DependencyKey {
       readMCPServers: { account in
         try ClaudeMCPServerSync.readServers(globalStateURL: account.globalStateURL())
       },
+      isConfigFolderReachable: { account in
+        guard let folder = account.configDirectoryURL else { return true }
+        var isFolder: ObjCBool = false
+        return FileManager.default.fileExists(atPath: folder.path(percentEncoded: false), isDirectory: &isFolder)
+          && isFolder.boolValue
+      },
+      tryMCPServer: { account, name, settings in
+        try await ClaudeMCPTrial().run(name, for: account) { trial in
+          try await runner.addMCPServer(name, settings, to: trial)
+        }
+      },
+      removeLeftoverTrials: { ClaudeMCPTrial().sweep() },
       // Through the CLI, not by editing `.claude.json`: a running session rewrites
       // that file, and the CLI owns its locking and format.
       addMCPServer: { account, name, settings in
-        let json = try ClaudeMCPServerSync.encodedConfiguration(settings)
-        do {
-          _ = try await runner.run(["mcp", "add-json", "--scope", "user", name, json], as: account)
-        } catch ClaudeAccountsError.commandFailed {
-          // What claude says can repeat the settings, which may hold keys.
-          throw ClaudeAccountsError.commandFailed("Claude Code couldn't add the MCP server \(name) to \(account.name).")
-        }
+        try await runner.addMCPServer(name, settings, to: account)
       },
       removeMCPServer: { account, name in
         do {
@@ -99,7 +112,10 @@ nonisolated extension ClaudeAccountsClient: DependencyKey {
     logout: { _ in },
     prepareDirectory: { _ in ClaudeAccountLayout.Report() },
     readMCPServers: { _ in [:] },
-    addMCPServer: { _, _, _ in },
+    isConfigFolderReachable: { _ in true },
+    tryMCPServer: { _, _, settings in settings },
+    removeLeftoverTrials: {},
+    addMCPServer: { _, _, _ in true },
     removeMCPServer: { _, _ in },
     usage: { _ in throw ClaudeUsageError.notLoggedIn },
     renewAccessToken: { _ in }
@@ -223,6 +239,19 @@ actor ClaudeCLIRunner {
     } catch let error as ShellClientError {
       throw ClaudeAccountsError.commandFailed(
         Self.message(of: error) ?? "claude \(arguments.joined(separator: " ")) failed.")
+    }
+  }
+
+  /// False when claude refuses, which it says with exit code 1. What it prints can repeat the settings, which may
+  /// hold keys, so none of it is handed on.
+  func addMCPServer(_ name: String, _ settings: JSONValue, to account: ClaudeAccount) async throws -> Bool {
+    let json = try ClaudeMCPServerSync.encodedConfiguration(settings)
+    do {
+      _ = try await output(of: ["mcp", "add-json", "--scope", "user", name, json], as: account)
+      return true
+    } catch let error as ShellClientError {
+      guard error.exitCode != 1 else { return false }
+      throw ClaudeAccountsError.commandFailed("Claude Code couldn't add the MCP server \(name) to \(account.name).")
     }
   }
 

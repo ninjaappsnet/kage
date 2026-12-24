@@ -21,8 +21,8 @@ nonisolated struct ClaudeAccountsFile: Codable, Equatable, Sendable {
   /// Overrides everything. Kept so a tab restored after relaunch recreates its
   /// session under the same account.
   var tabAccountIDs: [String: ClaudeAccountID] = [:]
-  /// User-scope MCP servers as of the last finished sync, only for an older Kage, whose
-  /// merge starts from them. `nil` until the first sync and while one is unfinished.
+  /// The set an older Kage starts its merge from, and with which it removes servers. This version never writes one
+  /// and clears the one it finds; see `ClaudeMCPSync`.
   var mcpServersBaseline: [String: JSONValue]?
   /// Accounts seen logged in whose end of login is still to be told. Telling it takes the account out until
   /// it is seen logged in again, so one end is reminded of once and an account never set up stays quiet.

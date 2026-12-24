@@ -28,8 +28,13 @@ nonisolated final class ClaudeMCPBench: Sendable {
     var steps = 0
     var stopAfter: Int?
     var commands: [String] = []
+    var trials: [String] = []
+    var away: Set<ClaudeAccountID> = []
+    var refuses: @Sendable (ClaudeAccountID, JSONValue) -> Bool = { _, _ in false }
     var changes: [Int: @Sendable (inout MadeUpClaudeDisk) -> Void] = [:]
     var refusesToKeep = false
+    var unreadable: ClaudeAccountID?
+    var commandsBeforeStep: [Int: Int] = [:]
     var reads: [ClaudeAccountID: Int] = [:]
     var beforeSecondRead: (ClaudeAccountID, @Sendable (inout MadeUpClaudeDisk) -> Void)?
   }
@@ -45,14 +50,29 @@ nonisolated final class ClaudeMCPBench: Sendable {
     set { state.withValue { $0.disk = newValue } }
   }
   var commands: [String] { state.value.commands }
+  var trials: [String] { state.value.trials }
   var steps: Int { state.value.steps }
 
   func afterStep(_ step: Int, _ change: @escaping @Sendable (inout MadeUpClaudeDisk) -> Void) {
     state.withValue { $0.changes[step] = change }
   }
 
+  func makeUnreadable(_ id: ClaudeAccountID) { state.withValue { $0.unreadable = id } }
+  /// How many commands had run when that many steps were done.
+  func commandCount(afterStep step: Int) -> Int { state.value.commandsBeforeStep[step] ?? commands.count }
+  /// Their config folders are missing altogether.
+  func takeAway(_ ids: Set<ClaudeAccountID>) { state.withValue { $0.away = ids } }
+  /// What an account refuses although the trial took it.
+  func refuse(_ refuses: @escaping @Sendable (ClaudeAccountID, JSONValue) -> Bool) {
+    state.withValue { $0.refuses = refuses }
+  }
   func refuseToKeep() { state.withValue { $0.refusesToKeep = true } }
-  func forgetCommands() { state.withValue { $0.commands = [] } }
+  func forgetCommands() {
+    state.withValue {
+      $0.commands = []
+      $0.trials = []
+    }
+  }
 
   func servers(_ account: ClaudeAccount) -> [String: JSONValue] { disk.servers[account.id] ?? [:] }
 
@@ -67,9 +87,14 @@ nonisolated final class ClaudeMCPBench: Sendable {
     try await ClaudeMCPSync(accounts: accounts, places: places, now: now).run()
   }
 
+  func lines(_ accounts: [ClaudeAccount]) throws -> [String] {
+    try ClaudeMCPSync(accounts: accounts, places: places, now: .now).report().lines
+  }
+
   private func step<Value: Sendable>(_ body: @Sendable (inout State) throws -> Value) throws -> Value {
     try state.withValue { state in
       if let stop = state.stopAfter, state.steps >= stop { throw Stopped() }
+      state.commandsBeforeStep[state.steps] = state.commands.count
       let value = try body(&state)
       state.steps += 1
       state.changes[state.steps]?(&state.disk)
@@ -97,8 +122,10 @@ nonisolated final class ClaudeMCPBench: Sendable {
 
   var places: ClaudeMCPSyncPlaces {
     ClaudeMCPSyncPlaces(
+      isReachable: { [self] account in !state.value.away.contains(account.id) },
       read: { [self] account in
         try step { state in
+          if state.unreadable == account.id { throw Refused() }
           state.reads[account.id, default: 0] += 1
           if state.reads[account.id] == 2, let (id, change) = state.beforeSecondRead, id == account.id {
             change(&state.disk)
@@ -106,11 +133,20 @@ nonisolated final class ClaudeMCPBench: Sendable {
           return state.disk.servers[account.id]
         }
       },
+      trial: { [self] account, name, settings in
+        try step { state in
+          state.trials.append("\(name) for \(account.id)")
+          return ClaudeStandIn.saved(settings)
+        }
+      },
       add: { [self] account, name, settings in
         try step { state in
           state.commands.append("add \(name) to \(account.id)")
-          guard state.disk.servers[account.id]?[name] == nil else { throw Refused() }
-          state.disk.servers[account.id, default: [:]][name] = Self.asClaudeSavesIt(settings)
+          guard state.disk.servers[account.id]?[name] == nil, !state.refuses(account.id, settings),
+            let saved = ClaudeStandIn.saved(settings)
+          else { return false }
+          state.disk.servers[account.id, default: [:]][name] = saved
+          return true
         }
       },
       remove: { [self] account, name in
@@ -129,15 +165,10 @@ nonisolated final class ClaudeMCPBench: Sendable {
           state.disk.removed = try Self.encoded(removed)
         }
       },
-      syncedSet: { [self] in disk.syncedSet },
-      saveSyncedSet: { [self] servers in state.withValue { $0.disk.syncedSet = servers } }
+      dropExpiredAside: { _ in },
+      olderKagesSet: { [self] in disk.syncedSet },
+      clearOlderKagesSet: { [self] in try step { $0.disk.syncedSet = nil } }
     )
-  }
-
-  private static func asClaudeSavesIt(_ settings: JSONValue) -> JSONValue {
-    guard case .object(var fields) = settings, fields["type"] == "stdio", fields["args"] == nil else { return settings }
-    fields["args"] = []
-    return .object(fields)
   }
 
   private static func encoded(_ value: some Encodable) throws -> Data {

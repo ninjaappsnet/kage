@@ -7,20 +7,36 @@ import SupacodeSettingsShared
 nonisolated struct ClaudeMCPSyncRecord: Codable, Equatable, Sendable {
   typealias Servers = [String: JSONValue]
 
-  struct Account: Codable, Equatable, Hashable, Sendable {
-    /// The names Kage last read there, each with the mark of its settings.
+  struct Account: Codable, Equatable, Sendable {
+    /// The mark of what Kage last saw there, by name. `ClaudeMCPMark.nothing`: it is gone there and stays gone.
     var lastRead: [String: String] = [:]
-    /// The names it had when it last finished a sync.
-    var synced: Set<String> = []
-    /// What Kage is writing there; an empty mark is a removal.
-    var writing: [String: String] = [:]
+    /// The mark of the agreed settings that what was last seen answers.
+    var given: [String: String] = [:]
+    /// What Kage began to write there and hasn't seen finished.
+    var writing: [String: Writing] = [:]
+    /// The mark of the agreed settings this account can't be given.
+    var refused: [String: String] = [:]
   }
 
-  /// The set every account is to end up with, saved before anything is written.
+  struct Writing: Codable, Equatable, Sendable {
+    var goal: String
+    /// The mark of what Claude Code makes of the goal when it saves it, once a trial told.
+    var saved: String?
+    /// What Kage took out for it.
+    var before: JSONValue?
+  }
+
+  /// A server no account had any more, given again to one whose file or key was missing.
+  struct PutBack: Codable, Equatable, Sendable {
+    var name: String
+    var accountID: ClaudeAccountID
+    var date: Date
+  }
+
+  /// The last known settings of every server some account has or is owed.
   var agreed: Servers = [:]
   var accounts: [ClaudeAccountID: Account] = [:]
-  /// Marks `mcpServersBaseline` may have unless an older Kage synced in between.
-  var syncedSets: [String] = []
+  var putBack: [PutBack] = []
 }
 
 /// Compares settings without keeping them. Claude Code adds an empty `args` to what it is given: no difference.
@@ -29,24 +45,15 @@ nonisolated enum ClaudeMCPMark {
 
   static func of(_ settings: JSONValue?) -> String {
     guard let settings else { return nothing }
-    return hash(plain(settings))
-  }
-
-  static func of(set servers: [String: JSONValue]?) -> String {
-    guard let servers else { return nothing }
-    return hash(.object(servers.mapValues(plain)))
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.sortedKeys]
+    let data = (try? encoder.encode(plain(settings))) ?? Data()
+    return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
   }
 
   private static func plain(_ settings: JSONValue) -> JSONValue {
     guard case .object(var fields) = settings, fields["args"] == .array([]) else { return settings }
     fields["args"] = nil
     return .object(fields)
-  }
-
-  private static func hash(_ value: JSONValue) -> String {
-    let encoder = JSONEncoder()
-    encoder.outputFormatting = [.sortedKeys]
-    let data = (try? encoder.encode(value)) ?? Data()
-    return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
   }
 }

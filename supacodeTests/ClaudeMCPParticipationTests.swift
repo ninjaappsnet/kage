@@ -60,21 +60,80 @@ nonisolated struct ClaudeMCPParticipationTests {
     #expect(bench.commands.isEmpty)
   }
 
-  @Test(arguments: ["main", "work"]) func theLastServerRemovedGoesEverywhere(_ id: String) async throws {
+  @Test(arguments: ["main", "work"]) func theLastServerRemovedStaysInTheOthersAndGoneThere(_ id: String) async throws {
     let bench = try await synced(["x": one])
     bench.disk.servers[id] = [:]
     try await bench.sync([main, work])
+    let stopped = ClaudeMCPBench(bench.disk, stopAfter: 2)
+    await #expect(throws: ClaudeMCPBench.Stopped.self) { try await stopped.sync([main, work]) }
+    let after = ClaudeMCPBench(stopped.disk)
+    try await after.sync([main, work])
+    for account in [main, work] { #expect(names(after, account) == (account.id == id ? [] : ["x"])) }
+    #expect((bench.commands + stopped.commands + after.commands).isEmpty)
+  }
+
+  @Test func theLastServerRemovedInMainAloneStaysGone() async throws {
+    let bench = ClaudeMCPBench(MadeUpClaudeDisk(servers: ["main": ["x": one]]))
+    try await bench.sync([main])
+    bench.disk.servers["main"] = [:]
+    for _ in 1...3 { try await bench.sync([main]) }
     #expect(names(bench, main).isEmpty)
-    #expect(names(bench, work).isEmpty)
+    #expect(bench.commands.isEmpty)
   }
 
   @Test(arguments: [("main", "work"), ("work", "main")])
-  func anEditStaysWhenAnotherAccountRemovedTheServer(_ editing: String, _ removing: String) async throws {
+  func anEditStaysWhereItIsAndTheServerGoneWhereAPersonRemovedIt(_ editing: String, _ removing: String) async throws {
     let bench = try await synced(["x": one])
     bench.disk.servers[editing] = ["x": other]
     bench.disk.servers[removing] = [:]
+    for _ in 1...2 { try await bench.sync([main, work]) }
+    #expect(bench.disk.servers[editing] == ["x": other])
+    #expect(bench.disk.servers[removing] == [:])
+    #expect(bench.commands.isEmpty)
+  }
+
+  @Test func aServerAddedAgainWhereItWasGoneIsAnEdit() async throws {
+    let bench = try await synced(["x": one])
+    bench.disk.servers["work"] = [:]
     try await bench.sync([main, work])
-    for account in [main, work] { #expect(ClaudeMCPMark.of(bench.servers(account)["x"]) == ClaudeMCPMark.of(other)) }
+    bench.disk.servers["work"] = ["x": other]
+    try await bench.sync([main, work])
+    #expect(ClaudeMCPMark.of(bench.servers(main)["x"]) == ClaudeMCPMark.of(other))
+    #expect(bench.commands == ["remove x from main", "add x to main"])
+  }
+
+  @Test func anAccountAddedLaterGetsAServerThatIsGoneInAnother() async throws {
+    let bench = try await synced(["x": one])
+    bench.disk.servers["work"] = [:]
+    try await bench.sync([main, work, new])
+    #expect(names(bench, work).isEmpty)
+    #expect(names(bench, new) == ["x"])
+  }
+
+  @Test func aFolderThatIsMissingAltogetherGetsNoCommandAndLosesNothing() async throws {
+    let bench = try await synced(["x": one])
+    let servers = bench.servers(work)
+    bench.takeAway(["work"])
+    bench.disk.servers["work"] = nil
+    bench.disk.servers["main"]?["y"] = other
+    for _ in 1...2 { try await bench.sync([main, work]) }
+    #expect(bench.commands.isEmpty)
+    let lines = try bench.lines([main, work])
+    #expect(lines.isEmpty)
+    bench.takeAway([])
+    bench.disk.servers["work"] = servers
+    try await bench.sync([main, work])
+    #expect(bench.commands == ["add y to work"])
+    #expect(names(bench, work) == ["x", "y"])
+  }
+
+  @Test func theLastAccountHavingAServerMayBeAwayWithoutTheServerBeingForgotten() async throws {
+    let bench = try await synced(["x": one])
+    bench.takeAway(["work"])
+    bench.disk.servers["main"] = [:]
+    try await bench.sync([main, work, new])
+    #expect(names(bench, new) == ["x"])
+    #expect(bench.removed == nil)
   }
 
   @Test func ofTwoDifferentEditsMainsWins() async throws {
@@ -93,15 +152,6 @@ nonisolated struct ClaudeMCPParticipationTests {
     #expect(bench.commands.isEmpty)
   }
 
-  @Test func aServerThatIsAlreadyGoneCountsAsRemoved() async throws {
-    let bench = try await synced(["x": one])
-    bench.disk.servers["main"] = [:]
-    let places = bench.placesWhereRemovingFindsNothing
-    try await ClaudeMCPSync(accounts: [main, work], places: places, now: .now).run()
-    #expect(names(bench, work).isEmpty)
-    #expect(bench.record?.agreed.isEmpty == true)
-  }
-
   @Test func whatAPersonChangesWhileKageWritesElsewhereWaitsForTheNextSync() async throws {
     let bench = try await synced(["x": one])
     bench.disk.servers["main"] = ["x": other]
@@ -111,6 +161,18 @@ nonisolated struct ClaudeMCPParticipationTests {
     try await bench.sync([main, work])
     #expect(bench.servers(main) == bench.servers(work))
     #expect(bench.servers(main)["x"] == ["type": "http", "url": "https://e.invalid"])
+  }
+
+  @Test func anAccountThatCantBeReadStopsTheSyncBeforeAnythingIsWritten() async throws {
+    let bench = try await synced(["x": one])
+    bench.disk.servers["main"]?["y"] = other
+    bench.disk.servers["new"] = [:]
+    let record = bench.disk.record
+    bench.makeUnreadable("new")
+    await #expect(throws: (any Error).self) { try await bench.sync([main, work, new]) }
+    #expect(bench.commands.isEmpty)
+    #expect(bench.disk.record == record)
+    #expect(names(bench, work) == ["x"])
   }
 
   @Test func whatAPersonDoesAtAnyStepOfASyncReachesEveryAccount() async throws {

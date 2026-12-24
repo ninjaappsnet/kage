@@ -21,18 +21,27 @@ nonisolated extension ClaudeMCPRemovedServers {
 
 nonisolated extension ClaudeMCPSyncPlaces {
   init(client: ClaudeAccountsClient, file: Shared<ClaudeAccountsFile>) {
-    let records = ClaudePrivateFile<ClaudeMCPSyncRecord>(url: SupacodePaths.claudeMCPServersFileURL)
-    let removed = ClaudePrivateFile<ClaudeMCPRemovedServers>(url: SupacodePaths.claudeMCPRemovedFileURL)
+    let records = ClaudePrivateFile(url: SupacodePaths.claudeMCPServersFileURL, empty: ClaudeMCPSyncRecord())
+    let removed = ClaudePrivateFile(url: SupacodePaths.claudeMCPRemovedFileURL, empty: ClaudeMCPRemovedServers())
     self.init(
+      isReachable: client.isConfigFolderReachable,
       read: client.readMCPServers,
+      trial: client.tryMCPServer,
       add: client.addMCPServer,
       remove: client.removeMCPServer,
       record: { try records.load() },
       saveRecord: { try records.save($0) },
       removed: { try removed.load() ?? ClaudeMCPRemovedServers() },
       saveRemoved: { try removed.save($0) },
-      syncedSet: { file.wrappedValue.mcpServersBaseline },
-      saveSyncedSet: { servers in file.withLock { $0.mcpServersBaseline = servers } }
+      dropExpiredAside: { date in
+        try records.dropExpiredAside(on: date)
+        try removed.dropExpiredAside(on: date)
+      },
+      olderKagesSet: { file.wrappedValue.mcpServersBaseline },
+      clearOlderKagesSet: {
+        file.withLock { $0.mcpServersBaseline = nil }
+        try await file.save()
+      }
     )
   }
 }

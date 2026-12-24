@@ -92,7 +92,7 @@ Forget(P) == missed' = missed \ P /\ lateGone' = lateGone \ P /\ stray' = Unread
 SetServer(p, v) ==
   /\ Event /\ At(p) \in listed /\ disk[p] # v
   /\ disk' = [disk EXCEPT ![p] = v] /\ keyed' = [keyed EXCEPT ![At(p)] = TRUE]
-  /\ stray' = Unread(stray, {p}) /\ UNCHANGED <<missed, lateGone>>
+  /\ stray' = Unread(stray, {p}) /\ missed' = missed \ {p} /\ lateGone' = lateGone \ {p}
   /\ fresh' = fresh \cup {p} /\ wish' = wish \ {p} /\ taken' = taken \ {p}
   /\ UNCHANGED <<listed, added, touched>>
 
@@ -363,11 +363,14 @@ Lands ==
 Step == \/ Person \/ Begin \/ Read \/ Plan \/ Next1 \/ Try \/ LookAgain \/ Remove \/ Add \/ Refuse \/ Confirm \/ Done \/ PassAgain
         \/ Stop \/ Lands
 IsDone == pc = "next" /\ pc' = "idle" /\ stops' = stops
+(* hopeless: Kage forgets a server nobody has any more, and this account refused its last settings (R2, R4). *)
 (* contract.md, Not verified: a server added in a folder made anew before Kage's next sync brings the key back.
    A late command of Kage, or its own add right before a stop, is such an addition too. *)
 Emptied ==
   LET anew == {p \in Pairs : keyed[At(p)] /\ ~keyed'[At(p)] /\ disk[p] # 0}
       others == {p \in Pairs : ~keyed[At(p)] /\ keyed'[At(p)] /\ (events' # events \/ late' # late)}
+      hopeless == {p \in due : pc = "read" /\ pc' = "next" /\ agreed'[p[1]] = 0 /\ agreed[p[1]] # 0
+                                 /\ refused[p] = agreed[p[1]]}
       landed == {p \in Pairs : late' # late /\ disk'[p] # disk[p]}
       unseen == IF pc = "confirm" /\ pc' = "idle" THEN OfFolder(At(cur)) ELSE {}
   IN
@@ -375,7 +378,7 @@ Emptied ==
                     ELSE seenEmptied \cup {p \in emptied : At(p) \in read' \ read}
   /\ LET person == {p \in Pairs : events' # events /\ disk'[p] # disk[p]}
          from == IF pc = "idle" /\ pc' = "read" THEN due \cup {p \in emptied : agreed[p[1]] # 0} ELSE due IN
-     /\ due' = IF IsDone THEN {} ELSE from \ (person \cup others \cup landed \cup {p \in Pairs : pc = "try" /\ refused'[p] # refused[p]})
+     /\ due' = IF IsDone THEN {} ELSE from \ (person \cup others \cup landed \cup hopeless \cup {p \in Pairs : pc = "try" /\ refused'[p] # refused[p]})
      /\ sure' = {p \in due' : p \in sure \/ (pc = "idle" /\ lastRead[p] \in 1..4)}
   /\ emptied' = {p \in (emptied \cup anew) \ (others \cup unseen) : disk'[p] = 0}
 Next ==

@@ -23,20 +23,14 @@ nonisolated struct ClaudeMCPRemovedServersTests {
     return bench
   }
 
-  @Test func whatKageTakesOutOrReplacesIsKeptWithNameSettingsDateAndAccount() async throws {
-    let bench = try await synced(["gone": one, "edited": one, "left": one], [main, work])
-    bench.disk.servers["main"]?["gone"] = nil
+  @Test func whatKageReplacesIsKeptWithNameSettingsDateAndAccount() async throws {
+    let bench = try await synced(["edited": one, "left": one], [main, work])
     bench.disk.servers["main"]?["edited"] = other
     try await bench.sync([main, work], now: start + day)
-    let kept = try #require(bench.removed?.servers)
-    #expect(kept.map(\.name).sorted() == ["edited", "gone"])
-    for server in kept {
-      #expect(server.settings == one)
-      #expect(
-        server.places == [
-          .init(accountID: "work", account: "Work", date: start + day, wasReplaced: server.name == "edited")
-        ])
-    }
+    #expect(
+      bench.removed?.servers == [
+        .init(name: "edited", settings: one, places: [.init(accountID: "work", account: "Work", date: start + day)])
+      ])
   }
 
   @Test func ofTwoDifferentEditsTheOneThatLosesIsKept() async throws {
@@ -49,24 +43,31 @@ nonisolated struct ClaudeMCPRemovedServersTests {
 
   @Test func theSameSettingsAreKeptOncePerServer() async throws {
     let bench = try await synced(["x": one], [main, work, new])
-    bench.disk.servers["main"] = [:]
+    bench.disk.servers["main"] = ["x": other]
     try await bench.sync([main, work, new])
     #expect(bench.removed?.servers.count == 1)
     #expect(bench.removed?.servers.first?.places.map(\.accountID) == ["work", "new"])
   }
 
-  @Test func whenItCantBeKeptNothingIsRemovedOrReplaced() async throws {
+  @Test func whenItCantBeKeptNothingIsReplacedOrForgotten() async throws {
     let bench = try await synced(["x": one, "y": one], [main, work])
-    bench.disk.servers["main"] = ["y": other]
+    bench.disk.servers["main"]?["y"] = other
     bench.refuseToKeep()
     await #expect(throws: (any Error).self) { try await bench.sync([main, work]) }
     #expect(bench.servers(work) == ["x": one, "y": one])
     #expect(bench.commands.isEmpty)
+    let gone = try await synced(["x": one, "y": one], [main, work])
+    gone.disk.servers = ["main": ["x": one], "work": ["x": one]]
+    let record = gone.disk.record
+    gone.refuseToKeep()
+    await #expect(throws: (any Error).self) { try await gone.sync([main, work]) }
+    #expect(gone.commands.isEmpty)
+    #expect(gone.disk.record == record)
   }
 
   @Test func itIsKeptBeforeTheFirstCommand() async throws {
     let bench = try await synced(["x": one], [main, work])
-    bench.disk.servers["main"] = [:]
+    bench.disk.servers["main"] = ["x": other]
     var stop = 1
     while true {
       let stopped = ClaudeMCPBench(bench.disk, stopAfter: stop)
@@ -79,9 +80,63 @@ nonisolated struct ClaudeMCPRemovedServersTests {
     }
   }
 
+  @Test func aServerGoneFromEveryAccountIsKeptOnceBeforeKageForgetsIt() async throws {
+    let bench = try await synced(["x": one, "y": other], [main, work])
+    bench.disk.servers = ["main": ["y": other], "work": ["y": other]]
+    var stop = 1
+    while true {
+      let stopped = ClaudeMCPBench(bench.disk, stopAfter: stop)
+      do {
+        try await stopped.sync([main, work])
+        break
+      } catch is ClaudeMCPBench.Stopped {}
+      let isKept = stopped.removed?.servers.first?.settings == one
+      #expect(isKept || stopped.record?.agreed["x"] == one, "after step \(stop)")
+      try await ClaudeMCPBench(stopped.disk).sync([main, work])
+      let again = ClaudeMCPBench(stopped.disk)
+      for _ in 1...2 { try await again.sync([main, work]) }
+      #expect(again.removed?.servers.map(\.name) == ["x"], "after step \(stop)")
+      #expect(again.removed?.servers.first?.places.map(\.accountID) == [nil], "after step \(stop)")
+      #expect(again.record?.agreed.keys.sorted() == ["y"], "after step \(stop)")
+      stop += 1
+    }
+    #expect(stop > 3)
+  }
+
+  /// The model's hopeless case: main's folder goes too, and nobody takes the settings of the edit.
+  @Test func aServerWhoseLastSettingsEveryAccountRefusesIsKeptAndNamed() async throws {
+    let bench = try await synced(["x": one], [main, work])
+    let refused: JSONValue = ["type": "gopher", "url": "https://e.invalid"]
+    bench.disk.servers = ["main": ["x": refused], "work": ["x": one]]
+    try await bench.sync([main, work])
+    bench.disk.servers = [:]
+    for _ in 1...2 { try await bench.sync([main, work]) }
+    #expect(bench.commands.isEmpty)
+    #expect(bench.removed?.servers.contains { $0.name == "x" && $0.settings == refused } == true)
+    #expect(try bench.lines([main, work]).contains { $0.hasPrefix("x is in no account any more.") })
+  }
+
+  @Test func theRecordOfAnAccountRemovedInKageGoesWithIt() async throws {
+    let bench = try await synced(["x": one], [main, work])
+    #expect(bench.record?.accounts.keys.sorted() == ["main", "work"])
+    try await bench.sync([main])
+    #expect(bench.record?.accounts.keys.sorted() == ["main"])
+  }
+
+  @Test func whatKageKnowsHoldsNoSettingsButTheLastOfEveryServer() async throws {
+    let bench = try await synced(["x": one], [main, work])
+    let record = try #require(bench.record)
+    #expect(record.agreed == ["x": one])
+    for account in record.accounts.values {
+      #expect(account.lastRead == ["x": ClaudeMCPMark.of(one)])
+      #expect(account.given == ["x": ClaudeMCPMark.of(one)])
+      #expect(account.writing.isEmpty)
+    }
+  }
+
   @Test func entriesGoAfterNinetyDaysAlsoWhenNothingElseHappens() async throws {
     let bench = try await synced(["x": one], [main, work])
-    bench.disk.servers["main"] = [:]
+    bench.disk.servers["main"] = ["x": other]
     try await bench.sync([main, work], now: start)
     try await bench.sync([main, work], now: start + 89 * day)
     #expect(bench.removed?.servers.count == 1)
@@ -89,65 +144,7 @@ nonisolated struct ClaudeMCPRemovedServersTests {
     #expect(bench.removed?.servers.isEmpty == true)
   }
 
-  @Test func settingsSaysWhichServersInHowManyAccountsAndUntilWhen() async throws {
-    let bench = try await synced(["alpha": one, "beta": one, "gamma": one], [main, work, new])
-    bench.disk.servers["main"] = ["gamma": other]
-    bench.disk.servers["work"]?["beta"] = nil
-    try await bench.sync([main, work, new], now: start)
-    let notice = try #require(bench.removed?.notice)
-    #expect(notice.removed == ["alpha": 2, "beta": 1])
-    #expect(notice.replaced == ["gamma": 2])
-    let until = (start + 90 * day).formatted(date: .long, time: .omitted)
-    #expect(
-      notice.text(file: "~/.config/kage/claude-mcp-removed.json") == """
-        On \(start.formatted(date: .long, time: .omitted)) Kage removed alpha from 2 accounts and beta from 1 account \
-        and replaced the settings of gamma in 2 accounts. The settings before are kept until \
-        \(until) in ~/.config/kage/claude-mcp-removed.json.
-        """)
-  }
-
-  @Test func theLineOfOneKindNamesOnlyThatKind() async throws {
-    let day = start.formatted(date: .long, time: .omitted)
-    let kinds: [(settings: JSONValue?, words: String)] = [
-      (.none, "removed x from 1 account."), (other, "replaced the settings of x in 1 account."),
-    ]
-    for (settings, words) in kinds {
-      let bench = try await synced(["x": one], [main, work])
-      bench.disk.servers["main"]?["x"] = settings
-      try await bench.sync([main, work], now: start)
-      let text = try #require(bench.removed?.notice).text(file: "f")
-      #expect(text.hasPrefix("On \(day) Kage \(words) The settings before"))
-    }
-  }
-
-  @Test func aSyncThatStoppedAndTheNextOneOfThatDayAreNamedTogether() async throws {
-    let morning = Calendar.current.startOfDay(for: start) + 10 * 60 * 60
-    let bench = try await synced(["x": one, "y": one], [main, work, new])
-    bench.disk.servers["main"] = [:]
-    var stop = 1
-    var stopped = bench
-    while stopped.commands.isEmpty {
-      stopped = ClaudeMCPBench(bench.disk, stopAfter: stop)
-      await #expect(throws: ClaudeMCPBench.Stopped.self) { try await stopped.sync([main, work, new], now: morning) }
-      stop += 1
-    }
-    let retry = ClaudeMCPBench(stopped.disk)
-    try await retry.sync([main, work, new], now: morning + 5 * 60 * 60)
-    #expect(retry.removed?.notice?.removed == ["x": 2, "y": 2])
-  }
-
-  @Test func onlyTheLastSyncThatTookSomethingOutIsNamed() async throws {
-    let bench = try await synced(["x": one, "y": one], [main, work])
-    bench.disk.servers["main"]?["x"] = nil
-    try await bench.sync([main, work], now: start + day)
-    bench.disk.servers["work"]?["y"] = nil
-    try await bench.sync([main, work], now: start + 2 * day)
-    #expect(bench.removed?.notice?.removed == ["y": 1])
-    try await bench.sync([main, work], now: start + 3 * day)
-    #expect(bench.removed?.notice?.removed == ["y": 1])
-  }
-
-  @Test func allThreeFilesAreTheirOwnersOnlyAlsoAfterASecondSave() throws {
+  @Test func allThreeFilesAreTheirOwnersOnlyAlsoAfterASecondSaveAndMovedAside() throws {
     let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: folder) }
@@ -160,9 +157,12 @@ nonisolated struct ClaudeMCPRemovedServersTests {
     try withDependencies {
       $0.claudePrivateFileStorage = ClaudePrivateFileStorageKey.liveValue
       $0.settingsFileStorage = SettingsFileStorageKey.liveValue
+      $0.date = .constant(start)
     } operation: {
-      let records = ClaudePrivateFile<ClaudeMCPSyncRecord>(url: folder.appending(path: "claude-mcp-servers.json"))
-      let removed = ClaudePrivateFile<ClaudeMCPRemovedServers>(url: folder.appending(path: "claude-mcp-removed.json"))
+      let records = ClaudePrivateFile(
+        url: folder.appending(path: "claude-mcp-servers.json"), empty: ClaudeMCPSyncRecord())
+      let removed = ClaudePrivateFile(
+        url: folder.appending(path: "claude-mcp-removed.json"), empty: ClaudeMCPRemovedServers())
       @Shared(ClaudeAccountsFileKey(url: accounts)) var file = ClaudeAccountsFile()
       for round in 1...2 {
         try records.save(ClaudeMCPSyncRecord(agreed: ["x": one]))
@@ -175,7 +175,129 @@ nonisolated struct ClaudeMCPRemovedServersTests {
       }
       let record = try records.load()
       #expect(record == ClaudeMCPSyncRecord(agreed: ["x": one]))
+      try Data("{ not json".utf8).write(to: removed.url)
+      try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: removed.url.path)
+      #expect(try removed.load() == nil)
+      for name in ["claude-mcp-removed.json", "claude-mcp-removed.json.unreadable-1800000000"] {
+        let mode = try mode(folder.appending(path: name))
+        #expect(mode == 0o600, "\(name)")
+      }
     }
+  }
+
+  @Test func aFileThatCantBeReadIsMovedAsideOnceAndGoesAfterNinetyDays() throws {
+    let storage = ClaudePrivateFileStorage.inMemory()
+    let folder = URL(filePath: "/made-up", directoryHint: .isDirectory)
+    let url = folder.appending(path: "claude-mcp-servers.json")
+    let broken = Data("{ not json".utf8)
+    try storage.save(broken, url)
+    let file = ClaudePrivateFile(url: url, empty: ClaudeMCPSyncRecord())
+    let aside = "claude-mcp-servers.json.unreadable-1800000000"
+    for sync in 0...3 {
+      try withDependencies {
+        $0.claudePrivateFileStorage = storage
+        $0.date = .constant(start + Double(sync) * 60)
+      } operation: {
+        let record = try file.load()
+        #expect(record == (sync == 0 ? nil : ClaudeMCPSyncRecord()))
+        try file.dropExpiredAside(on: start + 89 * day)
+      }
+    }
+    #expect(storage.names(folder).sorted() == ["claude-mcp-servers.json", aside])
+    #expect(try storage.load(folder.appending(path: aside)) == broken)
+    try withDependencies {
+      $0.claudePrivateFileStorage = storage
+    } operation: {
+      try file.dropExpiredAside(on: start + 90 * day)
+    }
+    #expect(storage.names(folder) == ["claude-mcp-servers.json"])
+  }
+}
+
+/// The lines in Settings, whole.
+extension ClaudeMCPRemovedServersTests {
+  private func lines(_ change: (inout ClaudeMCPSyncRecord) -> Void) -> [String] {
+    var record = ClaudeMCPSyncRecord(agreed: ["alpha": one, "beta": one, "a b": one])
+    for account in [main, work, new] { record.accounts[account.id] = .init() }
+    change(&record)
+    return ClaudeMCPSyncReport(record: record, removed: .init(), accounts: [main, work, new], keptIn: "file").lines
+  }
+
+  @Test func whenThereIsNothingToSaySettingsSaysNothing() {
+    #expect(lines { _ in }.isEmpty)
+  }
+
+  @Test func settingsNamesWhatIsMissingWhereAndWhatToDoByHand() {
+    let one = lines { $0.accounts["work"]?.lastRead["alpha"] = ClaudeMCPMark.nothing }
+    #expect(
+      one == [
+        """
+        alpha is missing in Work and stays in the other accounts. To have it there again, open a tab with that \
+        account and add it with claude mcp add --scope user. To remove it everywhere, open a tab with each other \
+        account and run claude mcp remove --scope user alpha.
+        """
+      ])
+    let two = lines { record in
+      for id in ["work", "new"] {
+        for name in ["alpha", "beta"] { record.accounts[id]?.lastRead[name] = ClaudeMCPMark.nothing }
+      }
+    }
+    #expect(two.count == 1)
+    #expect(two.first?.hasPrefix("alpha and beta are missing in Work and New and stay in the other accounts.") == true)
+  }
+
+  @Test func settingsNamesWhatIsRefusedOwedAndPutBack() {
+    let said = lines { record in
+      record.accounts["work"]?.writing["alpha"] = .init(goal: "goal")
+      record.accounts["new"]?.refused["beta"] = ClaudeMCPMark.of(record.agreed["beta"])
+      record.accounts["new"]?.refused["a b"] = ClaudeMCPMark.of(record.agreed["a b"])
+      record.putBack = [.init(name: "beta", accountID: "work", date: start)]
+    }
+    #expect(
+      said == [
+        "alpha still has to go to Work. Kage tries again at every sync.",
+        """
+        Claude Code refuses the settings of beta in New. Kage left things as they were there and tries again when \
+        the settings change.
+        """,
+        """
+        Kage can't copy a b to New: a name can only have letters, digits, hyphens and underscores, and no hyphen \
+        in front.
+        """,
+        """
+        On \(start.formatted(date: .long, time: .omitted)) Kage put beta back into Work from its own record, \
+        because no account had it any more.
+        """,
+      ])
+  }
+
+  @Test func settingsNamesWhatWasReplacedAndWhatIsGoneAndUntilWhenItIsKept() {
+    var removed = ClaudeMCPRemovedServers()
+    removed.keep(one, of: "alpha", replacedIn: work, on: start)
+    removed.keep(other, of: "beta", replacedIn: new, on: start)
+    removed.keep(one, of: "gone", replacedIn: nil, on: start)
+    removed.keep(one, of: "back", replacedIn: nil, on: start)
+    let record = ClaudeMCPSyncRecord(agreed: ["alpha": one, "beta": one, "back": one])
+    let until = (start + 90 * day).formatted(date: .long, time: .omitted)
+    #expect(
+      ClaudeMCPSyncReport(record: record, removed: removed, accounts: [main, work], keptIn: "file").lines == [
+        "gone is in no account any more. The last settings are kept until \(until) in file.",
+        """
+        On \(start.formatted(date: .long, time: .omitted)) Kage replaced the settings of alpha and beta in New and \
+        Work. The ones before are kept until \(until) in file.
+        """,
+      ])
+  }
+
+  @Test func aServerPutBackFromKagesOwnRecordIsNamedWithTheDay() async throws {
+    let bench = try await synced(["x": one], [main])
+    bench.disk.servers["main"] = nil
+    try await bench.sync([main], now: start + day)
+    #expect(bench.commands == ["add x to main"])
+    let said = "On \((start + day).formatted(date: .long, time: .omitted)) Kage put x back into Main"
+    #expect(try bench.lines([main]).contains { $0.hasPrefix(said) })
+    try await bench.sync([main], now: start + 91 * day)
+    #expect(try bench.lines([main]).isEmpty)
   }
 }
 
@@ -183,34 +305,37 @@ nonisolated struct ClaudeMCPRemovedServersTests {
 extension ClaudeMCPRemovedServersTests {
   private static let work = ClaudeMCPBench.work
 
-  @MainActor @Test(.dependencies) func settingsReachNoLogErrorSettingsLineNotificationOrSnapshot() async throws {
+  @MainActor @Test(.dependencies) func settingsReachNoLogErrorSettingsLineNotificationSnapshotOrTrialFolder()
+    async throws
+  {
     let secret = "kagesetting\(UUID().uuidString.prefix(8))"
-    let settings: JSONValue = ["type": "stdio", "command": "/usr/bin/true", "env": ["KEY": .string(secret)]]
-    let edited: JSONValue = ["type": "stdio", "command": "/usr/bin/false", "env": ["KEY": .string(secret)]]
-    let disk = LockIsolated<[String: [String: JSONValue]]>(["main": ["x": settings]])
+    let named = "kagename\(UUID().uuidString.prefix(8))"
+    let claude = try StandInClaudeShell(words: "claudesays\(UUID().uuidString.prefix(8))")
+    defer { claude.cleanUp() }
+    func settings(_ command: String) -> JSONValue {
+      ["type": "stdio", "command": .string(command), "args": [], "env": [secret: .string(secret)]]
+    }
+    let refused: JSONValue = ["type": "gopher", "url": .string(secret)]
     let shown = LockIsolated<[String]>([])
     let start = Date()
     let state = ClaudeAccountsFeature.State()
-    state.$file.withLock { $0.accounts = [Self.work] }
+    state.$file.withLock { $0.accounts = [claude.work] }
     let written = try await StandardOutput.written {
       let store = Store(initialState: state) {
         ClaudeAccountsFeature()
       } withDependencies: {
         $0.date = .constant(start)
-        $0[ClaudeAccountsClient.self].readMCPServers = { account in disk.value[account.id] }
-        $0[ClaudeAccountsClient.self].addMCPServer = { account, name, settings in
-          disk.withValue { $0[account.id, default: [:]][name] = settings }
-        }
-        $0[ClaudeAccountsClient.self].removeMCPServer = { account, name in
-          disk.withValue { $0[account.id]?[name] = nil }
-        }
+        $0.shellClient = claude.shell
+        $0[ClaudeAccountsClient.self] = claude.client
         $0[SystemNotificationClient.self].send = { title, body, _ in shown.withValue { $0 += [title, body] } }
       }
-      for main in [["x": settings], ["x": edited], [:]] {
-        disk.withValue { $0["main"] = main }
+      @MainActor func sync(_ main: [String: JSONValue], _ answer: StandInClaudeShell.Answer) async throws -> String {
+        try claude.write(main, to: .main())
+        claude.answer(answer)
         await store.send(.syncMCPServersButtonTapped).finish()
-        let lines = store.withState { [$0.mcpRemoved?.text(file: "~/file") ?? "", "\($0.mcpSync)"] }
-        shown.withValue { $0 += lines }
+        let lines = store.withState(\.mcpReport.lines)
+        let state = store.withState { "\($0.mcpSync)" }
+        shown.withValue { $0 += lines + [state] }
         let snapshot = HostSnapshotBuilder.build(
           HostSnapshotBuilder.Inputs(
             repositories: [], sidebar: SidebarState(), tabsByWorktree: [:], agents: [], zmxPath: nil, cliPath: "/c",
@@ -219,14 +344,34 @@ extension ClaudeMCPRemovedServersTests {
             claudeAccountsFile: store.withState(\.file)))
         let json = try HostSnapshotBuilder.encodeJSON(snapshot)
         shown.withValue { $0.append(json) }
+        #expect(!json.contains(named))
+        return lines.joined(separator: "\n")
       }
-      #expect(store.withState { $0.mcpRemoved?.removed } == ["x": 1])
+      _ = try await sync(["x": settings("/usr/bin/true")], .takes)
+      #expect(try claude.servers(claude.work) == ["x": settings("/usr/bin/true")])
+      #expect(try await sync(["x": settings("/usr/bin/false")], .takes).contains("replaced the settings of x"))
+      #expect(try await sync(["x": refused], .takes).contains("refuses the settings of x"))
+      #expect(try await sync([named: refused], .takes).contains("refuses the settings of \(named)"))
+      #expect(
+        try await sync(["x": settings("/bin/ls")], .accountRefuses("/bin/ls")).contains("refuses the settings of x"))
+      #expect(try await sync(["x": settings("/bin/cat")], .accountRefuses(nil)).contains("x still has to go to Work"))
+      _ = try await sync(["x": settings("/bin/cat")], .breaks)
+      #expect(
+        store.withState { $0.mcpSync } == .failed("Claude Code couldn't add the MCP server x to Work."))
+      _ = try await sync(["x": settings("/bin/cat")], .takes)
+      try claude.write([:], to: claude.work)
+      #expect(try await sync([:], .takes).contains("in no account any more"))
     }
-    #expect(disk.value["work"] == [:])
-    #expect(!written.contains(secret))
+    #expect(claude.refusals.value >= 5)
     let logged = try CommandLeavesNoTraceTests.logged(since: start)
-    #expect(!logged.contains { $0.contains(secret) })
-    #expect(!shown.value.contains { $0.contains(secret) })
+    for hidden in [secret, claude.words] {
+      #expect(!written.contains(hidden))
+      #expect(!logged.contains { $0.contains(hidden) })
+      #expect(!shown.value.contains { $0.contains(hidden) })
+    }
+    #expect(!written.contains(named))
+    #expect(!logged.contains { $0.contains(named) })
+    #expect(!FileManager.default.fileExists(atPath: ClaudeMCPTrial.parent.path))
   }
 
   @MainActor
@@ -243,13 +388,13 @@ extension ClaudeMCPRemovedServersTests {
         }
         throw ShellClientError(
           command: "claude \(secret)", stdout: output.replacing("KEY", with: secret),
-          stderr: error.replacing("KEY", with: secret), exitCode: 1)
+          stderr: error.replacing("KEY", with: secret), exitCode: 2)
       })
     await withDependencies {
       $0.shellClient = shell
     } operation: {
       do {
-        try await ClaudeAccountsClient.liveValue.addMCPServer(Self.work, "x", settings)
+        _ = try await ClaudeAccountsClient.liveValue.addMCPServer(Self.work, "x", settings)
         Issue.record("no error")
       } catch {
         #expect(!error.localizedDescription.contains(secret))

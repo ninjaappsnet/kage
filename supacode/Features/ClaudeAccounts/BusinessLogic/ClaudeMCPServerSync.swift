@@ -1,16 +1,18 @@
 import Foundation
 import SupacodeSettingsShared
 
-/// Keeps user-scope MCP servers identical across every Claude account.
+/// Copies user-scope MCP servers between the Claude accounts.
 ///
 /// User MCP servers live in each account's `.claude.json` beside its identity, so
 /// they can't be shared through a link the way settings are. Instead Kage merges
-/// them: a server added, changed or removed in any account propagates to all.
+/// them: a server added or changed in any account goes to all. Kage never decides
+/// that one should go: gone in an account, it stays gone there and stays in the others.
 ///
 /// Every account is compared with what Kage last read in that same account (`ClaudeMCPSyncRecord`), never with one
-/// common set: only so a server a new account doesn't have yet differs from one a person removed.
+/// common set.
 nonisolated enum ClaudeMCPServerSync {
   typealias Servers = [String: JSONValue]
+  typealias Record = ClaudeMCPSyncRecord
 
   struct Account: Equatable, Sendable {
     var id: ClaudeAccountID
@@ -21,77 +23,97 @@ nonisolated enum ClaudeMCPServerSync {
   struct Work: Equatable, Sendable {
     var accountID: ClaudeAccountID
     var name: String
-    var before: JSONValue?
-    var after: JSONValue?
+    var isPutBack = false
   }
 
   struct Plan: Equatable, Sendable {
-    var record: ClaudeMCPSyncRecord
-    var work: [Work]
+    var record: Record
+    var work: [Work] = []
+    /// The last settings of the servers no account has any more.
+    var gone: Servers = [:]
   }
 
   /// - Parameter accounts: each account's current servers, highest priority first.
-  static func plan(record: ClaudeMCPSyncRecord, accounts: [Account]) -> Plan {
+  /// - Parameter awayIDs: accounts whose folder can't be reached now. What Kage knows of them stays as it is.
+  static func plan(record: Record, accounts: [Account], awayIDs: Set<ClaudeAccountID> = []) -> Plan {
+    let away = record.accounts.filter { awayIDs.contains($0.key) }
+    var plan = Plan(record: Record(accounts: away, putBack: record.putBack))
+    for account in accounts { plan.record.accounts[account.id] = Record.Account() }
     let names = accounts.reduce(into: Set(record.agreed.keys)) { $0.formUnion(($1.servers ?? [:]).keys) }
-      .union(record.accounts.values.flatMap(\.lastRead.keys)).sorted()
-    var next = ClaudeMCPSyncRecord(syncedSets: record.syncedSets)
-    for name in names {
-      next.agreed[name] = agreed(on: name, record: record, looks: accounts.map { Look(at: name, in: $0, record) })
-    }
-    var work: [Work] = []
-    for account in accounts {
-      let servers = account.servers ?? [:]
-      let known = account.servers == nil ? nil : record.accounts[account.id]
-      var entry = ClaudeMCPSyncRecord.Account(lastRead: servers.mapValues { ClaudeMCPMark.of($0) })
-      for name in names {
-        let (before, after) = (servers[name], next.agreed[name])
-        if ClaudeMCPMark.of(before) == ClaudeMCPMark.of(after) {
-          if after != nil { entry.synced.insert(name) }
-        } else {
-          if known?.synced.contains(name) == true { entry.synced.insert(name) }
-          work.append(Work(accountID: account.id, name: name, before: before, after: after))
-        }
+    for name in names.sorted() {
+      let looks = accounts.map { Look(at: name, in: $0, record) }
+      let isHeldAway = away.values.contains { $0.lastRead[name].map { $0 != ClaudeMCPMark.nothing } == true }
+      guard let agreed = agreed(on: name, before: record.agreed[name], looks: looks, isHeldAway: isHeldAway) else {
+        plan.gone[name] = record.agreed[name]
+        continue
       }
-      next.accounts[account.id] = entry
+      plan.record.agreed[name] = agreed
+      let goal = ClaudeMCPMark.of(agreed)
+      let isHeld = isHeldAway || looks.contains { $0.settings != nil }
+      for look in looks {
+        let isNeeded = look.needs(goal)
+        plan.record.accounts[look.accountID]?.note(look, name: name, goal: goal, isNeeded: isNeeded)
+        guard isNeeded else { continue }
+        plan.work.append(
+          Work(accountID: look.accountID, name: name, isPutBack: !isHeld && look.isOwedToAMissingKey))
+      }
     }
-    return Plan(record: next, work: work)
+    plan.work.sort { first, second in
+      let order = accounts.map(\.id)
+      let places = (order.firstIndex(of: first.accountID) ?? 0, order.firstIndex(of: second.accountID) ?? 0)
+      return places.0 == places.1 ? first.name < second.name : places.0 < places.1
+    }
+    return plan
   }
 
-  /// What every account is to have: an edit, else nothing when a person removed it, else what was agreed before,
-  /// else what an account brings along. Of several, the first account's.
-  private static func agreed(on name: String, record: ClaudeMCPSyncRecord, looks: [Look]) -> JSONValue? {
+  /// An edit, else what was agreed before, else what an account brings along. Of several, the first account's.
+  private static func agreed(on name: String, before: JSONValue?, looks: [Look], isHeldAway: Bool) -> JSONValue? {
     if let edit = looks.first(where: \.isEdit) { return edit.settings }
-    if looks.contains(where: \.isRemoval) { return nil }
-    if let agreed = record.agreed[name] { return agreed }
-    let isRemovalUnfinished = looks.contains { $0.lastRead.map { $0 != ClaudeMCPMark.nothing } == true }
-    return isRemovalUnfinished ? nil : looks.lazy.compactMap(\.settings).first
+    let holders = looks.filter { $0.settings != nil }
+    guard !holders.isEmpty || isHeldAway || looks.contains(where: \.isOwed) else { return nil }
+    let mark = ClaudeMCPMark.of(before)
+    if let before, holders.isEmpty || holders.contains(where: { $0.refused != mark }) { return before }
+    return holders.first?.settings
   }
 
-  /// One server in one account, against what Kage last read there.
-  private struct Look {
+  /// One server in one account, against what Kage knows of it there.
+  fileprivate struct Look {
+    var accountID: ClaudeAccountID
     var settings: JSONValue?
-    /// Nil when Kage knows nothing about the account: it is new, or its folder was made anew.
+    var mark: String
+    var isKnown: Bool
     var lastRead: String?
-    var wasSynced = false
-    /// What Kage was writing there when it was stopped.
-    var writing: String?
+    var given: String?
+    var writing: Record.Writing?
+    var refused: String?
 
-    init(at name: String, in account: Account, _ record: ClaudeMCPSyncRecord) {
+    init(at name: String, in account: Account, _ record: Record) {
+      let known = record.accounts[account.id]
+      accountID = account.id
       settings = account.servers?[name]
-      guard account.servers != nil, let known = record.accounts[account.id] else { return }
-      lastRead = known.lastRead[name] ?? ClaudeMCPMark.nothing
-      wasSynced = known.synced.contains(name)
-      writing = known.writing[name]
+      mark = ClaudeMCPMark.of(settings)
+      isKnown = known != nil && account.servers != nil
+      lastRead = known?.lastRead[name]
+      given = known?.given[name]
+      writing = known?.writing[name]
+      refused = known?.refused[name]
     }
 
-    var isEdit: Bool {
-      guard let settings, let lastRead else { return false }
-      let mark = ClaudeMCPMark.of(settings)
-      return mark != lastRead && mark != writing
+    private var isOwn: Bool { writing.map { mark == $0.goal || mark == $0.saved } == true }
+    var isEdit: Bool { isKnown && settings != nil && mark != lastRead && !isOwn }
+    var isGone: Bool { isKnown && settings == nil && lastRead != nil && writing == nil }
+    var isOwedToAMissingKey: Bool {
+      !isKnown && settings == nil && writing == nil && lastRead != nil && lastRead != ClaudeMCPMark.nothing
     }
+    var isOwed: Bool { settings == nil && (writing != nil || isOwedToAMissingKey) }
 
-    var isRemoval: Bool {
-      settings == nil && wasSynced && writing == nil && lastRead != nil && lastRead != ClaudeMCPMark.nothing
+    func isRefused(_ goal: String) -> Bool { refused == goal && !isEdit }
+
+    func needs(_ goal: String) -> Bool {
+      if isGone { return false }
+      if writing != nil { return true }
+      let isAnswered = isKnown && settings != nil && mark == lastRead && given == goal
+      return mark != goal && !isAnswered && !isRefused(goal)
     }
   }
 
@@ -110,5 +132,20 @@ nonisolated enum ClaudeMCPServerSync {
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
     return String(bytes: try encoder.encode(value), encoding: .utf8) ?? "{}"
+  }
+}
+
+nonisolated extension ClaudeMCPSyncRecord.Account {
+  fileprivate mutating func note(_ look: ClaudeMCPServerSync.Look, name: String, goal: String, isNeeded: Bool) {
+    if look.settings != nil {
+      lastRead[name] = look.mark
+      if !isNeeded, !look.isRefused(goal) { given[name] = goal }
+    } else if look.isGone {
+      lastRead[name] = ClaudeMCPMark.nothing
+    }
+    if look.isRefused(goal) { refused[name] = goal }
+    guard isNeeded else { return }
+    writing[name] = .init(
+      goal: goal, saved: look.writing?.goal == goal ? look.writing?.saved : nil, before: look.writing?.before)
   }
 }

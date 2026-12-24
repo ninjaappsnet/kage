@@ -15,8 +15,8 @@ struct ClaudeMCPServerSyncTests {
   private let edited: JSONValue = ["type": "stdio", "command": "/usr/bin/false"]
 
   private func record(_ agreed: [String: JSONValue], _ accounts: [String]) -> ClaudeMCPSyncRecord {
-    let account = ClaudeMCPSyncRecord.Account(
-      lastRead: agreed.mapValues { ClaudeMCPMark.of($0) }, synced: Set(agreed.keys))
+    let marks = agreed.mapValues { ClaudeMCPMark.of($0) }
+    let account = ClaudeMCPSyncRecord.Account(lastRead: marks, given: marks)
     return ClaudeMCPSyncRecord(
       agreed: agreed, accounts: Dictionary(uniqueKeysWithValues: accounts.map { ($0, account) }))
   }
@@ -27,55 +27,56 @@ struct ClaudeMCPServerSyncTests {
     ClaudeMCPServerSync.plan(record: record, accounts: accounts.map { .init(id: $0.0, servers: $0.1) })
   }
 
-  @Test func aNewAccountRemovesNothing() {
+  @Test func aNewAccountGetsTheServersAndTakesNothing() {
     let plan = plan(record(["x": server], ["main"]), [("main", ["x": server]), ("new", nil)])
     #expect(plan.record.agreed == ["x": server])
-    #expect(plan.work == [.init(accountID: "new", name: "x", before: nil, after: server)])
+    #expect(plan.work == [.init(accountID: "new", name: "x")])
   }
 
   @Test func aNewAccountGivesItsOwnServers() {
     let plan = plan(record(["x": server], ["main"]), [("main", ["x": server]), ("new", ["y": edited])])
     #expect(plan.record.agreed == ["x": server, "y": edited])
+    #expect(plan.work == [.init(accountID: "main", name: "y"), .init(accountID: "new", name: "x")])
   }
 
   @Test func theAgreedSettingsWinOverThoseOfANewAccount() {
     let plan = plan(record(["x": server], ["main"]), [("main", ["x": server]), ("new", ["x": edited])])
     #expect(plan.record.agreed == ["x": server])
-    #expect(plan.work == [.init(accountID: "new", name: "x", before: edited, after: server)])
+    #expect(plan.work == [.init(accountID: "new", name: "x")])
   }
 
   @Test func additionInAnyAccountPropagates() {
     let plan = plan(record([:], ["main", "work"]), [("main", [:]), ("work", ["new": server])])
     #expect(plan.record.agreed == ["new": server])
-    #expect(plan.work == [.init(accountID: "main", name: "new", before: nil, after: server)])
+    #expect(plan.work == [.init(accountID: "main", name: "new")])
   }
 
-  @Test func removalInAnyAccountPropagates() {
+  @Test func aServerGoneInOneAccountIsWrittenDownAndNothingFollows() {
     let plan = plan(record(["gone": server], ["main", "work"]), [("main", ["gone": server]), ("work", [:])])
+    #expect(plan.record.agreed == ["gone": server])
+    #expect(plan.record.accounts["work"]?.lastRead == ["gone": ClaudeMCPMark.nothing])
+    #expect(plan.work.isEmpty)
+    #expect(plan.gone.isEmpty)
+  }
+
+  @Test func aServerGoneInEveryAccountIsHandedOutWithItsLastSettings() {
+    let plan = plan(record(["gone": server], ["main", "work"]), [("main", [:]), ("work", [:])])
+    #expect(plan.gone == ["gone": server])
     #expect(plan.record.agreed.isEmpty)
-    #expect(plan.work == [.init(accountID: "main", name: "gone", before: server, after: nil)])
+    #expect(plan.work.isEmpty)
   }
 
   @Test func editInSecondaryAccountPropagatesWhenMainIsUnchanged() {
     let plan = plan(record(["srv": server], ["main", "work"]), [("main", ["srv": server]), ("work", ["srv": edited])])
     #expect(plan.record.agreed == ["srv": edited])
-    #expect(plan.work == [.init(accountID: "main", name: "srv", before: server, after: edited)])
+    #expect(plan.work == [.init(accountID: "main", name: "srv")])
   }
 
   @Test func concurrentEditsResolveToMain() {
     let third: JSONValue = ["type": "http", "url": "https://example.invalid"]
     let plan = plan(record(["srv": server], ["main", "work"]), [("main", ["srv": third]), ("work", ["srv": edited])])
     #expect(plan.record.agreed == ["srv": third])
-    #expect(plan.work == [.init(accountID: "work", name: "srv", before: edited, after: third)])
-  }
-
-  @Test(arguments: [("main", "work"), ("work", "main")])
-  func anEditWinsOverARemoval(_ editing: String, _ removing: String) {
-    let plan = plan(
-      record(["srv": server], ["main", "work"]),
-      ["main", "work"].map { ($0, $0 == editing ? ["srv": edited] : [:]) })
-    #expect(plan.record.agreed == ["srv": edited])
-    #expect(plan.work == [.init(accountID: removing, name: "srv", before: nil, after: edited)])
+    #expect(plan.work == [.init(accountID: "work", name: "srv")])
   }
 
   @Test func whatClaudeCodeAddsWhenItSavesIsNoEdit() {
@@ -86,8 +87,10 @@ struct ClaudeMCPServerSyncTests {
   }
 
   @Test func agreementIsANoOp() {
-    let plan = plan(record(["srv": server], ["main", "work"]), [("main", ["srv": server]), ("work", ["srv": server])])
+    let known = record(["srv": server], ["main", "work"])
+    let plan = plan(known, [("main", ["srv": server]), ("work", ["srv": server])])
     #expect(plan.work.isEmpty)
+    #expect(plan.record == known)
   }
 
   @Test func readsUserServersAndToleratesAMissingFile() throws {
@@ -468,16 +471,16 @@ struct ClaudeAccountsFeatureTests {
     #expect(!store.state.file.loggedInAccountIDs.contains("work"))
   }
 
-  @Test(.dependencies) func mcpSyncCopiesServersAndStoresTheSetForAnOlderKage() async {
+  @Test(.dependencies) func mcpSyncCopiesServersAndLeavesNoSetForAnOlderKage() async {
     let server: JSONValue = ["type": "http", "url": "https://e.invalid"]
     let disk = LockIsolated<[String: [String: JSONValue]]>(["main": ["srv": server]])
     let store = mcpStore(disk)
     await store.send(.syncMCPServersButtonTapped)
     await store.receive(\.mcpSyncCompleted)
     #expect(disk.value == ["main": ["srv": server], "work": ["srv": server]])
-    #expect(store.state.file.mcpServersBaseline == ["srv": server])
+    #expect(store.state.file.mcpServersBaseline == nil)
     #expect(store.state.mcpSync == .synced(Date(timeIntervalSince1970: 1_000_000)))
-    #expect(store.state.mcpRemoved == nil)
+    #expect(store.state.mcpReport.lines.isEmpty)
   }
 
   @Test(.dependencies) func mcpReadFailureWritesNothing() async {
@@ -516,7 +519,7 @@ struct ClaudeAccountsFeatureTests {
     #expect(store.state.mcpSync != .syncing)
   }
 
-  @Test(.dependencies) func aSyncThatTakesAServerOutSaysSo() async {
+  @Test(.dependencies) func aServerGoneInOneAccountStaysInTheOthersAndSettingsSaysSo() async {
     let server: JSONValue = ["type": "http", "url": "https://e.invalid"]
     let disk = LockIsolated<[String: [String: JSONValue]]>(["main": ["srv": server]])
     let store = mcpStore(disk)
@@ -525,8 +528,8 @@ struct ClaudeAccountsFeatureTests {
     disk.setValue(["main": [:], "work": ["srv": server]])
     await store.send(.syncMCPServersButtonTapped)
     await store.receive(\.mcpSyncCompleted)
-    #expect(disk.value == ["main": [:], "work": [:]])
-    #expect(store.state.mcpRemoved?.removed == ["srv": 1])
+    #expect(disk.value == ["main": [:], "work": ["srv": server]])
+    #expect(store.state.mcpReport.lines.first?.hasPrefix("srv is missing in Main and stays in the other") == true)
   }
 
   private func mcpStore(
@@ -541,6 +544,7 @@ struct ClaudeAccountsFeatureTests {
       $0[ClaudeAccountsClient.self].readMCPServers = read ?? { account in disk.value[account.id] }
       $0[ClaudeAccountsClient.self].addMCPServer = { account, name, settings in
         disk.withValue { $0[account.id, default: [:]][name] = settings }
+        return true
       }
       $0[ClaudeAccountsClient.self].removeMCPServer = { account, name in
         disk.withValue { $0[account.id]?[name] = nil }
