@@ -16,6 +16,19 @@ nonisolated struct ClaudeMCPSyncRecord: Codable, Equatable, Sendable {
     var writing: [String: Writing] = [:]
     /// The mark of the agreed settings this account can't be given.
     var refused: [String: String] = [:]
+
+    /// Kage saw it only when it looked again during a write, or missed it then. The next read decides: there, it is
+    /// an edit; missing, it is owed.
+    func isUndecided(_ name: String) -> Bool {
+      guard let mark = lastRead[name], mark != ClaudeMCPMark.nothing else { return false }
+      return given[name] == nil && writing[name] == nil && refused[name] == nil
+    }
+
+    /// A write under way there, or settings refused there, decide by themselves.
+    mutating func leaveToTheNextRead(_ name: String, _ mark: String) {
+      given[name] = nil
+      lastRead[name] = writing[name] == nil && refused[name] == nil ? mark : nil
+    }
   }
 
   struct Writing: Codable, Equatable, Sendable {

@@ -43,7 +43,11 @@ nonisolated enum ClaudeMCPServerSync {
     for name in names.sorted() {
       let looks = accounts.map { Look(at: name, in: $0, record) }
       let isHeldAway = away.values.contains { $0.lastRead[name].map { $0 != ClaudeMCPMark.nothing } == true }
-      guard let agreed = agreed(on: name, before: record.agreed[name], looks: looks, isHeldAway: isHeldAway) else {
+      let isOwedAway = away.values.contains { $0.writing[name] != nil }
+      guard
+        let agreed = agreed(
+          on: name, before: record.agreed[name], looks: looks, isKeptAway: isHeldAway || isOwedAway)
+      else {
         plan.gone[name] = record.agreed[name]
         continue
       }
@@ -67,10 +71,10 @@ nonisolated enum ClaudeMCPServerSync {
   }
 
   /// An edit, else what was agreed before, else what an account brings along. Of several, the first account's.
-  private static func agreed(on name: String, before: JSONValue?, looks: [Look], isHeldAway: Bool) -> JSONValue? {
+  private static func agreed(on name: String, before: JSONValue?, looks: [Look], isKeptAway: Bool) -> JSONValue? {
     if let edit = looks.first(where: \.isEdit) { return edit.settings }
     let holders = looks.filter { $0.settings != nil }
-    guard !holders.isEmpty || isHeldAway || looks.contains(where: \.isOwed) else { return nil }
+    guard !holders.isEmpty || isKeptAway || looks.contains(where: \.isOwed) else { return nil }
     let mark = ClaudeMCPMark.of(before)
     if let before, holders.isEmpty || holders.contains(where: { $0.refused != mark }) { return before }
     return holders.first?.settings
@@ -88,6 +92,8 @@ nonisolated enum ClaudeMCPServerSync {
     var refused: String?
     /// Kage was stopped in an add in this account, before it saw what stands there after it.
     var isAfterAnUnseenAdd: Bool
+    /// Seen, or missed, only at a look during the sync before.
+    var isUndecided: Bool
 
     init(at name: String, in account: Account, _ record: Record) {
       let known = record.accounts[account.id]
@@ -100,6 +106,7 @@ nonisolated enum ClaudeMCPServerSync {
       writing = known?.writing[name]
       refused = known?.refused[name]
       isAfterAnUnseenAdd = known?.writing.values.contains(where: \.addBegan) == true
+      isUndecided = known?.isUndecided(name) == true
     }
 
     private var isOwn: Bool {
@@ -107,10 +114,10 @@ nonisolated enum ClaudeMCPServerSync {
       return mark == writing.goal || mark == writing.saved
         || (writing.addBegan && mark == writing.savedBefore)
     }
-    var isEdit: Bool { isKnown && settings != nil && mark != lastRead && !isOwn }
+    var isEdit: Bool { isKnown && settings != nil && (isUndecided || mark != lastRead) && !isOwn }
     var isGone: Bool { isKnown && settings == nil && lastRead != nil && writing == nil && !wentWithTheKey }
     var wentWithTheKey: Bool {
-      (!isKnown || isAfterAnUnseenAdd) && settings == nil && writing == nil
+      (!isKnown || isAfterAnUnseenAdd || isUndecided) && settings == nil && writing == nil
         && lastRead != nil && lastRead != ClaudeMCPMark.nothing
     }
     var isOwed: Bool { settings == nil && (writing != nil || wentWithTheKey) }

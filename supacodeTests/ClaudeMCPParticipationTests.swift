@@ -116,7 +116,7 @@ nonisolated struct ClaudeMCPParticipationTests {
       try await bench.sync(accounts)
       #expect(bench.commands == ["add z to work", "add z to new"], "put back after step \(step)")
       #expect(bench.servers(work)["x"] == back)
-      if step == start.beforeTheLook { #expect(bench.record?.accounts["work"]?.lastRead["x"] == nil) }
+      if step == start.beforeTheLook { #expect(bench.record?.accounts["work"]?.isUndecided("x") == true) }
       bench.forgetCommands()
       try await bench.sync(accounts)
       let replacements = ["remove x from main", "add x to main", "remove x from new", "add x to new"]

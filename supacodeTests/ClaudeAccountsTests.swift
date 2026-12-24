@@ -608,6 +608,27 @@ struct ClaudeAccountsFeatureTests {
     #expect(loggedOut.value == ["work"])
   }
 
+  @Test(.dependencies) func aLaunchDeletesTheTrialAStopLeftBeforeItSyncs() async {
+    let steps = LockIsolated<[String]>([])
+    let store = TestStore(initialState: state()) {
+      ClaudeAccountsFeature()
+    } withDependencies: {
+      $0.date = .constant(Date(timeIntervalSince1970: 1_000_000))
+      $0.continuousClock = TestClock()
+      $0[ClaudeAccountsClient.self].removeLeftoverTrials = { steps.withValue { $0.append("trials deleted") } }
+      $0[ClaudeAccountsClient.self].readMCPServers = { _ in
+        steps.withValue { $0.append("read") }
+        return [:]
+      }
+    }
+    store.exhaustivity = .off(showSkippedAssertions: false)
+    await store.send(.task)
+    await store.receive(\.syncMCPServersButtonTapped)
+    await store.skipReceivedActions()
+    #expect(steps.value.first == "trials deleted")
+    await store.skipInFlightEffects()
+  }
+
   @Test(.dependencies) func periodicTickRefreshesStatusesAndSyncs() async {
     let clock = TestClock()
     let checks = LockIsolated(0)

@@ -132,8 +132,7 @@ nonisolated private struct Writer {
         return .done
       }
       guard mark == ClaudeMCPMark.of(observed) else {
-        entry.writing[name] = nil
-        try places.saveRecord(record)
+        try leaveToTheNextRead(mark)
         return .done
       }
       try keep(current)
@@ -164,10 +163,13 @@ nonisolated private struct Writer {
 
   /// Reads the account again. What was there at the sync's first look and is missing now went in these seconds:
   /// not taken for gone, the next sync adds it again. What was gone and is there again counts as gone no longer.
+  /// What is found is written down, because the account's file may be gone at the next read.
   private mutating func look() async throws -> JSONValue? {
     let servers = try await places.read(account)
     for (other, mark) in entry.lastRead where other != name {
-      if (servers?[other] == nil) != (mark == ClaudeMCPMark.nothing) { entry.lastRead[other] = nil }
+      let now = servers?[other]
+      guard (now == nil) != (mark == ClaudeMCPMark.nothing) else { continue }
+      entry.leaveToTheNextRead(other, now == nil ? mark : ClaudeMCPMark.of(now))
     }
     return servers?[name]
   }
@@ -182,10 +184,16 @@ nonisolated private struct Writer {
     try places.saveRecord(record)
   }
 
-  private mutating func settle(_ mark: String?, _ goal: String?) throws {
+  private mutating func leaveToTheNextRead(_ mark: String) throws {
+    entry.writing[name] = nil
+    entry.leaveToTheNextRead(name, mark)
+    try places.saveRecord(record)
+  }
+
+  private mutating func settle(_ mark: String, _ goal: String?) throws {
     entry.writing[name] = nil
     entry.lastRead[name] = mark
-    entry.given[name] = mark == nil ? nil : goal
+    entry.given[name] = goal
     try places.saveRecord(record)
   }
 
@@ -197,7 +205,8 @@ nonisolated private struct Writer {
       record.putBack.append(.init(name: name, accountID: account.id, date: now))
     }
     let mark = ClaudeMCPMark.of(current)
-    try settle(mark == entry.writing[name]?.saved || mark == goal ? mark : nil, goal)
+    guard isWritten(current, goal) else { return try leaveToTheNextRead(mark) }
+    try settle(mark, goal)
   }
 
   /// A trial refused the new settings, or the ones they would replace: nothing is replaced. A server a stopped

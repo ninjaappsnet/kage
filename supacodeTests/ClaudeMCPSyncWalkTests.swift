@@ -172,6 +172,9 @@ nonisolated struct ClaudeMCPWalk {
     do { try await bench.sync(world.accounts) } catch is ClaudeMCPBench.Stopped {}
     world.disk = bench.disk
     syncs += 1
+    if !bench.undecided.isEmpty {
+      report("left to the next read though no look found a change", order + ["stopped after \(stopAfter ?? 0)"])
+    }
     for place in world.places where before.has(place) && !world.has(place) {
       let writing = bench.record?.accounts[place.id]?.writing[place.name]
       let settings = before.disk.servers[place.id]?[place.name]
