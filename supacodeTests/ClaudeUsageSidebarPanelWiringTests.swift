@@ -25,11 +25,28 @@ extension ClaudeUsageLoggedOutWordsTests {
     )
   }
 
-  private func drawn(_ view: some View) throws -> NSBitmapImageRep {
-    let host = NSHostingView(
-      rootView: view.frame(width: Self.narrowestSidebar).fixedSize(horizontal: false, vertical: true))
+  private func freeRoomAfterTheLastLine(_ accounts: [ClaudeUsageAccountLine], width: CGFloat) throws -> CGFloat {
+    let footer = ClaudeUsageSidebarFooter(accounts: accounts, toggleDetail: {}, hide: {})
+    let bitmap = try drawn(footer, width: width)
+    let scale = CGFloat(bitmap.pixelsWide) / width
+    let lastLine = Int((8 + 14) * scale)
+    let rows = (bitmap.pixelsHigh - lastLine)..<(bitmap.pixelsHigh - Int(8 * scale))
+    var rightmost = 0
+    for row in rows {
+      let background = try #require(bitmap.colorAt(x: bitmap.pixelsWide - 1, y: row))
+      for column in stride(from: bitmap.pixelsWide - 1, to: rightmost, by: -1)
+      where bitmap.colorAt(x: column, y: row) != background {
+        rightmost = column
+        break
+      }
+    }
+    return width - Self.footerPadding - CGFloat(rightmost) / scale
+  }
+
+  private func drawn(_ view: some View, width: CGFloat) throws -> NSBitmapImageRep {
+    let host = NSHostingView(rootView: view.frame(width: width).fixedSize(horizontal: false, vertical: true))
     let window = NSWindow(
-      contentRect: NSRect(x: -20_000, y: -20_000, width: Self.narrowestSidebar, height: 400),
+      contentRect: NSRect(x: -20_000, y: -20_000, width: width, height: 400),
       styleMask: [.borderless], backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
     window.appearance = NSAppearance(named: .aqua)
@@ -80,20 +97,18 @@ extension ClaudeUsageLoggedOutWordsTests {
       line("long", "Research and Development Team", .loaded(ClaudeAuthStatus(loggedIn: false))),
     ]
 
-    let bitmap = try drawn(ClaudeUsageSidebarFooter(accounts: accounts, toggleDetail: {}, hide: {}))
+    #expect(try freeRoomAfterTheLastLine(accounts, width: Self.narrowestSidebar) <= 10)
+  }
 
-    let scale = CGFloat(bitmap.pixelsWide) / Self.narrowestSidebar
-    let lastLine = Int((8 + 14) * scale)
-    let rows = (bitmap.pixelsHigh - lastLine)..<(bitmap.pixelsHigh - Int(8 * scale))
-    var rightmost = 0
-    for row in rows {
-      let background = try #require(bitmap.colorAt(x: bitmap.pixelsWide - 1, y: row))
-      for column in stride(from: bitmap.pixelsWide - 1, to: rightmost, by: -1)
-      where bitmap.colorAt(x: column, y: row) != background {
-        rightmost = column
-        break
-      }
-    }
-    #expect(CGFloat(rightmost) / scale >= Self.narrowestSidebar - Self.footerPadding - 10)
+  @Test(arguments: [CGFloat(220), 300])
+  func thePercentageStandsAtTheTrailingEdgeAtEveryWidth(width: CGFloat) throws {
+    let loggedIn = ClaudeAccountsFeature.StatusEntry.loaded(ClaudeAuthStatus(loggedIn: true))
+    let accounts = [
+      line(ClaudeAccount.mainID, "Main", loggedIn, used: 42),
+      line("edrin", "edrin", loggedIn, used: 7),
+      line("work", "Work", loggedIn, used: 93),
+    ]
+
+    #expect(try freeRoomAfterTheLastLine(accounts, width: width) <= 4)
   }
 }

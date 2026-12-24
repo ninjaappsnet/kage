@@ -363,7 +363,7 @@ private struct ClaudeUsageLinesLayout: Layout {
 
   private static let columnSpacing: CGFloat = 8
   private static let rowSpacing: CGFloat = 4
-  private static let barWidths: ClosedRange<CGFloat> = 40...78
+  private static let smallestBar: CGFloat = 40
   private static let smallestNameShare: CGFloat = 0.3
 
   private struct Widths {
@@ -391,11 +391,11 @@ private struct ClaudeUsageLinesLayout: Layout {
     let percent = rows.compactMap { idealWidth(.percent, in: $0) }.max() ?? 0
     let rooms = rows.map { row in
       idealWidth(.status, in: row).map { width - spacing - $0 }
-        ?? width - Self.barWidths.lowerBound - 2 * spacing - percent
+        ?? width - Self.smallestBar - 2 * spacing - percent
     }
     let room = max(rooms.min() ?? width, width * Self.smallestNameShare)
     let name = min(rows.compactMap { idealWidth(.name, in: $0) }.max() ?? 0, room)
-    let bar = min(max(width - name - 2 * spacing - percent, Self.barWidths.lowerBound), Self.barWidths.upperBound)
+    let bar = max(width - name - 2 * spacing - percent, Self.smallestBar)
     return Widths(name: name, bar: bar, percent: percent)
   }
 
@@ -429,8 +429,10 @@ private struct ClaudeUsageLinesLayout: Layout {
     if let width = proposal.width, width.isFinite {
       return CGSize(width: width, height: height)
     }
-    let widths = widths(of: rows, in: .greatestFiniteMagnitude)
-    let width = widths.name + widths.bar + widths.percent + 2 * Self.columnSpacing
+    let ideal = [Column.name, .percent].map { column in
+      rows.compactMap { idealWidth(column, in: $0) }.max() ?? 0
+    }
+    let width = ideal.reduce(0, +) + Self.smallestBar + 2 * Self.columnSpacing
     return CGSize(width: width, height: height)
   }
 
