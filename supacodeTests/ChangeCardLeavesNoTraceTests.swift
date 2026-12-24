@@ -74,13 +74,9 @@ struct ChangeCardLeavesNoTraceTests {
     let written = try await StandardOutput.written {
       let (hook, request) = try await Self.ask(try secret.message(in: sample), on: host, requests)
       defer { hook.stop() }
-      let kageWasTooSlow: Int32 = 69
-      let command = "kage1 requests \(DeviceGateHost.session) commands changes"
-      var list = try host.openGate(command, as: device, .view)
+      let (list, before) = try await Traces.openList(
+        "kage1 requests \(DeviceGateHost.session) commands changes", on: host, as: device, until: secret.new)
       defer { list.stop() }
-      while await !list.waits(for: secret.new), await list.exitStatus() == kageWasTooSlow {
-        list = try host.openGate(command, as: device, .view)
-      }
       #expect(secret.all.dropLast().allSatisfy(list.holds))
       if end == .changed, let path = request.change?.place { try Data("else".utf8).write(to: URL(filePath: path)) }
       let decision = end == .refused ? ClaudeDecision.deny(words: secret.words) : .allow
@@ -97,7 +93,7 @@ struct ChangeCardLeavesNoTraceTests {
       #expect(await hook.exitStatus() == 0)
       try list.closeInput()
       _ = await list.exit()
-      errors = [answering.errorText, list.errorText, hook.errorText]
+      errors = before + [answering.errorText, list.errorText, hook.errorText]
     }
     try await Self.expectNoTrace(of: secret, host, written: written, errors: errors, since: start)
     #expect(try host.logEntries().contains { $0.action == "answer" })
@@ -156,18 +152,15 @@ struct ChangeCardLeavesNoTraceTests {
         errors.append(hook.errorText)
         try #require(await TestKageSocket.hasHeardAll(at: socket))
       } while !host.queries.value.contains { $0["resource"] == "claude-change-too-long" }
-      let kageWasTooSlow: Int32 = 69
-      let command = "kage1 requests \(DeviceGateHost.session) commands changes reasons"
-      var list = try host.openGate(command, as: device, .view)
+      let (list, before) = try await Traces.openList(
+        "kage1 requests \(DeviceGateHost.session) commands changes reasons", on: host, as: device,
+        until: "changeTooLong")
       defer { list.stop() }
-      while await !list.waits(for: "changeTooLong"), await list.exitStatus() == kageWasTooSlow {
-        list = try host.openGate(command, as: device, .view)
-      }
       #expect(list.holds("changeTooLong"), "\(String(bytes: list.bytes, encoding: .utf8) ?? "")")
       #expect(secret.all.allSatisfy { !list.holds($0) }, "the device was told more than the word")
       try list.closeInput()
       _ = await list.exit()
-      errors.append(list.errorText)
+      errors += before + [list.errorText]
     }
     try await Self.expectNoTrace(of: secret, host, written: written, errors: errors, since: start)
   }

@@ -79,12 +79,8 @@ struct PlanLeavesNoTraceTests {
     let written = try await StandardOutput.written {
       let (hook, request) = try await Self.ask(try secret.message(), on: host, requests)
       defer { hook.stop() }
-      let kageWasTooSlow: Int32 = 69
-      var list = try host.openGate(Self.asksForPlans, as: device, .view)
+      let (list, before) = try await Traces.openList(Self.asksForPlans, on: host, as: device, until: secret.plan)
       defer { list.stop() }
-      while await !list.waits(for: secret.plan), await list.exitStatus() == kageWasTooSlow {
-        list = try host.openGate(Self.asksForPlans, as: device, .view)
-      }
       #expect(list.holds(secret.plan))
       #expect(!list.holds(secret.place), "the device was told the file's place")
       let words = end == .sent ? secret.words : secret.words + String(repeating: "x", count: 4_000)
@@ -103,7 +99,7 @@ struct PlanLeavesNoTraceTests {
       #expect(await hook.exitStatus() == 0)
       try list.closeInput()
       _ = await list.exit()
-      errors = [answering.errorText, list.errorText, hook.errorText]
+      errors = before + [answering.errorText, list.errorText, hook.errorText]
     }
     try await Self.expectNoTrace(of: secret, host, written: written, errors: errors, since: start)
     #expect(try host.logEntries().contains { $0.action == "answer" })
@@ -152,17 +148,13 @@ struct PlanLeavesNoTraceTests {
         try #require(await TestKageSocket.hasHeardAll(at: socket))
       } while !host.queries.value.contains { $0["resource"] == "claude-change-too-long" }
       #expect(host.queries.value.allSatisfy { query in secret.all.allSatisfy { !query.values.joined().contains($0) } })
-      let kageWasTooSlow: Int32 = 69
-      var list = try host.openGate(Self.asksForPlans, as: device, .view)
+      let (list, before) = try await Traces.openList(Self.asksForPlans, on: host, as: device, until: "planTooLong")
       defer { list.stop() }
-      while await !list.waits(for: "planTooLong"), await list.exitStatus() == kageWasTooSlow {
-        list = try host.openGate(Self.asksForPlans, as: device, .view)
-      }
       #expect(list.holds("planTooLong"), "\(String(bytes: list.bytes, encoding: .utf8) ?? "")")
       #expect(secret.all.allSatisfy { !list.holds($0) }, "the device was told more than the word")
       try list.closeInput()
       _ = await list.exit()
-      errors.append(list.errorText)
+      errors += before + [list.errorText]
     }
     try await Self.expectNoTrace(of: secret, host, written: written, errors: errors, since: start)
   }
