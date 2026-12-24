@@ -219,6 +219,7 @@ struct LaidOutAccountRow {
     var words: String { value ?? label ?? "" }
   }
 
+  private static let accessibilityClient = NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface")
   private static let formMargin: CGFloat = 20
   private static let rowPadding: CGFloat = 10
 
@@ -264,6 +265,9 @@ struct LaidOutAccountRow {
 
     field = try #require(Self.field(in: host))
     try #require(field.stringValue == sample.account.name)
+    let clientBefore = NSApp.accessibilityAttributeValue(Self.accessibilityClient)
+    NSApp.accessibilitySetValue(true, forAttribute: Self.accessibilityClient)
+    defer { NSApp.accessibilitySetValue(clientBefore ?? false, forAttribute: Self.accessibilityClient) }
     let section = try #require(Self.section(in: host))
     let box = Self.part(section, in: host).frame
     content = CGRect(
