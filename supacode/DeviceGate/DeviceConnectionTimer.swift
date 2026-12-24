@@ -2,7 +2,9 @@ import Darwin
 import Foundation
 
 /// The keepalive timer macOS keeps for the TCP connection a gate runs on. It changes whenever a packet arrives from the
-/// other side, a bare acknowledgement too, and not when this Mac sends (measured on macOS 27.3, documented nowhere).
+/// other side, a bare acknowledgement too. Once this Mac has sent something to a device that is gone, it also changes
+/// about every two seconds with nothing arriving, which can only delay a gate's end. Measured on macOS 27.3, documented
+/// nowhere.
 nonisolated struct DeviceConnectionTimer {
   nonisolated struct Socket: Equatable {
     /// Which socket of the kernel this is. Several descriptors of a process can be one socket.
