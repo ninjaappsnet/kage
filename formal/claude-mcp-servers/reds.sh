@@ -21,7 +21,13 @@ owedForgotten	obs[p] = 0 /\ (p \in writing \/	obs[p] = 0 /\ (FALSE \/	OnlyReplac
 goneIgnored	~(Design = "own" /\ Gone(p) /\ goal # 0)	TRUE	GoneStaysGone
 goneNotWrittenDown	IF Gone(p) THEN 0 ELSE U	U	AllHaveThem
 keyNotLookedAt	IsKnown(a) == a \in known /\ seenKey[a]	IsKnown(a) == a \in known	FoldersAreFilled
-ownCopyIsAnEdit	IsOwn(p) == p \in writing /\ obs[p] = Saved(agreed[p[1]])	IsOwn(p) == FALSE	NoOwnCopy
+ownCopyIsAnEdit	IsOwn(p) == p \in writing /\ (obs[p] = Saved(agreed[p[1]]) \/	IsOwn(p) == p \in writing /\ (FALSE \/	NoOwnCopy
+putBackIsAnEdit	(p \in adding /\ before[p] # 0 /\ obs[p] = Saved(before[p]))	FALSE	AnEditIsKept
+ownAddForgotten	/\ p \notin writing /\ ~Unsure(p)	/\ p \notin writing	NextSyncFills
+ownAddForgotten	/\ p \notin writing /\ ~Unsure(p)	/\ p \notin writing	FoldersAreFilled
+ownRecordIgnored	IF Of(s, Holds) \cup Of(s, Owed) # {} THEN Kept(s)	IF Of(s, Holds) # {} THEN Kept(s)	NextSyncFills
+lateRemoveForgotten	\/ Design = "own" /\ p \in writing /\ goal # 0	\/ FALSE	LateRemoveIsMended
+onePass	refused'"'"' = [refused EXCEPT ![cur] = Target] /\ again'"'"' = TRUE	refused'"'"' = [refused EXCEPT ![cur] = Target] /\ again'"'"' = FALSE	NextSyncFills
 givenNotWrittenDown	obs[p] = lastRead[p] /\ given[p] = goal	obs[p] = goal /\ given[p] = goal	ThenQuiet
 missingTakenForGone	SeenNow == [p \in Pairs |-> IF Missing(p) THEN U ELSE lastRead[p]]	SeenNow == lastRead	NextSyncFills
 missingTakenForGone	SeenNow == [p \in Pairs |-> IF Missing(p) THEN U ELSE lastRead[p]]	SeenNow == lastRead	FoldersAreFilled

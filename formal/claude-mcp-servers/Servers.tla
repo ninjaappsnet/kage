@@ -23,6 +23,7 @@ VARIABLES
   agreed, lastRead, given, writing, known,    \* Kage's own file
   before,                                     \* there too: the settings a replacement under way took out
   refused,                                    \* there too: the settings this account can't be given
+  adding,                                     \* there too: an add began, and Kage hasn't seen yet what stands there after it
   bad,                                        \* settings the trial refuses, whichever account they are for
   pc, acc, obs, seenKey, todo, cur, read,     \* the sync that runs
   again,                                      \* a trial refused something: the sync passes over the accounts once more
@@ -39,7 +40,7 @@ VARIABLES
   taken, wish, fresh, touched, clean, calm, wrong
 
 world == <<disk, keyed, listed, added>>
-record == <<agreed, lastRead, given, writing, known, before, refused>>
+record == <<agreed, lastRead, given, writing, known, before, refused, adding>>
 sync == <<pc, acc, obs, seenKey, todo, cur, read>>
 lates == <<missed, lateGone, stray>>
 ghosts == <<taken, wish, fresh, touched, clean, calm>>
@@ -64,7 +65,7 @@ Init ==
   /\ due = {} /\ sure = {} /\ passes = 0
   /\ seenFresh = {} /\ bad \in {{}, {2}} /\ refused = Every(0)
   /\ taken = {} /\ wish = {} /\ fresh = {} /\ touched = {} /\ clean = FALSE /\ calm = 0 /\ wrong = {}
-  /\ writing = {} /\ before = Every(0)
+  /\ writing = {} /\ adding = {} /\ before = Every(0)
   /\ \/ (* everything synced: main wrote x, a has Claude Code's copy *)
         /\ disk = [p \in Pairs |-> IF p = <<"x", "main">> THEN 1 ELSE IF p = <<"x", "a">> THEN 3 ELSE 0]
         /\ keyed = [a \in Accounts |-> a # Later]
@@ -96,16 +97,17 @@ SetServer(p, v) ==
   /\ fresh' = fresh \cup {p} /\ wish' = wish \ {p} /\ taken' = taken \ {p}
   /\ UNCHANGED <<listed, added, touched>>
 
+OfFolder(a) == {p \in Pairs : At(p) = a}
+AddBegan(a) == adding \cap OfFolder(a) # {}
+
 (* The wish that it stays gone counts when Kage had seen the server there and isn't writing. *)
 RemoveServer(p) ==
   /\ Event /\ At(p) \in listed /\ disk[p] # 0
   /\ disk' = [disk EXCEPT ![p] = 0]
-  /\ wish' = IF pc = "idle" /\ p \notin writing /\ At(p) \in known /\ lastRead[p] \in 1..4 /\ late = NoLate
+  /\ wish' = IF pc = "idle" /\ p \notin writing /\ ~AddBegan(At(p)) /\ At(p) \in known /\ lastRead[p] \in 1..4 /\ late = NoLate
              THEN wish \cup {p} ELSE wish
   /\ Forget({p}) /\ fresh' = fresh \ {p} /\ touched' = touched \cup {p}
   /\ UNCHANGED <<keyed, listed, added, taken>>
-
-OfFolder(a) == {p \in Pairs : At(p) = a}
 
 FolderAnew(a) ==
   /\ Event /\ a \in listed /\ keyed[a]
@@ -150,10 +152,12 @@ Read ==
   /\ UNCHANGED <<lates, disk, keyed, record, pc, acc, todo, cur, late, ghosts, wrong>>
 
 IsKnown(a) == a \in known /\ seenKey[a]
-IsOwn(p) == p \in writing /\ obs[p] = Saved(agreed[p[1]])
+IsOwn(p) == p \in writing /\ (obs[p] = Saved(agreed[p[1]]) \/ (p \in adding /\ before[p] # 0 /\ obs[p] = Saved(before[p])))
 Edited(p) == IsKnown(At(p)) /\ obs[p] # 0 /\ obs[p] # lastRead[p] /\ ~IsOwn(p)
-Gone(p) == IsKnown(At(p)) /\ obs[p] = 0 /\ lastRead[p] # U /\ p \notin writing
-Owed(p) == obs[p] = 0 /\ (p \in writing \/ (At(p) \in known /\ ~seenKey[At(p)] /\ lastRead[p] \in 1..4))
+(* Kage was stopped in an add there: its own add may have brought the key back in a folder made anew. *)
+Unsure(p) == AddBegan(At(p)) /\ lastRead[p] \in 1..4
+Gone(p) == IsKnown(At(p)) /\ obs[p] = 0 /\ lastRead[p] # U /\ p \notin writing /\ ~Unsure(p)
+Owed(p) == obs[p] = 0 /\ (p \in writing \/ Unsure(p) \/ (At(p) \in known /\ ~seenKey[At(p)] /\ lastRead[p] \in 1..4))
 
 Of(s, Is(_)) == {a \in acc : Is(<<s, a>>)}
 Holds(p) == obs[p] # 0
@@ -193,8 +197,8 @@ Plan ==
      IN
      /\ todo' = need
      /\ agreed' = goal
-     /\ IF Design = "today" THEN UNCHANGED <<lastRead, given, writing, known, before, refused>>
-        ELSE /\ known' = acc /\ writing' = need
+     /\ IF Design = "today" THEN UNCHANGED <<lastRead, given, writing, known, before, refused, adding>>
+        ELSE /\ known' = acc /\ writing' = need /\ adding' = {}
              /\ lastRead' = [p \in Pairs |->
                   IF ~isUp(p) THEN U ELSE IF obs[p] # 0 THEN obs[p] ELSE IF Gone(p) THEN 0 ELSE U]
              /\ given' = [p \in Pairs |-> IF isUp(p) /\ obs[p] # 0 /\ p \notin need THEN goal[p[1]] ELSE 0]
@@ -240,20 +244,22 @@ PutBack ==
 Settle(v) ==
   IF Design = "today" THEN UNCHANGED record
   ELSE /\ lastRead' = [SeenNow EXCEPT ![cur] = v] /\ given' = [given EXCEPT ![cur] = IF v = U THEN 0 ELSE Target]
-       /\ writing' = writing \ {cur} /\ before' = [before EXCEPT ![cur] = 0] /\ UNCHANGED <<agreed, known, refused>>
+       /\ writing' = writing \ {cur} /\ before' = [before EXCEPT ![cur] = 0] /\ adding' = adding \ {cur} /\ UNCHANGED <<agreed, known, refused>>
 
 (* Settings the account doesn't have yet are tried in an empty folder first. What the trial refuses is never written; a server a stopped
    replacement took out gets its settings before back. *)
 Try ==
   /\ Kage /\ NoStop /\ pc = "try"
   /\ IF Design # "own" \/ Target \notin bad \/ obs[cur] \in {Target, Saved(Target)} THEN pc' = "look" /\ UNCHANGED <<disk, keyed, taken, record, missed, again>>
-     ELSE /\ pc' = "next" /\ UNCHANGED <<agreed, known, given>>
+     ELSE /\ pc' = "next" /\ adding' = adding \ {cur} /\ UNCHANGED <<agreed, known, given>>
           /\ refused' = [refused EXCEPT ![cur] = Target] /\ again' = TRUE
           /\ writing' = writing \ {cur} /\ before' = [before EXCEPT ![cur] = 0]
           /\ IF disk[cur] = 0 /\ before[cur] # 0
              THEN PutBack ELSE UNCHANGED <<disk, keyed, taken, lastRead, missed>>
   /\ UNCHANGED <<acc, obs, seenKey, todo, cur, read, late, lateGone, stray, seenFresh, wish, fresh, touched, clean, calm, wrong>>
 
+(* Written down before the add, in the save that is there anyway. *)
+Begun == adding' = IF Design = "own" THEN adding \cup {cur} ELSE adding
 (* The account is read again. What was there is kept before it is taken out. *)
 LookAgain ==
   /\ UNCHANGED again
@@ -263,12 +269,12 @@ LookAgain ==
      THEN pc' = (IF obs[cur] = 0 THEN "add" ELSE "remove") /\ UNCHANGED record
      ELSE IF Target # 0 /\ d \in {Target, Saved(Target)} THEN pc' = "next" /\ Settle(d)
      ELSE IF d = 0
-     THEN pc' = "add" /\ lastRead' = SeenNow /\ UNCHANGED <<agreed, given, writing, known, before, refused>>
+     THEN pc' = "add" /\ Begun /\ lastRead' = SeenNow /\ UNCHANGED <<agreed, given, writing, known, before, refused>>
      ELSE IF d = obs[cur]
-     THEN /\ pc' = "remove" /\ before' = [before EXCEPT ![cur] = d]
+     THEN /\ pc' = "remove" /\ Begun /\ before' = [before EXCEPT ![cur] = d]
           /\ lastRead' = SeenNow /\ UNCHANGED <<agreed, given, writing, known, refused>>
      ELSE /\ pc' = "next" /\ writing' = writing \ {cur} /\ before' = [before EXCEPT ![cur] = 0]
-          /\ lastRead' = SeenNow /\ UNCHANGED <<agreed, given, known, refused>>
+          /\ lastRead' = SeenNow /\ UNCHANGED <<agreed, given, known, refused, adding>>
   /\ wrong' = IF pc' = "remove" /\ disk[cur] # obs[cur] THEN wrong \cup {"a change written over"} ELSE wrong
   /\ UNCHANGED <<disk, keyed, acc, obs, seenKey, todo, cur, read, late, lates, seenFresh, ghosts>>
 
@@ -300,16 +306,17 @@ Refuse ==
   /\ Kage /\ pc = "add" /\ Target # 0 /\ disk[cur] = 0 /\ stops < MaxStops /\ stops' = stops + 1
   /\ pc' = "next" /\ clean' = FALSE /\ calm' = 0
   /\ \/ /\ before[cur] # 0 /\ PutBack /\ refused' = [refused EXCEPT ![cur] = Target]
-        /\ writing' = writing \ {cur} /\ before' = [before EXCEPT ![cur] = 0] /\ UNCHANGED <<agreed, given, known>>
+        /\ writing' = writing \ {cur} /\ before' = [before EXCEPT ![cur] = 0] /\ adding' = adding \ {cur} /\ UNCHANGED <<agreed, given, known>>
         /\ wrong' = IF disk'[cur] = 0 THEN wrong \cup {"refused and left without"} ELSE wrong
-     \/ UNCHANGED <<disk, keyed, taken, missed, record, wrong>>
+     \/ adding' = adding \ {cur} /\ lastRead' = SeenNow
+        /\ UNCHANGED <<disk, keyed, taken, missed, agreed, given, writing, known, before, refused, wrong>>
   /\ UNCHANGED <<acc, obs, seenKey, todo, cur, read, late, lateGone, stray, seenFresh, wish, fresh, touched>>
 
 (* Kage writes down what stands there after its own add. *)
 Confirm ==
   /\ UNCHANGED again
   /\ Kage /\ NoStop /\ pc = "confirm" /\ pc' = "next"
-  /\ IF disk[cur] = 0 THEN lastRead' = SeenNow /\ UNCHANGED <<agreed, given, writing, known, before, refused>>
+  /\ IF disk[cur] = 0 THEN lastRead' = SeenNow /\ adding' = adding \ {cur} /\ UNCHANGED <<agreed, given, writing, known, before, refused>>
      ELSE IF disk[cur] = Saved(Target) THEN Settle(disk[cur]) ELSE Settle(U)
   /\ UNCHANGED <<disk, keyed, acc, obs, seenKey, todo, cur, read, late, lates, seenFresh, ghosts, wrong>>
 
@@ -342,6 +349,16 @@ Stop ==
      \/ late = NoLate /\ pc = "add" /\ Target # 0 /\ late' = <<"add", cur, Saved(Target)>>
   /\ UNCHANGED <<world, record, events, lates, bad, taken, wish, fresh, touched, wrong>>
 
+(* The same, right after the settings before were put back and before that is written down. *)
+StopInPutBack ==
+  /\ Design = "own" /\ pc \in {"try", "add"} /\ stops < MaxStops /\ stops' = stops + 1 /\ disk[cur] = 0 /\ before[cur] # 0
+  /\ IF pc = "try" THEN Target \in bad /\ obs[cur] \notin {Target, Saved(Target)} ELSE Target # 0
+  /\ disk' = [disk EXCEPT ![cur] = Saved(before[cur])] /\ keyed' = [keyed EXCEPT ![At(cur)] = TRUE]
+  /\ taken' = taken \ {cur} /\ missed' = missed \ {cur} /\ adding' = adding \cup {cur}
+  /\ Rest /\ seenFresh' = {} /\ calm' = 0 /\ clean' = FALSE
+  /\ UNCHANGED <<listed, added, agreed, lastRead, given, writing, known, before, refused, late, events, lateGone, stray,
+                 bad, wish, fresh, touched, wrong>>
+
 (* contract.md, R1: a mcp remove that ends after the next Kage has looked at that account again to write to it
    leaves the server gone there (lateGone). Before that look it has to come back (missed).
    contract.md, Not verified: a mcp add-json that ends after the next sync has read counts as an edit (stray). *)
@@ -361,7 +378,7 @@ Lands ==
   /\ UNCHANGED <<listed, added, record, sync, events, stops, seenFresh, bad, wish, fresh, touched, wrong>>
 
 Step == \/ Person \/ Begin \/ Read \/ Plan \/ Next1 \/ Try \/ LookAgain \/ Remove \/ Add \/ Refuse \/ Confirm \/ Done \/ PassAgain
-        \/ Stop \/ Lands
+        \/ Stop \/ StopInPutBack \/ Lands
 IsDone == pc = "next" /\ pc' = "idle" /\ stops' = stops
 (* hopeless: Kage forgets a server nobody has any more, and this account refused its last settings (R2, R4). *)
 (* contract.md, Not verified: a server added in a folder made anew before Kage's next sync brings the key back.
@@ -372,15 +389,14 @@ Emptied ==
       hopeless == {p \in due : pc = "read" /\ pc' = "next" /\ agreed'[p[1]] = 0 /\ agreed[p[1]] # 0
                                  /\ refused[p] = agreed[p[1]]}
       landed == {p \in Pairs : late' # late /\ disk'[p] # disk[p]}
-      unseen == IF pc = "confirm" /\ pc' = "idle" THEN OfFolder(At(cur)) ELSE {}
   IN
   /\ seenEmptied' = IF (pc' # "read") \/ (read' = {}) THEN {}
                     ELSE seenEmptied \cup {p \in emptied : At(p) \in read' \ read}
   /\ LET person == {p \in Pairs : events' # events /\ disk'[p] # disk[p]}
          from == IF pc = "idle" /\ pc' = "read" THEN due \cup {p \in emptied : agreed[p[1]] # 0} ELSE due IN
-     /\ due' = IF IsDone THEN {} ELSE from \ (person \cup others \cup landed \cup hopeless \cup {p \in Pairs : pc = "try" /\ refused'[p] # refused[p]})
+     /\ due' = IF IsDone THEN {} ELSE from \ (person \cup others \cup landed \cup hopeless)
      /\ sure' = {p \in due' : p \in sure \/ (pc = "idle" /\ lastRead[p] \in 1..4)}
-  /\ emptied' = {p \in (emptied \cup anew) \ (others \cup unseen) : disk'[p] = 0}
+  /\ emptied' = {p \in (emptied \cup anew) \ others : disk'[p] = 0}
 Next ==
   /\ Step /\ Emptied
   /\ passes' = IF pc' = "idle" THEN 0 ELSE IF again /\ ~again' THEN passes + 1 ELSE passes
