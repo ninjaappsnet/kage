@@ -11,11 +11,11 @@ import Testing
 
 @MainActor
 extension ClaudeRequestTests {
-  private static let worktree = Worktree(
+  static let worktree = Worktree(
     id: WorktreeID("/tmp/repo/wt-claude-requests"), name: "wt-claude-requests", detail: "detail",
     workingDirectory: URL(filePath: "/tmp/repo/wt-claude-requests"), repositoryRootURL: URL(filePath: "/tmp/repo"))
 
-  private static func kage(showing surface: UUID) async -> (WorktreeTerminalManager, StoreOf<AppFeature>) {
+  static func kage(showing surface: UUID) async -> (WorktreeTerminalManager, StoreOf<AppFeature>) {
     let manager = withDependencies {
       $0.settingsFileStorage = .inMemory()
       $0.defaultAppStorage = .inMemory
@@ -71,12 +71,13 @@ extension ClaudeRequestTests {
       let surface = UUID()
       let kage = await Self.kage(showing: surface)
       @Shared(.answersClaudeFromDevices) var isOn
+      let requests = ClaudeRequests.followingTheSwitches()
       let own = ["surfaceID": surface.uuidString]
-      #expect(try await Self.ask(.owner, own, kage)["ok"] as? Bool == false)
+      #expect(try await Self.ask(.owner, own, kage, requests)["ok"] as? Bool == false)
       $isOn.withLock { $0 = true }
-      #expect(try await Self.ask(.owner, own, kage)["ok"] as? Bool == true)
-      #expect(try await Self.ask(.owner, ["surfaceID": UUID().uuidString], kage)["ok"] as? Bool == false)
-      #expect(try await Self.ask(.owner, [:], kage)["ok"] as? Bool == false)
+      #expect(try await Self.ask(.owner, own, kage, requests)["ok"] as? Bool == true)
+      #expect(try await Self.ask(.owner, ["surfaceID": UUID().uuidString], kage, requests)["ok"] as? Bool == false)
+      #expect(try await Self.ask(.owner, [:], kage, requests)["ok"] as? Bool == false)
     }
   }
 
