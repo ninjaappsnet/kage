@@ -129,7 +129,7 @@ struct ClaudeAccountsSettingsView: View {
   }
 }
 
-private struct ClaudeAccountRow: View {
+struct ClaudeAccountRow: View {
   let account: ClaudeAccount
   let status: ClaudeAccountsFeature.StatusEntry?
   let usage: ClaudeUsage?
@@ -145,20 +145,24 @@ private struct ClaudeAccountRow: View {
   var body: some View {
     HStack(alignment: .firstTextBaseline) {
       VStack(alignment: .leading, spacing: 2) {
-        HStack(spacing: 6) {
-          TextField("Name", text: $draftName)
-            .textFieldStyle(.plain)
-            .focused($isEditingName)
-            .onSubmit { onRename(draftName) }
-            .onChange(of: isEditingName) { _, editing in
-              if !editing { onRename(draftName) }
-            }
-            .fixedSize()
-            .help("Rename this account")
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+          NoWiderThanItsContent {
+            TextField("Name", text: $draftName)
+              .labelsHidden()
+              .textFieldStyle(.plain)
+              .truncationMode(.tail)
+              .focused($isEditingName)
+              .onSubmit { onRename(draftName) }
+              .onChange(of: isEditingName) { _, editing in
+                if !editing { onRename(draftName) }
+              }
+              .help("Rename “\(account.name)”")
+          }
           if isDefault {
             Text("Default")
               .font(.caption)
               .foregroundStyle(.secondary)
+              .fixedSize()
           }
         }
         Text(account.configDirectoryPath.map(Self.abbreviated) ?? "~/.claude")
@@ -173,9 +177,11 @@ private struct ClaudeAccountRow: View {
       Spacer()
       if case .loaded(let status) = status, status.loggedIn, status.health(now: Date()) == .loggedIn {
         Button("Log Out", action: onLogout)
+          .fixedSize()
           .help("Sign this account out of Claude Code")
       } else {
         Button("Log In…", action: onLogin)
+          .fixedSize()
           .help("Sign in to Claude Code with this account")
       }
       if !account.isMain {

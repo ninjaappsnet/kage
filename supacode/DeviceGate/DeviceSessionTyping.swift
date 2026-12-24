@@ -4,6 +4,8 @@ import Foundation
 nonisolated struct DeviceSessionTyping {
   static let patience = Duration.seconds(2)
 
+  var silence = DeviceConnectionSilence.never
+
   private var keyboard: SessionKeyboard
   private let input: Int32
   private let output: Int32
@@ -27,7 +29,8 @@ nonisolated struct DeviceSessionTyping {
       pollfd(fd: keyboard.server, events: Int16(POLLIN), revents: 0),
       pollfd(fd: hasHungUp ? -1 : input, events: Int16(POLLIN), revents: 0),
     ]
-    let ready = poll(&polled, 2, DeviceSessionWatch.pollTimeout(until: takenBy, from: .now))
+    let wait = DeviceSessionWatch.pollTimeout(until: takenBy, from: .now)
+    guard let ready = silence.poll(&polled, device: 1, upTo: wait) else { return false }
     if ready < 0 { return errno == EINTR }
     if let takenBy, takenBy <= .now { return false }
     if polled[0].revents != 0, !isStillWaitedFor(keyboard.read()) { return false }

@@ -15,6 +15,7 @@ nonisolated struct DeviceChat {
   var lookup: ClaudeConversationLookup
   var refused: () throws -> Void
   var now: () -> ContinuousClock.Instant = { .now }
+  var silence = DeviceConnectionSilence.never
 
   private let input: Int32
   private let output: FileHandle
@@ -82,8 +83,9 @@ nonisolated struct DeviceChat {
 
   private mutating func listen(for time: Duration) -> End? {
     guard follower.asks.isEmpty || time > .zero else { return nil }
-    var polled = pollfd(fd: input, events: Int16(POLLIN), revents: 0)
-    guard poll(&polled, 1, Int32(time / .milliseconds(1))) > 0 else { return nil }
+    var polled = [pollfd(fd: input, events: Int16(POLLIN), revents: 0)]
+    guard let ready = silence.poll(&polled, device: 0, upTo: Int32(time / .milliseconds(1))) else { return .left }
+    guard ready > 0 else { return nil }
     var chunk = [UInt8](repeating: 0, count: Self.longestRequest)
     let count = Darwin.read(input, &chunk, chunk.count)
     if count < 0, errno == EINTR { return nil }
