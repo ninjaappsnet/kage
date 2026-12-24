@@ -10,6 +10,7 @@ import Testing
 nonisolated final class PromptKage: Sendable {
   /// What the gate is told of Claude's requests.
   let list = LockIsolated(#"{"requests":[]}"#)
+  let heard = LockIsolated<[Data]>([])
   /// The socket of the Kage that answers everything else.
   let kage = LockIsolated("")
   let path: String
@@ -20,14 +21,14 @@ nonisolated final class PromptKage: Sendable {
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
     path = folder.appending(path: "pid-\(getpid())").path(percentEncoded: false)
     listener = socket(AF_UNIX, SOCK_STREAM, 0)
-    let (listener, list, kage) = (listener, list, kage)
+    let (listener, list, heard, kage) = (listener, list, heard, kage)
     let isBound = try Self.with(path) { bind(listener, $0, $1) == 0 }
     try #require(isBound && listen(listener, 16) == 0)
     Thread.detachNewThread {
       while true {
         let client = accept(listener, nil, nil)
         guard client >= 0 else { return }
-        Thread.detachNewThread { Self.answer(client, kage.value, list.value) }
+        Thread.detachNewThread { Self.answer(client, kage.value, list.value, heard) }
       }
     }
   }
@@ -37,11 +38,12 @@ nonisolated final class PromptKage: Sendable {
     try? FileManager.default.removeItem(at: folder)
   }
 
-  private static func answer(_ client: Int32, _ kage: String, _ list: String) {
+  private static func answer(_ client: Int32, _ kage: String, _ list: String, _ heard: LockIsolated<[Data]>) {
     defer { close(client) }
     var noSignal: Int32 = 1
     setsockopt(client, SOL_SOCKET, SO_NOSIGPIPE, &noSignal, socklen_t(MemoryLayout<Int32>.size))
     let question = readAll(client)
+    if !question.isEmpty { heard.withValue { $0.append(question) } }
     let query = (try? JSONSerialization.jsonObject(with: question) as? [String: Any])?["query"] as? String
     if query == ClaudeRequestQuery.list.rawValue {
       let answer: [String: Any] = ["ok": true, "data": [["json": list]]]

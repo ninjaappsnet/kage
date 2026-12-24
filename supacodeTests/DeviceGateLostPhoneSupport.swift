@@ -126,15 +126,47 @@ struct BeatingPhone {
     return String(try #require(near.split(separator: ":").last))
   }
 
-  /// Every number and address in every file below the folder.
-  func wordsOfFiles(in folder: URL) -> [URL: Set<String>] {
+  /// What a gate left behind: the files below the device's home, the device log's entries and what Kage was asked, each
+  /// without the numbers and ids that differ from run to run.
+  nonisolated struct Trace: Equatable {
+    var files: [String]
+    var entries: [String]
+    var questions: [String]
+  }
+
+  func trace() throws -> Trace {
+    let home = host.paths.home.path(percentEncoded: false)
+    let files = (FileManager.default.enumerator(atPath: home)?.allObjects ?? []).compactMap { $0 as? String }
+    return Trace(
+      files: files.map(Self.withoutNumbers).sorted(),
+      entries: try host.logText().split(separator: "\n").map { try Self.shape(Data($0.utf8), naming: "event") },
+      questions: try kage.heard.value.map { try Self.shape($0, naming: "query") })
+  }
+
+  private static func withoutNumbers(_ name: String) -> String {
+    name.replacing(/[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}/, with: "id").replacing(/[0-9]+/, with: "n")
+  }
+
+  private static func shape(_ json: Data, naming key: String) throws -> String {
+    let object = try #require(try JSONSerialization.jsonObject(with: json) as? [String: Any])
+    return "\(object[key] ?? "") \(object.keys.sorted())"
+  }
+
+  /// Every number and address in every file below the device's home, without the numbers of the file's own name.
+  func wordsOfFiles() -> [URL: Set<String>] {
+    let folder = host.paths.home
     let files = (FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil)?.allObjects ?? [])
     var words: [URL: Set<String>] = [:]
     for case let file as URL in files {
       guard let text = (try? Data(contentsOf: file)).flatMap({ String(bytes: $0, encoding: .utf8) }) else { continue }
-      words[file] = Set(text.split { !$0.isNumber && $0 != "." }.map(String.init))
+      words[file] = Self.numbers(in: text).subtracting(
+        Self.numbers(in: file.lastPathComponent.replacing(".", with: " ")))
     }
     return words
+  }
+
+  static func numbers(in text: String) -> Set<String> {
+    Set(text.split { !$0.isNumber && $0 != "." }.map(String.init))
   }
 
   func waits(_ seconds: Int, until isTrue: () -> Bool = { false }) async throws -> Bool {

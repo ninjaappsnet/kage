@@ -64,31 +64,45 @@ struct DeviceGateLostPhoneTests {
     #expect(servers.allSatisfy { $0.isRunning }, "Kage ended the sshd")
   }
 
-  @Test(.timeLimit(.minutes(4)))
-  func nothingAGateWritesNamesItsConnection() async throws {
-    let phone = try await BeatingPhone.start(limit: Self.limit)
-    defer { phone.stop() }
+  @Test(.timeLimit(.minutes(5)))
+  func aGateThatLeftBecauseOfTheSilenceLeavesTheSameTraceAsOneWhoseAppClosed() async throws {
+    let closed = try await BeatingPhone.start(limit: Self.limit)
+    defer { closed.stop() }
+    let gate = try await closed.open(.typing)
+    try gate.client.closeInput()
+    #expect(await gate.client.exitStatus() == 0)
+
+    let silent = try await BeatingPhone.start(limit: Self.limit)
+    defer { silent.stop() }
+    let port = try await leavesInSilence(silent)
+    #expect(try silent.trace() == closed.trace())
+
+    let ports = [port, String(silent.server.port)]
+    for (file, words) in silent.wordsOfFiles() {
+      let name = file.lastPathComponent
+      #expect(words.isDisjoint(with: ports), "a port is in \(name)")
+      #expect(words.contains("127.0.0.1") == (name == "device-log.ndjson"), "an address is in \(name)")
+    }
+    for question in silent.kage.heard.value.compactMap({ String(bytes: $0, encoding: .utf8) }) {
+      #expect(BeatingPhone.numbers(in: question).isDisjoint(with: ports + ["127.0.0.1"]), "Kage was told \(question)")
+    }
+  }
+
+  /// Returns the port of the phone's end.
+  private func leavesInSilence(_ phone: BeatingPhone) async throws -> String {
     let gate = try await phone.open(.typing)
     let port = try await phone.port(gate)
-    let sshd = try #require(phone.processes("sshd").first)
     _ = try await phone.waits(Self.untilArmed)
     gate.client.freeze()
     let hasLeft = try await phone.waits(Self.limit + 5 * Self.look) { !gate.process.isRunning }
     try #require(hasLeft, "the gate still waits")
+    let servers = phone.processes("sshd")
+    #expect(phone.processes("gate").isEmpty, "the gate's file is still there")
+    #expect(servers.count == 1 && servers.allSatisfy(\.isRunning), "the sshd or its file is gone")
     gate.client.goOn()
     #expect(await gate.client.exitStatus() == 0)
     #expect(gate.client.errorText.isEmpty)
-
-    let home = phone.host.paths.home
-    let entries = try phone.host.logEntries()
-    #expect(entries.map(\.event) == [.connected, .action])
-    for (file, words) in phone.wordsOfFiles(in: home) {
-      let name = file.lastPathComponent
-      #expect(!words.contains(port), "the phone's port is in \(name)")
-      #expect(!words.contains(String(phone.server.port)), "the Mac's port is in \(name)")
-      #expect(words.contains("127.0.0.1") == (name == "device-log.ndjson"), "an address is in \(name)")
-      #expect(words.contains(String(sshd.pid)) == (name == "sshd-\(sshd.pid).json"), "the sshd is in \(name)")
-    }
+    return port
   }
 
   @Test(.timeLimit(.minutes(5)))
@@ -116,6 +130,8 @@ struct DeviceGateLostPhoneTests {
     var gates: [WaitingGate: BeatingPhone.Gate] = [:]
     for kind in WaitingGate.allCases { gates[kind] = try await phone.open(kind) }
     let all = Array(gates.values)
+    let watch = BeatWatch(all)
+    defer { watch.stop() }
     _ = try await phone.waits(2 * Self.limit + 2 * Self.look)
     for _ in 0..<3 {
       for gate in all { gate.client.freeze() }
@@ -123,9 +139,16 @@ struct DeviceGateLostPhoneTests {
       for gate in all { gate.client.goOn() }
       _ = try await phone.waits(2 * Self.look)
     }
+    watch.stop()
+    for gate in all {
+      let silence = watch.longestSilence(of: gate.kind)
+      try #require(
+        silence < Double(Self.limit), "the client itself was silent for \(silence) s: \(watch.times(of: gate.kind))")
+    }
     for gate in all where !gate.process.isRunning {
       let status = await gate.client.exitStatus()
-      Issue.record("\(gate.kind) left with \(status ?? -1): \(gate.client.errorText)")
+      Issue.record(
+        "\(gate.kind) left with \(status ?? -1), \(watch.times(of: gate.kind)): \(gate.client.errorText)")
     }
     guard all.allSatisfy(\.process.isRunning) else { return }
     try await everyGateStillAnswers(gates, phone)
