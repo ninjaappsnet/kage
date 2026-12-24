@@ -163,6 +163,7 @@ let project = Project(
       sources: [
         "KageMobileTests/**", "../supacode/DeviceGate/DeviceSilenceLimits.swift", "../supacodeTests/InputZmxHolds.swift",
         "../supacode/Features/RemoteKage/Models/HostSnapshot.swift",
+        "../supacode/ClaudeSession/DeviceSubagents.swift",
       ],
       dependencies: [.target(name: "KageMobile"), .target(name: "KageMobileKit")]
     ),
