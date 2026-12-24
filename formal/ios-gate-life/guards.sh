@@ -18,7 +18,7 @@ wholeLimit LeavesOnlyInSilence
 inputFirst NothingUnread
 knows UnknownStays
 onlyItself OnlyItself
-staysArmed EndsInTime
+staysArmed FirstLeavesInTime
 '
 
 [[ $# -gt 0 && "$1" != -* ]] || { usage; exit 2; }

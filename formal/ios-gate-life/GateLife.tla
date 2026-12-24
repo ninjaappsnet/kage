@@ -3,7 +3,10 @@
    Made before the code: contract ios-gate-life, R4.
    One SSH connection of one phone, with several gates. The Mac's TCP timer of that
    connection changes when anything arrives from the phone's side, also a bare
-   acknowledgement (measured, undocumented). A gate looks at it every Look ticks while it
+   acknowledgement. While something the Mac sent stays unacknowledged it also changes with
+   nothing arriving (both measured, undocumented; that macOS sends again at those moments is
+   a guess). Here that is a step that may happen at any time while ack holds: it can keep a
+   gate waiting and never makes one leave. A gate looks at the timer every Look ticks while it
    waits with nothing to read. It trusts the timer after it changed at three looks in a
    row, and never again after it read input while the timer stood still. It leaves when
    the timer stood still for Limit ticks of the Mac's awake time.
@@ -14,7 +17,8 @@
      phone      "living": something arrives at least once in the limit; "frozen": the
                 app sends nothing, its system still acknowledges; "vanished"; "closed"
      gap        ticks since anything arrived, up to Limit; only the properties read it
-     ack        the Mac sent something that the phone hasn't acknowledged
+     ack        the Mac sent something that nobody has acknowledged; macOS sends it again
+                until somebody does, or gives the connection up
    The Mac:
      timer      "true": it changes with every arrival. "rare": a macOS where it changes
                 at two looks in a row at most. "stopped": it doesn't change any more.
@@ -34,7 +38,10 @@
      fooled     it read input while the timer stood still
    A gate that left keeps nothing.
    Ghosts: run (looks in a row with a change, for "rare"), goneFor (ticks since the phone
-   vanished), due (an armed gate that did nothing but wait since then), harm.
+   vanished, while everything sent was acknowledged), due (an armed gate that did nothing
+   but wait since then), harm.
+   Assumed: macOS gives up a connection on which something stays unacknowledged. How long
+   that takes over a real network isn't measured, so only "in the end" is claimed of it.
    Left out: a timer that stops changing in the middle of a connection of which only beats
    arrive. Nothing tells that apart from a phone that vanished. *)
 EXTENDS Naturals, FiniteSets
@@ -104,10 +111,16 @@ Acknowledges ==
   /\ ack' = FALSE /\ gap' = 0 /\ TimerMoves
   /\ UNCHANGED <<phone, mac, mode, since, streak, still, pipe, read, fooled, ghosts>>
 
+\* What nobody acknowledged is sent again. Nothing arrives, and still the timer moves.
+SendsAgain ==
+  /\ ack /\ phone # "closed" /\ ~ended
+  /\ TimerMoves
+  /\ UNCHANGED <<far, mac, mode, since, streak, still, pipe, read, fooled, ghosts>>
+
 Vanishes ==
-  /\ phone = "living" /\ phone' = "vanished" /\ ack' = FALSE
+  /\ phone = "living" /\ phone' = "vanished"
   /\ due' = [g \in Gates |-> mode[g] = "waiting" /\ Armed(g) /\ ~pipe[g] /\ ~read[g] /\ ~fooled[g] /\ timer = "true"]
-  /\ UNCHANGED <<gap, mac, gate, run, goneFor, harm>>
+  /\ UNCHANGED <<gap, ack, mac, gate, run, goneFor, harm>>
 
 Freezes == phone = "living" /\ phone' = "frozen" /\ UNCHANGED <<gap, ack, mac, gate, ghosts>>
 
@@ -115,9 +128,9 @@ Closes ==
   /\ phone \in {"living", "frozen"} /\ phone' = "closed" /\ ended' = TRUE
   /\ UNCHANGED <<gap, ack, timer, slept, prints, gate, ghosts>>
 
-\* TCP repeats what nobody acknowledges only for so long.
+\* macOS sends again only for so long. Then the connection ends, and every gate on it.
 MacGivesUp ==
-  /\ phone = "vanished" /\ ~ended /\ \E g \in Gates : mode[g] \in {"left", "blocked"}
+  /\ phone = "vanished" /\ ack /\ ~ended
   /\ ended' = TRUE
   /\ UNCHANGED <<far, timer, slept, prints, gate, ghosts>>
 
@@ -136,15 +149,16 @@ Reads(g) ==
 \* next look counts anew, or ends the trust (NeverAfterInputWhileStill).
 WorkDone(g) ==
   /\ mode[g] = "working"
-  /\ mode' = [mode EXCEPT ![g] = "waiting"] /\ ack' = (phone \in {"living", "frozen"})
+  /\ mode' = [mode EXCEPT ![g] = "waiting"] /\ ack' = (phone # "closed")
   /\ UNCHANGED <<phone, gap, mac, fresh, since, streak, still, pipe, read, fooled, ghosts>>
 
 \* A session prints, or a chat grows. When the phone is gone the pipe to sshd fills and the gate hangs in its write.
 Prints(g) ==
   /\ mode[g] = "waiting" /\ prints < MaxPrints /\ prints' = prints + 1
+  /\ ack' = (phone # "closed")
   /\ IF phone = "vanished"
-     THEN mode' = [mode EXCEPT ![g] = "blocked"] /\ due' = [due EXCEPT ![g] = FALSE] /\ UNCHANGED ack
-     ELSE ack' = (phone # "closed") /\ UNCHANGED <<mode, due>>
+     THEN mode' = [mode EXCEPT ![g] = "blocked"] /\ due' = [due EXCEPT ![g] = FALSE]
+     ELSE UNCHANGED <<mode, due>>
   /\ UNCHANGED <<phone, gap, timer, ended, slept, fresh, since, streak, still, pipe, read, fooled, run, goneFor, harm>>
 
 SeesTheEnd(g) ==
@@ -167,7 +181,7 @@ HarmOfLeaving(g) ==
 
 Leaves(g) ==
   /\ Goes(g)
-  /\ ack' = (phone \in {"living", "frozen"})
+  /\ ack' = (phone # "closed")
   /\ ended' = (ended \/ ~Has("onlyItself"))
   /\ harm' = harm \cup HarmOfLeaving(g)
   /\ UNCHANGED <<phone, gap, timer, slept, prints, goneFor>>
@@ -215,7 +229,7 @@ Tick ==
   /\ gap' = Up(gap, Limit)
   /\ since' = [g \in Gates |-> IF mode[g] = "left" THEN since[g] ELSE Up(since[g], Look)]
   /\ still' = [g \in Gates |-> IF Armed(g) THEN Up(still[g], Limit) ELSE 0]
-  /\ goneFor' = (IF \E g \in Gates : due[g] THEN Up(goneFor, Longest + 1) ELSE 0)
+  /\ goneFor' = (IF ~ack /\ \E g \in Gates : due[g] THEN Up(goneFor, Longest + 1) ELSE 0)
   /\ UNCHANGED <<phone, ack, mac, mode, fresh, streak, pipe, read, fooled, run, due, harm>>
 
 \* Nothing arrives while the Mac sleeps, and no gate looks. The clock a gate reads stands still too.
@@ -228,12 +242,13 @@ GateSteps(g) == Reads(g) \/ WorkDone(g) \/ SeesTheEnd(g) \/ Looks(g)
 
 Next ==
   \/ \E to \in {{}} \cup {{g} : g \in Gates} : Arrives(to)
-  \/ Acknowledges \/ Vanishes \/ Freezes \/ Closes \/ MacGivesUp \/ TimerChangesItsWays
+  \/ Acknowledges \/ SendsAgain \/ Vanishes \/ Freezes \/ Closes \/ MacGivesUp \/ TimerChangesItsWays
   \/ \E g \in Gates : GateSteps(g) \/ Prints(g)
   \/ Tick \/ Sleeps
 
 Spec ==
-  Init /\ [][Next]_vars /\ WF_vars(Tick) /\ WF_vars(Acknowledges) /\ \A g \in Gates : WF_vars(GateSteps(g))
+  Init /\ [][Next]_vars /\ WF_vars(Tick) /\ WF_vars(Acknowledges) /\ WF_vars(MacGivesUp)
+  /\ \A g \in Gates : WF_vars(GateSteps(g))
 
 \* Harm: a slow or briefly silent phone loses its live screen, its chat or its typing.
 LeavesOnlyInSilence == "living" \notin harm
@@ -247,14 +262,18 @@ NothingUnread == "unread" \notin harm
 UnknownStays == "unknown" \notin harm
 \* Harm: one gate's end cuts off another one on the same connection.
 OnlyItself == "others" \notin harm
-\* Harm: a gate and its sshd stay for hours.
-EndsInTime == \A g \in Gates : due[g] /\ mode[g] # "left" => goneFor <= Longest
+\* Harm: a gate and its sshd stay for hours. The first gate of a phone that vanished leaves within the limit
+\* and a look, unless something was on the way to the phone. From then on something is.
+FirstLeavesInTime == ~ack => \A g \in Gates : due[g] => goneFor <= Longest
 
 Trusting(g) == Armed(g) /\ ~fooled[g] /\ ~read[g] /\ ~pipe[g] /\ timer = "true" /\ mode[g] = "waiting"
 
-\* The same, also for a phone whose system still acknowledges, and for gates that leave one after another.
+\* The same for every gate that trusts the timer, by the timer or with the connection, and also for a phone
+\* whose system still acknowledges.
 AllLeave ==
   \A g \in Gates :
-    (phone \in {"vanished", "frozen"} /\ Trusting(g))
-      ~> (mode[g] \in {"left", "blocked"} \/ timer # "true" \/ fooled[g])
+    (phone \in {"vanished", "frozen"} /\ Trusting(g)) ~> (mode[g] = "left" \/ timer # "true")
+
+\* Once something stays unacknowledged, every gate goes with the connection, also one that never trusted the timer.
+AllGoWithTheConnection == (phone = "vanished" /\ ack) ~> (\A g \in Gates : mode[g] = "left")
 ====
