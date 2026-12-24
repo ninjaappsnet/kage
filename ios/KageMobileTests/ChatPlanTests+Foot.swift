@@ -114,11 +114,14 @@ extension ChatPlanTests {
     if isTyping { try card.isOverAKeyboard() }
     for words in ["", Words.mine, String(repeating: "word ", count: 780)] {
       try await card.write(words)
+      let isInSight = await card.app.window.becomes(within: 3) {
+        (try? card.boxBottom()).map { $0 <= card.app.window.window.bounds.maxY + 1 } == true
+      }
+      #expect(isInSight, "the message box is pushed off: \(card.places)")
       for label in [Words.field, Words.button] {
         #expect(try card.isBetweenTheBars(label), "\(label) with \(words.count) letters: \(card.places)")
         #expect(try #require(card.frame(label)).minY >= card.seen().maxY - 1, "\(label) scrolls with the plan")
       }
-      #expect(try card.boxBottom() <= card.app.window.window.bounds.maxY + 1, "the message box is pushed off")
     }
     try await card.write("")
     let isLarge = size.isAccessibilityCategory
