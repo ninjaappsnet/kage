@@ -32,11 +32,13 @@ private struct ShownPlan {
     .step(toolUseID: "p1", name: "ExitPlanMode", summary: "Move the parser"),
   ])
 
-  init(showing page: DeviceChatPage = talk.page(1...2), activity: MacSnapshot.Activity = .idle) async throws {
+  init(
+    showing page: DeviceChatPage = talk.page(1...2), activity: MacSnapshot.Activity = .idle, listsPlans: Bool = false
+  ) async throws {
     app = try AppWithMac()
     reader = AccessibilityClient(app.window)
     app.window.window.makeKeyAndVisible()
-    try #require(await app.connects(answering: .withClaude(activity)))
+    try #require(await app.connects(answering: listsPlans ? .withPlans(activity) : .withClaude(activity)))
     app.open(MacSnapshot.firstTab)
     let hasOpened = await app.window.becomes { [app] in !app.mac.chats.isEmpty }
     try #require(hasOpened, "no chat was opened")
@@ -312,5 +314,29 @@ struct ChatPlanLineTests {
     let button = try #require(plan.buttons.first)
     #expect(button.accessibilityActivate())
     #expect(await plan.app.window.becomes { plan.app.mac.chats.isEmpty && plan.app.mac.channels.count == 1 })
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func onAMacThatListsPlansItStandsOnlyWhileTheListSaysThatClaudeWaitsAndHoldsNoRequest() async throws {
+    let plan = try await ShownPlan(listsPlans: true)
+    await plan.saysNothing()
+    try await plan.list(waiting: ShownPlan.waiting)
+    await plan.saysItInTheBar()
+    try await plan.list()
+    await plan.saysNothing()
+    try await plan.list([AnswerSamples.request(1, AnswerSamples.colour)], waiting: ShownPlan.waiting)
+    await plan.saysNothing()
+  }
+
+  @Test(.timeLimit(.minutes(1)), arguments: [true, false])
+  func besideThePlansOwnCardItIsNotThereLiveOrClosed(_ hasWords: Bool) async throws {
+    let plan = try await ShownPlan(activity: .awaitingInput, listsPlans: true)
+    try await plan.list([PlanSamples.request(1)])
+    try #require(await plan.reader.finds(PlanSamples.title) != nil, "\(plan.reader.labels)")
+    await plan.saysNothing(buttons: 1)
+    if hasWords { plan.app.send(.projects(.chatAnswer(.refusalWordsChanged("Leave it.")))) }
+    try await plan.list(waiting: ShownPlan.waiting)
+    try #require(await plan.reader.finds("Done") != nil, "\(plan.reader.labels)")
+    await plan.saysNothing(buttons: 1)
   }
 }

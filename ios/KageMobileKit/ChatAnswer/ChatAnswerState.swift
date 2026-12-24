@@ -21,6 +21,8 @@ struct ChatAnswerState: Equatable {
     var listsChanges: Bool
     /// And the one that asks why there is no card.
     var tellsReasons: Bool
+    /// And the one that asks for plans.
+    var listsPlans: Bool
   }
 
   /// The one request drawn, as Kage's hook was handed it. It keeps its place once it is closed, without buttons, until
@@ -30,7 +32,7 @@ struct ChatAnswerState: Equatable {
     var session: String
     var request: ClaudeRequest
     var picks: [ClaudeChoice]
-    /// What Claude is told with Don't Allow.
+    /// What Claude is told with Don't Allow, or sent back to its plan with.
     var refusalWords = ""
     var isLive = true
     /// The view of it that is on the screen with nothing over it.
@@ -59,8 +61,9 @@ struct ChatAnswerState: Equatable {
 
     var refusal: ClaudeDecision { .deny(words: hasRefusalWords ? refusalWords : nil) }
 
-    /// What the button below the last line sends counts only once that button has been in sight.
-    var takesItsLastButton: Bool { isSettled && (!request.isDecided || isButtonSettled) }
+    /// What the button below the last line sends counts only once that button has been in sight. A plan's stands below
+    /// what scrolls.
+    var takesItsLastButton: Bool { isSettled && (!request.isDecided || request.plan != nil || isButtonSettled) }
 
     var isAnswered: Bool {
       !request.isDecided && picks.count == request.questions.count
@@ -122,6 +125,8 @@ struct ChatAnswerState: Equatable {
   /// The latest whole list, for the chat it was listed for.
   var listed: Listed?
   var card: Card?
+  /// Plans whose chat isn't on screen, with words that weren't sent. They come back with the same request alone.
+  var kept: [Card] = []
   var taps: [Tap] = []
 
   /// The latest tap on the request.
@@ -141,11 +146,13 @@ struct ChatAnswerState: Equatable {
     card.isLive && card.isSettled && card.isAnswered && tap(on: card.request.id).map(\.says.allowsAnotherTap) != false
   }
 
-  /// Allow Once needs the whole command or change to have been read past, and no words for a refusal beside it.
+  /// Allow Once needs the whole command or change to have been read past, and no words for a refusal beside it. A plan
+  /// only goes back, with words the Mac takes.
   func mayDecide(_ decision: ClaudeDecision, on card: Card) -> Bool {
     guard card.request.isDecided, card.isLive, card.isSettled, decision.isSayable,
       tap(on: card.request.id).map(\.says.allowsAnotherTap) != false
     else { return false }
+    if card.request.plan != nil { return ClaudePlan.words(in: .decision(decision)) != nil }
     return decision == .allow ? card.isButtonSettled && !card.hasRefusalWords : true
   }
 }

@@ -10,11 +10,13 @@ struct ShownChat {
   let app: AppWithMac
   let reader: AccessibilityClient
 
-  init(showing page: DeviceChatPage = ChatPages.talk(2).page(1...2)) async throws {
+  init(
+    showing page: DeviceChatPage = ChatPages.talk(2).page(1...2), answering snapshot: MacSnapshot = .withClaude()
+  ) async throws {
     app = try AppWithMac()
     reader = AccessibilityClient(app.window)
     app.window.window.makeKeyAndVisible()
-    try #require(await app.connects(answering: .withClaude()))
+    try #require(await app.connects(answering: snapshot))
     app.open(MacSnapshot.firstTab)
     let hasOpened = await app.window.becomes { [app] in !app.mac.chats.isEmpty }
     try #require(hasOpened, "no chat was opened")

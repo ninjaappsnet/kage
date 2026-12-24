@@ -9,8 +9,10 @@ import UIKit
 struct ShownCard {
   let chat: ShownChat
 
-  init(showing page: DeviceChatPage = ChatPages.talk(2).page(1...2)) async throws {
-    chat = try await ShownChat(showing: page)
+  init(
+    showing page: DeviceChatPage = ChatPages.talk(2).page(1...2), answering snapshot: MacSnapshot = .withClaude()
+  ) async throws {
+    chat = try await ShownChat(showing: page, answering: snapshot)
   }
 
   var app: AppWithMac { chat.app }

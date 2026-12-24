@@ -16,6 +16,8 @@ struct ChatContent: Equatable {
     var isOfStart = false
     /// The words of a plan that waits have the button.
     var leavesTerminalToPlan = false
+
+    static let claudeWaits = Status(text: "Claude is waiting for you.", offersTerminal: true)
   }
 
   var title: String
@@ -65,6 +67,7 @@ struct ChatContent: Equatable {
   /// What the chat of the tab shows above its box: what the box says already isn't said twice.
   init(_ mac: MacConnectionFeature.State, in projects: ProjectsFeature.State, _ tab: ProjectsFeature.OpenTab) {
     self.init(mac, hasCard: projects.hasLiveCard(in: tab))
+    if projects.hasLivePlan(in: tab), status == .claudeWaits { status = nil }
     sayPlanAnswer(ChatPlanLine.place(after: lines, mac, projects.chatAnswer, in: tab))
     guard let notice = projects.chatSend.notices[tab] else { return }
     if case .starting(let reason?) = place, notice.text.contains(reason) { place = .starting(nil) }
@@ -100,7 +103,7 @@ struct ChatContent: Equatable {
   }
 
   private static func activity(_ activities: [MacSnapshot.Activity]) -> Status? {
-    if activities.contains(.awaitingInput) { return Status(text: "Claude is waiting for you.", offersTerminal: true) }
+    if activities.contains(.awaitingInput) { return .claudeWaits }
     if activities.contains(.error) { return Status(text: "Claude stopped with an error.", offersTerminal: true) }
     if activities.contains(.compacting) { return Status(text: "Compacting the conversation…", isWorking: true) }
     return activities.contains(.busy) ? Status(text: "Claude is working…", isWorking: true) : nil
@@ -110,6 +113,11 @@ struct ChatContent: Equatable {
 extension ProjectsFeature.State {
   /// A card for what Claude asks can be answered in the chat of the tab.
   func hasLiveCard(in tab: ProjectsFeature.OpenTab) -> Bool { chatAnswer.card(in: tab)?.isLive == true }
+
+  /// The plan's card says that Claude waits, and has the way to the terminal.
+  fileprivate func hasLivePlan(in tab: ProjectsFeature.OpenTab) -> Bool {
+    hasLiveCard(in: tab) && chatAnswer.card(in: tab)?.request.plan != nil
+  }
 }
 
 extension MacConnectionFeature.State {
