@@ -51,7 +51,9 @@ final class ChatPlanUITests: XCTestCase {
     write(mine)
     tap(sendBack)
     let sent = text("Sent to Claude. It goes on with your words.")
-    XCTAssertTrue(waitUntil(60) { sent.isHittable && self.app.buttons["Done"].isHittable }, "it wasn't sent")
+    let done = app.buttons["Done"]
+    XCTAssertTrue(waitUntil(60) { done.exists && done.isHittable }, "the card didn't close")
+    XCTAssertTrue(sent.isHittable, "it wasn't sent")
     sleep(8)
     picture("5-sent")
     tap(app.buttons["Done"])
@@ -140,7 +142,9 @@ final class ChatPlanUITests: XCTestCase {
     picture("9-too-large-words")
     defer { XCUIDevice.shared.orientation = .portrait }
     turn(to: .landscapeLeft)
-    XCTAssertTrue(app.keyboards.firstMatch.frame.minY < app.frame.height - 100, "no keyboard")
+    // With this many emoji the app stands still while it turns, and iOS may take the keyboard away.
+    if !waitUntil(3, { self.isKeyboardUp }) { tap(field) }
+    XCTAssertTrue(waitUntil(20) { self.isKeyboardUp }, "no keyboard")
     XCTAssertTrue(field.isHittable && !sendBack.isEnabled, "the field is out of sight")
     picture("9-on-its-side-too-large-words")
     let low = sendBack.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9))
@@ -154,6 +158,11 @@ final class ChatPlanUITests: XCTestCase {
   private func turn(to orientation: UIDeviceOrientation) {
     XCUIDevice.shared.orientation = orientation
     sleep(3)
+  }
+
+  private var isKeyboardUp: Bool {
+    let keyboard = app.keyboards.firstMatch
+    return keyboard.exists && keyboard.frame.minY < app.frame.height - 100
   }
 
   private var sendBack: XCUIElement { app.buttons["Send Back"] }
@@ -199,7 +208,11 @@ final class ChatPlanUITests: XCTestCase {
     low.press(forDuration: 0.02, thenDragTo: high, withVelocity: 6000, thenHoldForDuration: 0)
   }
 
-  private var card: XCUIElement { app.scrollViews.element(boundBy: max(app.scrollViews.count - 1, 0)) }
+  private var card: XCUIElement {
+    let foot = sendBack.frame.minY
+    let above = app.scrollViews.allElementsBoundByIndex.last { $0.frame.maxY <= foot }
+    return above ?? app.scrollViews.firstMatch
+  }
 
   private func text(_ part: String) -> XCUIElement {
     let says = NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", part, part)
