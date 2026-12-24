@@ -218,10 +218,11 @@ nonisolated struct DeviceGate {
       try fit.run()
       return 0
     case .say(let session, let processID): return try say(session, processID)
-    case .claudeRequests(let session, let processID, let listsCommands, let listsChanges, let tellsReasons):
+    case .claudeRequests(
+      let session, let processID, let listsCommands, let listsChanges, let tellsReasons, let listsPlans):
       var requests = claudeRequests(session, processID: processID, kage: kage)
       (requests.listsCommands, requests.listsChanges) = (listsCommands, listsChanges)
-      requests.tellsReasons = tellsReasons
+      (requests.tellsReasons, requests.listsPlans) = (tellsReasons, listsPlans)
       return try list(requests, log)
     case .answerClaude(let session): return try answerClaude(session, kage, log)
     case .saveImage(let format):

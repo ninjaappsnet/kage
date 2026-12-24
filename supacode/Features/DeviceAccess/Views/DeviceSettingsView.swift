@@ -24,6 +24,7 @@ struct DeviceSettingsView: View {
       ClaudeAnswersSettingsSection()
       ClaudeCommandsSettingsSection()
       ClaudeChangesSettingsSection()
+      ClaudePlansSettingsSection()
     }
     .formStyle(.grouped)
     .task { store.send(.task) }

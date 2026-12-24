@@ -98,9 +98,11 @@ nonisolated enum DeviceGateRequest: Equatable, Sendable {
   case forgetThisDevice
   /// What Claude asks in the session's tab through Kage's hook, as whole lists while they change. With `listsCommands`
   /// also the shell commands it asks permission for, with `listsChanges` the file changes too, which an app from before
-  /// can't read. With `tellsReasons` it also hears why there is no card, where Kage may tell.
+  /// can't read. With `tellsReasons` it also hears why there is no card, where Kage may tell. With `listsPlans` also
+  /// the plans Claude waits with, and the reasons for those.
   case requests(
-    session: String, listsCommands: Bool = false, listsChanges: Bool = false, tellsReasons: Bool = false)
+    session: String, listsCommands: Bool = false, listsChanges: Bool = false, tellsReasons: Bool = false,
+    listsPlans: Bool = false)
   /// One answer to one of those requests, by its id, and Kage's reply.
   case answer(session: String)
   /// Starts Claude Code as that account in a new tab of the worktree. The same id never opens a second tab.
@@ -113,6 +115,7 @@ nonisolated enum DeviceGateRequest: Equatable, Sendable {
   static let commandsWord = "commands"
   static let changesWord = "changes"
   static let reasonsWord = "reasons"
+  static let plansWord = "plans"
 
   static func parse(_ command: String?) -> Result<DeviceGateRequest, DeviceGateRefusal> {
     guard let command, !command.isEmpty else { return .failure(.noCommand) }
@@ -252,6 +255,11 @@ nonisolated enum DeviceGateAction: String, Sendable, CaseIterable {
       .requests(session: session, listsCommands: true, listsChanges: true)
     case [DeviceGateRequest.commandsWord, DeviceGateRequest.changesWord, DeviceGateRequest.reasonsWord]:
       .requests(session: session, listsCommands: true, listsChanges: true, tellsReasons: true)
+    case [
+      DeviceGateRequest.commandsWord, DeviceGateRequest.changesWord, DeviceGateRequest.reasonsWord,
+      DeviceGateRequest.plansWord,
+    ]:
+      .requests(session: session, listsCommands: true, listsChanges: true, tellsReasons: true, listsPlans: true)
     default: nil
     }
   }
@@ -327,7 +335,7 @@ nonisolated extension DeviceGateRequest {
     switch self {
     case .snapshot, .files, .image, .push, .forgetThisDevice: nil
     case .watch(let session), .chat(let session, _, _), .named(let session), .attach(let session), .type(let session),
-      .fit(let session, _, _), .say(let session), .requests(let session, _, _, _), .answer(let session):
+      .fit(let session, _, _), .say(let session), .requests(let session, _, _, _, _), .answer(let session):
       session
     case .startTab(let worktreeID, _), .closeTab(let worktreeID, _), .newTab(let worktreeID, _, _),
       .readNotifications(let worktreeID, _), .pullRequest(let worktreeID, _, _), .startClaude(let worktreeID, _, _):

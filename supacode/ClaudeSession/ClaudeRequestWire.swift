@@ -5,6 +5,7 @@ nonisolated struct ClaudeRequest: Equatable, Identifiable, Sendable {
     case questions([ClaudeQuestion])
     case command(ClaudeCommand)
     case change(ClaudeChange)
+    case plan(ClaudePlan)
   }
 
   var id: UUID
@@ -16,11 +17,13 @@ nonisolated struct ClaudeRequest: Equatable, Identifiable, Sendable {
 
   init(id: UUID, change: ClaudeChange) { (self.id, content) = (id, .change(change)) }
 
+  init(id: UUID, plan: ClaudePlan) { (self.id, content) = (id, .plan(plan)) }
+
   /// Answered with a decision, not with choices.
   var isDecided: Bool {
     switch content {
     case .questions: false
-    case .command, .change: true
+    case .command, .change, .plan: true
     }
   }
 
@@ -35,6 +38,10 @@ nonisolated struct ClaudeRequest: Equatable, Identifiable, Sendable {
   var change: ClaudeChange? {
     if case .change(let change) = content { change } else { nil }
   }
+
+  var plan: ClaudePlan? {
+    if case .plan(let plan) = content { plan } else { nil }
+  }
 }
 
 /// A question is written as an app from before commands reads it.
@@ -44,6 +51,7 @@ nonisolated extension ClaudeRequest: Codable {
     case questions
     case command
     case change
+    case plan
   }
 
   init(from decoder: any Decoder) throws {
@@ -56,6 +64,8 @@ nonisolated extension ClaudeRequest: Codable {
       self.init(id: id, command: try values.decode(ClaudeCommand.self, forKey: .command))
     } else if values.contains(.change) {
       self.init(id: id, change: try values.decode(ClaudeChange.self, forKey: .change))
+    } else if values.contains(.plan) {
+      self.init(id: id, plan: try values.decode(ClaudePlan.self, forKey: .plan))
     } else {
       self.init(id: id, questions: try values.decode([ClaudeQuestion].self, forKey: .questions))
     }
@@ -68,6 +78,7 @@ nonisolated extension ClaudeRequest: Codable {
     case .questions(let questions): try values.encode(questions, forKey: .questions)
     case .command(let command): try values.encode(command, forKey: .command)
     case .change(let change): try values.encode(change, forKey: .change)
+    case .plan(let plan): try values.encode(plan, forKey: .plan)
     }
   }
 }
@@ -82,6 +93,7 @@ nonisolated struct ClaudeWaiting: Codable, Equatable, Sendable {
   /// Why devices get no card for it. One closed word that says its kind, never a place, a size or a content.
   nonisolated enum Reason: String, Codable, Sendable {
     case changeTooLong
+    case planTooLong
   }
 
   var kind: Kind
@@ -89,6 +101,15 @@ nonisolated struct ClaudeWaiting: Codable, Equatable, Sendable {
   var words: String?
   /// Only for an app that asked for reasons.
   var reason: Reason?
+}
+
+nonisolated extension ClaudeWaiting.Reason {
+  var kind: ClaudeRequestKind {
+    switch self {
+    case .changeTooLong: .change
+    case .planTooLong: .plan
+    }
+  }
 }
 
 /// A word an app doesn't know says nothing and leaves the rest readable.
@@ -194,7 +215,7 @@ nonisolated enum ClaudeRequestQuery: String, Sendable {
   case ask = "claude-request"
   case list = "claude-requests"
   case answer = "claude-answer"
-  /// A hook says that its change is too long for a card, for the wait Kage told it of.
+  /// A hook says that its change or its plan is too long for a card, for the wait Kage told it of.
   case tooLong = "claude-change-too-long"
 
   /// Kage's socket drops a longer query.
@@ -203,6 +224,8 @@ nonisolated enum ClaudeRequestQuery: String, Sendable {
   static let withCommands = "commands"
   /// The same for file changes.
   static let withChanges = "changes"
+  /// The same for plans.
+  static let withPlans = "plans"
   /// With it a list says why there is no card, where Kage may tell.
   static let withReasons = "reasons"
   /// Kage's own name for what the tab's Claude waits for just now, handed to the hook and back.
@@ -214,6 +237,7 @@ nonisolated enum ClaudeRequestKind: CaseIterable, Sendable {
   case question
   case command
   case change
+  case plan
 
   /// The tools whose requests Claude Code hands to Kage's hook. The hook is silent for Monitor, whose command goes on
   /// running: named here, it no longer comes as a request of Bash.
@@ -222,6 +246,7 @@ nonisolated enum ClaudeRequestKind: CaseIterable, Sendable {
     case .question: [ClaudeQuestions.toolName]
     case .command: [ClaudeCommand.toolName, "Monitor"]
     case .change: ClaudeChange.toolNames
+    case .plan: [ClaudePlan.toolName]
     }
   }
 
@@ -231,6 +256,7 @@ nonisolated enum ClaudeRequestKind: CaseIterable, Sendable {
     case .question: "mayAnswer"
     case .command: "mayAnswerCommands"
     case .change: "mayAnswerChanges"
+    case .plan: "mayAnswerPlans"
     }
   }
 }

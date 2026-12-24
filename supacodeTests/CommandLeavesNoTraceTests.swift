@@ -31,7 +31,7 @@ struct CommandLeavesNoTraceTests {
     }
   }
 
-  static func startHook(_ input: Data, on host: DeviceGateHost) throws -> DeviceGateStream {
+  static func startHook(_ input: Data, on host: DeviceGateHost, lifetime: Double = 30) throws -> DeviceGateStream {
     let sessions = host.paths.home.appending(path: ".claude/sessions", directoryHint: .isDirectory)
     try FileManager.default.createDirectory(at: sessions, withIntermediateDirectories: true)
     let since = Int64(Date.now.timeIntervalSince1970 * 1000)
@@ -43,7 +43,8 @@ struct CommandLeavesNoTraceTests {
     ])
     let cli = try #require(Bundle.main.resourceURL?.appending(path: "bin/supacode"))
     let hook = try DeviceGateStream(
-      cli, ["host", "claude-request"], environment: environment.filter { $0.key != "CLAUDE_CONFIG_DIR" }, lifetime: 30)
+      cli, ["host", "claude-request"], environment: environment.filter { $0.key != "CLAUDE_CONFIG_DIR" },
+      lifetime: lifetime)
     try hook.send(input)
     try hook.closeInput()
     return hook
