@@ -5,6 +5,19 @@ nonisolated struct ClaudeChangeAccess: Sendable {
   /// Why a change stays in the terminal. Never says a path or a value.
   nonisolated struct Problem: Error, Equatable {
     var words: String
+    /// The change passed every guard and is too much for a card.
+    var isTooLong: Bool
+
+    init(_ silence: ClaudeFileChange.Silence) {
+      (words, isTooLong) = (silence.rawValue, silence == .tooLong || silence == .tooLarge)
+    }
+  }
+
+  /// What fits on a card, for Settings to name.
+  nonisolated enum Most {
+    static let lines = ClaudeFileChange.mostRows
+    static let shownBytes = ClaudeFileChange.longestDrawn
+    static let fileBytes = ClaudeFileChange.largestFile
   }
 
   /// Takes Claude Code's message as its hook got it and the folder of the tab as Kage knows it.
@@ -21,7 +34,7 @@ nonisolated struct ClaudeChangeAccess: Sendable {
         let look = try ClaudeChangeLastLook(message, ClaudeFileChangeReader(project: project, calls: calls))
         return .success(Self(change: look.change, isAsShown: look.isAsShown))
       } catch {
-        return .failure(Problem(words: error.rawValue))
+        return .failure(Problem(error))
       }
     }
   }

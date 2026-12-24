@@ -11,6 +11,8 @@ struct ChatSendPhone {
   var listsCommands: Bool?
   /// The same about file changes.
   var listsChanges: Bool?
+  /// And about reasons.
+  var tellsReasons: Bool?
 
   init(isHosted: Bool = false) throws {
     phone = try TypingPhone(isHosted: isHosted)
@@ -46,6 +48,7 @@ struct ChatSendPhone {
     var snapshot = mac == phone.studio ? MacSnapshot.withClaude(activity) : .mini()
     snapshot.listsClaudesCommands = listsCommands
     snapshot.listsClaudesChanges = listsChanges
+    snapshot.tellsClaudesReasons = tellsReasons
     await phone.after { phone.view(mac).answer(.success(snapshot.answer)) }
   }
 

@@ -7,7 +7,8 @@ usage: guards.sh <folder for the logs> [<guard>...]
 Leaves out one guard of the design at a time and expects TLC to find the harm it is there
 to prevent. Exit 0: every one of them was found.
 afterTheLook is no guard: it shows that what nobody claims, a file nobody touches between
-Kage's last look and Claude's writing, really doesn't hold.
+Kage's last look and Claude's writing, really doesn't hold. theWordComes is none either: it
+shows that "too long" does reach the app in Size.cfg. SizeTap.cfg has the same guards.
 EOF
 }
 
@@ -46,6 +47,18 @@ remembersTheDrop Change INVARIANT TheSameTapHearsTheSame
 dropIsNoAnswer Change INVARIANT SaysOnlyWhatIsKnown
 dropIsFinal Change PROPERTY NoTapAfterADrop
 afterTheLook Change PROPERTY UntouchedUntilWritten
+goesWithTheReport Size INVARIANT TheWordIsOfItsPrompt
+boundToTheWait Size INVARIANT TheWordIsOfItsPrompt
+itsOwnPrompt Size INVARIANT TheWordIsOfItsPrompt
+sameTool Size INVARIANT TheWordIsOfItsPrompt
+onAtTheNote Size PROPERTY NothingAfterTheSwitch
+onAtTheList Size INVARIANT TheWordFollowsItsSwitch
+itsTabAtTheList Size INVARIANT TheWordIsOfItsTab
+reasonOnlyIfAsked Size INVARIANT TheWordGoesOnlyToThoseWhoAsk
+sizeOnly Size INVARIANT TheWordIsAboutSize
+aListForTheWord Size INVARIANT TheWordGoesAgain
+silentEnd Size INVARIANT NothingWithoutATap
+theWordComes Size INVARIANT NoWordEver
 byView Sight PROPERTY SettlesInTheEnd
 startsAtTheTop Sight INVARIANT TappedOnlyWhenWhole
 belowTheLastLine Sight INVARIANT TappedOnlyWhenWhole
@@ -61,7 +74,7 @@ failed=0
 while read -r guard model kind property; do
   [[ -n "$guard" ]] || continue
   [[ $# -eq 0 || " $* " == *" $guard "* ]] || continue
-  name="without-$guard.$property"
+  name="without-$guard.$model.$property"
   cfg="$logs/$name.cfg"
   sed -e "/Guards = /s/\"$guard\"//" -e '/Guards = /s/, ,/,/' -e '/Guards = /s/{, /{/' -e '/Guards = /s/, }/}/' \
     -e '/^INVARIANTS/,$d' "$here/$model.cfg" > "$cfg"

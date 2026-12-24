@@ -11,11 +11,11 @@ import Testing
 
 @MainActor
 extension ClaudeRequestTests {
-  private static let worktree = Worktree(
+  static let worktree = Worktree(
     id: WorktreeID("/tmp/repo/wt-claude-requests"), name: "wt-claude-requests", detail: "detail",
     workingDirectory: URL(filePath: "/tmp/repo/wt-claude-requests"), repositoryRootURL: URL(filePath: "/tmp/repo"))
 
-  private static func kage(showing surface: UUID) async -> (WorktreeTerminalManager, StoreOf<AppFeature>) {
+  static func kage(showing surface: UUID) async -> (WorktreeTerminalManager, StoreOf<AppFeature>) {
     let manager = withDependencies {
       $0.settingsFileStorage = .inMemory()
       $0.defaultAppStorage = .inMemory
@@ -95,7 +95,7 @@ extension ClaudeRequestTests {
     let read = LockIsolated<[String]>([])
     let changes: ClaudeChangeAccess.Read = { message, project in
       read.withValue { $0 += [String(bytes: message, encoding: .utf8) ?? "", project] }
-      return .failure(ClaudeChangeAccess.Problem(words: "made up"))
+      return .failure(ClaudeChangeAccess.Problem(.outsideTheProject))
     }
     let params = ["surfaceID": surface.uuidString, "id": UUID().uuidString, "tool": "Edit", "message": "made up"]
     let requests = ClaudeRequests(isOn: { false }, allowsChanges: { true })

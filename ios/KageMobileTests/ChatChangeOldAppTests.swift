@@ -45,6 +45,21 @@ private enum CommandsApp {
     """#
 }
 
+/// What the app of build 4 reads of a list without a card, copied from tag v2.7.0 (5123eb4c), and what Kage 2.7.0
+/// wrote, printed by its own code.
+private enum BuildFour {
+  struct Waiting: Codable, Equatable {
+    enum Kind: String, Codable { case question, permission, other }
+    var kind: Kind
+    var words: String?
+  }
+
+  struct List: Decodable { var waiting: Waiting? }
+
+  static let permission = #"{"requests":[],"waiting":{"words":"approve Write a.txt","kind":"permission"}}"#
+  static let asks = "kage1 requests supa-1 commands changes"
+}
+
 @MainActor
 @Suite(.serialized, .onMainSerialExecutor)
 struct ChatChangeOldAppTests {
@@ -52,7 +67,7 @@ struct ChatChangeOldAppTests {
   private static let tap = UUID(uuidString: "BBBBBBBB-0000-4000-8000-000000000001")!
 
   @Test func withAKageThatKnowsOnlyCommandsTheAppDoesWhatItDid() async throws {
-    let phone = try await ChatAnswerPhone.arrived(listsCommands: true, listsChanges: nil)
+    let phone = try await ChatAnswerPhone.arrived(listsCommands: true, listsChanges: nil, tellsReasons: nil)
     #expect(phone.studio.requests.map { [$0.listsCommands, $0.listsChanges] } == [[true, false]])
     let waiting = try DeviceClaudeRequestsWire.list(Data(CommandsApp.permission.utf8))
     await phone.list(waiting.requests, waiting: waiting.waiting)
@@ -73,8 +88,32 @@ struct ChatChangeOldAppTests {
     #expect(phone.says?.words == "Sent to Claude")
   }
 
+  @Test func withKageTwoSevenTheAppAsksAndSaysWhatBuildFourDid() async throws {
+    let phone = try await ChatAnswerPhone.arrived(tellsReasons: nil)
+    let asked = phone.studio.requests.map {
+      DeviceGateRequest.requests(
+        session: "supa-1", listsCommands: $0.listsCommands, listsChanges: $0.listsChanges,
+        tellsReasons: $0.tellsReasons
+      ).command
+    }
+    #expect(asked == [BuildFour.asks])
+    let list = try DeviceClaudeRequestsWire.list(Data(BuildFour.permission.utf8))
+    await phone.list(list.requests, waiting: list.waiting)
+    #expect(phone.card == nil)
+    #expect(phone.answers.waiting(in: phone.tab) == ClaudeWaiting(kind: .permission, words: "approve Write a.txt"))
+    #expect(phone.answers.waiting(in: phone.tab)?.reason == nil)
+  }
+
+  @Test func buildFourWouldReadPastAReasonItIsNeverSent() throws {
+    let line = try DeviceClaudeRequestsWire.line(
+      ClaudeRequestList(waiting: ClaudeWaiting(kind: .permission, words: "approve Write a.txt", reason: .changeTooLong))
+    )
+    let read = try JSONDecoder().decode(BuildFour.List.self, from: line).waiting
+    #expect(read == BuildFour.Waiting(kind: .permission, words: "approve Write a.txt"))
+  }
+
   @Test func withThePublishedKageTheAppAsksForQuestionsAlone() async throws {
-    let phone = try await ChatAnswerPhone.arrived(listsCommands: nil, listsChanges: nil)
+    let phone = try await ChatAnswerPhone.arrived(listsCommands: nil, listsChanges: nil, tellsReasons: nil)
     #expect(phone.studio.requests.map { [$0.listsCommands, $0.listsChanges] } == [[false, false]])
     await phone.list(try DeviceClaudeRequestsWire.list(Data(BuildThree.question.utf8)).requests)
     await phone.settle()
@@ -106,21 +145,24 @@ struct ChatChangeOldAppTests {
     #expect(throws: DecodingError.self) { try reply(.changed) }
   }
 
-  @Test(.timeLimit(.minutes(2)), arguments: [(false, false), (true, false), (true, true)])
-  func theLiveConnectionAsksForChangesOnlyWhenItIsTold(_ commands: Bool, _ changes: Bool) async throws {
+  @Test(
+    .timeLimit(.minutes(2)),
+    arguments: [[], ["commands"], ["commands", "changes"], ["commands", "changes", "reasons"]])
+  func theLiveConnectionAsksOnlyForWhatItIsTold(_ words: [String]) async throws {
     let session = try await LiveSession(writing: [])
     defer { session.removeTab() }
     let phone = try await PairedPhone.paired()
     let link = try await MacLink.open(phone.mac.endpoint, key: phone.keys.view.signingKey)
-    var lists = link.requests(session.name, commands, changes).makeAsyncIterator()
+    let told = ["commands", "changes", "reasons"].map(words.contains)
+    var lists = link.requests(session.name, told[0], told[1], told[2]).makeAsyncIterator()
     #expect(try await lists.next() == ClaudeRequestList())
     let asked = try AskedOfKage().requests.filter {
       $0["query"] as? String == "claude-requests"
         && ($0["surfaceID"] as? String)?.uppercased() == session.name.dropFirst("supa-".count).uppercased()
     }
     #expect(!asked.isEmpty)
-    let isAsTold = asked.allSatisfy {
-      ($0["commands"] as? String == "1") == commands && ($0["changes"] as? String == "1") == changes
+    let isAsTold = asked.allSatisfy { query in
+      ["commands", "changes", "reasons"].map { query[$0] as? String == "1" } == told
     }
     #expect(isAsTold, "\(asked)")
     await link.close()

@@ -8,7 +8,9 @@ extension TypingContent {
       case .asking: .asking
       case .unlocked: .unlocked
       }
-    self.init(lock: lock, rest: Self.rest(typing)?.kind, isReady: typing.isReady, reason: Self.reason(typing))
+    self.init(
+      lock: lock, rest: Self.rest(typing)?.kind, isReady: typing.isReady, reason: Self.reason(typing),
+      inputProblem: typing.inputProblem)
   }
 
   private static func rest(_ typing: TypingLockFeature.State) -> TypingLockFeature.Rest? {

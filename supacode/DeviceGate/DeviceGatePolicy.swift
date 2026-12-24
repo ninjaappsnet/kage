@@ -85,7 +85,8 @@ nonisolated enum DeviceGatePlan: Equatable, Sendable {
   case fit(session: String, DeviceTerminalSize)
   case say(session: String, processID: Int32?)
   case claudeRequests(
-    session: String, processID: Int32?, listsCommands: Bool = false, listsChanges: Bool = false)
+    session: String, processID: Int32?, listsCommands: Bool = false, listsChanges: Bool = false,
+    tellsReasons: Bool = false)
   case answerClaude(session: String)
   case saveImage(DeviceImageFormat)
   case runKage([String])
@@ -94,7 +95,7 @@ nonisolated enum DeviceGatePlan: Equatable, Sendable {
   var session: String? {
     switch self {
     case .watch(let session), .attach(let session), .type(let session), .fit(let session, _), .say(let session, _),
-      .claudeRequests(let session, _, _, _), .answerClaude(let session):
+      .claudeRequests(let session, _, _, _, _), .answerClaude(let session):
       session
     case .chat, .serveNamedFiles, .printSnapshot, .serveFiles, .saveImage, .runKage, .startClaude: nil
     }
@@ -158,10 +159,10 @@ nonisolated enum DeviceGatePolicy {
       case .fit(let session, let rows, let columns):
         .fit(session: session, DeviceTerminalSize(rows: rows, columns: columns))
       case .say(let session): .say(session: session, processID: snapshot.claude(in: session)?.processID)
-      case .requests(let session, let listsCommands, let listsChanges):
+      case .requests(let session, let listsCommands, let listsChanges, let tellsReasons):
         .claudeRequests(
           session: session, processID: snapshot.claude(in: session)?.processID, listsCommands: listsCommands,
-          listsChanges: listsChanges)
+          listsChanges: listsChanges, tellsReasons: tellsReasons)
       case .answer(let session): .answerClaude(session: session)
       default: nil
       }

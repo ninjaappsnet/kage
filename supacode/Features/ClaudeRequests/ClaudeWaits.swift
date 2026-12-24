@@ -15,10 +15,15 @@ final class ClaudeWaits {
     case listed
   }
 
+  /// Every report is another wait, one in the same words too, so that a note never outlives its prompt.
   private struct Wait {
+    let id = UUID()
     var waiting: ClaudeWaiting
     var since: ContinuousClock.Instant
   }
+
+  /// How Claude Code's words for a permission begin, by the tool it asks for.
+  private static let words = ["Write": "approve Write:", "Edit": "approve Update:"]
 
   private let now: () -> ContinuousClock.Instant
   private var waits: [UUID: Wait] = [:]
@@ -46,8 +51,21 @@ final class ClaudeWaits {
 
   func promptReturned(tab: UUID) { waits[tab] = nil }
 
-  func waiting(tab: UUID, hasRequest: Bool, permissions: ListedPermissions = .notAsked) -> ClaudeWaiting? {
-    guard let wait = waits[tab] else { return nil }
+  func openWait(tab: UUID) -> UUID? { waits[tab]?.id }
+
+  /// Counts only while the wait the hook was told of is still the open one, and is for the hook's tool.
+  func note(_ reason: ClaudeWaiting.Reason, tab: UUID, wait: UUID, tool: String) {
+    guard let open = waits[tab], open.id == wait, open.waiting.kind == .permission, let words = Self.words[tool],
+      open.waiting.words?.hasPrefix(words) == true
+    else { return }
+    waits[tab]?.waiting.reason = reason
+  }
+
+  func waiting(
+    tab: UUID, hasRequest: Bool, permissions: ListedPermissions = .notAsked, withReason: Bool = false
+  ) -> ClaudeWaiting? {
+    guard var wait = waits[tab] else { return nil }
+    if !withReason { wait.waiting.reason = nil }
     let isExpected = now() - wait.since < Self.headStartOfTheHook
     return switch (wait.waiting.kind, permissions) {
     case (.question, _): hasRequest || isExpected ? nil : wait.waiting

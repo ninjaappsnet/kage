@@ -34,17 +34,21 @@ struct ChatChangeTests {
   @Test
   func theAppAsksForChangesOnlyWhereTheMacSaysItKnowsTheWord() async throws {
     let (none, commands, both) = ("kage1 requests supa-1", " commands", " commands changes")
+    let whole = none + both + " reasons"
     for (says, asks) in [
-      ([nil, nil], none), ([false, false], none), ([true, nil], none + commands), ([true, false], none + commands),
-      ([true, true], none + both), ([nil, true], none + both),
+      ([nil, nil, nil], none), ([false, false, false], none), ([true, nil, nil], none + commands),
+      ([true, false, nil], none + commands), ([true, true, nil], none + both), ([true, true, false], none + both),
+      ([nil, true, nil], none + both), ([true, true, true], whole),
     ] as [([Bool?], String)] {
-      let phone = try await ChatAnswerPhone.arrived(listsCommands: says[0], listsChanges: says[1])
+      let phone = try await ChatAnswerPhone.arrived(
+        listsCommands: says[0], listsChanges: says[1], tellsReasons: says[2])
       let said = phone.studio.requests.map {
         DeviceGateRequest.requests(
-          session: "supa-1", listsCommands: $0.listsCommands, listsChanges: $0.listsChanges
+          session: "supa-1", listsCommands: $0.listsCommands, listsChanges: $0.listsChanges,
+          tellsReasons: $0.tellsReasons
         ).command
       }
-      #expect(said == [asks], "commands and changes: \(says)")
+      #expect(said == [asks], "commands, changes and reasons: \(says)")
     }
   }
 

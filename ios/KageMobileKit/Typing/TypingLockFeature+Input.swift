@@ -2,13 +2,20 @@ import ComposableArchitecture
 import Foundation
 
 extension TypingLockFeature {
+  static let tooLong = "Not typed: too long. At most 100 KB at once."
+
   func write(_ made: Made, _ state: inout State) -> Effect<Action> {
     let isMeantForWhatIsShown =
       made.turn == state.turn && made.session != nil && made.session == state.surroundings.shown && !state.isCovered
     guard isMeantForWhatIsShown else { return lockIfOverdue(&state) ?? .none }
+    guard !made.input.isTooLong else {
+      state.inputProblem = Self.tooLong
+      return lockIfOverdue(&state) ?? .none
+    }
     let isOverdue = isOverdue(state)
     guard !isOverdue, hand(made.input, &state) else { return made.isRepeat && !isOverdue ? .none : use(&state) }
     state.photoProblem = nil
+    state.inputProblem = nil
     state.attach?.endsWithAPhoto = false
     return noteUse(&state)
   }

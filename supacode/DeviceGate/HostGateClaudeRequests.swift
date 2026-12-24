@@ -9,6 +9,7 @@ nonisolated struct HostGateClaudeRequests {
   var claude: ClaudeStateWatch
   var listsCommands = false
   var listsChanges = false
+  var tellsReasons = false
   var input: Int32 = STDIN_FILENO
   var output: Int32 = STDOUT_FILENO
   var look: Int32 = 400
@@ -20,6 +21,7 @@ nonisolated struct HostGateClaudeRequests {
     var params = ["surfaceID": try tab()]
     if listsCommands { params[ClaudeRequestQuery.withCommands] = "1" }
     if listsChanges { params[ClaudeRequestQuery.withChanges] = "1" }
+    if tellsReasons { params[ClaudeRequestQuery.withReasons] = "1" }
     var lists = DeviceClaudeRequests()
     var claude = claude
     var silence = silence

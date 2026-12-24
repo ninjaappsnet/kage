@@ -57,9 +57,11 @@ nonisolated extension DeviceGateRequest {
     case .watch(let session), .named(let session), .attach(let session), .type(let session), .say(let session),
       .answer(let session):
       [session]
-    case .requests(let session, _, listsChanges: true):
+    case .requests(let session, _, _, tellsReasons: true):
+      [session, DeviceGateRequest.commandsWord, DeviceGateRequest.changesWord, DeviceGateRequest.reasonsWord]
+    case .requests(let session, _, listsChanges: true, _):
       [session, DeviceGateRequest.commandsWord, DeviceGateRequest.changesWord]
-    case .requests(let session, let listsCommands, _):
+    case .requests(let session, let listsCommands, _, _):
       [session] + (listsCommands ? [DeviceGateRequest.commandsWord] : [])
     case .chat(let session, let lastRow, let reportsStart):
       [session] + (lastRow?.arguments ?? []) + (reportsStart ? [DeviceGateRequest.startWord] : [])
@@ -86,6 +88,13 @@ nonisolated extension DeviceGateRequest {
 nonisolated enum DeviceTypingSignal: UInt8, Sendable {
   /// The session takes input from now on; no input has been read before.
   case opened = 1
+}
+
+/// What the app types into a session at once. The gate doesn't look at it.
+nonisolated enum DeviceTypingLimit {
+  /// The most bytes of one text. zmx drops what it can't hold for a program that isn't reading, without a word; two
+  /// texts of this size fit, with what is typed around them.
+  static let longestText = 100_000
 }
 
 nonisolated extension DeviceChatLastRow {
