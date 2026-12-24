@@ -31,4 +31,12 @@ Each case is one the properties leave out on purpose. "Healed by" names what put
 | `clean` (AllHaveThem, ThenQuiet) | A person's change, a stop, a refusal by the account or a late landing falls into the sync. | The rule is about syncs in which nobody changes anything (R1). | The next sync without one, which these two check. |
 | `given[p] = obs[p]` (NoOwnCopy) | An account's settings equal what Kage gave in form 1 or 2, but Kage never recorded giving them there. | Then they are somebody's own settings, not Kage's copy. | Nothing to heal: the first edit wins (R2). |
 
-Two more limits are not cases but bounds: only server x is edited in two ways, removed or refused, and z is only added; and at most 3 changes and 2 stops happen together.
+Three more limits are not cases but bounds:
+
+- Only server x is edited in two ways, removed or refused, and z is only added.
+- At most 3 changes and 2 stops happen together.
+- The model simply knows the form Claude Code saves the settings before in (`Saved(before[p])`). The product learns it by a trial, which runs before `mcp remove`. When that trial fails there is no replacement: refused, the account keeps its server and the new settings count as refused there; broken off, the next sync begins anew. This refusal isn't a step of the model. `ClaudeMCPTrialBeforeTests.swift` (in ClaudeMCPParticipationTests) runs it against the code.
+
+## Why the trial of the settings before is no step of its own
+
+It runs between `Next1` and `LookAgain`, where the model already allows every change by a person, every late command and every stop. It writes nothing to the account and nothing to Kage's file, so a stop in it leaves what `Stop` at `pc = "look"` leaves. After it Kage reads the account again (`LookAgain`) and replaces only what it had read and tried; an edit made meanwhile stays (NoChangeWrittenOver, and `anEditWhileItRunsIsNotWrittenOver`). A put-back runs no trial: the form was saved with the settings before, ahead of `mcp remove`. The stop between its add and what is written down after it is `StopInPutBack`.

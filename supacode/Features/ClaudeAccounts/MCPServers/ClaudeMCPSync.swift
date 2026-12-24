@@ -110,17 +110,24 @@ nonisolated private struct Writer {
   mutating func write(over observed: JSONValue?, isPutBack: Bool) async throws -> Outcome {
     guard let settings = record.agreed[name] else { return .done }
     let goal = ClaudeMCPMark.of(settings)
-    if ![goal, entry.writing[name]?.saved].contains(ClaudeMCPMark.of(observed)) {
-      guard ClaudeMCPServerName.isAccepted(name), let trial = try await places.trial(account, name, settings) else {
+    if !isWritten(observed, goal) {
+      guard let saved = try await formAfterSaving(settings) else {
         try await refuse(goal)
         return .refusedByTrial
       }
-      entry.writing[name]?.saved = ClaudeMCPMark.of(trial)
+      entry.writing[name]?.saved = saved
+    }
+    if let observed, !isWritten(observed, goal) {
+      guard let saved = try await formAfterSaving(observed) else {
+        try await refuse(goal)
+        return .refusedByTrial
+      }
+      entry.writing[name]?.savedBefore = saved
     }
 
     if let current = try await look() {
       let mark = ClaudeMCPMark.of(current)
-      if mark == goal || mark == entry.writing[name]?.saved {
+      if isWritten(current, goal) {
         try settle(mark, goal)
         return .done
       }
@@ -143,6 +150,16 @@ nonisolated private struct Writer {
       try await accountRefused(goal)
     }
     return .done
+  }
+
+  private func isWritten(_ settings: JSONValue?, _ goal: String) -> Bool {
+    [goal, entry.writing[name]?.saved].contains(ClaudeMCPMark.of(settings))
+  }
+
+  /// The mark of what Claude Code makes of the settings, by a trial; nil when it refuses them.
+  private func formAfterSaving(_ settings: JSONValue) async throws -> String? {
+    guard ClaudeMCPServerName.isAccepted(name) else { return nil }
+    return try await places.trial(account, name, settings).map { ClaudeMCPMark.of($0) }
   }
 
   /// Reads the account again. What was there at the sync's first look and is missing now went in these seconds:
@@ -183,8 +200,8 @@ nonisolated private struct Writer {
     try settle(mark == entry.writing[name]?.saved || mark == goal ? mark : nil, goal)
   }
 
-  /// The trial refused the settings: they are never written. A server a stopped replacement took out gets the ones
-  /// before back.
+  /// A trial refused the new settings, or the ones they would replace: nothing is replaced. A server a stopped
+  /// replacement took out gets the ones before back.
   private mutating func refuse(_ goal: String) async throws {
     let current = try await look()
     if current == nil, let before = entry.writing[name]?.before {
@@ -205,8 +222,6 @@ nonisolated private struct Writer {
   }
 
   private mutating func putBack(_ before: JSONValue, _ goal: String) async throws {
-    guard let trial = try await places.trial(account, name, before) else { return try saveAsOwed() }
-    entry.writing[name]?.savedBefore = ClaudeMCPMark.of(trial)
     try saveThatAnAddBegins()
     guard try await places.add(account, name, before), let current = try await look() else {
       return try saveAsOwed()
@@ -237,6 +252,9 @@ nonisolated private struct Writer {
 
 /// What `claude mcp` takes as a name. Any other never reaches a command line, where "-x" would be an option.
 nonisolated enum ClaudeMCPServerName {
+  /// Claude Code keeps "workspace" for itself.
+  static func isForACommand(_ name: String) -> Bool { isAccepted(name) && name != "workspace" }
+
   static func isAccepted(_ name: String) -> Bool {
     !name.isEmpty && !name.hasPrefix("-")
       && name.utf8.allSatisfy { byte in

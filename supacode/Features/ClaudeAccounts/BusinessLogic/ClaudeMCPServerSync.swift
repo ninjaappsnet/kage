@@ -154,6 +154,7 @@ nonisolated extension ClaudeMCPSyncRecord.Account {
     if look.isRefused(goal) { refused[name] = goal }
     guard isNeeded else { return }
     writing[name] = .init(
-      goal: goal, saved: look.writing?.goal == goal ? look.writing?.saved : nil, before: look.writing?.before)
+      goal: goal, saved: look.writing?.goal == goal ? look.writing?.saved : nil, before: look.writing?.before,
+      savedBefore: look.writing?.savedBefore)
   }
 }

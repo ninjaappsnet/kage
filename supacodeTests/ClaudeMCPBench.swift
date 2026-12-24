@@ -31,6 +31,7 @@ nonisolated final class ClaudeMCPBench: Sendable {
     var trials: [String] = []
     var away: Set<ClaudeAccountID> = []
     var refuses: @Sendable (ClaudeAccountID, JSONValue) -> Bool = { _, _ in false }
+    var tries: @Sendable (JSONValue) throws -> JSONValue? = ClaudeStandIn.saved
     var changes: [Int: @Sendable (inout MadeUpClaudeDisk) -> Void] = [:]
     var refusesToKeep = false
     var unreadable: ClaudeAccountID?
@@ -66,6 +67,8 @@ nonisolated final class ClaudeMCPBench: Sendable {
   func refuse(_ refuses: @escaping @Sendable (ClaudeAccountID, JSONValue) -> Bool) {
     state.withValue { $0.refuses = refuses }
   }
+  /// What a trial answers instead of the stand-in.
+  func tryWith(_ tries: @escaping @Sendable (JSONValue) throws -> JSONValue?) { state.withValue { $0.tries = tries } }
   func refuseToKeep() { state.withValue { $0.refusesToKeep = true } }
   func forgetCommands() {
     state.withValue {
@@ -136,7 +139,7 @@ nonisolated final class ClaudeMCPBench: Sendable {
       trial: { [self] account, name, settings in
         try step { state in
           state.trials.append("\(name) for \(account.id)")
-          return ClaudeStandIn.saved(settings)
+          return try state.tries(settings)
         }
       },
       add: { [self] account, name, settings in

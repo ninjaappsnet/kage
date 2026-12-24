@@ -38,8 +38,9 @@ nonisolated struct ClaudeMCPSyncReport: Equatable, Sendable {
       }
     }
     let missing = entries { $0.lastRead[$1] == ClaudeMCPMark.nothing }
-    lines += Self.grouped(missing.filter { !ClaudeMCPServerName.isAccepted($0.key) }).map(Self.missingWithoutACommand)
-    lines += Self.grouped(missing.filter { ClaudeMCPServerName.isAccepted($0.key) }).map(Self.missing)
+    lines += Self.grouped(missing.filter { !ClaudeMCPServerName.isForACommand($0.key) })
+      .map(Self.missingWithoutACommand)
+    lines += Self.grouped(missing.filter { ClaudeMCPServerName.isForACommand($0.key) }).map(Self.missing)
     let unfinished = entries { $0.writing[$1] != nil }
     lines += Self.grouped(unfinished).map { servers, places in
       Line("Kage couldn't add \(Self.list(servers)) to \(Self.list(places)) yet and tries again at every sync.")
@@ -72,8 +73,8 @@ nonisolated struct ClaudeMCPSyncReport: Equatable, Sendable {
         .words(
           "\(isMissing(servers, places)) To have \(pronoun) there again, open a tab with "
             + "\(places.count == 1 ? "that account" : "each of these accounts") and run this with "
-            + "\(isOne ? "its settings" : "the settings of each") behind it:")
-      ] + servers.map { .toCopy("claude mcp add --scope user \($0)") }
+            + "\(isOne ? "its settings" : "the settings of each") as JSON, in single quotes, after it:")
+      ] + servers.map { .toCopy("claude mcp add-json --scope user \($0)") }
         + [.words("To remove \(pronoun) everywhere, open a tab with each other account and run:")]
         + servers.map { .toCopy("claude mcp remove --scope user \($0)") })
   }

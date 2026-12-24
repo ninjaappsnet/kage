@@ -234,8 +234,8 @@ extension ClaudeMCPRemovedServersTests {
       one == [
         """
         alpha is missing in Work and stays in the other accounts. To have it there again, open a tab with that \
-        account and run this with its settings behind it:
-        claude mcp add --scope user alpha
+        account and run this with its settings as JSON, in single quotes, after it:
+        claude mcp add-json --scope user alpha
         To remove it everywhere, open a tab with each other account and run:
         claude mcp remove --scope user alpha
         """
@@ -249,14 +249,31 @@ extension ClaudeMCPRemovedServersTests {
       two == [
         """
         alpha and beta are missing in Work and New and stay in the other accounts. To have them there again, open a \
-        tab with each of these accounts and run this with the settings of each behind it:
-        claude mcp add --scope user alpha
-        claude mcp add --scope user beta
+        tab with each of these accounts and run this with the settings of each as JSON, in single quotes, after it:
+        claude mcp add-json --scope user alpha
+        claude mcp add-json --scope user beta
         To remove them everywhere, open a tab with each other account and run:
         claude mcp remove --scope user alpha
         claude mcp remove --scope user beta
         """
       ])
+  }
+
+  @Test func aCommandToCopyIsPlainTextWithTheNameUnchanged() {
+    let name = "My--server_1-"
+    let record = ClaudeMCPSyncRecord(
+      agreed: [name: one], accounts: ["work": .init(lastRead: [name: ClaudeMCPMark.nothing])])
+    let report = ClaudeMCPSyncReport(
+      record: record, removed: ClaudeMCPRemovedServers(), accounts: [ClaudeMCPBench.main, work], keptIn: "/kept")
+    let commands = report.lines.flatMap(\.parts).compactMap { part -> String? in
+      if case .toCopy(let command) = part { command } else { nil }
+    }
+    #expect(
+      commands == ["claude mcp add-json --scope user \(name)", "claude mcp remove --scope user \(name)"])
+    for command in commands {
+      #expect(command.utf8.allSatisfy { (0x20...0x7E).contains($0) })
+      #expect(command.utf8.count == command.count)
+    }
   }
 
   @Test func aNameThatIsNoPlainWordStandsInNoCommand() {
@@ -271,6 +288,21 @@ extension ClaudeMCPRemovedServersTests {
         takes no such name.
         """)
     #expect(said.last?.contains("claude mcp remove --scope user alpha") == true)
+  }
+
+  /// Claude Code keeps that name for itself.
+  @Test func theNameWorkspaceStandsInNoCommand() {
+    let said = lines { record in
+      record.agreed["workspace"] = one
+      record.accounts["work"]?.lastRead["workspace"] = ClaudeMCPMark.nothing
+    }
+    #expect(
+      said == [
+        """
+        workspace is missing in Work and stays in the other accounts. Kage shows no command for it, because \
+        claude mcp takes no such name.
+        """
+      ])
   }
 
   @Test func settingsNamesWhatIsRefusedOwedAndPutBack() {
@@ -387,6 +419,12 @@ extension ClaudeMCPRemovedServersTests {
       #expect(try await sync(["x": settings("/usr/bin/false")], .takes).contains("replaced the settings of x"))
       #expect(try await sync(["x": refused], .takes).contains("refuses the settings of x"))
       #expect(try await sync([named: refused], .takes).contains("refuses the settings of \(named)"))
+      let before = try claude.servers(claude.work)
+      try claude.write(["x": refused], to: claude.work)
+      #expect(
+        try await sync(["x": settings("/bin/date")], .takes).contains("refuses the settings of x"))
+      #expect(try claude.servers(claude.work) == ["x": refused])
+      try claude.write(before ?? [:], to: claude.work)
       #expect(
         try await sync(["x": settings("/bin/ls")], .accountRefuses("/bin/ls")).contains("refuses the settings of x"))
       #expect(
