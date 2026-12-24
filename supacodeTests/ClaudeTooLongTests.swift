@@ -12,7 +12,6 @@ struct ClaudeTooLongTests {
   private typealias Samples = ClaudeQuestionSamples
 
   nonisolated private static let mostBytes = 65_536
-  private static let mostTries = 3
   nonisolated private static let today =
     #"{"requests":[],"waiting":{"kind":"permission","words":"approve Write: a.txt"}}"#
   nonisolated private static let tooLong =
@@ -57,12 +56,12 @@ struct ClaudeTooLongTests {
     return try #require(String(bytes: data, encoding: .utf8))
   }
 
-  /// Runs the real hook against Kage's real server, again while Kage, which shares this process with every other test,
-  /// was too slow to answer the hook's first question.
+  /// Runs the real hook against Kage's real server, again as long as Kage, which shares this process with every other
+  /// test, was too slow to answer the hook's first question: a hook that got no answer shows nothing.
   private static func runHook(
     _ message: Data, _ bench: ClaudeHookBench, words: String = "approve Write: a.txt", since: Any? = Date.now
   ) async throws {
-    for _ in 0..<mostTries {
+    repeat {
       bench.queries.setValue([])
       try bench.claudeAsksToWrite(words, since: since)
       let hook = try bench.startHook(message)
@@ -70,24 +69,24 @@ struct ClaudeTooLongTests {
       #expect(await !hook.waits { !hook.bytes.isEmpty })
       #expect(await hook.exitStatus() == 0)
       #expect(!bench.kageWasStarted)
-      if bench.queries.value.contains(where: { $0["query"] != ClaudeRequestQuery.owner.rawValue }) { return }
-    }
+      try #require(await TestKageSocket.hasHeardAll(at: bench.folder.socketOfThisProcess))
+    } while bench.queries.value.allSatisfy { $0["query"] == ClaudeRequestQuery.owner.rawValue }
   }
 
   @Test(.timeLimit(.minutes(1))) func kagesSocketTakesExactlyTheBytesTheHookCounts() async throws {
     #expect(ClaudeRequestQuery.mostBytes == Self.mostBytes)
     let bench = try ClaudeHookBench()
     defer { bench.remove() }
-    let owner = ClaudeRequestQuery.owner
+    let owner = ClaudeRequestQuery.owner.rawValue
     let empty = ["surfaceID": Samples.tab.uuidString, "text": ""]
-    let rest = try JSONSerialization.data(withJSONObject: empty.merging(["query": owner.rawValue]) { $1 }).count
-    let socket = bench.folder.socketOfThisProcess
-    for (bytes, arrives) in [(Self.mostBytes + 1, false), (Self.mostBytes, true)] {
+    let rest = try JSONSerialization.data(withJSONObject: empty.merging(["query": owner]) { $1 }).count
+    func reply(to bytes: Int) async throws -> Data {
       let params = empty.merging(["text": String(repeating: "x", count: bytes - rest)]) { $1 }
-      let answer = await Task.detached { TestKageSocket.ask(owner, at: socket, params) }.value
-      #expect((answer?["mayAnswer"] == "1") == arrives, "\(bytes)")
-      #expect(bench.received.value.isEmpty == !arrives, "\(bytes)")
+      return try #require(await TestKageSocket.reply(owner, at: bench.folder.socketOfThisProcess, params))
     }
+    #expect(try await reply(to: Self.mostBytes + 1).isEmpty, "Kage answered a query over the limit")
+    #expect(try await !reply(to: Self.mostBytes).isEmpty, "Kage dropped a query of exactly the limit")
+    #expect(bench.queries.value.map { $0["text"]?.count } == [Self.mostBytes - rest])
   }
 
   @Test(.timeLimit(.minutes(2)), arguments: ["new.txt", ".env", "id_rsa"])
@@ -231,6 +230,7 @@ struct ClaudeTooLongTests {
     }
     try await Self.runHook(try Self.write("x\n", to: sample.folder + "/a.txt"), bench)
     (isOn, bench.ownsTheTab) = (true, true)
+    #expect(bench.queries.value.last?["query"] == "claude-change-too-long", "Kage never got the note")
     let words = what == "a report" ? "approve Write: b.txt" : "approve Write: a.txt"
     #expect(try await Self.list(bench) == Self.today.replacing("approve Write: a.txt", with: words))
   }
