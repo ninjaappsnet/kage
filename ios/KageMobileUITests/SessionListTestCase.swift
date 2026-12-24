@@ -96,19 +96,19 @@ extension SessionListTestCase {
   }
 
   func reach(_ element: XCUIElement) -> Bool {
-    let isClear = {
-      element.exists && element.isHittable && element.frame.minY > (self.isPad ? 76 : 120)
-        && element.frame.maxY < self.app.frame.height - 60
-    }
-    for _ in 0..<40 where !isClear() {
-      let isAbove = element.exists && !element.frame.isEmpty && element.frame.minY <= (isPad ? 76 : 120)
-      let side = isPad ? 0.15 : 0.5
+    let top: CGFloat = isPad ? 76 : 120
+    let bottom = app.frame.height - 60
+    let side = isPad ? 0.15 : 0.5
+    for _ in 0..<40 {
+      let frame = (try? element.snapshot())?.frame ?? .zero
+      if !frame.isEmpty, frame.minY > top, frame.maxY < bottom, element.isHittable { return true }
+      let isAbove = !frame.isEmpty && frame.minY <= top
       app.coordinate(withNormalizedOffset: CGVector(dx: side, dy: isAbove ? 0.45 : 0.6))
         .press(
           forDuration: 0.05,
           thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: side, dy: isAbove ? 0.6 : 0.4)))
     }
-    return isClear()
+    return false
   }
 
   func tap(_ element: XCUIElement) {
