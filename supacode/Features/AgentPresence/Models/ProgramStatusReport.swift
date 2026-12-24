@@ -34,6 +34,8 @@ nonisolated struct ProgramStatusReport: Equatable, Sendable {
   var app: String?
   var title: String?
   var message: String?
+  /// The watcher of a sleeping tab read it, and by now the tab's terminal is back: others may have got lost.
+  var isLate = false
 
   var isRoot: Bool { id.isEmpty }
 
