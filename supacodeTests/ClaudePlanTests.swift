@@ -32,10 +32,12 @@ struct ClaudePlanTests {
 
   /// Again as long as Kage, which shares this process with every other test, was too slow to answer the hook's first
   /// question: a hook that got no answer shows nothing. One that left sooner than it gives Kage up got its answer.
+  @discardableResult
   private static func runSilentHook(
     _ message: Data, _ bench: ClaudeHookBench, words: String = Plans.words, since: Any? = Date.now
-  ) async throws {
+  ) async throws -> [String] {
     var gotItsAnswer = false
+    var errors: [String] = []
     repeat {
       bench.queries.setValue([])
       try bench.claudeAsksToWrite(words, since: since)
@@ -45,11 +47,13 @@ struct ClaudePlanTests {
       #expect(await !hook.waits { !hook.bytes.isEmpty })
       let exit = try #require(await hook.exit())
       #expect(exit.status == 0)
+      errors.append(hook.errorText)
       #expect(!bench.kageWasStarted)
       try #require(await TestKageSocket.hasHeardAll(at: bench.folder.socketOfThisProcess))
       try #require(!bench.queries.value.isEmpty, "the hook asked Kage nothing")
       gotItsAnswer = exit.instant - began < ClaudeHookBench.shortestPatienceOfAHook
     } while !gotItsAnswer && bench.queries.value.allSatisfy { $0["query"] == ClaudeRequestQuery.owner.rawValue }
+    return errors
   }
 
   private static func list(
@@ -121,6 +125,39 @@ struct ClaudePlanTests {
     let answer = ClaudeRequestAnswer(request: request.id, tap: UUID(), decision: Plans.sentBack)
     #expect(bench.requests.answer(answer, tab: Self.tab) == .sent)
     #expect(await hook.waits(for: "Leave the second step out."))
+  }
+
+  /// Some ways to read a file give up on a pipe at once, so here the file is a real one with another plan in it.
+  @Test(.timeLimit(.minutes(1)), arguments: [false, true])
+  func noWordOfThePlansFileLeavesTheHook(_ isTooLong: Bool) async throws {
+    let bench = try Self.bench()
+    defer { bench.remove() }
+    let place = bench.folder.home + "/plan.md"
+    let words = ["kagefileone", "kagefiletwo"]
+    try Data("# \(words[0])\n\n1. \(words[1])\n".utf8).write(to: URL(filePath: place))
+    let text = isTooLong ? String(repeating: "x\n", count: 401) : Plans.text
+    let message = try Plans.message(try Plans.input(text, place: place))
+    var said: [String] = []
+    if isTooLong {
+      said = try await Self.runSilentHook(message, bench)
+      let list = try await Self.list(bench)
+      #expect(list == Self.tooLong)
+      said.append(list)
+    } else {
+      let (hook, request) = try await Self.offered(message, bench)
+      defer { hook.stop() }
+      #expect(request.plan == Plans.plan)
+      said.append(try await Self.list(bench))
+      let answer = ClaudeRequestAnswer(request: request.id, tap: UUID(), decision: Plans.sentBack)
+      #expect(bench.requests.answer(answer, tab: Self.tab) == .sent)
+      #expect(await !hook.waits { false })
+      #expect(await hook.exitStatus() == 0)
+      let printed = try #require(String(bytes: hook.bytes, encoding: .utf8))
+      #expect(printed.contains("Leave the second step out."))
+      said += [printed, hook.errorText]
+    }
+    said += bench.queries.value.flatMap(\.values)
+    for word in words + [place] { #expect(said.allSatisfy { !$0.contains(word) }, "\(word) was said") }
   }
 
   nonisolated struct Quiet: Sendable, CustomTestStringConvertible {
@@ -213,7 +250,9 @@ struct ClaudePlanTests {
   nonisolated enum Size: String, CaseIterable, Sendable {
     case lines
     case linesWithoutALastEnd
+    case linesOfWhichMostAreBlank
     case bytes
+    case bytesOutsideASCII
     case message
 
     /// A plan of exactly the size that fits, or of one more.
@@ -221,7 +260,9 @@ struct ClaudePlanTests {
       switch self {
       case .lines: String(repeating: "x\n", count: 400 + over)
       case .linesWithoutALastEnd: String(repeating: "x\n", count: 399 + over) + "x"
+      case .linesOfWhichMostAreBlank: "x" + String(repeating: "\n", count: 399 + over) + "x"
       case .bytes: String(repeating: "x", count: 32_768 + over)
+      case .bytesOutsideASCII: String(repeating: "\u{8A08}", count: 10_922) + String(repeating: "x", count: 2 + over)
       case .message: try Plans.text(asking: 65_536 + over)
       }
     }
@@ -250,13 +291,14 @@ struct ClaudePlanTests {
   @Test func kageListsNoPlanItCouldNotShow() throws {
     let requests = ClaudeRequests(isOn: { false }, sendsPlansBack: { true })
     let hook = FakeHookConnection()
-    for text in ["", " \n", String(repeating: "x\n", count: 401), String(repeating: "x", count: 32_769)] {
+    let sizes: [Size] = [.lines, .linesOfWhichMostAreBlank, .bytes, .bytesOutsideASCII]
+    for text in try ["", " \n"] + sizes.map({ try $0.text(over: 1) }) {
       #expect(
         !requests.ask(id: UUID(), tab: Self.tab, plan: ClaudePlan(text: text), from: hook.connection),
         "\(text.prefix(5))")
     }
     #expect(requests.list(tab: Self.tab, withPlans: true).isEmpty)
-    _ = try requests.ask(plan: ClaudePlan(text: String(repeating: "x\n", count: 400)), from: hook)
+    for size in sizes { _ = try requests.ask(plan: ClaudePlan(text: try size.text(over: 0)), from: hook) }
   }
 
   /// The hook of a prompt that is over can still run when the next one is open.

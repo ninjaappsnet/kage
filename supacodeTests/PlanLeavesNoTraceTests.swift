@@ -54,11 +54,11 @@ struct PlanLeavesNoTraceTests {
     #expect(files.isEmpty, "\(files)")
   }
 
-  private static func ask(
-    _ input: Data, on host: DeviceGateHost, _ requests: ClaudeRequests
+  static func ask(
+    _ input: Data, on host: DeviceGateHost, _ requests: ClaudeRequests, lifetime: Double = 110
   ) async throws -> (hook: DeviceGateStream, request: ClaudeRequest) {
     while true {
-      let hook = try Traces.startHook(input, on: host, lifetime: 110)
+      let hook = try Traces.startHook(input, on: host, lifetime: lifetime)
       while hook.isRunning {
         if let request = requests.list(tab: tab, withPlans: true).first { return (hook, request) }
         try await ClaudeHookBench.pause(0.05)
@@ -159,16 +159,38 @@ struct PlanLeavesNoTraceTests {
     try await Self.expectNoTrace(of: secret, host, written: written, errors: errors, since: start)
   }
 
+  /// The ends the hook and the gate were started with, bytes already here, and the name of Kage's log. Everything
+  /// else that reads or writes this way could be about the plan's file.
+  private static let knownUses = [
+    "supacode/Features/ClaudeRequests/ClaudeRequestRuntime.swift": [#"SupaLogger("ClaudeRequests")"#],
+    "supacode/DeviceGate/HostGateClaudeRequests.swift": [
+      "FileHandle(fileDescriptor: output, closeOnDealloc: false).write(contentsOf: data)",
+      "line.append(contentsOf: buffer.prefix(count))",
+    ],
+    "supacode-cli/Commands/HostClaudeRequestCommand.swift": [
+      "FileHandle.standardOutput.write(contentsOf: answer",
+      "FileHandle.standardInput.read(upToCount: longestInput + 1)",
+    ],
+  ]
+
   @Test func whatCarriesAPlanWritesAndReadsNothing() throws {
     for name in [
       "supacode/ClaudeSession/ClaudePlan.swift", "supacode/ClaudeSession/ClaudeRequestWire.swift",
       "supacode/Features/ClaudeRequests/ClaudeRequests.swift", "supacode/Features/ClaudeRequests/ClaudeWaits.swift",
+      "supacode/Features/ClaudeRequests/ClaudeRequestRuntime.swift",
+      "supacode/Features/ClaudeRequests/ClaudeHookConnection.swift",
+      "supacode/DeviceGate/DeviceClaudeRequests.swift", "supacode/DeviceGate/DeviceClaudeRequestsWire.swift",
       "supacode/DeviceGate/HostGateClaudeRequests.swift", "supacode-cli/Commands/HostClaudeRequestCommand.swift",
     ] {
-      let text = try String(contentsOf: KageSources.root.appending(path: name), encoding: .utf8)
+      var text = try String(contentsOf: KageSources.root.appending(path: name), encoding: .utf8)
+      for use in Self.knownUses[name] ?? [] {
+        let around = text.components(separatedBy: use)
+        #expect(around.count == 2, "\(name) has \(use) \(around.count - 1) times")
+        text = around.joined()
+      }
       for token in [
         "Logger", "print(", "NSLog", "os_log", "UserDefaults", "write(to", "createFile", "Pasteboard", "FileManager",
-        "contentsOf: URL", "contentsOfFile", "open(",
+        "FileHandle", "contentsOf", "open(",
       ] {
         #expect(!text.contains(token), "\(name) has \(token)")
       }
