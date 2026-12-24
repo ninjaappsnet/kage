@@ -73,7 +73,8 @@ final class ChatPlanUITests: XCTestCase {
   func testWordsThatStayAndWordsThatCannotGo() throws {
     openPlan("come back")
     write(mine)
-    tap(app.buttons["Open Terminal"].firstMatch)
+    let isInSight = app.buttons["Open Terminal"].firstMatch.isHittable
+    tap(app.buttons[isInSight ? "Open Terminal" : "Show Terminal"].firstMatch)
     tap(app.buttons["Show Chat"])
     XCTAssertTrue(waitUntil(30) { self.field.exists && self.field.value as? String == self.mine }, "the words are gone")
     sleep(2)
@@ -162,10 +163,19 @@ final class ChatPlanUITests: XCTestCase {
     let row = app.staticTexts[title].firstMatch
     let clear = app.frame.insetBy(dx: 0, dy: 130)
     for turn in 0..<40 {
-      if row.waitForExistence(timeout: turn == 0 ? 10 : 1), clear.contains(row.frame) { break }
-      if turn < 20 { app.swipeUp(velocity: .slow) } else { app.swipeDown(velocity: .slow) }
+      let isThere = row.waitForExistence(timeout: turn == 0 ? 10 : 1)
+      if isThere, clear.contains(row.frame) { break }
+      drag(up: isThere ? row.frame.midY > clear.midY : turn < 20)
     }
     tap(row)
+  }
+
+  /// Holds still at its end, so that the list doesn't run on past a row.
+  private func drag(up: Bool) {
+    let low = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+    let high = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
+    let (start, end) = up ? (low, high) : (high, low)
+    start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.2)
   }
 
   private func tap(_ element: XCUIElement) {
