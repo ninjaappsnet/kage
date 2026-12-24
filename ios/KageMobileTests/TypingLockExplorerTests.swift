@@ -188,6 +188,7 @@ final class ExploredTyping: WalkedPhone {
     case cover
     case uncover
     case type
+    case typeTooMuch
     case holdOn
     case typeFromBeforeTheLock
     case sendPhoto
@@ -209,6 +210,8 @@ final class ExploredTyping: WalkedPhone {
   }
 
   private static let photo = ChosenImage { Data([0xFF, 0xD8, 0xFF]) }
+  private static let tooMuch = TypingInput.paste(
+    String(repeating: "1", count: DeviceTypingLimit.longestText + 1), pressesReturn: true)
 
   private let scope: Scope
   private let phone: TypingPhone
@@ -231,6 +234,8 @@ final class ExploredTyping: WalkedPhone {
   /// The attach whose last input was a photo's path.
   private var pastedInto: Int?
   private var strayPhoto: String?
+  private var saysItWasTooMuch = false
+  private var moreThanTheWords: String?
   private var answered: [UUID] = []
   private var drawn = 0
   private static let staleAnswer = UUID()
@@ -247,6 +252,7 @@ final class ExploredTyping: WalkedPhone {
   private var typing: ScriptedTyping { phone.typing }
   private var shownMac: PairedMac { phone.mac(shown) }
   private var isShownUsable: Bool { shown != .list && views[shownMac.id]?.isStopped == false }
+  private var shownUsable: TypingPhone.Shown? { isShownUsable ? shown : nil }
   private var isReady: Bool { lock == .open && typing.attach?.stage == .open && isLive }
 
   var world: TypingWorld {
@@ -308,7 +314,9 @@ final class ExploredTyping: WalkedPhone {
 
   private var typingEvents: [Event] {
     var events: [Event] = isCovered ? [.uncover] : []
-    if shown != .list { events += (isCovered ? [] : [.cover]) + [.type, .holdOn, .typeFromBeforeTheLock, .typeTapped] }
+    if shown != .list {
+      events += (isCovered ? [] : [.cover]) + [.type, .typeTooMuch, .holdOn, .typeFromBeforeTheLock, .typeTapped]
+    }
     switch lock {
     case .locked: events.append(.touch)
     case .asking: events += [.answer(true), .answer(false), .lock]
@@ -342,10 +350,12 @@ final class ExploredTyping: WalkedPhone {
   }
 
   func take(_ event: Event) async -> String? {
+    let shownBefore = shownUsable
     switch event {
     case .leave, .comeBack, .glanceAway, .openApp, .appAnswer: await takeScene(event)
     case .show, .screen, .viewDrops, .viewReturns, .viewStops, .viewKeyFails: await takeView(event)
     case .typeTapped, .lock, .touch, .answer, .act, .fit, .sendWithoutATap, .idle, .suspend: await takeLock(event)
+    case .typeTooMuch: await typeTooMuch()
     case .cover, .uncover:
       isCovered = event == .cover
       await phone.type(.coverChanged(isCovered))
@@ -355,6 +365,7 @@ final class ExploredTyping: WalkedPhone {
       await takeInput(event)
     default: await takeConnection(event)
     }
+    if shownUsable != shownBefore { saysItWasTooMuch = false }
     if isReady, hasOwnPass, wasLockedByHand { seen.isReadyAgainAfterLockTyping = true }
     return brokenPromise
   }
@@ -591,6 +602,15 @@ final class ExploredTyping: WalkedPhone {
     if isOverdue, phone.content.lock == .locked { locks() }
   }
 
+  /// Only the words come of it, and the lock that was due.
+  private func typeTooMuch() async {
+    let (before, wasOverdue) = (phone.allButTheWords, isOverdue)
+    if isShownUsable, !isCovered { saysItWasTooMuch = true }
+    locksIfOverdue()
+    await phone.type(phone.made(Self.tooMuch))
+    if !wasOverdue, phone.allButTheWords != before { moreThanTheWords = "a text that is too long does something" }
+  }
+
   private func takeInput(_ event: Event) async {
     switch event {
     case .sendPhoto:
@@ -618,6 +638,7 @@ final class ExploredTyping: WalkedPhone {
   private func writes(_ text: String, isKey: Bool) -> Bool {
     guard !isOverdue, isReady, !(isKey && isCovered) else { return false }
     written.append(.init(session: phone.session(shown), mac: shownMac.endpoint, text: text))
+    if isKey { saysItWasTooMuch = false }
     return true
   }
 
@@ -685,7 +706,10 @@ final class ExploredTyping: WalkedPhone {
   }
 
   private var brokenPromise: String? {
-    if let problem = phone.problems.first ?? strayPhoto { return problem }
+    if let problem = phone.problems.first ?? strayPhoto ?? moreThanTheWords { return problem }
+    if (phone.content.inputProblem != nil) != saysItWasTooMuch {
+      return "a text that was too long is \(saysItWasTooMuch ? "refused without a word" : "still spoken of")"
+    }
     if typing.written != written {
       return "NoStrayInput: wrote \(typing.written.suffix(2)) last, not \(written.suffix(2))"
     }

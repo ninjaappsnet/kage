@@ -105,6 +105,19 @@ final class TypingPhone {
   var passesUsed: [BiometricPass] { signed.value }
   var problems: [String] { views.values.flatMap(\.problems) + typing.problems + biometrics.problems }
 
+  /// Everything about the app but why the last text wasn't typed, and how much it asked of others.
+  struct AllButTheWords: Equatable {
+    var state: AppFeature.State
+    var calls: Int
+    var asked: Int
+  }
+
+  var allButTheWords: AllButTheWords {
+    var state = state
+    state.projects.typing.inputProblem = nil
+    return AllButTheWords(state: state, calls: typing.calls, asked: biometrics.asked)
+  }
+
   func view(_ mac: PairedMac) -> ScriptedMac { views[mac.id] ?? ScriptedMac() }
 
   func settle() async {

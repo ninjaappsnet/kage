@@ -6,6 +6,15 @@ enum TypingInput: Equatable, Sendable {
 }
 
 extension TypingInput {
+  var isTooLong: Bool { text.utf8.count > DeviceTypingLimit.longestText }
+
+  private var text: String {
+    switch self {
+    case .paste(let text, _): text
+    case .key(let key): key.text
+    }
+  }
+
   /// What the text system typed: a key where it was one.
   static func typed(_ text: String) -> TypingInput? {
     switch text {
