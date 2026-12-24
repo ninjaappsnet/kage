@@ -14,8 +14,6 @@ struct PlanLeavesNoTraceTests {
   private static let asksForPlans = "kage1 requests \(DeviceGateHost.session) commands changes reasons plans"
   private static let tab = ClaudeQuestionSamples.tab
 
-  private struct NotAsked: Error {}
-
   private struct Secret {
     let plan = "kageplan\(UUID().uuidString.prefix(8))"
     let place = "kageplace\(UUID().uuidString.prefix(8))"
@@ -59,15 +57,13 @@ struct PlanLeavesNoTraceTests {
   private static func ask(
     _ input: Data, on host: DeviceGateHost, _ requests: ClaudeRequests
   ) async throws -> (hook: DeviceGateStream, request: ClaudeRequest) {
-    let tries = 5
-    for _ in 0..<tries {
+    while true {
       let hook = try Traces.startHook(input, on: host, lifetime: 110)
       while hook.isRunning {
         if let request = requests.list(tab: tab, withPlans: true).first { return (hook, request) }
         try await ClaudeHookBench.pause(0.05)
       }
     }
-    throw NotAsked()
   }
 
   @Test(.timeLimit(.minutes(2)), arguments: [ClaudeAnswerReply.sent, .refused])
@@ -139,11 +135,11 @@ struct PlanLeavesNoTraceTests {
     try await host.startSession()
     let secret = Secret()
     let input = try secret.message(String(repeating: secret.plan + "\n", count: 401))
+    let socket = host.root.appending(path: host.socketName).path(percentEncoded: false)
     let start = Date()
     var errors: [String] = []
     let written = try await StandardOutput.written {
-      let tries = 3
-      for _ in 0..<tries where !host.queries.value.contains(where: { $0["resource"] == "claude-change-too-long" }) {
+      repeat {
         waits.report(
           ProgramStatusReport(
             state: .blocked, kind: .permission, app: "claude-code", message: ClaudePlanSamples.words),
@@ -153,11 +149,15 @@ struct PlanLeavesNoTraceTests {
         #expect(await !hook.waits { !hook.bytes.isEmpty })
         #expect(await hook.exitStatus() == 0)
         errors.append(hook.errorText)
-      }
+        try #require(await TestKageSocket.hasHeardAll(at: socket))
+      } while !host.queries.value.contains { $0["resource"] == "claude-change-too-long" }
       #expect(host.queries.value.allSatisfy { query in secret.all.allSatisfy { !query.values.joined().contains($0) } })
-      let list = try host.openGate(Self.asksForPlans, as: device, .view, lifetime: 20)
+      let kageWasTooSlow: Int32 = 69
+      var list = try host.openGate(Self.asksForPlans, as: device, .view)
       defer { list.stop() }
-      _ = await list.waits(for: "planTooLong")
+      while await !list.waits(for: "planTooLong"), await list.exitStatus() == kageWasTooSlow {
+        list = try host.openGate(Self.asksForPlans, as: device, .view)
+      }
       #expect(list.holds("planTooLong"), "\(String(bytes: list.bytes, encoding: .utf8) ?? "")")
       #expect(secret.all.allSatisfy { !list.holds($0) }, "the device was told more than the word")
       try list.closeInput()

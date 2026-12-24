@@ -73,7 +73,7 @@ nonisolated enum TestKageSocket {
   static let lastWord = "test-last-word"
 
   static func ask(_ query: ClaudeRequestQuery, at path: String, _ params: [String: String]) -> [String: String]? {
-    guard let reply = send(query.rawValue, params, to: path, within: 5),
+    guard let reply = send(query.rawValue, params, to: path),
       let json = (try? JSONSerialization.jsonObject(with: reply)) as? [String: Any], json["ok"] as? Bool == true
     else { return nil }
     return (json["data"] as? [[String: String]])?.first
@@ -83,22 +83,17 @@ nonisolated enum TestKageSocket {
   /// all means that its server dropped this one.
   static func reply(_ query: String, at path: String, _ params: [String: String] = [:]) async -> Data? {
     await withCheckedContinuation { replied in
-      Thread { replied.resume(returning: send(query, params, to: path, within: 0)) }.start()
+      Thread { replied.resume(returning: send(query, params, to: path)) }.start()
     }
   }
 
   /// Returns once Kage heard everything sent to it before: its server takes one query after the other.
   static func hasHeardAll(at path: String) async -> Bool { await reply(lastWord, at: path)?.isEmpty == false }
 
-  /// With 0 seconds it waits as long as it takes.
-  private static func send(
-    _ query: String, _ params: [String: String], to path: String, within seconds: Int
-  ) -> Data? {
+  private static func send(_ query: String, _ params: [String: String], to path: String) -> Data? {
     let descriptor = socket(AF_UNIX, SOCK_STREAM, 0)
     guard descriptor >= 0 else { return nil }
     defer { close(descriptor) }
-    var timeout = timeval(tv_sec: seconds, tv_usec: 0)
-    setsockopt(descriptor, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
     var noSignal: Int32 = 1
     setsockopt(descriptor, SOL_SOCKET, SO_NOSIGPIPE, &noSignal, socklen_t(MemoryLayout<Int32>.size))
     var address = sockaddr_un()

@@ -172,7 +172,7 @@ final class ClaudeHookBench {
     return hook
   }
 
-  private nonisolated static let shortestPatienceOfAHook: Duration = .seconds(1)
+  nonisolated static let shortestPatienceOfAHook: Duration = .seconds(1)
 
   func request(
     alsoAsking others: [ClaudeHookBench] = [], askedBy start: () async throws -> DeviceGateStream

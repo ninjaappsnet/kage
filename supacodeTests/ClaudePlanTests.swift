@@ -12,7 +12,6 @@ struct ClaudePlanTests {
   private typealias Plans = ClaudePlanSamples
 
   nonisolated private static let tab = ClaudeQuestionSamples.tab
-  private static let mostTries = 3
   private static let asksForPlans = ["commands": "1", "changes": "1", "reasons": "1", "plans": "1"]
   private static let waiting = #"{"requests":[],"waiting":{"kind":"permission","words":"approve plan"}}"#
   private static let tooLong =
@@ -31,20 +30,26 @@ struct ClaudePlanTests {
     }
   }
 
-  /// Again while Kage, which shares this process with every other test, was too slow to answer the hook's question.
+  /// Again as long as Kage, which shares this process with every other test, was too slow to answer the hook's first
+  /// question: a hook that got no answer shows nothing. One that left sooner than it gives Kage up got its answer.
   private static func runSilentHook(
     _ message: Data, _ bench: ClaudeHookBench, words: String = Plans.words, since: Any? = Date.now
   ) async throws {
-    for _ in 0..<mostTries {
+    var gotItsAnswer = false
+    repeat {
       bench.queries.setValue([])
       try bench.claudeAsksToWrite(words, since: since)
+      let began = ContinuousClock.now
       let hook = try bench.startHook(message)
       defer { hook.stop() }
       #expect(await !hook.waits { !hook.bytes.isEmpty })
-      #expect(await hook.exitStatus() == 0)
+      let exit = try #require(await hook.exit())
+      #expect(exit.status == 0)
       #expect(!bench.kageWasStarted)
-      if bench.queries.value.contains(where: { $0["query"] != ClaudeRequestQuery.owner.rawValue }) { return }
-    }
+      try #require(await TestKageSocket.hasHeardAll(at: bench.folder.socketOfThisProcess))
+      try #require(!bench.queries.value.isEmpty, "the hook asked Kage nothing")
+      gotItsAnswer = exit.instant - began < ClaudeHookBench.shortestPatienceOfAHook
+    } while !gotItsAnswer && bench.queries.value.allSatisfy { $0["query"] == ClaudeRequestQuery.owner.rawValue }
   }
 
   private static func list(
@@ -351,14 +356,13 @@ struct ClaudePlanTests {
       wasAsked.setValue(true)
       ClaudeRequestRuntime.reply(Self.answer(content, to: id), to: client)
     }
-    for _ in 0..<Self.mostTries where !wasAsked.value {
+    while !wasAsked.value {
       try bench.claude(is: "waiting", for: "permission prompt", since: Date.now)
       let hook = try bench.startHook(try Plans.message(try Plans.input()))
       defer { hook.stop() }
       #expect(await !hook.waits { !hook.bytes.isEmpty })
       #expect(await hook.exitStatus() == 0)
     }
-    #expect(wasAsked.value)
   }
 
   @Test func theOnlyAnswerToAPlanIsWords() {
