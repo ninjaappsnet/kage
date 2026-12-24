@@ -93,6 +93,8 @@ struct AgentPresenceFeature {
     /// against.
     var pids: Set<pid_t>
     var source: Source = .hook
+    /// What runs under a Claude session. Nil while Kage can't tell.
+    var subagents: ClaudeSubagents?
   }
 
   nonisolated struct RestoredRecord: Sendable {
@@ -114,6 +116,8 @@ struct AgentPresenceFeature {
     /// A shell prompt came back on the surface, which ends its `working` and
     /// `blocked` program status records.
     case programStatusPromptReturned(surfaceID: UUID)
+    /// Reports of the surface may have got lost.
+    case programStatusInterrupted(surfaceID: UUID)
     case livenessSweepTick
     case livenessSweepResult(snapshot: [PresenceKey: Set<pid_t>], alive: [PresenceKey: Set<pid_t>])
     case start
@@ -170,6 +174,10 @@ struct AgentPresenceFeature {
       case .programStatusPromptReturned(let surfaceID):
         let changed = Self.endTransientProgramStatus(onSurface: surfaceID, into: &state)
         return Self.surfacesChangedEffect(changed)
+
+      case .programStatusInterrupted(let surfaceID):
+        state.loseTrackOfSubagents(onSurface: surfaceID)
+        return .none
 
       case .livenessSweepTick:
         // Run `kill(2)` off the main actor; the reducer body is shared with action-burst paths.
@@ -285,7 +293,10 @@ struct AgentPresenceFeature {
   private static func apply(
     programStatus report: ProgramStatusReport, surfaceID: UUID, into state: inout State
   ) -> Set<UUID> {
-    guard report.isRoot else { return [] }
+    guard report.isRoot else {
+      state.hear(ofSubagent: report, onSurface: surfaceID)
+      return []
+    }
     let agent = report.state == .clear ? nil : report.agent
     let replaced = state.records.filter { entry in
       entry.key.surfaceID == surfaceID && entry.key.agent != agent && entry.value.source.isProgramStatus
@@ -298,6 +309,7 @@ struct AgentPresenceFeature {
       var record = existing ?? PresenceRecord(pids: [])
       record.activity = activity
       record.source = .programStatus(report.state)
+      record.subagents = agent == .claude ? State.subagents(after: report.state, of: existing) : nil
       if record != existing {
         state.records[key] = record
         changed = true
@@ -325,6 +337,7 @@ struct AgentPresenceFeature {
       } else {
         state.records[key]?.activity = .idle
         state.records[key]?.source = .programStatus(.idle)
+        state.records[key]?.subagents = nil
       }
     }
     rebuildPresence(forSurface: surfaceID, in: &state)
