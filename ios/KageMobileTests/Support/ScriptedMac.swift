@@ -486,6 +486,9 @@ extension MacSnapshot {
             fields["agents"] = tab.agents.map { ["kind": $0.kind, "activity": $0.activity.name] }
             fields["zmxSession"] = tab.session
             fields["isSessionRunning"] = tab.isSessionRunning
+            fields["subagents"] = tab.subagents.map {
+              ["count": $0.count, "descriptions": $0.descriptions] as [String: Any]
+            }
             return fields
           },
         ]

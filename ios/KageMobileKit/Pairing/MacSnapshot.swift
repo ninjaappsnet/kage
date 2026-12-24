@@ -31,6 +31,8 @@ public struct MacSnapshot: Decodable, Equatable, Sendable {
     public var session: String?
     public var isSessionRunning: Bool?
     public var agents: [Agent] = []
+    /// Nil when the Mac can't tell, or from a Kage from before.
+    var subagents: DeviceSubagents?
   }
 
   public struct Agent: Decodable, Equatable, Sendable {
@@ -102,6 +104,7 @@ extension MacSnapshot.Tab: Decodable {
     case session = "zmxSession"
     case isSessionRunning
     case agents
+    case subagents
   }
 
   public init(from decoder: any Decoder) throws {
@@ -110,7 +113,8 @@ extension MacSnapshot.Tab: Decodable {
       id: try values.decode(String.self, forKey: .id), title: try values.decode(String.self, forKey: .title),
       session: try values.decodeIfPresent(String.self, forKey: .session),
       isSessionRunning: try values.decodeIfPresent(Bool.self, forKey: .isSessionRunning),
-      agents: try values.decodeIfPresent([MacSnapshot.Agent].self, forKey: .agents) ?? [])
+      agents: try values.decodeIfPresent([MacSnapshot.Agent].self, forKey: .agents) ?? [],
+      subagents: try values.decodeIfPresent(DeviceSubagents.self, forKey: .subagents))
   }
 
   var isAwaitingInput: Bool { agents.contains { $0.activity == .awaitingInput } }

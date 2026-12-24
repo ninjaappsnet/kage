@@ -7,6 +7,8 @@ struct SessionListState: Equatable {
   var folded: Set<PairedMac.ID> = []
   /// Nil for all workspaces.
   var workspace: String?
+  /// The rows that show the names of their subagents.
+  var openSubagents: Set<SubagentsRow> = []
 }
 
 @CasePathable
@@ -14,6 +16,7 @@ public enum SessionListAction: Equatable, Sendable {
   case pagesChanged([SessionListPage])
   case foldChanged(PairedMac.ID, isFolded: Bool)
   case workspaceChosen(String?)
+  case subagentsTapped(SubagentsRow)
 }
 
 public enum SessionListPage: Hashable, Sendable {
@@ -39,6 +42,10 @@ struct SessionListPresenter: Reducer {
         state.sessionList.folded.remove(mac)
       case .sessionList(.workspaceChosen(let name)):
         state.sessionList.workspace = name
+      case .sessionList(.subagentsTapped(let row)):
+        state.toggleSubagents(in: row)
+      case .onScreenChanged(false):
+        state.sessionList.openSubagents = []
       case .unread(.opened(let worktree, _)) where state.unread.worktree == worktree:
         if let project = state.project(of: worktree) { state.sessionList.pages = [.project(project)] }
       default:
@@ -78,5 +85,6 @@ extension ProjectsFeature.State {
       return project(at: place) == nil
     }
     if let gone { sessionList.pages.removeSubrange(gone...) }
+    closeSubagentsThatAreGone()
   }
 }
