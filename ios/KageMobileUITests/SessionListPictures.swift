@@ -62,8 +62,12 @@ final class SessionListPictures: SessionListTestCase {
   }
 
   func testFolded() {
-    open("Mac Studio")
-    XCTAssertTrue(reach(app.buttons.matching(startsWith("Mac Studio")).firstMatch))
+    let mac = app.buttons.matching(startsWith("Mac Studio")).firstMatch
+    XCTAssertTrue(reach(mac), "the Mac isn't in sight")
+    mac.tap()
+    sleep(1)
+    XCTAssertEqual(mac.value as? String, "Folded")
+    XCTAssertTrue(reach(mac), "the folded Mac isn't in sight")
     picture("4-folded")
   }
 
