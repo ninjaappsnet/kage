@@ -29,6 +29,7 @@ struct TypingBar: View {
           if content.lock == .unlocked { lock }
         }
       }
+      if let problem = content.inputProblem { NotTyped(reason: problem).layoutPriority(-1) }
       if content.isOn || !draft.isEmpty {
         ComposeBar(content: content, draft: $draft, actions: actions, keyboard: keyboard)
       }
@@ -36,6 +37,9 @@ struct TypingBar: View {
     .padding(.horizontal, 12)
     .padding(.vertical, 8)
     .background(.bar)
+    .onChange(of: content.inputProblem) { _, problem in
+      if let problem { AccessibilityNotification.Announcement(problem).post() }
+    }
     .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
       isKeyboardUp = true
     }
@@ -156,6 +160,22 @@ private struct TypingReason: View {
     }
     .foregroundStyle(.secondary)
     .frame(maxWidth: .infinity, alignment: .leading)
+  }
+}
+
+/// Where it gets less room than its words need, as over a keyboard in large text, they scroll.
+private struct NotTyped: View {
+  let reason: String
+
+  @ScaledMetric(relativeTo: .callout) private var leastHeight: CGFloat = 30
+
+  var body: some View {
+    let words = TypingReason(text: reason, systemImage: "exclamationmark.triangle")
+    ViewThatFits(in: .vertical) {
+      words
+      ScrollView { words }
+        .frame(minHeight: leastHeight)
+    }
   }
 }
 

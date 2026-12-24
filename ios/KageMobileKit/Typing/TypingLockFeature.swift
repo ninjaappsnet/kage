@@ -101,6 +101,8 @@ public struct TypingLockFeature {
     var lastUse: Date?
     var problem: String?
     var photoProblem: String?
+    /// Why the last text for the session on screen wasn't typed.
+    var inputProblem: String?
     var inputsWritten = 0
     /// Something is presented over the session, so what is typed is meant for that.
     var isCovered = false
