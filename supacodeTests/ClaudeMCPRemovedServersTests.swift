@@ -227,4 +227,28 @@ extension ClaudeMCPRemovedServersTests {
       }
     }
   }
+
+  @MainActor
+  @Test func removingFailsAndTheErrorRepeatsNothingClaudePrinted() async throws {
+    let secret = "kagesetting\(UUID().uuidString.prefix(8))"
+    let shell = ShellClient(
+      run: { _, _, _ in ShellOutput(stdout: "", stderr: "", exitCode: 0) },
+      runLoginImpl: { executable, _, _, _ in
+        if executable.lastPathComponent == "which" {
+          return ShellOutput(stdout: "/usr/bin/true", stderr: "", exitCode: 0)
+        }
+        throw ShellClientError(command: "claude", stdout: secret, stderr: secret, exitCode: 1)
+      })
+    await withDependencies {
+      $0.shellClient = shell
+    } operation: {
+      do {
+        try await ClaudeAccountsClient.liveValue.removeMCPServer(Self.work, "x")
+        Issue.record("no error")
+      } catch {
+        #expect(!"\(error)".contains(secret))
+        #expect(error.localizedDescription == "Claude Code couldn't remove the MCP server x from Work.")
+      }
+    }
+  }
 }

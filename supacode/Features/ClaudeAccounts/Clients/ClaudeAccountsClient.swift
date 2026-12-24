@@ -74,7 +74,12 @@ nonisolated extension ClaudeAccountsClient: DependencyKey {
         }
       },
       removeMCPServer: { account, name in
-        _ = try await runner.run(["mcp", "remove", "--scope", "user", name], as: account)
+        do {
+          _ = try await runner.run(["mcp", "remove", "--scope", "user", name], as: account)
+        } catch ClaudeAccountsError.commandFailed {
+          throw ClaudeAccountsError.commandFailed(
+            "Claude Code couldn't remove the MCP server \(name) from \(account.name).")
+        }
       },
       usage: { account in
         try await ClaudeCredentials.fetchUsage(for: account)
