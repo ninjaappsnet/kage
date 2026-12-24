@@ -11,10 +11,10 @@ struct DeviceGateSSHServer {
   let host: DeviceGateHost
   let device: PairedDevice
   let port: UInt16
-  let process: Process
+  let stopServing: () -> Void
 
   func stop() {
-    if process.isRunning { process.terminate() }
+    stopServing()
     host.shutdown()
   }
 
@@ -64,7 +64,9 @@ struct DeviceGateSSHServer {
     try await host.run(Self.ssh, arguments(access, extra) + ["127.0.0.1"] + command)
   }
 
-  static func start(adding variables: [String: String] = [:]) async throws -> DeviceGateSSHServer {
+  static func start(
+    adding variables: [String: String] = [:], _ start: SSHDStart = .listens
+  ) async throws -> DeviceGateSSHServer {
     let host = try DeviceGateHost()
     let root = host.root
     for (name, kind) in [("hostkey", "ed25519"), ("view", "ecdsa"), ("typing", "ecdsa")] {
@@ -106,13 +108,7 @@ struct DeviceGateSSHServer {
       """
     let configURL = root.appending(path: "sshd_config")
     try Data((config + "\n").utf8).write(to: configURL)
-    let process = Process()
-    process.executableURL = URL(filePath: "/usr/sbin/sshd")
-    process.arguments = ["-D", "-e", "-f", configURL.path(percentEncoded: false)]
-    process.standardInput = FileHandle.nullDevice
-    process.standardOutput = FileHandle.nullDevice
-    process.standardError = FileHandle.nullDevice
-    try process.run()
+    let stopServing = try serve(configURL, port, start)
     var isListening = false
     for _ in 0..<200 where !isListening {
       let probe = try await host.run(
@@ -120,7 +116,19 @@ struct DeviceGateSSHServer {
       isListening = probe.status == 0
     }
     try #require(isListening)
-    return DeviceGateSSHServer(host: host, device: device, port: port, process: process)
+    return DeviceGateSSHServer(host: host, device: device, port: port, stopServing: stopServing)
+  }
+
+  private static func serve(_ config: URL, _ port: UInt16, _ start: SSHDStart) throws -> () -> Void {
+    if start == .isHandedTheConnection { return try ConnectionHandingSSHD(config: config, port: port).stop }
+    let process = Process()
+    process.executableURL = URL(filePath: "/usr/sbin/sshd")
+    process.arguments = ["-D", "-e", "-f", config.path(percentEncoded: false)]
+    process.standardInput = FileHandle.nullDevice
+    process.standardOutput = FileHandle.nullDevice
+    process.standardError = FileHandle.nullDevice
+    try process.run()
+    return { if process.isRunning { process.terminate() } }
   }
 
   private static func freePort() throws -> UInt16 {

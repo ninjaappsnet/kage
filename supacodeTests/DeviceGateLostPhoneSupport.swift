@@ -58,11 +58,10 @@ struct BeatingPhone {
     self.kage = kage
   }
 
-  static func start(limit seconds: Int) async throws -> BeatingPhone {
+  static func start(limit seconds: Int, _ start: SSHDStart) async throws -> BeatingPhone {
     let kage = try PromptKage()
-    let server = try await DeviceGateSSHServer.start(adding: [
-      "KAGE_GATE_SILENCE_SECONDS": String(seconds), "SUPACODE_SOCKET_PATH": kage.path,
-    ])
+    let server = try await DeviceGateSSHServer.start(
+      adding: ["KAGE_GATE_SILENCE_SECONDS": String(seconds), "SUPACODE_SOCKET_PATH": kage.path], start)
     let host = server.host
     kage.kage.setValue(host.environment["SUPACODE_SOCKET_PATH"] ?? "")
     let phone = BeatingPhone(server: server, claude: try await TalkingClaude.start(in: host), kage: kage)

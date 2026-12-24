@@ -33,7 +33,7 @@ extension DeviceConnectionSilenceTests {
     var silence = DeviceConnectionSilence(
       timer: {
         DeviceConnectionTimer(
-          sockets: { sockets[$0]?.map { Socket(ends: $0.ends, timer: $0.timer + moved) } },
+          sockets: { sockets[$0]?.map { Socket(handle: $0.handle, ends: $0.ends, timer: $0.timer + moved) } },
           parent: { $0 > 10 ? $0 - 10 : 1 }
         ).read(ends, from: 40)
       })
@@ -49,15 +49,15 @@ extension DeviceConnectionSilenceTests {
   }
 
   @Test func theConnectionIsFoundPastAShellThatStays() throws {
-    let other = Socket(ends: try Self.ends("100.64.0.9 50001 100.64.0.1 22"), timer: 5)
-    let own = Socket(ends: try Self.ends(), timer: 7)
+    let other = Socket(handle: 1, ends: try Self.ends("100.64.0.9 50001 100.64.0.1 22"), timer: 5)
+    let own = Socket(handle: 1, ends: try Self.ends(), timer: 7)
     #expect(try Self.read([40: [], 30: [other], 20: [other, own]]) == 7)
     #expect(try Self.read([40: [own]]) == 7)
     #expect(try !Self.endsNothing([40: [], 30: [other], 20: [other, own]]))
   }
 
   @Test func theSearchEndsBeforeAProcessThatCantBeRead() throws {
-    let own = Socket(ends: try Self.ends(), timer: 7)
+    let own = Socket(handle: 1, ends: try Self.ends(), timer: 7)
     var asked: [pid_t] = []
     #expect(try Self.read([40: [], 30: [], 10: [own]]) { asked.append($0) } == nil)
     #expect(asked == [40, 30, 20])
@@ -70,15 +70,22 @@ extension DeviceConnectionSilenceTests {
       "100.64.0.8 50000 100.64.0.1 22", "100.64.0.9 50001 100.64.0.1 22", "100.64.0.9 50000 100.64.0.2 22",
       "100.64.0.9 50000 100.64.0.1 23", "100.64.0.1 22 100.64.0.9 50000",
     ] {
-      let sockets = [Socket(ends: try Self.ends(other), timer: 7)]
+      let sockets = [Socket(handle: 1, ends: try Self.ends(other), timer: 7)]
       #expect(try Self.read([40: [], 30: [], 20: sockets, 10: []]) == nil, "\(other)")
       #expect(try Self.endsNothing([40: [], 30: [], 20: sockets, 10: []]), "\(other)")
     }
   }
 
-  @Test func withTwoMatchingSocketsNothingEnds() throws {
-    let own = Socket(ends: try Self.ends(), timer: 7)
-    let sockets: [pid_t: [Socket]] = [40: [], 30: [], 20: [own, own], 10: [own]]
+  @Test func severalDescriptorsOfOneSocketAreOneConnection() throws {
+    let own = Socket(handle: 1, ends: try Self.ends(), timer: 7)
+    #expect(try Self.read([40: [], 30: [], 20: [own, own], 10: []]) == 7)
+    #expect(try !Self.endsNothing([40: [], 30: [], 20: [own, own], 10: []]))
+  }
+
+  @Test(arguments: [[1, 2], [1, 1, 2], [0, 0], [0, 1]] as [[UInt64]])
+  func withTwoMatchingSocketsOrTwoThatCantBeToldApartNothingEnds(_ handles: [UInt64]) throws {
+    let found = try handles.map { Socket(handle: $0, ends: try Self.ends(), timer: 7) }
+    let sockets: [pid_t: [Socket]] = [40: [], 30: [], 20: found, 10: [found[0]]]
     #expect(try Self.read(sockets) == nil)
     #expect(try Self.endsNothing(sockets))
   }
@@ -103,6 +110,21 @@ extension DeviceConnectionSilenceTests {
     let open = try #require(DeviceConnectionTimer().sockets(getpid()))
     #expect(open.count { $0.ends == ends } == 1)
   }
+
+  @Test(arguments: ["127.0.0.1", "::1"])
+  func aRealSocketWithTwoDescriptorsIsOneAndItsOtherEndAnother(_ address: String) throws {
+    let pair = try LoopbackConnection(address)
+    defer { pair.end() }
+    let ends = try Self.ends("\(address) \(pair.clientPort) \(address) \(pair.serverPort)")
+    let others = try Self.ends("\(address) \(pair.serverPort) \(address) \(pair.clientPort)")
+    let copy = dup(pair.server)
+    defer { close(copy) }
+    let open = try #require(DeviceConnectionTimer().sockets(getpid()))
+    let handles = open.filter { $0.ends == ends }.map(\.handle)
+    #expect(handles.count == 2 && Set(handles).count == 1 && !handles.contains(0))
+    #expect(Set(open.filter { $0.ends == others }.map(\.handle)).isDisjoint(with: handles))
+    #expect(DeviceConnectionTimer().read(ends, from: getpid()) != nil)
+  }
 }
 
 /// A TCP connection of this process with itself.
@@ -110,6 +132,7 @@ nonisolated private struct LoopbackConnection {
   let clientPort: UInt16
   let serverPort: UInt16
   private let descriptors: [Int32]
+  var server: Int32 { descriptors[2] }
 
   init(_ address: String) throws {
     var hints = addrinfo()

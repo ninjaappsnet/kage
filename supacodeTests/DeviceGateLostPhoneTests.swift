@@ -5,7 +5,8 @@ import Testing
 @testable import supacode
 
 /// What becomes of the gates that wait for a phone, over this Mac's real SSH server, when the phone goes silent and
-/// when it only beats. The limit is 24 s here, a look every 2 s.
+/// when it only beats, with an sshd that listens and with one that is handed its connection. The limit is 24 s here, a
+/// look every 2 s.
 @MainActor
 @Suite(.serialized)
 struct DeviceGateLostPhoneTests {
@@ -14,9 +15,9 @@ struct DeviceGateLostPhoneTests {
   /// Three looks that saw a beat, with room for a busy Mac.
   private static let untilArmed = 14
 
-  @Test(.timeLimit(.minutes(4)))
-  func everyWaitingGateLeavesWhenItsPhoneWentSilent() async throws {
-    let phone = try await BeatingPhone.start(limit: Self.limit)
+  @Test(.timeLimit(.minutes(4)), arguments: SSHDStart.allCases)
+  func everyWaitingGateLeavesWhenItsPhoneWentSilent(_ start: SSHDStart) async throws {
+    let phone = try await BeatingPhone.start(limit: Self.limit, start)
     defer { phone.stop() }
     var gates: [BeatingPhone.Gate] = []
     for kind in WaitingGate.allCases { gates.append(try await phone.open(kind)) }
@@ -35,9 +36,9 @@ struct DeviceGateLostPhoneTests {
     }
   }
 
-  @Test(.timeLimit(.minutes(4)))
-  func aGateOverIPv6LeavesToo() async throws {
-    let phone = try await BeatingPhone.start(limit: Self.limit)
+  @Test(.timeLimit(.minutes(4)), arguments: SSHDStart.allCases)
+  func aGateOverIPv6LeavesToo(_ start: SSHDStart) async throws {
+    let phone = try await BeatingPhone.start(limit: Self.limit, start)
     defer { phone.stop() }
     let gate = try await phone.open(.typing, at: "::1")
     _ = try await phone.waits(Self.untilArmed)
@@ -47,9 +48,9 @@ struct DeviceGateLostPhoneTests {
       try await phone.waits(Self.limit + 5 * Self.look) { !gate.process.isRunning }, "the gate over ::1 still waits")
   }
 
-  @Test(.timeLimit(.minutes(4)))
-  func aMessageSentJustBeforeThePhoneVanishedIsTypedAndItsGateLeavesAfterwards() async throws {
-    let phone = try await BeatingPhone.start(limit: Self.limit)
+  @Test(.timeLimit(.minutes(4)), arguments: SSHDStart.allCases)
+  func aMessageSentJustBeforeThePhoneVanishedIsTypedAndItsGateLeavesAfterwards(_ start: SSHDStart) async throws {
+    let phone = try await BeatingPhone.start(limit: Self.limit, start)
     defer { phone.stop() }
     let gate = try await phone.open(.answeredMessage)
     let servers = phone.processes("sshd")
@@ -64,15 +65,15 @@ struct DeviceGateLostPhoneTests {
     #expect(servers.allSatisfy { $0.isRunning }, "Kage ended the sshd")
   }
 
-  @Test(.timeLimit(.minutes(5)))
-  func aGateThatLeftBecauseOfTheSilenceLeavesTheSameTraceAsOneWhoseAppClosed() async throws {
-    let closed = try await BeatingPhone.start(limit: Self.limit)
+  @Test(.timeLimit(.minutes(5)), arguments: SSHDStart.allCases)
+  func aGateThatLeftBecauseOfTheSilenceLeavesTheSameTraceAsOneWhoseAppClosed(_ start: SSHDStart) async throws {
+    let closed = try await BeatingPhone.start(limit: Self.limit, start)
     defer { closed.stop() }
     let gate = try await closed.open(.typing)
     try gate.client.closeInput()
     #expect(await gate.client.exitStatus() == 0)
 
-    let silent = try await BeatingPhone.start(limit: Self.limit)
+    let silent = try await BeatingPhone.start(limit: Self.limit, start)
     defer { silent.stop() }
     let port = try await leavesInSilence(silent)
     #expect(try silent.trace() == closed.trace())
@@ -105,9 +106,9 @@ struct DeviceGateLostPhoneTests {
     return port
   }
 
-  @Test(.timeLimit(.minutes(5)))
-  func severalGatesOfOneConnectionAllLeave() async throws {
-    let phone = try await BeatingPhone.start(limit: Self.limit)
+  @Test(.timeLimit(.minutes(5)), arguments: SSHDStart.allCases)
+  func severalGatesOfOneConnectionAllLeave(_ start: SSHDStart) async throws {
+    let phone = try await BeatingPhone.start(limit: Self.limit, start)
     defer { phone.stop() }
     let connection = try await phone.openShared(.view, "shared")
     var gates: [BeatingPhone.Gate] = []
@@ -123,9 +124,9 @@ struct DeviceGateLostPhoneTests {
     #expect(servers.allSatisfy { $0.isRunning }, "Kage ended the sshd")
   }
 
-  @Test(.timeLimit(.minutes(5)))
-  func anIdlePhoneThatOnlyBeatsKeepsEveryGateAlsoWithShortSilences() async throws {
-    let phone = try await BeatingPhone.start(limit: Self.limit)
+  @Test(.timeLimit(.minutes(5)), arguments: SSHDStart.allCases)
+  func anIdlePhoneThatOnlyBeatsKeepsEveryGateAlsoWithShortSilences(_ start: SSHDStart) async throws {
+    let phone = try await BeatingPhone.start(limit: Self.limit, start)
     defer { phone.stop() }
     var gates: [WaitingGate: BeatingPhone.Gate] = [:]
     for kind in WaitingGate.allCases { gates[kind] = try await phone.open(kind) }

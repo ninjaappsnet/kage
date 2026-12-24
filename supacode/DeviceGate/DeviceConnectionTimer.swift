@@ -5,6 +5,8 @@ import Foundation
 /// other side, a bare acknowledgement too, and not when this Mac sends (measured on macOS 27.3, documented nowhere).
 nonisolated struct DeviceConnectionTimer {
   nonisolated struct Socket: Equatable {
+    /// Which socket of the kernel this is. Several descriptors of a process can be one socket.
+    var handle: UInt64
     var ends: Ends
     var timer: Int32
   }
@@ -13,12 +15,16 @@ nonisolated struct DeviceConnectionTimer {
   var sockets: (pid_t) -> [Socket]? = Socket.open
   var parent: (pid_t) -> pid_t? = { ProcessIdentity.info($0)?.kp_eproc.e_ppid }
 
-  /// Looks from the process up to the first one that holds the connection. Nil unless exactly one socket there is it.
+  /// Looks from the process up to the first one that holds the connection. Nil unless exactly one socket there is it,
+  /// under however many descriptors: an sshd that launchd handed the connection has two.
   func read(_ ends: Ends, from process: pid_t) -> Int32? {
     var next: pid_t? = process
     while let process = next, process > 1, let open = sockets(process) {
       let found = open.filter { $0.ends == ends }
-      guard found.isEmpty else { return found.count == 1 ? found.first?.timer : nil }
+      if let first = found.first {
+        let isOne = found.count == 1 || (first.handle != 0 && found.allSatisfy { $0.handle == first.handle })
+        return isOne ? first.timer : nil
+      }
       next = parent(process)
     }
     return nil
@@ -82,6 +88,7 @@ nonisolated extension DeviceConnectionTimer.Socket {
       info.psi.soi_kind == Int32(SOCKINFO_TCP)
     else { return nil }
     let connection = info.psi.soi_proto.pri_tcp
-    self.init(ends: DeviceConnectionTimer.Ends(connection.tcpsi_ini), timer: connection.tcpsi_timer.2)
+    self.init(
+      handle: info.psi.soi_so, ends: DeviceConnectionTimer.Ends(connection.tcpsi_ini), timer: connection.tcpsi_timer.2)
   }
 }

@@ -34,7 +34,7 @@ After changing the model itself, also run `sh formal/ios-gate-life/guards.sh <em
 - `awakeTime`: time the Mac slept doesn't count (`SuspendingClock`).
 - `onlyIdle`: a gate looks only while it waits for its device. A poll without waiting, or one that leaves the device out, is work.
 - `wholeLimit`, `inputFirst`: it leaves after the whole limit, and input that waits is read before the look.
-- `knows`: a timer that can't be read, or a connection that isn't found exactly once, never ends a gate.
+- `knows`: a timer that can't be read, or a connection that isn't found as exactly one socket (one may have several descriptors), never ends a gate.
 - `onlyItself`, `staysArmed`: a gate ends only itself, and one that believes the timer goes on believing it.
 
 ## What it covers
