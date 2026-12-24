@@ -95,6 +95,7 @@ struct DeviceGateSSHServer {
       \(address.listens.map { "ListenAddress \($0)" }.joined(separator: "\n"))
       HostKey \(root.appending(path: "hostkey").path(percentEncoded: false))
       PidFile none
+      LogLevel QUIET
       AuthorizedKeysFile \(host.paths.authorizedKeys.path(percentEncoded: false))
       PasswordAuthentication no
       KbdInteractiveAuthentication no
