@@ -159,7 +159,7 @@ let project = Project(
       bundleId: "net.ninjaapps.kage.mobile.tests",
       deploymentTargets: iOS,
       sources: [
-        "KageMobileTests/**", "../supacodeTests/InputZmxHolds.swift",
+        "KageMobileTests/**", "../supacode/DeviceGate/DeviceSilenceLimits.swift", "../supacodeTests/InputZmxHolds.swift",
         "../supacode/Features/RemoteKage/Models/HostSnapshot.swift",
       ],
       dependencies: [.target(name: "KageMobile"), .target(name: "KageMobileKit")]

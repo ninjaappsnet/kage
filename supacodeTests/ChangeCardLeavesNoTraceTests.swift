@@ -1,3 +1,4 @@
+import ConcurrencyExtras
 import Foundation
 import Testing
 
@@ -46,11 +47,12 @@ struct ChangeCardLeavesNoTraceTests {
 
   private static func expectNoTrace(
     of secret: Secret, _ host: DeviceGateHost, written: String, errors: [String], since start: Date
-  ) throws {
+  ) async throws {
+    let logged = try await Traces.logged(since: start)
     for word in secret.all {
       #expect(!written.contains(word), "Kage wrote it out")
       #expect(errors.allSatisfy { !$0.contains(word) }, "a command line tool wrote it out")
-      #expect(try Traces.logged(since: start).allSatisfy { !$0.contains(word) }, "it was logged")
+      #expect(logged.allSatisfy { !$0.contains(word) }, "it was logged")
     }
     let files = Traces.files(below: host.root, holding: secret.all)
     #expect(files.isEmpty, "\(files)")
@@ -97,7 +99,7 @@ struct ChangeCardLeavesNoTraceTests {
       _ = await list.exit()
       errors = [answering.errorText, list.errorText, hook.errorText]
     }
-    try Self.expectNoTrace(of: secret, host, written: written, errors: errors, since: start)
+    try await Self.expectNoTrace(of: secret, host, written: written, errors: errors, since: start)
     #expect(try host.logEntries().contains { $0.action == "answer" })
   }
 
@@ -120,7 +122,54 @@ struct ChangeCardLeavesNoTraceTests {
       errors = [hook.errorText]
     }
     #expect(written.contains(ClaudeFileChange.Silence.hiddenName.rawValue))
-    try Self.expectNoTrace(of: secret, host, written: written, errors: errors, since: start)
+    try await Self.expectNoTrace(of: secret, host, written: written, errors: errors, since: start)
+  }
+
+  @Test(.timeLimit(.minutes(2)), arguments: [30_000, 70_000])
+  func aChangeThatIsTooLongLeavesNothingButItsWord(_ length: Int) async throws {
+    let sample = try ClaudeChangeSample()
+    defer { sample.remove() }
+    let host = try DeviceGateHost()
+    defer { host.shutdown() }
+    let requests = ClaudeRequests(isOn: { false }, allowsChanges: { true })
+    let waits = ClaudeWaits()
+    (host.claudeRequests, host.claudeChange, host.claudeWaits) = (requests, sample, waits)
+    let device = try host.addDevice()
+    try await host.startSession()
+    let secret = Secret(in: sample)
+    let content = String(repeating: secret.new + "\n", count: length / (secret.new.utf8.count + 1))
+    let input = try JSONSerialization.data(
+      withJSONObject: ClaudeChangeProject.message(
+        "Write", ["file_path": sample.folder + "/\(secret.name).txt", "content": content]))
+    let socket = host.root.appending(path: host.socketName).path(percentEncoded: false)
+    let start = Date()
+    var errors: [String] = []
+    let written = try await StandardOutput.written {
+      repeat {
+        waits.report(
+          ProgramStatusReport(state: .blocked, kind: .permission, app: "claude-code", message: "approve Write: x"),
+          tab: ClaudeQuestionSamples.tab)
+        let hook = try Traces.startHook(input, on: host)
+        defer { hook.stop() }
+        #expect(await !hook.waits { !hook.bytes.isEmpty })
+        #expect(await hook.exitStatus() == 0)
+        errors.append(hook.errorText)
+        try #require(await TestKageSocket.hasHeardAll(at: socket))
+      } while !host.queries.value.contains { $0["resource"] == "claude-change-too-long" }
+      let kageWasTooSlow: Int32 = 69
+      let command = "kage1 requests \(DeviceGateHost.session) commands changes reasons"
+      var list = try host.openGate(command, as: device, .view)
+      defer { list.stop() }
+      while await !list.waits(for: "changeTooLong"), await list.exitStatus() == kageWasTooSlow {
+        list = try host.openGate(command, as: device, .view)
+      }
+      #expect(list.holds("changeTooLong"), "\(String(bytes: list.bytes, encoding: .utf8) ?? "")")
+      #expect(secret.all.allSatisfy { !list.holds($0) }, "the device was told more than the word")
+      try list.closeInput()
+      _ = await list.exit()
+      errors.append(list.errorText)
+    }
+    try await Self.expectNoTrace(of: secret, host, written: written, errors: errors, since: start)
   }
 
   @Test func whatCarriesAChangeWritesNothing() throws {

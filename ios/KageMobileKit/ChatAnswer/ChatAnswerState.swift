@@ -19,6 +19,8 @@ struct ChatAnswerState: Equatable {
     var listsCommands: Bool
     /// And the one that asks for file changes.
     var listsChanges: Bool
+    /// And the one that asks why there is no card.
+    var tellsReasons: Bool
   }
 
   /// The one request drawn, as Kage's hook was handed it. It keeps its place once it is closed, without buttons, until

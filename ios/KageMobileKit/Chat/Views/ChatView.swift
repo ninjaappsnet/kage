@@ -14,7 +14,8 @@ struct ChatView: View {
         place(content)
           .frame(maxWidth: .infinity, maxHeight: .infinity)
         ChatAnswerSlot(
-          projects: projects, tab: tab, tellsOfWaiting: !content.tellsOfStart, onOpenTerminal: openTerminal)
+          projects: projects, tab: tab, tellsOfWaiting: !content.tellsOfStart,
+          saysPlanAnswer: content.planLine == .bar, onOpenTerminal: openTerminal)
       }
       if let status = content.status {
         ChatStatusBar(status: status, isLast: !projects.state.hasMessageBox(in: tab), onOpenTerminal: openTerminal)
@@ -46,7 +47,7 @@ struct ChatView: View {
         store: store.scope(state: \.chat, action: \.chat), lines: content.lines, hasOlder: content.hasOlder,
         reachesUnder: content.status == nil && !projects.state.hasMessageBox(in: tab) ? .all : [.top, .horizontal],
         sent: sentActions,
-        onOpenFile: open)
+        onOpenFile: open, onOpenTerminal: openTerminal)
     case .loading:
       ProgressView("Loading the chat…")
     case .starting(let reason):
@@ -157,7 +158,7 @@ private struct ChatStatusBar: View {
   }
 
   @ViewBuilder private var button: some View {
-    if status.offersTerminal {
+    if status.offersTerminal, !status.leavesTerminalToPlan {
       OpenTerminalButton(action: onOpenTerminal)
         .buttonStyle(.bordered)
         .controlSize(.small)

@@ -32,8 +32,8 @@ nonisolated struct ClaudeFileChangeReader: Sendable {
   static func change(from reading: Reading) throws(Silence) -> ClaudeFileChange {
     let (call, found) = (reading.call, reading.found)
     let new = try call.newText(over: found.text)
-    guard new.count <= ClaudeFileChange.largestFile else { throw .tooLarge }
     guard !DeviceKeyFiles.startsLikeOne(Data(new)) else { throw .keyFile }
+    guard new.count <= ClaudeFileChange.largestFile else { throw .tooLarge }
     try checkPlain(new)
     guard new != found.text else { throw .nothingChanges }
     return try ClaudeFileChange(place: found.place, old: found.text, new: new, places: call.places(in: found.text))
@@ -120,7 +120,9 @@ nonisolated struct ClaudeFileChangeReader: Sendable {
     do {
       read = try file.read(maxBytes: Int64(ClaudeFileChange.largestFile))
     } catch {
-      throw error.code == .tooLarge ? .tooLarge : .unreadable
+      let head = file.head(DeviceKeyFiles.headLength)
+      guard error.code == .tooLarge, !head.isEmpty else { throw .unreadable }
+      throw DeviceKeyFiles.startsLikeOne(head) ? .keyFile : .tooLarge
     }
     guard !DeviceKeyFiles.startsLikeOne(read.data) else { throw .keyFile }
     let text = [UInt8](read.data)
@@ -221,7 +223,10 @@ private nonisolated struct ClaudeFileCall {
       let lineEnd = UInt8(ascii: "\n")
       let leavesALineEnd = places.contains { $0 + old.count < text.count && text[$0 + old.count] == lineEnd }
       guard !new.isEmpty || old.last == lineEnd || !leavesALineEnd else { throw .leavesTheLineEnd }
-      guard text.count + places.count * (new.count - old.count) <= ClaudeFileChange.largestFile else { throw .tooLarge }
+      guard text.count + places.count * (new.count - old.count) <= ClaudeFileChange.largestFile else {
+        let head = Self.replaced(places, old.count, new, in: text, atLeast: DeviceKeyFiles.headLength)
+        throw DeviceKeyFiles.startsLikeOne(Data(head)) ? .keyFile : .tooLarge
+      }
       return Self.replaced(places, old.count, new, in: text)
     }
   }
@@ -232,10 +237,14 @@ private nonisolated struct ClaudeFileCall {
     return Self.places(of: old, in: text).count
   }
 
-  private static func replaced(_ places: [Int], _ length: Int, _ new: [UInt8], in text: [UInt8]) -> [UInt8] {
+  /// The new text, or its beginning once that has the length.
+  private static func replaced(
+    _ places: [Int], _ length: Int, _ new: [UInt8], in text: [UInt8], atLeast enough: Int = .max
+  ) -> [UInt8] {
     var result: [UInt8] = []
     var next = 0
     for place in places {
+      guard result.count < enough else { return result }
       result += text[next..<place]
       result += new
       next = place + length
