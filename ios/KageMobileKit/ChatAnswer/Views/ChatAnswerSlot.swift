@@ -8,6 +8,8 @@ struct ChatAnswerSlot: View {
   let tab: ProjectsFeature.OpenTab
   /// False while the chat itself tells what Claude waits for.
   var tellsOfWaiting = true
+  /// A plan waits, and the bar says where it is answered.
+  var saysPlanAnswer = false
   let onOpenTerminal: () -> Void
 
   var body: some View {
@@ -43,10 +45,12 @@ struct ChatAnswerSlot: View {
         ChatAnswerSight(id: card.request.id) { projects.send(.chatAnswer($0)) }
       }
     } else if tellsOfWaiting, let waiting = answers.waiting(in: tab) {
-      ScrollView { ChatAnswerWaiting(waiting: waiting, onOpenTerminal: onOpenTerminal) }
-        .scrollBounceBehavior(.basedOnSize)
-        .background(.bar)
-        .overlay(alignment: .top) { Divider() }
+      ScrollView {
+        ChatAnswerWaiting(waiting: waiting, saysPlanAnswer: saysPlanAnswer, onOpenTerminal: onOpenTerminal)
+      }
+      .scrollBounceBehavior(.basedOnSize)
+      .background(.bar)
+      .overlay(alignment: .top) { Divider() }
     }
   }
 }
@@ -259,6 +263,7 @@ private struct QuestionView: View {
 /// Claude asks something only its terminal can answer: what it is, Claude's own short words, and the terminal.
 private struct ChatAnswerWaiting: View {
   let waiting: ClaudeWaiting
+  let saysPlanAnswer: Bool
   let onOpenTerminal: () -> Void
 
   var body: some View {
@@ -271,6 +276,7 @@ private struct ChatAnswerWaiting: View {
           .foregroundStyle(.secondary)
         VisibleText(words, .folder)
       }
+      if saysPlanAnswer { ChatPlanWords() }
       OpenTerminalButton(action: onOpenTerminal)
         .buttonStyle(.borderedProminent)
     }

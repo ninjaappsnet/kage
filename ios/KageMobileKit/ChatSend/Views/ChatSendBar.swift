@@ -6,7 +6,8 @@ struct ChatSendBar: View {
   @Binding var draft: String
   let canSend: Bool
   let onSend: () -> Void
-  let onOpenTerminal: () -> Void
+  /// Nil where the chat offers the terminal somewhere else.
+  let onOpenTerminal: (() -> Void)?
   var onCoverChanged: (Bool) -> Void = { _ in }
   /// Of the file that is open over the chat.
   var path: String?

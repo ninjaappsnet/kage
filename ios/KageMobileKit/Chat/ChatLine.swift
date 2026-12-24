@@ -18,6 +18,10 @@ struct ChatLine: Equatable, Identifiable, Sendable {
   var isCut = false
   /// What it names and the Mac lets the device open.
   var files: [ChatFile] = []
+  /// It is the step of a plan that waits, and says under itself where the plan is answered.
+  var saysPlanAnswer = false
+  /// False on a message written here while a plan waits: the chat offers the terminal once, with the plan.
+  var offersTerminal = true
 }
 
 struct ChatStep: Equatable, Sendable {

@@ -14,19 +14,13 @@ struct ChatView: View {
         place(content)
           .frame(maxWidth: .infinity, maxHeight: .infinity)
         ChatAnswerSlot(
-          projects: projects, tab: tab, tellsOfWaiting: !content.tellsOfStart, onOpenTerminal: openTerminal)
+          projects: projects, tab: tab, tellsOfWaiting: !content.tellsOfStart,
+          saysPlanAnswer: content.planLine == .bar, onOpenTerminal: openTerminal)
       }
       if let status = content.status {
         ChatStatusBar(status: status, isLast: !projects.state.hasMessageBox(in: tab), onOpenTerminal: openTerminal)
       }
-      if projects.state.hasMessageBox(in: tab) {
-        ChatSendBar(
-          notice: notice, draft: draft, canSend: projects.state.canSendMessage(in: tab),
-          onSend: { projects.send(.chatSend(.sendTapped(tab))) }, onOpenTerminal: openTerminal,
-          onCoverChanged: { projects.send(.chatStart(.coverChanged(tab, $0))) }
-        )
-        .layoutPriority(projects.chatAnswer.card(in: tab) == nil ? 1 : 0)
-      }
+      if projects.state.hasMessageBox(in: tab) { messageBox(offersTerminal: content.planLine == nil) }
     }
     .navigationTitle(content.title)
     .navigationBarTitleDisplayMode(.inline)
@@ -39,6 +33,16 @@ struct ChatView: View {
     }
   }
 
+  private func messageBox(offersTerminal: Bool) -> some View {
+    let onOpenTerminal: (() -> Void)? = offersTerminal ? { openTerminal() } : nil
+    return ChatSendBar(
+      notice: notice, draft: draft, canSend: projects.state.canSendMessage(in: tab),
+      onSend: { projects.send(.chatSend(.sendTapped(tab))) }, onOpenTerminal: onOpenTerminal,
+      onCoverChanged: { projects.send(.chatStart(.coverChanged(tab, $0))) }
+    )
+    .layoutPriority(projects.chatAnswer.card(in: tab) == nil ? 1 : 0)
+  }
+
   @ViewBuilder private func place(_ content: ChatContent) -> some View {
     switch content.place {
     case .lines:
@@ -46,7 +50,7 @@ struct ChatView: View {
         store: store.scope(state: \.chat, action: \.chat), lines: content.lines, hasOlder: content.hasOlder,
         reachesUnder: content.status == nil && !projects.state.hasMessageBox(in: tab) ? .all : [.top, .horizontal],
         sent: sentActions,
-        onOpenFile: open)
+        onOpenFile: open, onOpenTerminal: openTerminal)
     case .loading:
       ProgressView("Loading the chat…")
     case .starting(let reason):
@@ -157,7 +161,7 @@ private struct ChatStatusBar: View {
   }
 
   @ViewBuilder private var button: some View {
-    if status.offersTerminal {
+    if status.offersTerminal, !status.leavesTerminalToPlan {
       OpenTerminalButton(action: onOpenTerminal)
         .buttonStyle(.bordered)
         .controlSize(.small)

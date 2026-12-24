@@ -14,6 +14,8 @@ struct ChatContent: Equatable {
     var isWorking = false
     var offersTerminal = false
     var isOfStart = false
+    /// The words of a plan that waits have the button.
+    var leavesTerminalToPlan = false
   }
 
   var title: String
@@ -29,6 +31,8 @@ struct ChatContent: Equatable {
   let startReason: String?
   /// The place of a start has a way to the terminal.
   private(set) var offersTerminalAtStart: Bool
+  /// Where it is said that a plan waits for its answer.
+  private(set) var planLine: ChatPlanLine?
 
   /// With a card for what Claude asks, a starting chat doesn't send the person to the terminal.
   init(_ mac: MacConnectionFeature.State, hasCard: @autoclosure () -> Bool = false) {
@@ -61,9 +65,19 @@ struct ChatContent: Equatable {
   /// What the chat of the tab shows above its box: what the box says already isn't said twice.
   init(_ mac: MacConnectionFeature.State, in projects: ProjectsFeature.State, _ tab: ProjectsFeature.OpenTab) {
     self.init(mac, hasCard: projects.hasLiveCard(in: tab))
+    sayPlanAnswer(ChatPlanLine.place(after: lines, mac, projects.chatAnswer, in: tab))
     guard let notice = projects.chatSend.notices[tab] else { return }
     if case .starting(let reason?) = place, notice.text.contains(reason) { place = .starting(nil) }
     if notice.offersTerminal { (status, offersTerminalAtStart) = (nil, false) }
+  }
+
+  private mutating func sayPlanAnswer(_ place: ChatPlanLine?) {
+    planLine = place
+    guard let place else { return }
+    status?.leavesTerminalToPlan = true
+    if case .step(let id) = place, let index = lines.lastIndex(where: { $0.id == id }) {
+      lines[index].saysPlanAnswer = true
+    }
   }
 
   private static func status(_ mac: MacConnectionFeature.State, startsLate reason: String?) -> Status? {
