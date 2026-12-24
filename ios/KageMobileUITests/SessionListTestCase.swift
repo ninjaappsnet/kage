@@ -138,3 +138,21 @@ extension SessionListTestCase {
     return condition()
   }
 }
+
+extension XCUIApplication {
+  /// The way to a tab without an agent, which the first screen doesn't list.
+  func openPage(of project: String) {
+    XCTAssertTrue(collectionViews.firstMatch.waitForExistence(timeout: 90), "the list never came")
+    for name in ["All Projects", project] {
+      tapInList(buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch)
+    }
+  }
+
+  func tapInList(_ row: XCUIElement) {
+    for _ in 0..<12 where !(row.waitForExistence(timeout: 8) && row.isHittable) {
+      collectionViews.firstMatch.swipeUp()
+    }
+    XCTAssertTrue(row.isHittable, "\(row) can't be reached")
+    row.tap()
+  }
+}

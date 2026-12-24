@@ -11,7 +11,7 @@ final class TabsUITests: XCTestCase {
     continueAfterFailure = false
     requestsBefore = allRequests().count
     app.launch()
-    openPage()
+    app.openPage(of: "app")
     XCTAssertTrue(
       app.staticTexts["review the tests"].firstMatch.waitForExistence(timeout: 20), "its page shows no tabs")
   }
@@ -118,7 +118,7 @@ final class TabsUITests: XCTestCase {
     app.terminate()
     app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
     app.launch()
-    openPage()
+    app.openPage(of: "app")
     let menu = app.buttons["New Tab in main"]
     XCTAssertTrue(exists(menu, within: 20, missing: "new-tab-largest-type-missing"))
     sleep(2)
@@ -158,14 +158,6 @@ final class TabsUITests: XCTestCase {
 }
 
 extension TabsUITests {
-  private func openPage() {
-    for name in ["All Projects", "app"] {
-      let button = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
-      XCTAssertTrue(button.waitForExistence(timeout: 90), "\(name) never came")
-      tap(button)
-    }
-  }
-
   private var closeButton: XCUIElement { app.buttons["Close Tab"].firstMatch }
 
   private func row(_ title: String) -> XCUIElement {

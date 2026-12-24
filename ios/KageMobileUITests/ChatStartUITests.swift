@@ -16,7 +16,7 @@ final class ChatStartUITests: XCTestCase {
 
   func testStartingAConversationInAnEmptyFolder() throws {
     picture("1-projects")
-    openNotes()
+    app.openPage(of: "notes")
     XCTAssertTrue(newConversation.waitForExistence(timeout: 10), "the project's page doesn't offer it")
     sleep(1)
     picture("2-page")
@@ -44,7 +44,7 @@ final class ChatStartUITests: XCTestCase {
   }
 
   func testTheTextStaysAndTheTerminalIsOneTapAwayWhenClaudeIsNotReadyWithinAMinute() throws {
-    openNotes()
+    app.openPage(of: "notes")
     tap(newConversation)
     XCTAssertTrue(box.waitForExistence(timeout: 10), "there is nowhere to write")
     write(message)
@@ -71,7 +71,7 @@ final class ChatStartUITests: XCTestCase {
   func testTheReasonInTheBoxFollowsTheChat() throws {
     try XCTSkipUnless(environment["KAGE_UI_BUSY_SHELL"] != nil, "this bench can't keep the shell busy")
     ask("shell-is-busy")
-    openNotes()
+    app.openPage(of: "notes")
     tap(newConversation)
     XCTAssertTrue(box.waitForExistence(timeout: 10), "there is nowhere to write")
     write(message)
@@ -106,7 +106,7 @@ final class ChatStartUITests: XCTestCase {
 
   func testALongReasonLeavesTheBoxInSightOverTheKeyboard() throws {
     try XCTSkipUnless(environment["KAGE_UI_BUSY_SHELL"] != nil, "this bench can't ask at length")
-    openNotes()
+    app.openPage(of: "notes")
     tap(newConversation)
     XCTAssertTrue(box.waitForExistence(timeout: 10), "there is nowhere to write")
     write(message)
@@ -126,7 +126,7 @@ final class ChatStartUITests: XCTestCase {
   }
 
   func testATabOpenedByHandWhoseClaudeAsksFirstSaysWhyWithoutAPlaceToWrite() throws {
-    tapInList(asksFirst)
+    app.tapInList(asksFirst)
     XCTAssertTrue(text("Claude asks something first").waitForExistence(timeout: 60), "the question isn't told")
     XCTAssertTrue(app.buttons["Open Terminal"].firstMatch.waitForExistence(timeout: 10))
     XCTAssertEqual(app.buttons.matching(identifier: "Open Terminal").count, 1)
@@ -146,12 +146,6 @@ final class ChatStartUITests: XCTestCase {
   private func text(_ part: String) -> XCUIElement {
     let says = NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", part, part)
     return app.descendants(matching: .any).matching(says).firstMatch
-  }
-
-  private func openNotes() {
-    for name in ["All Projects", "notes"] {
-      tapInList(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch)
-    }
   }
 
   private func showsOneWayToTheTerminal(gone reason: String) {
@@ -177,11 +171,6 @@ final class ChatStartUITests: XCTestCase {
   private func write(_ text: String) {
     tap(box)
     box.typeText(text)
-  }
-
-  private func tapInList(_ row: XCUIElement) {
-    for _ in 0..<6 where !(row.waitForExistence(timeout: 5) && row.isHittable) { app.swipeUp() }
-    tap(row)
   }
 
   private func tap(_ element: XCUIElement) {
