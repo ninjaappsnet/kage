@@ -66,7 +66,6 @@ struct ClaudeUsageSidebarPanel: View {
     }
   }
 
-  /// The detail popover's line, which has room to say whose login is missing.
   static func detailPlaceholder(
     status: ClaudeAccountsFeature.StatusEntry?,
     usageFailure: ClaudeUsageError?
@@ -75,7 +74,6 @@ struct ClaudeUsageSidebarPanel: View {
       ? loggedOutOnThisMac : placeholder(status: status, usageFailure: usageFailure)
   }
 
-  /// The tooltip, and VoiceOver's words, of a line that has no usage to show.
   static func lineHelp(
     name: String,
     status: ClaudeAccountsFeature.StatusEntry?,
@@ -135,7 +133,6 @@ struct ClaudeUsageSidebarPanel: View {
   }
 }
 
-/// One account as the footer and its detail popover show it.
 struct ClaudeUsageAccountLine: Identifiable {
   let account: ClaudeAccount
   let weekly: ClaudeUsage.Window?
@@ -150,7 +147,6 @@ struct ClaudeUsageAccountLine: Identifiable {
   }
 }
 
-/// The footer itself, apart from the store, so it can be drawn from values.
 struct ClaudeUsageSidebarFooter: View {
   let accounts: [ClaudeUsageAccountLine]
   let toggleDetail: () -> Void
@@ -207,7 +203,6 @@ struct ClaudeUsageSidebarFooter: View {
   }
 }
 
-/// What the footer's heading opens: every account with its reset time.
 struct ClaudeUsageSidebarDetail: View {
   let accounts: [ClaudeUsageAccountLine]
 
