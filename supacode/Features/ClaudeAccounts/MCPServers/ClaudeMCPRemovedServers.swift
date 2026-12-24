@@ -18,19 +18,22 @@ nonisolated struct ClaudeMCPRemovedServers: Codable, Equatable, Sendable {
     var places: [Place]
   }
 
-  /// What the last sync that removed or replaced something did, by name only.
+  /// What Kage did on the last day it removed or replaced something, by name only.
   struct Notice: Equatable, Sendable {
     var removed: [String: Int] = [:]
     var replaced: [String: Int] = [:]
+    var date: Date
     var keptUntil: Date
 
     func text(file: String) -> String {
-      let parts = [
-        removed.isEmpty ? nil : "Removed \(Self.list(removed, "from")).",
-        replaced.isEmpty ? nil : "Replaced the settings of \(Self.list(replaced, "in")).",
-        "The settings before are kept until \(keptUntil.formatted(date: .long, time: .omitted)) in \(file).",
+      let done = [
+        removed.isEmpty ? nil : "removed \(Self.list(removed, "from"))",
+        replaced.isEmpty ? nil : "replaced the settings of \(Self.list(replaced, "in"))",
       ]
-      return parts.compactMap { $0 }.joined(separator: " ")
+      return """
+        On \(date.formatted(date: .long, time: .omitted)) Kage \(done.compactMap { $0 }.joined(separator: " and ")). \
+        The settings before are kept until \(keptUntil.formatted(date: .long, time: .omitted)) in \(file).
+        """
     }
 
     private static func list(_ counts: [String: Int], _ word: String) -> String {
@@ -67,12 +70,15 @@ nonisolated struct ClaudeMCPRemovedServers: Codable, Equatable, Sendable {
     func counts(replaced: Bool) -> [String: Int] {
       Dictionary(grouping: servers, by: \.name)
         .mapValues { servers in
-          Set(servers.flatMap(\.places).filter { $0.date == last && $0.wasReplaced == replaced }.map(\.accountID)).count
+          let places = servers.flatMap(\.places).filter {
+            $0.wasReplaced == replaced && Calendar.current.isDate($0.date, inSameDayAs: last)
+          }
+          return Set(places.map(\.accountID)).count
         }
         .filter { $0.value > 0 }
     }
     return Notice(
-      removed: counts(replaced: false), replaced: counts(replaced: true),
+      removed: counts(replaced: false), replaced: counts(replaced: true), date: last,
       keptUntil: last.addingTimeInterval(Self.timeKept))
   }
 

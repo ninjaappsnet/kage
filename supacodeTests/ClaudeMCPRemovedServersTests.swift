@@ -100,9 +100,40 @@ nonisolated struct ClaudeMCPRemovedServersTests {
     let until = (start + 90 * day).formatted(date: .long, time: .omitted)
     #expect(
       notice.text(file: "~/.config/kage/claude-mcp-removed.json") == """
-        Removed alpha from 2 accounts and beta from 1 account. Replaced the settings of gamma in 2 accounts. \
-        The settings before are kept until \(until) in ~/.config/kage/claude-mcp-removed.json.
+        On \(start.formatted(date: .long, time: .omitted)) Kage removed alpha from 2 accounts and beta from 1 account \
+        and replaced the settings of gamma in 2 accounts. The settings before are kept until \
+        \(until) in ~/.config/kage/claude-mcp-removed.json.
         """)
+  }
+
+  @Test func theLineOfOneKindNamesOnlyThatKind() async throws {
+    let day = start.formatted(date: .long, time: .omitted)
+    let kinds: [(settings: JSONValue?, words: String)] = [
+      (.none, "removed x from 1 account."), (other, "replaced the settings of x in 1 account."),
+    ]
+    for (settings, words) in kinds {
+      let bench = try await synced(["x": one], [main, work])
+      bench.disk.servers["main"]?["x"] = settings
+      try await bench.sync([main, work], now: start)
+      let text = try #require(bench.removed?.notice).text(file: "f")
+      #expect(text.hasPrefix("On \(day) Kage \(words) The settings before"))
+    }
+  }
+
+  @Test func aSyncThatStoppedAndTheNextOneOfThatDayAreNamedTogether() async throws {
+    let morning = Calendar.current.startOfDay(for: start) + 10 * 60 * 60
+    let bench = try await synced(["x": one, "y": one], [main, work, new])
+    bench.disk.servers["main"] = [:]
+    var stop = 1
+    var stopped = bench
+    while stopped.commands.isEmpty {
+      stopped = ClaudeMCPBench(bench.disk, stopAfter: stop)
+      await #expect(throws: ClaudeMCPBench.Stopped.self) { try await stopped.sync([main, work, new], now: morning) }
+      stop += 1
+    }
+    let retry = ClaudeMCPBench(stopped.disk)
+    try await retry.sync([main, work, new], now: morning + 5 * 60 * 60)
+    #expect(retry.removed?.notice?.removed == ["x": 2, "y": 2])
   }
 
   @Test func onlyTheLastSyncThatTookSomethingOutIsNamed() async throws {
