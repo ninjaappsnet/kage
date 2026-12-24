@@ -31,7 +31,8 @@ final class SessionListPictures: SessionListTestCase {
     try change("studio") { projects in
       projects = projects.map { $0["name"] as? String == "scratch" ? self.withAgent("python3", in: $0) : $0 }
     }
-    XCTAssertTrue(app.staticTexts["python3"].firstMatch.waitForExistence(timeout: 60))
+    let asked = questions(to: "studio")
+    XCTAssertTrue(waitUntil(60) { questions(to: "studio") > asked + 1 }, "the app never asked again")
     for (project, name) in [("scratch", "folder"), ("conference-talk-2027", "one-worktree")] {
       XCTAssertTrue(reach(app.buttons.matching(startsWith(project)).firstMatch), "\(project) isn't listed")
       picture("1-heading-\(name)")
@@ -111,19 +112,31 @@ final class SessionListPictures: SessionListTestCase {
   func testMacsAway() throws {
     try tell("book", "refuse")
     try tell("mini", "lose")
-    XCTAssertTrue(app.staticTexts["Runner disk is full again"].waitForNonExistence(timeout: 120), "its rows stay")
+    raise("iMac in the Hall")
+    picture("9-mac-older")
+    raise("MacBook Pro 16 of the Design Room")
     XCTAssertTrue(app.buttons["Try Again"].firstMatch.waitForExistence(timeout: 120), "nothing says it is refused")
-    picture("9-macs-away")
-    for screen in 1..<4 {
-      swipe()
-      picture("9-macs-away-scrolled-\(screen)")
-    }
+    XCTAssertFalse(app.staticTexts["Runner disk is full again"].exists, "its rows stay")
+    picture("9-mac-refusing")
+    raise("Mac mini in the Office")
+    picture("9-mac-away")
     try tell("book", "back")
     try tell("mini", "back")
   }
 
   private func withAgent(_ title: String, in project: [String: Any]) -> [String: Any] {
     withAgents([["kind": "claude", "activity": "idle"]], title, in: project)
+  }
+
+  /// Scrolls until the Mac's heading stands in the upper part of the screen, or the list ends.
+  private func raise(_ mac: String) {
+    let heading = app.descendants(matching: .any).matching(startsWith(mac)).firstMatch
+    XCTAssertTrue(reach(heading), "\(mac) isn't listed")
+    let side = isPad ? 0.15 : 0.5
+    for _ in 0..<4 where heading.exists && heading.frame.minY > app.frame.height * 0.4 {
+      app.coordinate(withNormalizedOffset: CGVector(dx: side, dy: 0.6))
+        .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: side, dy: 0.45)))
+    }
   }
 
   private func swipe() {
