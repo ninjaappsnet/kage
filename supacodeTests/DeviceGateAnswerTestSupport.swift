@@ -69,11 +69,35 @@ nonisolated final class GateHandlerRun: Sendable {
 }
 
 nonisolated enum TestKageSocket {
+  /// A query that only says that everything before it was heard.
+  static let lastWord = "test-last-word"
+
   static func ask(_ query: ClaudeRequestQuery, at path: String, _ params: [String: String]) -> [String: String]? {
+    guard let reply = send(query.rawValue, params, to: path, within: 5),
+      let json = (try? JSONSerialization.jsonObject(with: reply)) as? [String: Any], json["ok"] as? Bool == true
+    else { return nil }
+    return (json["data"] as? [[String: String]])?.first
+  }
+
+  /// All that Kage writes before it hangs up, however long that takes. It answers every query it takes, so nothing at
+  /// all means that its server dropped this one.
+  static func reply(_ query: String, at path: String, _ params: [String: String] = [:]) async -> Data? {
+    await withCheckedContinuation { replied in
+      Thread { replied.resume(returning: send(query, params, to: path, within: 0)) }.start()
+    }
+  }
+
+  /// Returns once Kage heard everything sent to it before: its server takes one query after the other.
+  static func hasHeardAll(at path: String) async -> Bool { await reply(lastWord, at: path)?.isEmpty == false }
+
+  /// With 0 seconds it waits as long as it takes.
+  private static func send(
+    _ query: String, _ params: [String: String], to path: String, within seconds: Int
+  ) -> Data? {
     let descriptor = socket(AF_UNIX, SOCK_STREAM, 0)
     guard descriptor >= 0 else { return nil }
     defer { close(descriptor) }
-    var timeout = timeval(tv_sec: 5, tv_usec: 0)
+    var timeout = timeval(tv_sec: seconds, tv_usec: 0)
     setsockopt(descriptor, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
     var noSignal: Int32 = 1
     setsockopt(descriptor, SOL_SOCKET, SO_NOSIGPIPE, &noSignal, socklen_t(MemoryLayout<Int32>.size))
@@ -87,7 +111,7 @@ nonisolated enum TestKageSocket {
       $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(descriptor, $0, length) }
     }
     guard connected == 0,
-      let question = try? JSONSerialization.data(withJSONObject: params.merging(["query": query.rawValue]) { $1 })
+      let question = try? JSONSerialization.data(withJSONObject: params.merging(["query": query]) { $1 })
     else { return nil }
     let sent = question.withUnsafeBytes { write(descriptor, $0.baseAddress, $0.count) }
     guard sent == question.count else { return nil }
@@ -96,12 +120,10 @@ nonisolated enum TestKageSocket {
     var buffer = [UInt8](repeating: 0, count: 4096)
     while true {
       let count = read(descriptor, &buffer, buffer.count)
-      guard count > 0 else { break }
+      guard count >= 0 else { return nil }
+      if count == 0 { return reply }
       reply.append(contentsOf: buffer.prefix(count))
     }
-    guard let json = (try? JSONSerialization.jsonObject(with: reply)) as? [String: Any], json["ok"] as? Bool == true
-    else { return nil }
-    return (json["data"] as? [[String: String]])?.first
   }
 }
 
