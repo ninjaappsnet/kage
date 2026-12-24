@@ -1,0 +1,5 @@
+supacode/Features/ClaudeAccounts/MCPServers/ClaudeMCPSync.swift	^import 	3037d00d684483b2cf74b33d99f9e1fb9d58ba0c5d25c94161e654837376d2e7
+supacode/Features/ClaudeAccounts/MCPServers/ClaudeMCPSyncRecord.swift	^import 	ae1a655631ef838d254a33db678227f420d2001f5511f823c67e194a6cd4ba4a
+supacode/Features/ClaudeAccounts/BusinessLogic/ClaudeMCPServerSync.swift	^import 	3597b3162ac33804c8398012f80fe6ba8204504b213a10684141dd309ceab79e
+supacode/Features/ClaudeAccounts/Reducer/ClaudeAccountsFeature.swift	case \.syncMCPServersButtonTapped:	79731d6cc00eeec0bed11b82842f7060e620480f1bd8b99393fbacfc162a3dba
+supacode/Features/ClaudeAccounts/Clients/ClaudeAccountsClient.swift	^      readMCPServers: \{ account in	a900b468934596b2b8189f1eeabf321318eb2bb1e20cc5f6086e69f93b52ca13
