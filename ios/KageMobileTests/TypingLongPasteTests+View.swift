@@ -56,6 +56,49 @@ extension TypingLongPasteTests {
     #expect(words.accessibilityFrame.minX >= 0 && words.accessibilityFrame.maxX <= window.bounds.width)
   }
 
+  @Test(.timeLimit(.minutes(1)), arguments: [TypingContent.Lock.unlocked, .locked])
+  func atTheLargestTextWithoutAKeyboardTheWordsAreWholeAndTheTerminalKeepsRoom(lock: TypingContent.Lock) async throws {
+    let refused = TypingContent(lock: lock, isReady: lock == .unlocked, inputProblem: Self.words)
+    let shown = try ShownTyping(refused, hasHardwareKeyboard: false)
+    let window = shown.window.window
+    window.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge
+    window.frame.size.height = 760
+    shown.model.draft = String(repeating: "Please read this log. ", count: 100)
+    let reader = AccessibilityClient(shown.window)
+    let words = try #require(await reader.finds(Self.words), "\(reader.labels)")
+    let above = try #require(await reader.finds(lock == .unlocked ? "Return" : "Unlock Typing"), "\(reader.labels)")
+    let box = try #require(shown.window.first(ComposeTextView.self))
+    let terminal = try #require(shown.window.first(TerminalTypingView.self))
+    let isWhole = await shown.window.becomes {
+      words.accessibilityFrame.minY >= above.accessibilityFrame.maxY
+        && words.accessibilityFrame.maxY <= box.frameInWindow.minY && terminal.frameInWindow.height >= 40
+    }
+    #expect(isWhole, "\(words.accessibilityFrame) \(box.frameInWindow) \(terminal.frameInWindow)")
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func wordsThatDoNotFitShowThatTheyScroll() async throws {
+    let shown = try ShownTyping(TypingContent(lock: .unlocked, isReady: true), hasHardwareKeyboard: false)
+    let window = shown.window.window
+    window.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge
+    window.frame.size.height = 430
+    shown.model.draft = String(repeating: "Please read this log. ", count: 100)
+    let reader = AccessibilityClient(shown.window)
+    _ = try #require(await reader.finds("Return"), "\(reader.labels)")
+    shown.model.content.inputProblem = Self.words
+    let flashes = await shown.window.becomes { Self.scrollIndicators(in: window).contains { $0.alpha > 0 } }
+    #expect(flashes, "\(Self.scrollIndicators(in: window))")
+  }
+
+  private static func scrollIndicators(in view: UIView) -> [UIView] {
+    if let scroll = view as? UIScrollView, !(view is UITextView), scroll.contentSize.height > scroll.bounds.height {
+      return scroll.subviews.filter {
+        String(describing: type(of: $0)).contains("ScrollIndicator") && $0.frame.height > $0.frame.width
+      }
+    }
+    return view.subviews.flatMap(scrollIndicators)
+  }
+
   @Test(.timeLimit(.minutes(1)))
   func sentFromTheBoxItStaysThereUnderTheWords() async throws {
     let typing = try await HostedTyping()

@@ -168,12 +168,19 @@ private struct NotTyped: View {
   let reason: String
 
   @ScaledMetric(relativeTo: .callout) private var leastHeight: CGFloat = 30
+  @State private var flashes = 0
 
   var body: some View {
     let words = TypingReason(text: reason, systemImage: "exclamationmark.triangle")
     ViewThatFits(in: .vertical) {
       words
       ScrollView { words }
+        .onScrollGeometryChange(for: Bool.self) {
+          $0.contentSize.height > $0.containerSize.height
+        } action: { _, scrolls in
+          if scrolls { flashes += 1 }
+        }
+        .scrollIndicatorsFlash(trigger: flashes)
         .frame(minHeight: leastHeight)
     }
   }

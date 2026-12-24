@@ -2,8 +2,7 @@ import ComposableArchitecture
 import Foundation
 
 extension TypingLockFeature {
-  static let tooLong =
-    "Too long, so nothing was typed: at most 100,000 characters at once, fewer with accents or emoji."
+  static let tooLong = "Not typed: too long. At most 100 KB at once."
 
   func write(_ made: Made, _ state: inout State) -> Effect<Action> {
     let isMeantForWhatIsShown =

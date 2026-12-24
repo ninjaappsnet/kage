@@ -15,8 +15,7 @@ struct LongText: CustomTestStringConvertible {
 @MainActor
 @Suite(.serialized, .onMainSerialExecutor)
 struct TypingLongPasteTests {
-  nonisolated static let words =
-    "Too long, so nothing was typed: at most 100,000 characters at once, fewer with accents or emoji."
+  nonisolated static let words = "Not typed: too long. At most 100 KB at once."
   nonisolated private static let limit = 100_000
   nonisolated private static let longest = [
     LongText("letters", String(repeating: "a", count: limit)),

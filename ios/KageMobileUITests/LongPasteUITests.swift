@@ -7,8 +7,7 @@ final class LongPasteUITests: XCTestCase {
   private let app = XCUIApplication()
   private let environment = ProcessInfo.processInfo.environment
   private let title = "make the greeting friendlier"
-  private let words =
-    "Too long, so nothing was typed: at most 100,000 characters at once, fewer with accents or emoji."
+  private let words = "Not typed: too long. At most 100 KB at once."
 
   override func setUp() async throws {
     continueAfterFailure = false
