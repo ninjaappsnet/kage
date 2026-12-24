@@ -2,7 +2,28 @@ import Foundation
 
 /// What Settings says about the personal MCP servers, in names only.
 nonisolated struct ClaudeMCPSyncReport: Equatable, Sendable {
-  var lines: [String] = []
+  enum Part: Hashable, Sendable {
+    case words(String)
+    /// A command or a path, whole: on a line of its own, for copying.
+    case toCopy(String)
+
+    var text: String {
+      switch self {
+      case .words(let text), .toCopy(let text): text
+      }
+    }
+  }
+
+  struct Line: Hashable, Sendable {
+    var parts: [Part]
+
+    init(_ parts: [Part]) { self.parts = parts }
+    init(_ words: String) { parts = [.words(words)] }
+
+    var text: String { parts.map(\.text).joined(separator: "\n") }
+  }
+
+  var lines: [Line] = []
 
   init() {}
 
@@ -16,40 +37,60 @@ nonisolated struct ClaudeMCPSyncReport: Equatable, Sendable {
         if !places.isEmpty { found[server] = places.map(\.name) }
       }
     }
-    lines += Self.grouped(entries { $0.lastRead[$1] == ClaudeMCPMark.nothing }).map(Self.missing)
+    let missing = entries { $0.lastRead[$1] == ClaudeMCPMark.nothing }
+    lines += Self.grouped(missing.filter { !ClaudeMCPServerName.isAccepted($0.key) }).map(Self.missingWithoutACommand)
+    lines += Self.grouped(missing.filter { ClaudeMCPServerName.isAccepted($0.key) }).map(Self.missing)
     let unfinished = entries { $0.writing[$1] != nil }
     lines += Self.grouped(unfinished).map { servers, places in
-      "\(Self.list(servers)) still \(servers.count == 1 ? "has" : "have") to go to \(Self.list(places)). "
-        + "Kage tries again at every sync."
+      Line("Kage couldn't add \(Self.list(servers)) to \(Self.list(places)) yet and tries again at every sync.")
     }
     let refused = entries { $0.refused[$1] != nil && $0.refused[$1] == ClaudeMCPMark.of(record.agreed[$1]) }
     lines += Self.grouped(refused.filter { ClaudeMCPServerName.isAccepted($0.key) }).map { servers, places in
-      "Claude Code refuses the settings of \(Self.list(servers)) in \(Self.list(places)). "
-        + "Kage left things as they were there and tries again when the settings change."
+      Line(
+        "Claude Code refuses the settings of \(Self.list(servers)) in \(Self.list(places)). "
+          + "Kage left things as they were there and tries again when the settings change in any account.")
     }
     lines += Self.grouped(refused.filter { !ClaudeMCPServerName.isAccepted($0.key) }).map { servers, places in
-      "Kage can't copy \(Self.list(servers)) to \(Self.list(places)): a name can only have letters, digits, "
-        + "hyphens and underscores, and no hyphen in front."
+      Line(
+        "Kage can't copy \(Self.list(servers)) to \(Self.list(places)): a name can only have letters, digits, "
+          + "hyphens and underscores, and no hyphen in front.")
     }
     let putBack = record.putBack.map { Event(date: $0.date, server: $0.name, place: names[$0.accountID]) }
     lines += Self.byDay(putBack).map { day in
-      "On \(day.shown) Kage put \(Self.list(day.servers)) back into \(Self.list(day.places)) from its own record, "
-        + "because no account had \(day.servers.count == 1 ? "it" : "them") any more."
+      Line(
+        "On \(day.shown) Kage put \(Self.list(day.servers)) back into \(Self.list(day.places)) from its own record, "
+          + "because no account had \(day.servers.count == 1 ? "it" : "them") any more.")
     }
     lines += Self.kept(removed, isHeld: { record.agreed[$0] != nil }, file: file)
   }
 
-  private static func missing(_ servers: [String], _ places: [String]) -> String {
-    let pronoun = servers.count == 1 ? "it" : "them"
-    return """
-      \(list(servers)) \(servers.count == 1 ? "is" : "are") missing in \(list(places)) and \(
-        servers.count == 1 ? "stays" : "stay") in the other accounts. To have \(pronoun) there again, open a tab with \
-      that account and add \(pronoun) with claude mcp add --scope user. To remove \(pronoun) everywhere, \
-      open a tab with each other account and run \(list(servers.map { "claude mcp remove --scope user \($0)" })).
-      """
+  private static func missing(_ servers: [String], _ places: [String]) -> Line {
+    let isOne = servers.count == 1
+    let pronoun = isOne ? "it" : "them"
+    return Line(
+      [
+        .words(
+          "\(isMissing(servers, places)) To have \(pronoun) there again, open a tab with "
+            + "\(places.count == 1 ? "that account" : "each of these accounts") and run this with "
+            + "\(isOne ? "its settings" : "the settings of each") behind it:")
+      ] + servers.map { .toCopy("claude mcp add --scope user \($0)") }
+        + [.words("To remove \(pronoun) everywhere, open a tab with each other account and run:")]
+        + servers.map { .toCopy("claude mcp remove --scope user \($0)") })
   }
 
-  private static func kept(_ removed: ClaudeMCPRemovedServers, isHeld: (String) -> Bool, file: String) -> [String] {
+  private static func missingWithoutACommand(_ servers: [String], _ places: [String]) -> Line {
+    Line(
+      "\(isMissing(servers, places)) Kage shows no command for \(servers.count == 1 ? "it" : "them"), "
+        + "because claude mcp takes no such name.")
+  }
+
+  private static func isMissing(_ servers: [String], _ places: [String]) -> String {
+    let isOne = servers.count == 1
+    return "\(list(servers)) \(isOne ? "is" : "are") missing in \(list(places)) and "
+      + "\(isOne ? "stays" : "stay") in the other accounts."
+  }
+
+  private static func kept(_ removed: ClaudeMCPRemovedServers, isHeld: (String) -> Bool, file: String) -> [Line] {
     func events(_ isMeant: (String, ClaudeMCPRemovedServers.Server.Place) -> Bool) -> [Event] {
       removed.servers.flatMap { server in
         server.places.filter { isMeant(server.name, $0) }
@@ -57,12 +98,20 @@ nonisolated struct ClaudeMCPSyncReport: Equatable, Sendable {
       }
     }
     let goneLines = byDay(events { $1.accountID == nil && !isHeld($0) }).map { day in
-      "\(list(day.servers)) \(day.servers.count == 1 ? "is" : "are") in no account any more. "
-        + "The last settings are kept until \(until(day.last)) in \(file)."
+      Line([
+        .words(
+          "\(list(day.servers)) \(day.servers.count == 1 ? "is" : "are") in no account any more. "
+            + "The last settings are kept until \(until(day.last)) in:"),
+        .toCopy(file),
+      ])
     }
     let replacedLines = byDay(events { $1.accountID != nil }).map { day in
-      "On \(day.shown) Kage replaced the settings of \(list(day.servers)) in \(list(day.places)). "
-        + "The ones before are kept until \(until(day.last)) in \(file)."
+      Line([
+        .words(
+          "On \(day.shown) Kage replaced the settings of \(list(day.servers)) in \(list(day.places)). "
+            + "The ones before are kept until \(until(day.last)) in:"),
+        .toCopy(file),
+      ])
     }
     return goneLines + replacedLines
   }

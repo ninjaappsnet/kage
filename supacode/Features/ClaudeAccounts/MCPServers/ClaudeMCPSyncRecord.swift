@@ -24,6 +24,11 @@ nonisolated struct ClaudeMCPSyncRecord: Codable, Equatable, Sendable {
     var saved: String?
     /// What Kage took out for it.
     var before: JSONValue?
+    /// The mark of what Claude Code makes of those when they go back.
+    var savedBefore: String?
+    /// An add began, and Kage hasn't seen yet what stands in the account after it. It may have brought the
+    /// `mcpServers` key back in a folder made anew, so a server missing there isn't taken for removed.
+    var addBegan = false
   }
 
   /// A server no account had any more, given again to one whose file or key was missing.

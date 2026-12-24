@@ -109,7 +109,10 @@ nonisolated struct ClaudeMCPWalk {
         after.disk.servers[place.id]?[place.name] = nil
         after.mayMiss.insert(place)
         let known = record?.accounts[place.id]
-        if known?.lastRead[place.name] != nil, known?.writing[place.name] == nil { after.removed.insert(place) }
+        let isAfterAnUnseenAdd = known?.writing.values.contains(where: \.addBegan) == true
+        if known?.lastRead[place.name] != nil, known?.writing[place.name] == nil, !isAfterAnUnseenAdd {
+          after.removed.insert(place)
+        }
       }
     }
     for id in world.accounts.map(\.id) {

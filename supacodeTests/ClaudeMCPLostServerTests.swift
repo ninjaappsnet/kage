@@ -44,6 +44,72 @@ nonisolated struct ClaudeMCPLostServerTests {
     #expect(step > 5)
   }
 
+  /// Kage's own add brings the key back in a folder made anew, and Kage is stopped before it saw what went with it.
+  @Test func p1AStopAfterKageWroteIntoAFolderMadeAnewLosesNothing() async throws {
+    let before = try await synced(["x": one], [main, work])
+    before.disk.servers["main"]?["z"] = two
+    let whole = ClaudeMCPBench(before.disk)
+    try await whole.sync([main, work])
+    var stoppedAfterItsAdd = 0
+    for anew in 1...whole.steps {
+      for stop in anew...(whole.steps + 1) {
+        let during = ClaudeMCPBench(before.disk, stopAfter: stop)
+        during.afterStep(anew) { $0.servers["work"] = nil }
+        try? await during.sync([main, work])
+        if during.servers(work).keys.sorted() == ["z"] { stoppedAfterItsAdd += 1 }
+        let after = ClaudeMCPBench(during.disk)
+        try await after.sync([main, work])
+        try await after.sync([main, work])
+        let order = "made anew after step \(anew), stopped after step \(stop)"
+        for account in [main, work] {
+          #expect(after.servers(account).keys.sorted() == ["x", "z"], "\(account.id), \(order)")
+        }
+        #expect(!(during.commands + after.commands).contains { $0.hasPrefix("remove") }, "\(order)")
+      }
+    }
+    #expect(stoppedAfterItsAdd > 0)
+  }
+
+  /// main refuses the edit of work and gets its settings back, saved by Claude Code without a field; Kage is stopped
+  /// somewhere, and work is edited again.
+  @Test func settingsKagePutBackRightBeforeAStopAreNoEdit() async throws {
+    let full: JSONValue = ["type": "stdio", "command": "/usr/bin/true", "args": [], "disabled": true]
+    let before = try await synced(["x": full], [main, work])
+    before.disk.servers["work"]?["x"] = two
+    let refuses: @Sendable (ClaudeAccountID, JSONValue) -> Bool = { [two] id, settings in
+      id == "main" && settings == two
+    }
+    let whole = ClaudeMCPBench(before.disk)
+    whole.refuse(refuses)
+    try await whole.sync([main, work])
+    #expect(whole.commands == ["remove x from main", "add x to main", "add x to main"])
+    for stop in 1...whole.steps {
+      let stopped = ClaudeMCPBench(before.disk, stopAfter: stop)
+      stopped.refuse(refuses)
+      try? await stopped.sync([main, work])
+      stopped.disk.servers["work"]?["x"] = three
+      let after = ClaudeMCPBench(stopped.disk)
+      after.refuse(refuses)
+      try await after.sync([main, work])
+      try await after.sync([main, work])
+      for account in [main, work] {
+        #expect(after.servers(account)["x"] == three, "\(account.id), stopped after step \(stop)")
+      }
+    }
+  }
+
+  @Test func aRemovalStaysWhereAnotherServerIsStillOwed() async throws {
+    let bench = try await synced(["x": one], [main, work])
+    bench.refuse { [two] id, settings in id == "work" && settings == two }
+    bench.disk.servers["main"]?["z"] = two
+    for _ in 1...2 { try await bench.sync([main, work]) }
+    #expect(bench.record?.accounts["work"]?.writing["z"] != nil)
+    bench.disk.servers["work"]?["x"] = nil
+    for _ in 1...3 { try await bench.sync([main, work]) }
+    #expect(!hasX(bench, work))
+    #expect(hasX(bench, main))
+  }
+
   @Test func p2AnOlderKageInBetweenThatFindsAnEmptySetLosesNothing() async throws {
     let bench = ClaudeMCPBench(MadeUpClaudeDisk(servers: ["main": [:]], syncedSet: [:]))
     try await bench.sync([main])

@@ -221,6 +221,7 @@ extension ClaudeMCPRemovedServersTests {
     for account in [main, work, new] { record.accounts[account.id] = .init() }
     change(&record)
     return ClaudeMCPSyncReport(record: record, removed: .init(), accounts: [main, work, new], keptIn: "file").lines
+      .map(\.text)
   }
 
   @Test func whenThereIsNothingToSaySettingsSaysNothing() {
@@ -233,8 +234,10 @@ extension ClaudeMCPRemovedServersTests {
       one == [
         """
         alpha is missing in Work and stays in the other accounts. To have it there again, open a tab with that \
-        account and add it with claude mcp add --scope user. To remove it everywhere, open a tab with each other \
-        account and run claude mcp remove --scope user alpha.
+        account and run this with its settings behind it:
+        claude mcp add --scope user alpha
+        To remove it everywhere, open a tab with each other account and run:
+        claude mcp remove --scope user alpha
         """
       ])
     let two = lines { record in
@@ -242,8 +245,32 @@ extension ClaudeMCPRemovedServersTests {
         for name in ["alpha", "beta"] { record.accounts[id]?.lastRead[name] = ClaudeMCPMark.nothing }
       }
     }
-    #expect(two.count == 1)
-    #expect(two.first?.hasPrefix("alpha and beta are missing in Work and New and stay in the other accounts.") == true)
+    #expect(
+      two == [
+        """
+        alpha and beta are missing in Work and New and stay in the other accounts. To have them there again, open a \
+        tab with each of these accounts and run this with the settings of each behind it:
+        claude mcp add --scope user alpha
+        claude mcp add --scope user beta
+        To remove them everywhere, open a tab with each other account and run:
+        claude mcp remove --scope user alpha
+        claude mcp remove --scope user beta
+        """
+      ])
+  }
+
+  @Test func aNameThatIsNoPlainWordStandsInNoCommand() {
+    let said = lines { record in
+      record.accounts["work"]?.lastRead["a b"] = ClaudeMCPMark.nothing
+      record.accounts["work"]?.lastRead["alpha"] = ClaudeMCPMark.nothing
+    }
+    #expect(said.count == 2)
+    #expect(
+      said.first == """
+        a b is missing in Work and stays in the other accounts. Kage shows no command for it, because claude mcp \
+        takes no such name.
+        """)
+    #expect(said.last?.contains("claude mcp remove --scope user alpha") == true)
   }
 
   @Test func settingsNamesWhatIsRefusedOwedAndPutBack() {
@@ -255,10 +282,10 @@ extension ClaudeMCPRemovedServersTests {
     }
     #expect(
       said == [
-        "alpha still has to go to Work. Kage tries again at every sync.",
+        "Kage couldn't add alpha to Work yet and tries again at every sync.",
         """
         Claude Code refuses the settings of beta in New. Kage left things as they were there and tries again when \
-        the settings change.
+        the settings change in any account.
         """,
         """
         Kage can't copy a b to New: a name can only have letters, digits, hyphens and underscores, and no hyphen \
@@ -281,17 +308,20 @@ extension ClaudeMCPRemovedServersTests {
     let record = ClaudeMCPSyncRecord(agreed: ["alpha": one, "beta": one, "back": one])
     let until = (start + 90 * day).formatted(date: .long, time: .omitted)
     #expect(
-      ClaudeMCPSyncReport(record: record, removed: removed, accounts: [main, work], keptIn: "file").lines == [
-        "gone is in no account any more. The last settings are kept until \(until) in file.",
-        """
-        On \(start.formatted(date: .long, time: .omitted)) Kage replaced the settings of alpha and gamma in Work. \
-        The ones before are kept until \(until) in file.
-        """,
-        """
-        On \(start.formatted(date: .long, time: .omitted)) Kage replaced the settings of beta in New. \
-        The ones before are kept until \(until) in file.
-        """,
-      ])
+      ClaudeMCPSyncReport(record: record, removed: removed, accounts: [main, work], keptIn: "file").lines.map(\.text)
+        == [
+          "gone is in no account any more. The last settings are kept until \(until) in:\nfile",
+          """
+          On \(start.formatted(date: .long, time: .omitted)) Kage replaced the settings of alpha and gamma in Work. \
+          The ones before are kept until \(until) in:
+          file
+          """,
+          """
+          On \(start.formatted(date: .long, time: .omitted)) Kage replaced the settings of beta in New. \
+          The ones before are kept until \(until) in:
+          file
+          """,
+        ])
   }
 
   @Test func aServerPutBackFromKagesOwnRecordIsNamedWithTheDay() async throws {
@@ -338,7 +368,7 @@ extension ClaudeMCPRemovedServersTests {
         try claude.write(main, to: .main())
         claude.answer(answer)
         await store.send(.syncMCPServersButtonTapped).finish()
-        let lines = store.withState(\.mcpReport.lines)
+        let lines = store.withState(\.mcpReport.lines).map(\.text)
         let state = store.withState { "\($0.mcpSync)" }
         shown.withValue { $0 += lines + [state] }
         let snapshot = HostSnapshotBuilder.build(
@@ -359,7 +389,8 @@ extension ClaudeMCPRemovedServersTests {
       #expect(try await sync([named: refused], .takes).contains("refuses the settings of \(named)"))
       #expect(
         try await sync(["x": settings("/bin/ls")], .accountRefuses("/bin/ls")).contains("refuses the settings of x"))
-      #expect(try await sync(["x": settings("/bin/cat")], .accountRefuses(nil)).contains("x still has to go to Work"))
+      #expect(
+        try await sync(["x": settings("/bin/cat")], .accountRefuses(nil)).contains("Kage couldn't add x to Work yet"))
       _ = try await sync(["x": settings("/bin/cat")], .breaks)
       #expect(
         store.withState { $0.mcpSync } == .failed("Claude Code couldn't add the MCP server x to Work."))

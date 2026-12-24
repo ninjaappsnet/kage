@@ -99,11 +99,7 @@ struct ClaudeAccountsSettingsView: View {
           }
         }
         ForEach(store.mcpReport.lines, id: \.self) { line in
-          Text(line)
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .textSelection(.enabled)
-            .fixedSize(horizontal: false, vertical: true)
+          ClaudeMCPReportLineView(line: line)
         }
       } header: {
         Text("Shared Between Accounts")
@@ -311,5 +307,31 @@ private struct ClaudeAddAccountSheet: View {
     }
     .padding(20)
     .frame(width: 420)
+  }
+}
+
+private struct ClaudeMCPReportLineView: View {
+  let line: ClaudeMCPSyncReport.Line
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 4) {
+      ForEach(Array(line.parts.enumerated()), id: \.offset) { _, part in
+        switch part {
+        case .words(let words):
+          Text(words)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+        case .toCopy(let text):
+          ScrollView(.horizontal) {
+            Text(text)
+              .monospaced()
+              .fixedSize()
+          }
+          .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+        }
+      }
+    }
+    .font(.caption)
+    .textSelection(.enabled)
   }
 }

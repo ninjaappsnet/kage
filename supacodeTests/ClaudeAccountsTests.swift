@@ -529,7 +529,7 @@ struct ClaudeAccountsFeatureTests {
     await store.send(.syncMCPServersButtonTapped)
     await store.receive(\.mcpSyncCompleted)
     #expect(disk.value == ["main": [:], "work": ["srv": server]])
-    #expect(store.state.mcpReport.lines.first?.hasPrefix("srv is missing in Main and stays in the other") == true)
+    #expect(store.state.mcpReport.lines.first?.text.hasPrefix("srv is missing in Main and stays in the other") == true)
   }
 
   private func mcpStore(

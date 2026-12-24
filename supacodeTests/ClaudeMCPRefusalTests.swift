@@ -70,11 +70,11 @@ extension ClaudeMCPParticipationTests {
     bench.forgetCommands()
     for _ in 1...2 { try await bench.sync(Self.both) }
     #expect(bench.commands == Array(repeating: "add x to work", count: 4))
-    #expect(try bench.lines(Self.both).contains { $0.hasPrefix("x still has to go to Work.") })
+    #expect(try bench.lines(Self.both).contains { $0.hasPrefix("Kage couldn't add x to Work yet") })
     bench.refuse { _, _ in false }
     try await bench.sync(Self.both)
     #expect(bench.servers(ClaudeMCPBench.work)["x"] == Self.other)
-    #expect(try bench.lines(Self.both).allSatisfy { !$0.contains("still has to go") })
+    #expect(try bench.lines(Self.both).allSatisfy { !$0.contains("couldn't add") })
   }
 
   @Test(arguments: ["-x", "--scope", "a b", "a.b", "a/b", "é", ""]) func aNameClaudeDoesNotTakeReachesNoCommand(

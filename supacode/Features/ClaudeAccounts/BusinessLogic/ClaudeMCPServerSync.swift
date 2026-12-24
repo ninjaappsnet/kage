@@ -55,7 +55,7 @@ nonisolated enum ClaudeMCPServerSync {
         plan.record.accounts[look.accountID]?.note(look, name: name, goal: goal, isNeeded: isNeeded)
         guard isNeeded else { continue }
         plan.work.append(
-          Work(accountID: look.accountID, name: name, isPutBack: !isHeld && look.isOwedToAMissingKey))
+          Work(accountID: look.accountID, name: name, isPutBack: !isHeld && look.wentWithTheKey))
       }
     }
     plan.work.sort { first, second in
@@ -86,6 +86,8 @@ nonisolated enum ClaudeMCPServerSync {
     var given: String?
     var writing: Record.Writing?
     var refused: String?
+    /// Kage was stopped in an add in this account, before it saw what stands there after it.
+    var isAfterAnUnseenAdd: Bool
 
     init(at name: String, in account: Account, _ record: Record) {
       let known = record.accounts[account.id]
@@ -97,15 +99,21 @@ nonisolated enum ClaudeMCPServerSync {
       given = known?.given[name]
       writing = known?.writing[name]
       refused = known?.refused[name]
+      isAfterAnUnseenAdd = known?.writing.values.contains(where: \.addBegan) == true
     }
 
-    private var isOwn: Bool { writing.map { mark == $0.goal || mark == $0.saved } == true }
-    var isEdit: Bool { isKnown && settings != nil && mark != lastRead && !isOwn }
-    var isGone: Bool { isKnown && settings == nil && lastRead != nil && writing == nil }
-    var isOwedToAMissingKey: Bool {
-      !isKnown && settings == nil && writing == nil && lastRead != nil && lastRead != ClaudeMCPMark.nothing
+    private var isOwn: Bool {
+      guard let writing else { return false }
+      return mark == writing.goal || mark == writing.saved
+        || (writing.addBegan && mark == writing.savedBefore)
     }
-    var isOwed: Bool { settings == nil && (writing != nil || isOwedToAMissingKey) }
+    var isEdit: Bool { isKnown && settings != nil && mark != lastRead && !isOwn }
+    var isGone: Bool { isKnown && settings == nil && lastRead != nil && writing == nil && !wentWithTheKey }
+    var wentWithTheKey: Bool {
+      (!isKnown || isAfterAnUnseenAdd) && settings == nil && writing == nil
+        && lastRead != nil && lastRead != ClaudeMCPMark.nothing
+    }
+    var isOwed: Bool { settings == nil && (writing != nil || wentWithTheKey) }
 
     func isRefused(_ goal: String) -> Bool { refused == goal && !isEdit }
 

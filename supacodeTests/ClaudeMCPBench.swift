@@ -88,7 +88,7 @@ nonisolated final class ClaudeMCPBench: Sendable {
   }
 
   func lines(_ accounts: [ClaudeAccount]) throws -> [String] {
-    try ClaudeMCPSync(accounts: accounts, places: places, now: .now).report().lines
+    try ClaudeMCPSync(accounts: accounts, places: places, now: .now).report().lines.map(\.text)
   }
 
   private func step<Value: Sendable>(_ body: @Sendable (inout State) throws -> Value) throws -> Value {

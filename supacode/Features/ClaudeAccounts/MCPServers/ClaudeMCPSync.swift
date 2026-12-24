@@ -131,10 +131,10 @@ nonisolated private struct Writer {
       }
       try keep(current)
       entry.writing[name]?.before = current
-      try places.saveRecord(record)
+      try saveThatAnAddBegins()
       try await remove()
     } else {
-      try places.saveRecord(record)
+      try saveThatAnAddBegins()
     }
 
     if try await places.add(account, name, settings) {
@@ -155,6 +155,16 @@ nonisolated private struct Writer {
     return servers?[name]
   }
 
+  private mutating func saveThatAnAddBegins() throws {
+    entry.writing[name]?.addBegan = true
+    try places.saveRecord(record)
+  }
+
+  private mutating func saveAsOwed() throws {
+    entry.writing[name]?.addBegan = false
+    try places.saveRecord(record)
+  }
+
   private mutating func settle(_ mark: String?, _ goal: String?) throws {
     entry.writing[name] = nil
     entry.lastRead[name] = mark
@@ -163,7 +173,7 @@ nonisolated private struct Writer {
   }
 
   private mutating func confirm(_ goal: String, isPutBack: Bool) async throws {
-    guard let current = try await look() else { return try places.saveRecord(record) }
+    guard let current = try await look() else { return try saveAsOwed() }
     if isPutBack {
       let (server, place) = (name, account.id)
       record.putBack.removeAll { $0.name == server && $0.accountID == place }
@@ -190,13 +200,16 @@ nonisolated private struct Writer {
   /// server stays owed.
   private mutating func accountRefused(_ goal: String) async throws {
     guard try await look() == nil else { throw ClaudeAccountsError.commandFailed(changedMeanwhile) }
-    guard let before = entry.writing[name]?.before else { return try places.saveRecord(record) }
+    guard let before = entry.writing[name]?.before else { return try saveAsOwed() }
     try await putBack(before, goal)
   }
 
   private mutating func putBack(_ before: JSONValue, _ goal: String) async throws {
+    guard let trial = try await places.trial(account, name, before) else { return try saveAsOwed() }
+    entry.writing[name]?.savedBefore = ClaudeMCPMark.of(trial)
+    try saveThatAnAddBegins()
     guard try await places.add(account, name, before), let current = try await look() else {
-      return try places.saveRecord(record)
+      return try saveAsOwed()
     }
     entry.refused[name] = goal
     try settle(ClaudeMCPMark.of(current), nil)
