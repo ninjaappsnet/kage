@@ -208,6 +208,8 @@ Aim(p) == IF aim[p] # 0 THEN aim[p] ELSE agreed[p[1]]
 IsKnown(a) == a \in known /\ seenKey[a]
 IsOwn(p) == p \in writing /\ (obs[p] \in {Aim(p), Saved(Aim(p))} \/ (p \in adding /\ before[p] # 0 /\ obs[p] = Saved(before[p])))
 Edited(p) == IsKnown(At(p)) /\ obs[p] # 0 /\ obs[p] # lastRead[p] /\ ~IsOwn(p)
+(* For AnEditIsKept alone: it must not depend on what the design takes for an edit. *)
+FoundAtALook(p) == IsKnown(At(p)) /\ obs[p] # 0 /\ lastRead[p] \in 11..14 /\ ~IsOwn(p)
 (* Kage was stopped in an add there: its own add may have brought the key back in a folder made anew. *)
 Unsure(p) == lastRead[p] \in 11..14 \/ (AddBegan(At(p)) /\ lastRead[p] \in 1..4)
 Gone(p) == IsKnown(At(p)) /\ obs[p] = 0 /\ lastRead[p] # U /\ p \notin writing /\ ~Unsure(p)
@@ -271,7 +273,7 @@ Plan ==
      /\ touched' = {p \in touched : At(p) \notin acc \/ obs[p] = 0 \/ disk[p] = 0}
      /\ lateGone' = {p \in lateGone : At(p) \notin acc \/ obs[p] = 0 \/ disk[p] = 0}
      /\ wrong' = wrong
-          \cup (IF \E p \in fresh : Edited(p) /\ obs[p] = disk[p] /\ ~\E q \in seenFresh \cup stray : q[1] = p[1] /\ goal[p[1]] = obs[q]
+          \cup (IF \E p \in fresh : (Edited(p) \/ FoundAtALook(p)) /\ obs[p] = disk[p] /\ ~\E q \in seenFresh \cup stray : q[1] = p[1] /\ goal[p[1]] = obs[q]
                 THEN {"an edit lost"} ELSE {})
           \cup (IF \E p \in need \ writing : IsKnown(At(p)) /\ obs[p] \in {1, 2} /\ obs[p] = lastRead[p]
                                           /\ (Design = "today" \/ given[p] = obs[p])
