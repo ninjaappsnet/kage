@@ -4,7 +4,7 @@ import SwiftUI
 
 @main
 struct KageMobileApp: App {
-  @MainActor static let store = SampleLaunch.store(deviceName: "Sample") ?? AppFeature.store(deviceName: UIDevice.current.name)
+  @MainActor static let store = AppFeature.store(deviceName: UIDevice.current.name)
   @UIApplicationDelegateAdaptor(PushAppDelegate.self) private var pushDelegate
 
   var body: some Scene {
