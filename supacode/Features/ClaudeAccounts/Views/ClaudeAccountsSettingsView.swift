@@ -145,7 +145,7 @@ struct ClaudeAccountRow: View {
   var body: some View {
     HStack(alignment: .firstTextBaseline) {
       VStack(alignment: .leading, spacing: 2) {
-        HStack(spacing: 6) {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
           NoWiderThanItsContent {
             TextField("Name", text: $draftName)
               .labelsHidden()

@@ -81,7 +81,7 @@ struct ClaudeAccountRowLayoutTests {
     let button = try #require(row.button)
     let path = try #require(row.text(sample.shownPath))
     #expect(abs(name.frame.minX - row.content.minX) <= 2, "the name starts at \(name.frame.minX)")
-    #expect(abs(name.frame.midY - button.frame.midY) <= 2, "\(name.frame.midY) beside \(button.frame.midY)")
+    #expect(abs(name.frame.midY - button.frame.midY) <= 0.5, "\(name.frame.midY) beside \(button.frame.midY)")
     #expect(path.frame.minY >= name.frame.maxY)
     #expect(path.frame.minY - name.frame.maxY <= 6, "\(path.frame.minY - name.frame.maxY) points above the path")
 
