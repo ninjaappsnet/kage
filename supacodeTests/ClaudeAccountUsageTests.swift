@@ -3,6 +3,7 @@ import Dependencies
 import DependenciesTestSupport
 import Foundation
 import Sharing
+import SupacodeSettingsShared
 import Testing
 
 @testable import supacode
@@ -245,5 +246,31 @@ struct ClaudeUsageCountdownTests {
     #expect(
       ClaudeAccountsFeature.State.menuTitle(for: work, usage: snapshot, now: now)
         == "Work — 42% weekly · resets in 2d 5.5h")
+  }
+}
+
+extension ClaudeAccountUsageFeatureTests {
+  @Test(.dependencies { $0.shellClient = .live }) func anAccountThatAnswersLoggedOutAtExitOneGetsNoUsageRequest()
+    async throws
+  {
+    let requests = LockIsolated(0)
+    let runner = try MadeUpClaude(standardOutput: MadeUpClaude.loggedOut, exit: 1).runner
+    let store = TestStore(initialState: state()) {
+      ClaudeAccountsFeature()
+    } withDependencies: {
+      $0.date = .constant(Date(timeIntervalSince1970: 1_000_000))
+      $0[ClaudeAccountsClient.self].authStatus = { try await runner.authStatus(as: $0) }
+      $0[ClaudeAccountsClient.self].usage = { _ in
+        requests.withValue { $0 += 1 }
+        return ClaudeUsage(fiveHour: nil, sevenDay: nil)
+      }
+    }
+    store.exhaustivity = .off(showSkippedAssertions: false)
+
+    await store.send(.refreshStatuses).finish(timeout: .seconds(60))
+    await store.skipReceivedActions()
+
+    #expect(store.state.statuses[work.id] == .loaded(ClaudeAuthStatus(loggedIn: false, authMethod: "none")))
+    #expect(requests.value == 0)
   }
 }

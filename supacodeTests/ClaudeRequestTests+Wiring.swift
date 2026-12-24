@@ -71,12 +71,13 @@ extension ClaudeRequestTests {
       let surface = UUID()
       let kage = await Self.kage(showing: surface)
       @Shared(.answersClaudeFromDevices) var isOn
+      let requests = ClaudeRequests.followingTheSwitches()
       let own = ["surfaceID": surface.uuidString]
-      #expect(try await Self.ask(.owner, own, kage)["ok"] as? Bool == false)
+      #expect(try await Self.ask(.owner, own, kage, requests)["ok"] as? Bool == false)
       $isOn.withLock { $0 = true }
-      #expect(try await Self.ask(.owner, own, kage)["ok"] as? Bool == true)
-      #expect(try await Self.ask(.owner, ["surfaceID": UUID().uuidString], kage)["ok"] as? Bool == false)
-      #expect(try await Self.ask(.owner, [:], kage)["ok"] as? Bool == false)
+      #expect(try await Self.ask(.owner, own, kage, requests)["ok"] as? Bool == true)
+      #expect(try await Self.ask(.owner, ["surfaceID": UUID().uuidString], kage, requests)["ok"] as? Bool == false)
+      #expect(try await Self.ask(.owner, [:], kage, requests)["ok"] as? Bool == false)
     }
   }
 
