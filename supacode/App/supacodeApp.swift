@@ -460,7 +460,8 @@ struct SupacodeApp: App {
     params: [String: String],
     clientFD: Int32,
     terminalManager: WorktreeTerminalManager,
-    store: StoreOf<AppFeature>
+    store: StoreOf<AppFeature>,
+    claudeRequests: ClaudeRequests = .shared
   ) {
     let repos = store.withState { $0.repositories.repositories }
     let selectedWorktreeID = store.withState { $0.repositories.selectedWorktreeID }
@@ -529,7 +530,8 @@ struct SupacodeApp: App {
       HostPullRequestRequest.resource, HostRepositoryRequest.resource, HostTabRequest.resource,
       _ where ClaudeRequestQuery(rawValue: resource) != nil:
       HostQueryRuntime.respond(
-        resource: resource, params: params, clientFD: clientFD, terminalManager: terminalManager, store: store)
+        resource: resource, params: params, clientFD: clientFD, terminalManager: terminalManager, store: store,
+        claudeRequests: claudeRequests)
     default:
       AgentHookSocketServer.sendCommandResponse(
         clientFD: clientFD, ok: false, error: "Unknown resource: \(resource)")
