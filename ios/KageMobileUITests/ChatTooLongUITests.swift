@@ -42,6 +42,18 @@ final class ChatTooLongUITests: XCTestCase {
     picture("3-terminal")
   }
 
+  func testOpenTerminalAndTheFirstWordsStayInSightOverTheKeyboard() throws {
+    open("too long")
+    XCTAssertTrue(app.staticTexts[sentence].waitForExistence(timeout: 30), "the sentence isn't there")
+    let box = app.textViews["Message"].firstMatch
+    XCTAssertTrue(box.waitForExistence(timeout: 10), "the message box isn't there")
+    box.tap()
+    XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "the keyboard didn't come")
+    sleep(2)
+    picture("4-keyboard")
+    XCTAssertTrue(openTerminal.isHittable, "Open Terminal isn't in sight")
+  }
+
   private var openTerminal: XCUIElement { app.buttons["Open Terminal"].firstMatch }
 
   private func open(_ title: String) {
