@@ -48,6 +48,28 @@ struct DeviceGateLostPhoneTests {
       try await phone.waits(Self.limit + 5 * Self.look) { !gate.process.isRunning }, "the gate over ::1 still waits")
   }
 
+  @Test(.timeLimit(.minutes(6)))
+  func aGateReachedAtAnyAddressOfThisMacLeavesToo() async throws {
+    var phones: [BeatingPhone] = []
+    defer { for phone in phones { phone.stop() } }
+    var gates: [(way: String, gate: BeatingPhone.Gate)] = []
+    for address in await OwnAddress.here() {
+      for start in SSHDStart.allCases where start == .isHandedTheConnection || address.allowsListeningSSHD {
+        let phone = try await BeatingPhone.start(limit: Self.limit, start, at: address)
+        phones.append(phone)
+        gates.append(("\(address.name), \(start)", try await phone.open(.typing, at: address.client)))
+      }
+    }
+    let phone = try #require(phones.first)
+    _ = try await phone.waits(Self.untilArmed)
+    for (way, gate) in gates {
+      #expect(gate.process.isRunning, "\(way): left although its phone beats")
+      gate.client.freeze()
+    }
+    _ = try await phone.waits(Self.limit + 5 * Self.look) { !gates.contains { $0.gate.process.isRunning } }
+    for (way, gate) in gates { #expect(!gate.process.isRunning, "\(way): still waits") }
+  }
+
   @Test(.timeLimit(.minutes(4)), arguments: SSHDStart.allCases)
   func aMessageSentJustBeforeThePhoneVanishedIsTypedAndItsGateLeavesAfterwards(_ start: SSHDStart) async throws {
     let phone = try await BeatingPhone.start(limit: Self.limit, start)
@@ -159,12 +181,12 @@ struct DeviceGateLostPhoneTests {
     let clients = gates.mapValues(\.client)
     let say = try #require(clients[.answeredMessage])
     #expect(try await phone.isAnswered("another made-up message", say))
-    let chat = try #require(clients[.chat])
+    let chats = [try #require(clients[.chat]), try #require(clients[.startingChat])]
     let file = try FileHandle(forWritingTo: phone.conversation)
     try file.seekToEnd()
     try file.write(contentsOf: ClaudeRow.says("a later answer"))
     try file.close()
-    #expect(await chat.waits(for: "a later answer"))
+    for chat in chats { #expect(await chat.waits(for: "a later answer")) }
     let files = try #require(clients[.projectFiles])
     try files.send(RemoteFileWire.encodeLine(RemoteFileRequest.hello(id: 71)) + Data("\n".utf8))
     #expect(await files.waits(for: "71"))

@@ -65,7 +65,7 @@ struct DeviceGateSSHServer {
   }
 
   static func start(
-    adding variables: [String: String] = [:], _ start: SSHDStart = .listens
+    adding variables: [String: String] = [:], _ start: SSHDStart = .listens, at address: OwnAddress = .loopback
   ) async throws -> DeviceGateSSHServer {
     let host = try DeviceGateHost()
     let root = host.root
@@ -92,8 +92,7 @@ struct DeviceGateSSHServer {
       .map { "\($0.key)=\($0.value)" }
     let config = """
       Port \(port)
-      ListenAddress 127.0.0.1
-      ListenAddress ::1
+      \(address.listens.map { "ListenAddress \($0)" }.joined(separator: "\n"))
       HostKey \(root.appending(path: "hostkey").path(percentEncoded: false))
       PidFile none
       AuthorizedKeysFile \(host.paths.authorizedKeys.path(percentEncoded: false))
@@ -108,19 +107,23 @@ struct DeviceGateSSHServer {
       """
     let configURL = root.appending(path: "sshd_config")
     try Data((config + "\n").utf8).write(to: configURL)
-    let stopServing = try serve(configURL, port, start)
+    let stopServing = try serve(configURL, address.listens, port, start)
     var isListening = false
     for _ in 0..<200 where !isListening {
       let probe = try await host.run(
-        URL(filePath: "/usr/bin/nc"), ["-z", "-w", "1", "127.0.0.1", String(port)])
+        URL(filePath: "/usr/bin/nc"), ["-z", "-w", "1", address.client, String(port)])
       isListening = probe.status == 0
     }
     try #require(isListening)
     return DeviceGateSSHServer(host: host, device: device, port: port, stopServing: stopServing)
   }
 
-  private static func serve(_ config: URL, _ port: UInt16, _ start: SSHDStart) throws -> () -> Void {
-    if start == .isHandedTheConnection { return try ConnectionHandingSSHD(config: config, port: port).stop }
+  private static func serve(
+    _ config: URL, _ addresses: [String], _ port: UInt16, _ start: SSHDStart
+  ) throws -> () -> Void {
+    if start == .isHandedTheConnection {
+      return try ConnectionHandingSSHD(config: config, addresses, port: port).stop
+    }
     let process = Process()
     process.executableURL = URL(filePath: "/usr/sbin/sshd")
     process.arguments = ["-D", "-e", "-f", config.path(percentEncoded: false)]

@@ -10,6 +10,7 @@ nonisolated enum WaitingGate: String, CaseIterable, Sendable {
   case typing
   case screen
   case chat
+  case startingChat
   case projectFiles
   case namedFiles
   case claudesRequests
@@ -18,7 +19,7 @@ nonisolated enum WaitingGate: String, CaseIterable, Sendable {
   var access: DeviceAccess {
     switch self {
     case .typing, .answeredMessage: .typing
-    case .screen, .chat, .projectFiles, .namedFiles, .claudesRequests: .view
+    case .screen, .chat, .startingChat, .projectFiles, .namedFiles, .claudesRequests: .view
     }
   }
 
@@ -27,6 +28,7 @@ nonisolated enum WaitingGate: String, CaseIterable, Sendable {
     case .typing: "kage1 type \(DeviceGateHost.session)"
     case .screen: "kage1 watch \(DeviceGateHost.session)"
     case .chat: "kage1 chat \(DeviceGateHost.session)"
+    case .startingChat: "kage1 chat \(DeviceGateHost.session) starting"
     case .projectFiles: "kage1 files"
     case .namedFiles: DeviceGateHost.namedCommand
     case .claudesRequests: "kage1 requests \(DeviceGateHost.session)"
@@ -58,10 +60,13 @@ struct BeatingPhone {
     self.kage = kage
   }
 
-  static func start(limit seconds: Int, _ start: SSHDStart) async throws -> BeatingPhone {
+  static func start(
+    limit seconds: Int, _ start: SSHDStart, at address: OwnAddress = .loopback
+  ) async throws -> BeatingPhone {
     let kage = try PromptKage()
     let server = try await DeviceGateSSHServer.start(
-      adding: ["KAGE_GATE_SILENCE_SECONDS": String(seconds), "SUPACODE_SOCKET_PATH": kage.path], start)
+      adding: ["KAGE_GATE_SILENCE_SECONDS": String(seconds), "SUPACODE_SOCKET_PATH": kage.path], start,
+      at: address)
     let host = server.host
     kage.kage.setValue(host.environment["SUPACODE_SOCKET_PATH"] ?? "")
     let phone = BeatingPhone(server: server, claude: try await TalkingClaude.start(in: host), kage: kage)
@@ -93,7 +98,7 @@ struct BeatingPhone {
       (options ?? server.arguments(kind.access, ["-T"] + Self.beats)) + [address, kind.command],
       environment: host.processEnvironment(), lifetime: 600)
     clients.withValue { $0.append(client) }
-    try await begin(kind, client)
+    try await begin(kind, client, at: address)
     let process = try #require(processes("gate").subtracting(known).first, "no gate for \(kind)")
     return Gate(kind: kind, client: client, process: process)
   }
@@ -179,12 +184,12 @@ struct BeatingPhone {
 
   private static let beats = ["-o", "ServerAliveInterval=1", "-o", "ServerAliveCountMax=100000"]
 
-  private func begin(_ kind: WaitingGate, _ client: DeviceGateStream) async throws {
+  private func begin(_ kind: WaitingGate, _ client: DeviceGateStream, at address: String) async throws {
     let hasAnswered: Bool
     switch kind {
     case .typing: hasAnswered = await client.waits { client.bytes.first == DeviceTypingSignal.opened.rawValue }
     case .screen: hasAnswered = await client.waits { !client.bytes.isEmpty }
-    case .chat: hasAnswered = await client.waits(for: "made-up question")
+    case .chat, .startingChat: hasAnswered = await client.waits(for: "made-up question")
     case .claudesRequests: hasAnswered = await client.waits(for: "}\n")
     case .projectFiles:
       try client.send(RemoteFileWire.encodeLine(RemoteFileRequest.hello(id: 1)) + Data("\n".utf8))
@@ -194,7 +199,8 @@ struct BeatingPhone {
       hasAnswered = await client.waits(for: "}\n")
     case .answeredMessage: hasAnswered = try await isAnswered("a made-up message", client)
     }
-    try #require(hasAnswered, "\(kind) didn't begin: \(client.errorText)")
+    let error = client.errorText.replacing(address, with: "the address")
+    try #require(hasAnswered, "\(kind) didn't begin: \(error)")
   }
 
   @discardableResult

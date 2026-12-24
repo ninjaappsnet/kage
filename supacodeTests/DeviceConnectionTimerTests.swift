@@ -125,47 +125,38 @@ extension DeviceConnectionSilenceTests {
     #expect(Set(open.filter { $0.ends == others }.map(\.handle)).isDisjoint(with: handles))
     #expect(DeviceConnectionTimer().read(ends, from: getpid()) != nil)
   }
+
+  /// sshd writes an IPv4 client of an IPv6 socket as IPv4, and a link-local address with its zone.
+  @Test(arguments: await OwnAddress.namesHere())
+  func atEveryAddressOfThisMacARealSocketMatchesWhatSSHSaysOfIt(_ name: String) async throws {
+    for address in await OwnAddress.here() where address.name == name {
+      let pair = try LoopbackConnection(listens: address.listens[0], client: address.client)
+      defer { pair.end() }
+      let ends = Ends(sshConnection: "\(address.client) \(pair.clientPort) \(address.client) \(pair.serverPort)")
+      let open = DeviceConnectionTimer().sockets(getpid()) ?? []
+      let matching = open.count { $0.ends == ends }
+      #expect(matching == 1)
+    }
+  }
 }
 
 /// A TCP connection of this process with itself.
 nonisolated private struct LoopbackConnection {
   let clientPort: UInt16
   let serverPort: UInt16
+  let server: Int32
   private let descriptors: [Int32]
-  var server: Int32 { descriptors[2] }
 
-  init(_ address: String) throws {
-    var hints = addrinfo()
-    hints.ai_socktype = SOCK_STREAM
-    hints.ai_flags = AI_NUMERICHOST
-    var found: UnsafeMutablePointer<addrinfo>?
-    try #require(getaddrinfo(address, "0", &hints, &found) == 0)
-    defer { freeaddrinfo(found) }
-    let place = try #require(found?.pointee)
-    let listener = socket(place.ai_family, SOCK_STREAM, 0)
-    try #require(bind(listener, place.ai_addr, place.ai_addrlen) == 0 && listen(listener, 1) == 0)
-    var name = sockaddr_storage()
-    var length = socklen_t(MemoryLayout<sockaddr_storage>.size)
-    let client = socket(place.ai_family, SOCK_STREAM, 0)
-    let isConnected = withUnsafeMutablePointer(to: &name) { pointer in
-      pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-        getsockname(listener, $0, &length) == 0 && connect(client, $0, length) == 0
-      }
-    }
-    try #require(isConnected)
-    descriptors = [listener, client, accept(listener, nil, nil)]
-    serverPort = Self.port(name)
-    var own = sockaddr_storage()
-    length = socklen_t(MemoryLayout<sockaddr_storage>.size)
-    _ = withUnsafeMutablePointer(to: &own) { pointer in
-      pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { getsockname(client, $0, &length) }
-    }
-    clientPort = Self.port(own)
+  init(_ address: String) throws { try self.init(listens: address, client: address) }
+
+  init(listens: String, client address: String) throws {
+    let listener = try AddressSocket.listening(at: listens, 0)
+    serverPort = AddressSocket.port(of: listener)
+    let client = try AddressSocket.connected(to: address, serverPort)
+    clientPort = AddressSocket.port(of: client)
+    server = accept(listener, nil, nil)
+    descriptors = [listener, client, server]
   }
 
   func end() { for descriptor in descriptors { close(descriptor) } }
-
-  private static func port(_ name: sockaddr_storage) -> UInt16 {
-    withUnsafeBytes(of: name) { UInt16(bigEndian: $0.loadUnaligned(fromByteOffset: 2, as: UInt16.self)) }
-  }
 }
