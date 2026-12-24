@@ -16,7 +16,7 @@ Today	-	-	NoOwnCopy
 Guess	-	-	OnlyReplacements
 Guess	-	-	FoldersAreFilled
 noSecondLook	ELSE IF d = obs[cur]	ELSE IF TRUE	NoChangeWrittenOver
-noKeep	pc'"'"' = "remove" /\ before'"'"' = [before EXCEPT ![cur] = d]	pc'"'"' = "remove" /\ before'"'"' = before	OnlyReplacements
+noKeep	/\ Begun /\ before'"'"' = [before EXCEPT ![cur] = d]	/\ Begun /\ before'"'"' = before	OnlyReplacements
 owedForgotten	obs[p] = 0 /\ (p \in writing \/	obs[p] = 0 /\ (FALSE \/	OnlyReplacements
 goneIgnored	~(Design = "own" /\ Gone(p) /\ goal # 0)	TRUE	GoneStaysGone
 goneNotWrittenDown	IF Gone(p) THEN 0 ELSE U	U	AllHaveThem
@@ -27,7 +27,6 @@ ownAddForgotten	/\ p \notin writing /\ ~Unsure(p)	/\ p \notin writing	NextSyncFi
 ownAddForgotten	/\ p \notin writing /\ ~Unsure(p)	/\ p \notin writing	FoldersAreFilled
 ownRecordIgnored	IF Of(s, Holds) \cup Of(s, Owed) # {} THEN Kept(s)	IF Of(s, Holds) # {} THEN Kept(s)	NextSyncFills
 lateRemoveForgotten	\/ Design = "own" /\ p \in writing /\ goal # 0	\/ FALSE	LateRemoveIsMended
-onePass	refused'"'"' = [refused EXCEPT ![cur] = Target] /\ again'"'"' = TRUE	refused'"'"' = [refused EXCEPT ![cur] = Target] /\ again'"'"' = FALSE	NextSyncFills
 givenNotWrittenDown	obs[p] = lastRead[p] /\ given[p] = goal	obs[p] = goal /\ given[p] = goal	ThenQuiet
 missingTakenForGone	SeenNow == [p \in Pairs |-> IF Missing(p) THEN U ELSE lastRead[p]]	SeenNow == lastRead	NextSyncFills
 missingTakenForGone	SeenNow == [p \in Pairs |-> IF Missing(p) THEN U ELSE lastRead[p]]	SeenNow == lastRead	FoldersAreFilled

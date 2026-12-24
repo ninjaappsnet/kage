@@ -290,14 +290,14 @@ Add ==
   /\ Kage /\ NoStop /\ pc = "add"
   /\ IF Target = 0
      THEN /\ pc' = "next" /\ Settle(U)
-          /\ UNCHANGED <<disk, keyed, taken, wrong, acc, obs, seenKey, todo, cur, read, again, clean, calm, seenFresh>>
+          /\ UNCHANGED <<disk, keyed, taken, missed, wrong, acc, obs, seenKey, todo, cur, read, again, clean, calm, seenFresh>>
      ELSE IF disk[cur] # 0
-     THEN Rest /\ seenFresh' = {} /\ clean' = FALSE /\ calm' = 0 /\ UNCHANGED <<disk, keyed, taken, wrong, record>>
+     THEN Rest /\ seenFresh' = {} /\ clean' = FALSE /\ calm' = 0 /\ UNCHANGED <<disk, keyed, taken, missed, wrong, record>>
      ELSE /\ pc' = "confirm" /\ UNCHANGED <<record, acc, obs, seenKey, todo, cur, read, again, clean, calm, seenFresh>>
           /\ disk' = [disk EXCEPT ![cur] = Saved(Target)] /\ keyed' = [keyed EXCEPT ![At(cur)] = TRUE]
-          /\ taken' = taken \ {cur}
+          /\ taken' = taken \ {cur} /\ missed' = missed \ {cur}
           /\ wrong' = IF cur \in wish THEN wrong \cup {"came back"} ELSE wrong
-  /\ UNCHANGED <<late, lates, wish, fresh, touched>>
+  /\ UNCHANGED <<late, lateGone, stray, wish, fresh, touched>>
 
 (* The account refuses what the trial took. The settings before go back; when it refuses those too, or there are
    none, the server stays owed. The servers after it are still written. *)
