@@ -107,6 +107,8 @@ struct SubagentSnapshotTests {
     #expect(run.status == 0, "\(run.error)")
     #expect(host.snapshotQuestions.value == [DeviceSubagents.question])
     #expect(try SubagentMac.tab(in: run.output).subagents == Self.told)
+    #expect(try host.logEntries().last?.action == "snapshot")
+    #expect(try !host.logText().contains("walk"))
   }
 
   @Test(.timeLimit(.minutes(2)), arguments: otherRequests)

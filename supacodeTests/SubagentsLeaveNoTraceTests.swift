@@ -23,19 +23,38 @@ struct SubagentsLeaveNoTraceTests {
 
   private func isFree(_ text: String) -> Bool { !text.contains(secret) && !text.contains(message) }
 
-  @Test(.dependencies, .timeLimit(.minutes(2))) func nothingIsWrittenOutOrLogged() async throws {
+  @Test(.dependencies, .timeLimit(.minutes(2)), arguments: SubagentMac.Way.allCases)
+  func nothingIsWrittenOutOrLogged(_ way: SubagentMac.Way) async throws {
     let start = Date()
     let written = try await StandardOutput.written {
       let mac = await SubagentMac()
-      for report in reports { await mac.sayAndHear(report) }
+      for report in reports {
+        mac.say(report, on: way)
+        await mac.hear(1)
+      }
       let told = try await mac.snapshot(DeviceSubagents.question)
+      let filesWithThem = try Self.temporaryFiles(since: start).filter { !isFree($0) }.count
       #expect(told.contains(secret))
+      #expect(filesWithThem == 0)
       SupaLogger("NoTrace").info("the end")
     }
     #expect(written.contains("the end"))
     #expect(isFree(written))
-    let logged = try CommandLeavesNoTraceTests.logged(since: start)
+    let logged = try await CommandLeavesNoTraceTests.logged(since: start)
     #expect(logged.allSatisfy(isFree))
+  }
+
+  /// The texts written since then into the folder Kage uses for temporary files.
+  private static func temporaryFiles(since start: Date) throws -> [String] {
+    let keys: Set<URLResourceKey> = [.isRegularFileKey, .contentModificationDateKey]
+    return try FileManager.default.contentsOfDirectory(
+      at: FileManager.default.temporaryDirectory, includingPropertiesForKeys: Array(keys)
+    ).compactMap { file in
+      guard let values = try? file.resourceValues(forKeys: keys), values.isRegularFile == true,
+        let changed = values.contentModificationDate, changed >= start
+      else { return nil }
+      return try? String(contentsOf: file, encoding: .utf8)
+    }
   }
 
   @Test(.dependencies, .timeLimit(.minutes(2))) func aFullEventBufferLogsNoWordOfAReport() async throws {

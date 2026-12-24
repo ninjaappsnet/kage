@@ -211,8 +211,11 @@ struct SubagentKage {
     _ = reducer.reduce(into: &state, action: action)
   }
 
-  mutating func hear(_ reports: ProgramStatusReport...) {
-    for report in reports { send(.programStatusReceived(surfaceID: surface, report: report)) }
+  mutating func hear(_ reports: ProgramStatusReport..., isLate: Bool = false) {
+    for var report in reports {
+      report.isLate = report.isLate || isLate
+      send(.programStatusReceived(surfaceID: surface, report: report))
+    }
   }
 
   mutating func hook(_ event: String, pid: pid_t) {

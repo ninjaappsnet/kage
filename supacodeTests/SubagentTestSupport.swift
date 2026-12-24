@@ -2,6 +2,7 @@ import Clocks
 import ComposableArchitecture
 import ConcurrencyExtras
 import Foundation
+import GhosttyKit
 import SupacodeSettingsFeature
 import SupacodeSettingsShared
 import Testing
@@ -82,6 +83,31 @@ final class SubagentMac {
     }
   }
 
+  /// Where Kage reads a report: in a tab's terminal, or in the watcher of a sleeping one.
+  nonisolated enum Way: CaseIterable, Sendable {
+    case terminal
+    case watcher
+  }
+
+  /// The tab's program says it, as Kage reads it off the tab.
+  func say(_ report: ProgramStatusReport, on way: Way) {
+    withDependencies {
+      $0.date = .constant(Date(timeIntervalSince1970: 0))
+    } operation: {
+      let host = manager.host(for: Self.worktree)
+      host.registerSurfaceState(for: surface)
+      switch way {
+      case .terminal:
+        let bridge = GhosttySurfaceBridge()
+        bridge.onProgramStatus = { [surface] in host.handleProgramStatus(surfaceID: surface, report: $0) }
+        report.arrives(at: bridge)
+      case .watcher:
+        host.handleDormantOSCSequence(
+          surfaceID: surface, sequence: ZmxOSCSequence(code: 7501, payload: Array(report.body.utf8)))
+      }
+    }
+  }
+
   /// Kage's reducer hears what was said.
   func hear(_ count: Int) async {
     var left = count
@@ -120,5 +146,41 @@ final class SubagentMac {
   static func tab(in json: String) throws -> HostSnapshot.Tab {
     let snapshot = try JSONDecoder().decode(HostSnapshot.self, from: Data(json.utf8))
     return try #require(snapshot.repositories.first?.worktrees.first?.tabs.first)
+  }
+}
+
+extension ProgramStatusReport {
+  fileprivate var body: String {
+    var pairs = ["state=\(state.rawValue)"]
+    if !id.isEmpty { pairs.append("id=\(id)") }
+    if let app { pairs.append("app=\(app)") }
+    if let title { pairs.append("title=\(Data(title.utf8).base64EncodedString())") }
+    if let message { pairs.append("msg=\(Data(message.utf8).base64EncodedString())") }
+    return pairs.joined(separator: ":")
+  }
+
+  @MainActor
+  fileprivate func arrives(at bridge: GhosttySurfaceBridge) {
+    let states: [State: ghostty_action_program_status_state_e] = [
+      .idle: GHOSTTY_ACTION_PROGRAM_STATUS_STATE_IDLE, .working: GHOSTTY_ACTION_PROGRAM_STATUS_STATE_WORKING,
+    ]
+    guard let state = states[state] else {
+      Issue.record("\(state) isn't delivered here")
+      return
+    }
+    var action = ghostty_action_s()
+    action.tag = GHOSTTY_ACTION_PROGRAM_STATUS
+    id.withCString { id in
+      (app ?? "").withCString { app in
+        (title ?? "").withCString { title in
+          (message ?? "").withCString { message in
+            action.action.program_status = ghostty_action_program_status_s(
+              state: state, kind: GHOSTTY_ACTION_PROGRAM_STATUS_KIND_NONE, progress: -1, id: id, app: app,
+              title: title, msg: message)
+            _ = bridge.handleAction(target: ghostty_target_s(), action: action)
+          }
+        }
+      }
+    }
   }
 }

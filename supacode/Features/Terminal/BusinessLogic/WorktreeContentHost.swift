@@ -1262,11 +1262,11 @@ final class WorktreeContentHost {
       else { return }
       handleContextSignal(surfaceID: surfaceID, id: fields.id, metadata: fields.metadata)
     case 7501:
-      guard let payload = sequence.payloadString, let report = ProgramStatusReport.parse(body: payload) else {
+      guard let payload = sequence.payloadString, var report = ProgramStatusReport.parse(body: payload) else {
         return
       }
+      report.isLate = !isDormantSurface(surfaceID)
       handleProgramStatus(surfaceID: surfaceID, report: report)
-      if !isDormantSurface(surfaceID) { onProgramStatusInterrupted?(surfaceID) }
     case 133:
       // Command end, the same signal a live surface reports as command finished.
       guard sequence.payload.first == UInt8(ascii: "D") else { return }

@@ -237,8 +237,7 @@ struct SubagentWorld {
     if let said = late.first {
       steps += step("reads late \(said)") { world in
         world.late.removeFirst()
-        world.hear(said)
-        world.kage.send(.programStatusInterrupted(surfaceID: world.kage.surface))
+        world.hear(said, isLate: true)
         return true
       }
     }
@@ -306,16 +305,16 @@ struct SubagentWorld {
     return true
   }
 
-  private mutating func hear(_ said: Said) {
+  private mutating func hear(_ said: Said, isLate: Bool = false) {
     switch said {
     case .report(let state, nil, let session):
-      kage.hear(state == .clear ? .cleared : .claude(state))
+      kage.hear(state == .clear ? .cleared : .claude(state), isLate: isLate)
       if state == .done || state == .idle {
         isMissed = false
         if claude.isAlive, session == claude.session { isSilent = false }
       }
     case .report(let state, let id?, let session):
-      kage.hear(state == .clear ? .subagentCleared(id) : .subagent(id, id))
+      kage.hear(state == .clear ? .subagentCleared(id) : .subagent(id, id), isLate: isLate)
       if state == .working { origin[id] = session }
     case .prompt: kage.promptReturns()
     case .hook(let pid): kage.hook("session_start", pid: pid)

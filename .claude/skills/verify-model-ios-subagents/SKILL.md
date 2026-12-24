@@ -38,7 +38,10 @@ One tab, two Claude sessions one after the other, two ids, two starts, two turns
 - When a nested subagent ends and the one that started it goes on, Claude Code says "done" and "working" in the same instant. The one that goes on counts as a new start; the model has no nesting.
 - Esc ends no subagent; it changes nothing Kage is told.
 - What a session said before its end is read before Kage looks whether its process is gone, which it does every two seconds. Without a known process the shell's prompt ends it, also after an "error", which Kage goes on showing.
+- What the watcher of a sleeping tab had read when the tab was woken arrives late, marked as such (`ProgramStatusReport.isLate`): the reducer takes the report and its "can't tell" in one step, as the model does. Two events would let a snapshot fall between them.
 - zmx keeps no report for a Kage that isn't there.
+
+The walk of the real reducer allows one mishap only, and an error counts as one: it never has an error together with a lost report, a restart or a sleeping tab. The model has those pairs.
 
 Not in the model: a report that gets lost without anything telling Kage (the watcher's own connection to zmx breaking on an error, Kage's event buffer overflowing). Then a number can be too small until the next "idle" or "done". The walk and the model both have a lost report and hold that this mends it. How long anything takes, descriptions, their order and what leaves the Mac aren't in it either; `SubagentSnapshotTests` has those.
 

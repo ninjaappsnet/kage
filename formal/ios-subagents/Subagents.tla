@@ -222,10 +222,9 @@ ReadsLate ==
   /\ up /\ open /\ late # <<>>
   /\ late' = Tail(late)
   /\ LET report == Head(late) IN
-     IF On("lateCantTell")
+     IF On("lateCantTell") /\ report.is # "prompt"
      THEN /\ record' = CASE report.is \in {"quiet", "busy", "error"} -> report.is
                          [] report.is = "clear" -> "none"
-                         [] report.is = "prompt" -> IF record = "busy" THEN "none" ELSE record
                          [] OTHER -> record
           /\ list' = CantTell /\ quietSeen' = FALSE /\ ToldNothing
           /\ UNCHANGED <<endedSeen, missed>>

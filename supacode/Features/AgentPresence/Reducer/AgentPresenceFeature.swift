@@ -169,6 +169,7 @@ struct AgentPresenceFeature {
 
       case .programStatusReceived(let surfaceID, let report):
         let changed = Self.apply(programStatus: report, surfaceID: surfaceID, into: &state)
+        if report.isLate { state.loseTrackOfSubagents(onSurface: surfaceID) }
         return Self.surfacesChangedEffect(changed)
 
       case .programStatusPromptReturned(let surfaceID):

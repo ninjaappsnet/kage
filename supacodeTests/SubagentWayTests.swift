@@ -70,12 +70,29 @@ struct SubagentWayTests {
   @Test(.dependencies) func aReportOfTheWatcherThatArrivesOnceTheTerminalIsThere() {
     var heard: [String] = []
     let host = makeHost { _ in heard.append("interrupted") }
-    host.onProgramStatus = { heard.append($1.state.rawValue) }
+    host.onProgramStatus = { heard.append($1.isLate ? "\($1.state.rawValue), late" : $1.state.rawValue) }
     hearFromTheWatcher(host)
     #expect(heard == ["done"])
     #expect(runtime.provision(SleepyContent(id: ContentID(rawValue: surface)), at: .fallback))
     hearFromTheWatcher(host)
-    #expect(heard == ["done", "done", "interrupted"])
+    #expect(heard == ["done", "done, late"])
+  }
+
+  @Test(.dependencies) func aLateDoneNeverSaysThatNoneRuns() {
+    var kage = SubagentKage()
+    var lists: [[String?]?] = []
+    let host = makeHost { _ in
+      kage.send(.programStatusInterrupted(surfaceID: kage.surface))
+      lists.append(kage.list)
+    }
+    host.onProgramStatus = {
+      kage.hear($1)
+      lists.append(kage.list)
+    }
+    #expect(runtime.provision(SleepyContent(id: ContentID(rawValue: surface)), at: .fallback))
+    hearFromTheWatcher(host)
+    #expect(kage.activity == .idle)
+    #expect(!lists.isEmpty && lists.allSatisfy { $0 == nil }, "\(lists)")
   }
 
   @Test(.dependencies) func itReachesTheReducer() async {
