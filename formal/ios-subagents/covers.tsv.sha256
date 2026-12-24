@@ -1,0 +1,16 @@
+supacode/ClaudeSession/ClaudeSubagents.swift	^nonisolated struct ClaudeSubagents	e5f09d444766d8c21dd1d9da51d7f1fb87f6f7a941d67a4560eb162f2f64b35f
+supacode/Features/AgentPresence/Reducer/AgentPresenceFeature+Subagents.swift	^extension AgentPresenceFeature.State	134c95e4f26cc69aff5329192e5487cec945e4b42870f3186c1cc0abc7023074
+supacode/Features/AgentPresence/Reducer/AgentPresenceFeature.swift	^  nonisolated struct PresenceRecord	96b3ced3bb241b89b8f79de84000054e1114a541d1b57063bcc48ce0ab599484
+supacode/Features/AgentPresence/Reducer/AgentPresenceFeature.swift	^      case .programStatusInterrupted\(	59a23b392f7fa736764770a4bb646c84b106e92dc337d67c534326ca2d677db1
+supacode/Features/AgentPresence/Reducer/AgentPresenceFeature.swift	^    programStatus report: ProgramStatusReport	90d4d31add5e2fcbf5b4b5670cebc659766a90163edc278aa0355b719e6d322f
+supacode/Features/AgentPresence/Reducer/AgentPresenceFeature.swift	^  private static func endTransientProgramStatus\(	6a7936bf01c17464f4b440744cbdb82890c8cbc54cc59fdec67b9339f23947ca
+supacode/Features/AgentPresence/Reducer/AgentPresenceFeature.swift	^  private static func applySessionStart\(	15b053fa67a8b3257d2912eaab7db7c991135ac27c04df36f9f520d6c5291dc2
+supacode/Features/AgentPresence/Reducer/AgentPresenceFeature.swift	^  private static func drop\(	b8c083f1d3b4fcfb217efe15331441a81ded919a38195844524b77a257b2e495
+supacode/Features/AgentPresence/Reducer/AgentPresenceFeature.swift	^  private static func applyLiveness\(	ad3d5b4924796f5d67af2df6bb8246f2d9a46c16f6a60ea444de686b8dcfc861
+supacode/Features/AgentPresence/Reducer/AgentPresenceFeature.swift	^  private static func applyRestore\(	92d71be3c5efacf7f19ea94a3c4435b5aad448660f39cbd30207e4455742e65b
+supacode/Features/App/Reducer/AppFeature.swift	^      case .terminalEvent\(.programStatusReceived\(	cec2985ebf405b7c794ca96d78196d5a7d05037100419fe3cbbad2b11a060369
+supacode/Features/App/Reducer/AppFeature.swift	^      case .terminalEvent\(.programStatusInterrupted\(	79a37b396210c8a4ab9a8f09924b10d16eecb590e9267958c119839092ff8d84
+supacode/Features/Terminal/BusinessLogic/WorktreeContentHost.swift	^  func handleSurfacesHibernated\(	f8cab6caa20072e396c92571b29f50d2f68d1a31a27016473d74094fd2d7de75
+supacode/Features/Terminal/BusinessLogic/WorktreeContentHost.swift	^  func handleDormantOSCSequence\(	8fbfff8519fb7d95518a452d992a1186324bed33582dbb4cc56c6af9d7ae2baf
+supacode/Features/Terminal/BusinessLogic/LayoutSurfaceConduit.swift	^  func wire\(	c6b815edb8d1bfb73b40535352e54a10d4519da18b8391b76342907bffacb19a
+supacode/Features/Terminal/BusinessLogic/WorktreeTerminalManager.swift	^    host.onProgramStatusInterrupted = 	6e2916cd7f878955e346e439f30c74300e310665c23e75f13eea7c3a3428adc7
