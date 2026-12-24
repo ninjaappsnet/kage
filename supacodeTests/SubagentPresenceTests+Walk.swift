@@ -6,10 +6,10 @@ import Testing
 
 /// Kage's real reducer in every order of `formal/ios-subagents/Subagents.tla`, up to a bound.
 extension SubagentPresenceTests {
-  @Test(.timeLimit(.minutes(5)), arguments: [true, false])
-  func inEveryOrderANumberIsTheNumber(_ hasHook: Bool) async throws {
+  @Test(.timeLimit(.minutes(5)), arguments: SubagentWorld.Hearing.allCases)
+  func inEveryOrderANumberIsTheNumber(_ hearing: SubagentWorld.Hearing) async throws {
     var seen: Set<SubagentWorld.Key> = []
-    var next = [SubagentWorld(hasHook: hasHook)]
+    var next = [SubagentWorld(hearing: hearing)]
     var numbers = 0
     while let world = next.popLast() {
       guard seen.insert(world.key).inserted else { continue }
@@ -27,19 +27,23 @@ extension SubagentPresenceTests {
 
 @MainActor
 struct SubagentWorld {
+  /// Kage hears the reports alone, the hooks of each session too, or those of a Claude inside the other one's tab.
+  enum Hearing: CaseIterable { case reports, hooks, innerHooks }
+
   enum Said: Hashable {
     case report(ProgramStatusReport.State, String?, from: pid_t)
     case prompt(pid_t)
     case hook(pid_t)
+    case endHook(pid_t)
 
     func isSaid(by session: pid_t) -> Bool {
       switch self {
-      case .report(_, _, let from), .prompt(let from), .hook(let from): from == session
+      case .report(_, _, let from), .prompt(let from), .hook(let from), .endHook(let from): from == session
       }
     }
 
     func ends(_ session: pid_t) -> Bool {
-      self == .prompt(session) || self == .report(.clear, nil, from: session)
+      [.prompt(session), .report(.clear, nil, from: session), .endHook(session)].contains(self)
     }
   }
 
@@ -51,6 +55,16 @@ struct SubagentWorld {
     var isPromptDue = false
   }
 
+  /// What only the hooks tell.
+  struct Hooks: Hashable {
+    enum Inner { case notYet, runs, gone, ended }
+
+    /// A Claude started inside the other one's tab, which reports nothing of itself.
+    var inner = Inner.notYet
+    /// The session whose end hook hasn't said anything yet.
+    var lateEnd: pid_t?
+  }
+
   struct Bounds: Hashable {
     var starts = 0
     var turns = 0
@@ -59,6 +73,7 @@ struct SubagentWorld {
 
   struct Key: Hashable {
     let claude: Claude
+    let hooks: Hooks
     let left: Bounds
     let pipe: [Said]
     let late: [Said]
@@ -68,14 +83,18 @@ struct SubagentWorld {
     let list: [String?]?
     let origin: [String: pid_t]
     let ended: pid_t
+    let endedByHook: Set<pid_t>
   }
 
   static let ids = ["a", "b"]
+  static let innerPid: pid_t = 3
 
-  let hasHook: Bool
+  let hearing: Hearing
+  private var hasHook: Bool { hearing != .reports }
   private(set) var kage = SubagentKage()
   private(set) var path: [String] = []
   private var claude = Claude()
+  private var hooks = Hooks()
   private var used = Bounds()
   private var pipe: [Said] = []
   private var late: [Said] = []
@@ -89,27 +108,34 @@ struct SubagentWorld {
   private var origin: [String: pid_t] = [:]
   /// The newest session Kage was told has ended.
   private var ended: pid_t = 0
+  /// The sessions whose own end hook Kage has read.
+  private var endedByHook: Set<pid_t> = []
 
-  init(hasHook: Bool) { self.hasHook = hasHook }
+  /// To stay small, the inner Claude's variant has one subagent that starts once.
+  private var mostStarts: Int { hearing == .innerHooks ? 1 : 2 }
+  private var ids: [String] { hearing == .innerHooks ? ["a"] : Self.ids }
+
+  init(hearing: Hearing) { self.hearing = hearing }
 
   var key: Key {
     Key(
-      claude: claude, left: used, pipe: pipe, late: late, flags: [isOpen, isGap, isMissed, isSilent],
+      claude: claude, hooks: hooks, left: used, pipe: pipe, late: late, flags: [isOpen, isGap, isMissed, isSilent],
       source: kage.record.map { "\($0.source) \($0.activity)" } ?? "", pids: kage.record?.pids ?? [],
-      list: kage.list, origin: origin, ended: ended)
+      list: kage.list, origin: origin, ended: ended, endedByHook: endedByHook)
   }
 
   var problem: String? {
     guard let list = kage.list else { return nil }
     guard isOpen else { return "a closed tab has a list" }
     guard origin.values.allSatisfy({ $0 > ended }) else { return "\(list) are listed and session \(ended) has ended" }
+    guard endedByHook.isDisjoint(with: origin.values) else { return "\(list) are listed, their hook told of their end" }
     guard pipe.isEmpty, late.isEmpty, !isMissed, !isSilent, Set(list) != claude.running else { return nil }
     return "\(list) are listed and \(claude.running) run"
   }
 
   var steps: [SubagentWorld] {
     guard isOpen else { return [] }
-    return claudesSteps + theWaysSteps + kagesSteps
+    return claudesSteps + hooksSteps + theWaysSteps + kagesSteps
   }
 
   private var claudesSteps: [SubagentWorld] {
@@ -142,6 +168,34 @@ struct SubagentWorld {
     return claude.main == .idle || claude.main == .done ? steps : steps + subagentsSteps
   }
 
+  private var hooksSteps: [SubagentWorld] {
+    guard hasHook else { return [] }
+    var steps: [SubagentWorld] = []
+    if let session = hooks.lateEnd {
+      steps += step("end hook of \(session)") { world in
+        world.hooks.lateEnd = nil
+        return world.say([.endHook(session)])
+      }
+    }
+    if hearing == .innerHooks, hooks.inner == .notYet, claude.isAlive, claude.main == .working {
+      steps += step("inner starts") { world in
+        world.hooks.inner = .runs
+        return world.say([.hook(Self.innerPid)])
+      }
+    }
+    if hooks.inner == .runs {
+      steps += step("inner ends") { world in
+        world.hooks.inner = .ended
+        return world.say([.endHook(Self.innerPid)])
+      }
+      steps += step("inner is killed") { world in
+        world.hooks.inner = .gone
+        return true
+      }
+    }
+    return steps
+  }
+
   private var endsOfATurn: [SubagentWorld] {
     var steps: [SubagentWorld] = []
     if claude.running.isEmpty { steps += step("turn ends") { $0.saysOfItself(.done) } }
@@ -152,7 +206,7 @@ struct SubagentWorld {
       }
     }
     if !claude.running.isEmpty, pipe.isEmpty { steps += step("Esc") { $0.saysOfItself(.working) } }
-    if let ended = claude.running.first, claude.running.count == 1, pipe.isEmpty, used.starts < 2 {
+    if let ended = claude.running.first, claude.running.count == 1, pipe.isEmpty, used.starts < mostStarts {
       steps += step("nested \(ended) ends") { $0.wakeTheOther(of: ended) }
     }
     return steps
@@ -160,7 +214,7 @@ struct SubagentWorld {
 
   private var subagentsSteps: [SubagentWorld] {
     var steps: [SubagentWorld] = []
-    for id in Self.ids where !claude.running.contains(id) && used.starts < 2 {
+    for id in ids where !claude.running.contains(id) && used.starts < mostStarts {
       steps += step("\(id) starts") { world in
         world.claude.running.insert(id)
         world.used.starts += 1
@@ -177,10 +231,22 @@ struct SubagentWorld {
   }
 
   private var endings: [SubagentWorld] {
-    step("exits") { world in
+    let session = claude.session
+    let clear = Said.report(.clear, nil, from: session)
+    var steps = step(hearing == .hooks ? "exits, end hook later" : "exits") { world in
       world.end(isSilent: world.isGap)
-      return world.say([.report(.clear, nil, from: world.claude.session)])
+      if world.hearing == .hooks { world.hooks.lateEnd = session }
+      return world.say([clear])
     }
+    if hasHook {
+      for said in [[clear, .endHook(session)], [.endHook(session), clear]] {
+        steps += step("exits, end hook \(said[0] == clear ? "after" : "before") the clear") { world in
+          world.end(isSilent: world.isGap)
+          return world.say(said)
+        }
+      }
+    }
+    return steps
       + step("is killed") { world in
         world.end(isSilent: true)
         return true
@@ -254,10 +320,18 @@ struct SubagentWorld {
         return true
       }
     }
-    if kage.record?.pids == [1, 2], !(pipe + late).contains(where: { $0.isSaid(by: 1) }) {
+    if hooks.inner == .gone, let pids = kage.record?.pids, pids.contains(Self.innerPid),
+      !(pipe + late).contains(where: { $0.isSaid(by: Self.innerPid) })
+    {
+      steps += step("sees the inner one gone") { world in
+        world.kage.sees(gone: Self.innerPid, in: pids)
+        return true
+      }
+    }
+    if kage.record?.pids.isSuperset(of: [1, 2]) == true, !(pipe + late).contains(where: { $0.isSaid(by: 1) }) {
       for looked in ["after", "before"] {
         steps += step("sees 1 gone, looked \(looked) 2 started") { world in
-          world.kage.sees(gone: 1, in: looked == "after" ? [1, 2] : [1])
+          world.kage.sees(gone: 1, in: looked == "after" ? world.kage.record?.pids ?? [] : [1])
           world.ended = max(world.ended, 1)
           if world.claude.isAlive { world.isSilent = false }
           return true
@@ -310,6 +384,7 @@ struct SubagentWorld {
     claude.main = .idle
     claude.running = []
     claude.isPromptDue = true
+    if hooks.inner == .runs { hooks.inner = .gone }
     self.isSilent = isSilent
   }
 
@@ -334,7 +409,13 @@ struct SubagentWorld {
       if state == .working { origin[id] = session }
     case .prompt: kage.promptReturns()
     case .hook(let pid): kage.hook("session_start", pid: pid)
+    case .endHook(let pid):
+      kage.hook("session_end", pid: pid)
+      kage.hook("idle", pid: pid)
+      endedByHook.insert(pid)
+      if pid == claude.session || (pid < claude.session && claude.isAlive) { isSilent = false }
     }
+    if case .endHook = said { return }
     for session in [claude.session - 1, claude.session] where said.ends(session) { ended = session }
   }
 }

@@ -181,6 +181,39 @@ struct SubagentPresenceTests {
     #expect(kage.list == [])
   }
 
+  @Test(arguments: [ProgramStatusReport.State.idle, .done])
+  func afterAClaudeInsideAnotherOnesTabEndedByItsHookItCannotTell(_ quiet: ProgramStatusReport.State) {
+    var kage = SubagentKage()
+    kage.hook("session_start", pid: 1)
+    kage.hear(.claude(.idle), .claude(.working), .subagent("a", "a"))
+    kage.hook("session_start", pid: 2)
+    #expect(kage.record?.pids == [1, 2])
+    kage.hook("session_end", pid: 2)
+    kage.hook("idle", pid: 2)
+    #expect(kage.record?.pids == [1])
+    #expect(kage.list == nil)
+    kage.hear(.subagent("b", "b"), .subagentCleared("a"), .subagentCleared("b"))
+    #expect(kage.list == nil)
+    kage.hear(.claude(quiet))
+    #expect(kage.list == [])
+  }
+
+  @Test(arguments: [ProgramStatusReport.State.idle, .done])
+  func aProcessSeenGoneAfterTheNextOnesIdleTakesItsNumberUntilItsNext(_ quiet: ProgramStatusReport.State) {
+    var kage = SubagentKage()
+    kage.hook("session_start", pid: 1)
+    kage.hear(.claude(.idle), .claude(.working), .subagent("a", "a"))
+    kage.hook("session_start", pid: 2)
+    kage.hear(.claude(.idle))
+    #expect(kage.list == [])
+    kage.sees(gone: 1, in: [1, 2])
+    #expect(kage.list == nil)
+    kage.hear(.claude(.working), .subagent("b", "b"), .subagentCleared("b"))
+    #expect(kage.list == nil)
+    kage.hear(.claude(quiet))
+    #expect(kage.list == [])
+  }
+
   @Test func aClosedTabHasNone() {
     var kage = SubagentKage()
     kage.hear(.claude(.idle), .claude(.working), .subagent("a", "a"))

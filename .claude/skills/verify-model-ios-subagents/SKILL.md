@@ -41,9 +41,9 @@ One tab, two Claude sessions one after the other, two ids, two starts, two turns
 - What the watcher of a sleeping tab had read when the tab was woken arrives late, marked as such (`ProgramStatusReport.isLate`): the reducer takes the report and its "can't tell" in one step, as the model does. Two events would let a snapshot fall between them.
 - zmx keeps no report for a Kage that isn't there.
 
-The walk of the real reducer allows one mishap only, and an error counts as one: it never has an error together with a lost report, a restart or a sleeping tab. The model has those pairs.
+The walk of the real reducer has three variants (reports alone, each session's hooks, an inner Claude's hooks with one subagent that starts once). It allows one mishap only, and an error counts as one: it never has an error together with a lost report, a restart or a sleeping tab. The model has those pairs.
 
-Not in the model: Kage's hook for a session's end (`session_end`) while another session's process number is in the record. The reducer then takes the number out and keeps the list.
+Not in the model: Kage's hook for a session's end (`session_end`) while another session's process number is in the record. The reducer then takes the number out and can't tell, as when it sees a process gone. Only the walk of the real reducer holds this, in its variants with hooks; one of them has a Claude started inside the other one's tab.
 
 Not in the model either: a report that gets lost without anything telling Kage (the watcher's own connection to zmx breaking on an error, Kage's event buffer overflowing). Then a number can be too small until the next "idle" or "done". The walk and the model both have a lost report and hold that this mends it. How long anything takes, descriptions, their order and what leaves the Mac aren't in it either; `SubagentSnapshotTests` has those.
 

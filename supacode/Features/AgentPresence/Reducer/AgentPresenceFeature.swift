@@ -262,6 +262,7 @@ struct AgentPresenceFeature {
         if record.pids.isEmpty {
           state.records.removeValue(forKey: key)
         } else {
+          record.subagents = nil
           state.records[key] = record
         }
         rebuildPresence(forSurface: event.surfaceID, in: &state)

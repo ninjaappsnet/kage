@@ -4,6 +4,7 @@ supacode/Features/AgentPresence/Reducer/AgentPresenceFeature.swift	^  nonisolate
 supacode/Features/AgentPresence/Reducer/AgentPresenceFeature.swift	^      case .programStatusReceived\(	^        return
 supacode/Features/AgentPresence/Reducer/AgentPresenceFeature.swift	^      case .programStatusPromptReturned\(	^        return
 supacode/Features/AgentPresence/Reducer/AgentPresenceFeature.swift	^      case .programStatusInterrupted\(	^        return
+supacode/Features/AgentPresence/Reducer/AgentPresenceFeature.swift	^    case .sessionEnd:	^    case .busy:
 supacode/Features/AgentPresence/Reducer/AgentPresenceFeature.swift	^    programStatus report: ProgramStatusReport	^  }$
 supacode/Features/AgentPresence/Reducer/AgentPresenceFeature.swift	^  private static func endTransientProgramStatus\(	^  }$
 supacode/Features/AgentPresence/Reducer/AgentPresenceFeature.swift	^  private static func applySessionStart\(	^  }$

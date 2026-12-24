@@ -4,6 +4,7 @@ supacode/Features/AgentPresence/Reducer/AgentPresenceFeature.swift	^  nonisolate
 supacode/Features/AgentPresence/Reducer/AgentPresenceFeature.swift	^      case .programStatusReceived\(	e3dea047a98c924a3680dcd2974e817a3a16508253ab396a919defaceb9881cd
 supacode/Features/AgentPresence/Reducer/AgentPresenceFeature.swift	^      case .programStatusPromptReturned\(	d6426d6351c9a212ce820a1b13e2cc773407d52ef5209ad7bdbe5cbd831754ca
 supacode/Features/AgentPresence/Reducer/AgentPresenceFeature.swift	^      case .programStatusInterrupted\(	59a23b392f7fa736764770a4bb646c84b106e92dc337d67c534326ca2d677db1
+supacode/Features/AgentPresence/Reducer/AgentPresenceFeature.swift	^    case .sessionEnd:	e8cbf662f11ab812634e6fc74e96c30be420851cfd1b77a9b3d6dd14a173f3b1
 supacode/Features/AgentPresence/Reducer/AgentPresenceFeature.swift	^    programStatus report: ProgramStatusReport	90d4d31add5e2fcbf5b4b5670cebc659766a90163edc278aa0355b719e6d322f
 supacode/Features/AgentPresence/Reducer/AgentPresenceFeature.swift	^  private static func endTransientProgramStatus\(	6a7936bf01c17464f4b440744cbdb82890c8cbc54cc59fdec67b9339f23947ca
 supacode/Features/AgentPresence/Reducer/AgentPresenceFeature.swift	^  private static func applySessionStart\(	15b053fa67a8b3257d2912eaab7db7c991135ac27c04df36f9f520d6c5291dc2
