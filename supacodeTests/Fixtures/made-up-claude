@@ -1,0 +1,5 @@
+#!/bin/sh
+answer=$(dirname "$0")
+cat "$answer/stdout"
+cat "$answer/stderr" >&2
+exit "$(cat "$answer/status")"
