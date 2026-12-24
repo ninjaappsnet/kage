@@ -275,6 +275,7 @@ extension ClaudeMCPRemovedServersTests {
     var removed = ClaudeMCPRemovedServers()
     removed.keep(one, of: "alpha", replacedIn: work, on: start)
     removed.keep(other, of: "beta", replacedIn: new, on: start)
+    removed.keep(other, of: "gamma", replacedIn: work, on: start)
     removed.keep(one, of: "gone", replacedIn: nil, on: start)
     removed.keep(one, of: "back", replacedIn: nil, on: start)
     let record = ClaudeMCPSyncRecord(agreed: ["alpha": one, "beta": one, "back": one])
@@ -283,8 +284,12 @@ extension ClaudeMCPRemovedServersTests {
       ClaudeMCPSyncReport(record: record, removed: removed, accounts: [main, work], keptIn: "file").lines == [
         "gone is in no account any more. The last settings are kept until \(until) in file.",
         """
-        On \(start.formatted(date: .long, time: .omitted)) Kage replaced the settings of alpha and beta in New and \
-        Work. The ones before are kept until \(until) in file.
+        On \(start.formatted(date: .long, time: .omitted)) Kage replaced the settings of alpha and gamma in Work. \
+        The ones before are kept until \(until) in file.
+        """,
+        """
+        On \(start.formatted(date: .long, time: .omitted)) Kage replaced the settings of beta in New. \
+        The ones before are kept until \(until) in file.
         """,
       ])
   }

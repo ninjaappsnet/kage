@@ -80,14 +80,17 @@ nonisolated struct ClaudeMCPSyncReport: Equatable, Sendable {
     var last: Date
   }
 
-  /// One entry per day, the last day first.
+  /// The last day first. On a day, servers of the same accounts share a line.
   private static func byDay(_ events: [Event]) -> [Day] {
     Dictionary(grouping: events) { Calendar.current.startOfDay(for: $0.date) }
       .sorted { $0.key > $1.key }
-      .map { day, events in
-        Day(
-          shown: shown(day), servers: Set(events.map(\.server)).sorted(),
-          places: Set(events.compactMap(\.place)).sorted(), last: events.map(\.date).max() ?? day)
+      .flatMap { day, events in
+        let places = Dictionary(grouping: events, by: \.server)
+          .mapValues { Set($0.compactMap(\.place)).sorted() }
+        return grouped(places).map { servers, places in
+          let last = events.filter { servers.contains($0.server) }.map(\.date).max() ?? day
+          return Day(shown: shown(day), servers: servers, places: places, last: last)
+        }
       }
   }
 

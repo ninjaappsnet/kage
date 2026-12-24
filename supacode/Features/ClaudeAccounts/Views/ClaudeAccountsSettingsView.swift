@@ -112,8 +112,8 @@ struct ClaudeAccountsSettingsView: View {
           """
           Every account shares ~/.claude: history and resume, memory, settings and hooks, plugins, skills, \
           agents, commands and CLAUDE.md. Personal MCP servers are copied between accounts, so one added in \
-          any account appears in all of them. Each account keeps its own login, claude.ai connectors and \
-          folder-trust answers.
+          any account appears in all of them; one removed in an account stays in the others. Each account keeps \
+          its own login, claude.ai connectors and folder-trust answers.
           """
         )
       }
