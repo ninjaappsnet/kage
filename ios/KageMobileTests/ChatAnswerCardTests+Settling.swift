@@ -97,7 +97,7 @@ extension ChatAnswerCardTests {
     try #require(field.becomeFirstResponder())
     try #require(await card.app.window.becomes { keyboard.isUp }, "no keyboard is on the screen")
     if card.isBesideTheList {
-      try #require(await card.reader.finds("New Tab in main") != nil, "no list of tabs: \(card.reader.labels)")
+      try #require(await card.reader.finds("Add Mac") != nil, "no list of sessions: \(card.reader.labels)")
     }
     field.insertText("Teal")
     #expect(await card.shows("Which colour? Teal"), "\(card.reader.labels)")

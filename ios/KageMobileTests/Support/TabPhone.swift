@@ -128,11 +128,9 @@ extension TypingPhone {
   }
 
   func listsTabs(of mac: PairedMac? = nil) -> [String] {
-    let content = ProjectsContent(state.projects.shownMacs)
-    return content.macs.first { $0.id == (mac ?? studio).id }.map { mac in
-      guard case .projects(let projects) = mac.list else { return [] }
-      return projects.flatMap(\.worktrees).flatMap(\.tabs).map(\.title)
-    } ?? []
+    let projects = SessionListContent(state.projects).macs.first { $0.id == (mac ?? studio).id }?.projects ?? []
+    return projects.compactMap { ProjectPageContent(state.projects, $0.place) }
+      .flatMap(\.worktrees).flatMap(\.tabs).map(\.title)
   }
 
   func startContent(_ tab: ProjectsFeature.OpenTab? = nil) -> TabStartContent? {

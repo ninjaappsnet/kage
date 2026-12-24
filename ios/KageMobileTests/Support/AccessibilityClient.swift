@@ -75,6 +75,14 @@ final class AccessibilityClient {
     return item
   }
 
+  /// Activates what has the label. A button in a bar answers only to a tap.
+  func activate(_ element: NSObject) -> Bool {
+    if element.accessibilityActivate() { return true }
+    guard let control = element as? UIControl, control.isEnabled else { return false }
+    control.sendActions(for: .touchUpInside)
+    return true
+  }
+
   func customActions(of label: String) async -> [String] {
     await finds(label)?.accessibilityCustomActions?.map(\.name) ?? []
   }

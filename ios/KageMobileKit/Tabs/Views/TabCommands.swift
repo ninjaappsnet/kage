@@ -1,11 +1,12 @@
 import ComposableArchitecture
 import SwiftUI
 
-/// What the rows and menus of the projects ask for, and what the rows ask about.
+/// What the rows and menus of the sessions and projects ask for, and what the rows ask about.
 @MainActor
 struct TabCommands {
   var accounts: (PairedMac.ID) -> [MacSnapshot.ClaudeAccount]?
   var newConversation: (MacWorktree) -> Void
+  var showFiles: (FilesFeature.Worktree) -> Void
   var newTab: (PairedMac.ID, String, NewTabKind) -> Void
   var start: (ProjectsFeature.OpenTab) -> Void
   var close: (ProjectsFeature.OpenTab) -> Void
@@ -16,6 +17,7 @@ struct TabCommands {
   init(_ store: StoreOf<ProjectsFeature>) {
     accounts = { store.macs[id: $0]?.snapshot?.claudeAccounts }
     newConversation = { store.send(.chatStart(.newTapped($0))) }
+    showFiles = { store.send(.filesTapped($0)) }
     newTab = { store.send(.tabs(.newTapped($0, worktree: $1, $2))) }
     start = { store.send(.tabs(.startTapped($0))) }
     close = { store.send(.tabs(.closeTapped($0))) }
