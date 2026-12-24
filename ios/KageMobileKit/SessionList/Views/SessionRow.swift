@@ -53,6 +53,7 @@ struct SessionPlace: View {
             cutWorktree
             ForEach(others, id: \.self) { Text($0) }
           }
+          .fixedSize(horizontal: false, vertical: true)
         }
       }
     }
