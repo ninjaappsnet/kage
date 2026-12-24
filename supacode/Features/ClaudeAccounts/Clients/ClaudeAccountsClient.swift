@@ -44,8 +44,7 @@ nonisolated extension ClaudeAccountsClient: DependencyKey {
     let logins = ActiveLogin()
     return Self(
       authStatus: { account in
-        let output = try await runner.run(["auth", "status", "--json"], as: account)
-        return try ClaudeAuthStatus.decode(output)
+        try await runner.authStatus(as: account)
       },
       startLogin: { account in
         let session = try ClaudeLoginSession.launch(executableURL: try await runner.executableURL(), account: account)
@@ -126,8 +125,17 @@ actor ActiveLogin {
 /// after the rc files ran, so an rc that exports its own value can't win.
 actor ClaudeCLIRunner {
   private var cachedExecutableURL: URL?
+  private let claude: URL?
+
+  init(claude: URL? = nil) {
+    self.claude = claude
+  }
 
   func executableURL() async throws -> URL {
+    if let claude {
+      guard FileManager.default.isExecutableFile(atPath: claude.path) else { throw ClaudeAccountsError.claudeNotFound }
+      return claude
+    }
     if let cachedExecutableURL, FileManager.default.isExecutableFile(atPath: cachedExecutableURL.path) {
       return cachedExecutableURL
     }
@@ -188,22 +196,49 @@ actor ClaudeCLIRunner {
     return account.configDirectoryPath.map { ["\(variable)=\($0)"] } ?? ["-u", variable]
   }
 
+  /// The status is read from what `claude` says, not from its exit code: it exits 1 for a logged-out account.
+  func authStatus(as account: ClaudeAccount) async throws -> ClaudeAuthStatus {
+    let noStatus = "`claude auth status --json` gave no login status"
+    do {
+      let output = try await output(of: ["auth", "status", "--json"], as: account)
+      guard let status = try? ClaudeAuthStatus.decode(output) else {
+        throw ClaudeAccountsError.commandFailed("\(noStatus).")
+      }
+      return status
+    } catch let error as ShellClientError {
+      if let status = try? ClaudeAuthStatus.decode(error.stdout) { return status }
+      let message = Self.message(of: error).flatMap { Self.looksLikeJSON($0) ? nil : $0 }
+      throw ClaudeAccountsError.commandFailed(message ?? "\(noStatus) (exit \(error.exitCode)).")
+    }
+  }
+
   func run(_ arguments: [String], as account: ClaudeAccount) async throws -> String {
+    do {
+      return try await output(of: arguments, as: account)
+    } catch let error as ShellClientError {
+      throw ClaudeAccountsError.commandFailed(
+        Self.message(of: error) ?? "claude \(arguments.joined(separator: " ")) failed.")
+    }
+  }
+
+  private func output(of arguments: [String], as account: ClaudeAccount) async throws -> String {
     let executable = try await executableURL()
     @Dependency(\.shellClient) var shell
-    let assignment = Self.assignment(for: account)
-    do {
-      return try await shell.runLogin(
-        URL(fileURLWithPath: "/usr/bin/env"),
-        assignment + [executable.path] + arguments,
-        nil,
-        log: false
-      ).stdout
-    } catch let error as ShellClientError {
-      let message = [error.stderr, error.stdout]
-        .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-        .first { !$0.isEmpty }
-      throw ClaudeAccountsError.commandFailed(message ?? "claude \(arguments.joined(separator: " ")) failed.")
-    }
+    return try await shell.runLogin(
+      URL(fileURLWithPath: "/usr/bin/env"),
+      Self.assignment(for: account) + [executable.path] + arguments,
+      nil,
+      log: false
+    ).stdout
+  }
+
+  private static func message(of error: ShellClientError) -> String? {
+    [error.stderr, error.stdout]
+      .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+      .first { !$0.isEmpty }
+  }
+
+  private static func looksLikeJSON(_ text: String) -> Bool {
+    text.hasPrefix("{") || text.hasPrefix("[")
   }
 }

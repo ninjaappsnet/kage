@@ -24,10 +24,10 @@ nonisolated struct ClaudeAccountsFile: Codable, Equatable, Sendable {
   /// User-scope MCP servers as of the last finished sync, only for an older Kage, whose
   /// merge starts from them. `nil` until the first sync and while one is unfinished.
   var mcpServersBaseline: [String: JSONValue]?
-  /// Accounts seen logged in at least once. Only these get "log in again"
-  /// reminders, so an account the user never finished setting up stays quiet.
+  /// Accounts seen logged in whose end of login is still to be told. Telling it takes the account out until
+  /// it is seen logged in again, so one end is reminded of once and an account never set up stays quiet.
   var loggedInAccountIDs: Set<ClaudeAccountID> = []
-  /// Last login reminder per account, to send at most one a day.
+  /// Last login notification per account, to send at most one a day.
   var lastReminderAt: [ClaudeAccountID: Date] = [:]
 
   init() {}
