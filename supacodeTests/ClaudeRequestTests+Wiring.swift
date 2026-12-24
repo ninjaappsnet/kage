@@ -11,11 +11,11 @@ import Testing
 
 @MainActor
 extension ClaudeRequestTests {
-  private static let worktree = Worktree(
+  static let worktree = Worktree(
     id: WorktreeID("/tmp/repo/wt-claude-requests"), name: "wt-claude-requests", detail: "detail",
     workingDirectory: URL(filePath: "/tmp/repo/wt-claude-requests"), repositoryRootURL: URL(filePath: "/tmp/repo"))
 
-  private static func kage(showing surface: UUID) async -> (WorktreeTerminalManager, StoreOf<AppFeature>) {
+  static func kage(showing surface: UUID) async -> (WorktreeTerminalManager, StoreOf<AppFeature>) {
     let manager = withDependencies {
       $0.settingsFileStorage = .inMemory()
       $0.defaultAppStorage = .inMemory
