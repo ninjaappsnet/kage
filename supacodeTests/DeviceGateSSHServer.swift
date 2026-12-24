@@ -34,11 +34,13 @@ struct DeviceGateSSHServer {
     host.root.appending(path: name).path(percentEncoded: false)
   }
 
-  func sharedConnection(_ access: DeviceAccess, _ name: String) async throws -> DeviceGateStream {
+  func sharedConnection(
+    _ access: DeviceAccess, _ name: String, _ extra: [String] = [], lifetime: Double = 180
+  ) async throws -> DeviceGateStream {
     let stream = try DeviceGateStream(
       Self.ssh,
-      arguments(access, ["-M", "-N", "-o", "ControlPersist=no"], control: controlPath(name)) + ["127.0.0.1"],
-      environment: host.processEnvironment(), lifetime: 180)
+      arguments(access, ["-M", "-N", "-o", "ControlPersist=no"] + extra, control: controlPath(name)) + ["127.0.0.1"],
+      environment: host.processEnvironment(), lifetime: lifetime)
     var isReady = false
     for _ in 0..<200 where !isReady {
       let check = try await host.run(
@@ -62,7 +64,7 @@ struct DeviceGateSSHServer {
     try await host.run(Self.ssh, arguments(access, extra) + ["127.0.0.1"] + command)
   }
 
-  static func start() async throws -> DeviceGateSSHServer {
+  static func start(adding variables: [String: String] = [:]) async throws -> DeviceGateSSHServer {
     let host = try DeviceGateHost()
     let root = host.root
     for (name, kind) in [("hostkey", "ed25519"), ("view", "ecdsa"), ("typing", "ecdsa")] {
@@ -84,10 +86,12 @@ struct DeviceGateSSHServer {
     let device = try #require(try? decoder.decode(PairedDevice.self, from: Data(added.output.utf8)))
 
     let port = try Self.freePort()
-    let environment = host.environment.filter { $0.key != "SSH_CONNECTION" }.map { "\($0.key)=\($0.value)" }
+    let environment = host.environment.merging(variables) { _, new in new }.filter { $0.key != "SSH_CONNECTION" }
+      .map { "\($0.key)=\($0.value)" }
     let config = """
       Port \(port)
       ListenAddress 127.0.0.1
+      ListenAddress ::1
       HostKey \(root.appending(path: "hostkey").path(percentEncoded: false))
       PidFile none
       AuthorizedKeysFile \(host.paths.authorizedKeys.path(percentEncoded: false))
