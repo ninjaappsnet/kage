@@ -6,15 +6,12 @@ import XCTest
 final class ChatAllowUITests: XCTestCase {
   private let app = XCUIApplication()
   private let environment = ProcessInfo.processInfo.environment
-  private var projects: XCUIElement {
-    app.buttons.matching(NSPredicate(format: "label MATCHES %@", "All Projects, [1-9].*")).firstMatch
-  }
 
   override func setUp() async throws {
     continueAfterFailure = false
     for _ in 0..<3 {
       app.launch()
-      if projects.waitForExistence(timeout: 45) { return }
+      if app.firstHeading.waitForExistence(timeout: 45) { return }
     }
     picture("no-projects")
     XCTFail("no projects came")

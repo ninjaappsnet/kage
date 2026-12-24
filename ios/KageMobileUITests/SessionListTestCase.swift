@@ -140,6 +140,12 @@ extension SessionListTestCase {
 }
 
 extension XCUIApplication {
+  /// The first heading of the list below a Mac's name. It is there once the Mac has answered, at every text size.
+  var firstHeading: XCUIElement {
+    descendants(matching: .any).matching(NSPredicate(format: "label == 'Needs You' OR label CONTAINS ', show '"))
+      .firstMatch
+  }
+
   /// The way to a tab without an agent, which the first screen doesn't list.
   func openPage(of project: String) {
     XCTAssertTrue(collectionViews.firstMatch.waitForExistence(timeout: 90), "the list never came")
