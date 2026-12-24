@@ -1,7 +1,7 @@
 ios/KageMobileKit/Typing/TypingLockFeature.swift	^public struct TypingLockFeature \{	24b1b26b0c035af56f95d3a9ea71ca91156a42923dbf03250fa7d4bf151be5a3
 ios/KageMobileKit/Typing/TypingLockFeature+Lock.swift	^extension TypingLockFeature \{	84d26d8351236706913a6aa2506c1d7d1b78043888253577a198d77ea13f656e
 ios/KageMobileKit/Typing/TypingLockFeature+Connection.swift	^extension TypingLockFeature \{	c3117a91f1fee1b20463d1dce8952a646803b0f744d8434cbb9042ab4f57b618
-ios/KageMobileKit/Typing/TypingLockFeature+Input.swift	^extension TypingLockFeature \{	68fe03bbcfe0107289ffb68a0730ba15d28c1a35ebbf9e901805da12eaf7dbac
+ios/KageMobileKit/Typing/TypingLockFeature+Input.swift	^extension TypingLockFeature \{	7f8557f3569d0bfd2e1da4870ee6243a0aeef78d1703d499c7486b26c38d7236
 ios/KageMobileKit/Typing/TypingLockFeature+Content.swift	^extension TypingContent \{	d8ead0e0eeb27dd5cb0fbf3878b1883df3bf545a29ce848b6fa0b74b0c843b78
 ios/KageMobileKit/Typing/TypingLockFeature+Content.swift	^extension Store where State == TypingLockFeature\.State	49a4aadba54fa89d195256ea167e75ab96368337943845e9fe01560968af8642
 ios/KageMobileKit/App/AppLockFeature.swift	^public struct AppLockFeature \{	d08a7800a465e294262756070060042f1ea66a548bc16d80eec2da03b7f4f313
