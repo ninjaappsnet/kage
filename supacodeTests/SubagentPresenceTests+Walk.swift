@@ -40,7 +40,7 @@ struct SubagentWorld {
   struct Claude: Hashable {
     var session: pid_t = 0
     var isAlive = false
-    var isBusy = false
+    var main = ProgramStatusReport.State.idle
     var running: Set<String> = []
     var isPromptDue = false
   }
@@ -111,7 +111,7 @@ struct SubagentWorld {
     if !claude.isAlive, claude.session < 2 {
       for state in [ProgramStatusReport.State.idle, .working] {
         steps += step("starts \(state)") { world in
-          world.claude = Claude(session: world.claude.session + 1, isAlive: true, isBusy: state == .working)
+          world.claude = Claude(session: world.claude.session + 1, isAlive: true, main: state)
           let hook = world.hasHook ? [Said.hook(world.claude.session)] : []
           return world.say(hook + [.report(state, nil, from: world.claude.session)])
         }
@@ -126,33 +126,40 @@ struct SubagentWorld {
     }
     guard claude.isAlive else { return steps }
     steps += endings
-    guard claude.isBusy else {
-      guard used.turns < 1 else { return steps }
-      return steps
-        + step("turn starts") { world in
-          world.claude.isBusy = true
-          world.used.turns += 1
-          return world.say([.report(.working, nil, from: world.claude.session)])
-        }
-    }
-    if claude.running.isEmpty {
-      steps += step("turn ends") { world in
-        world.claude.isBusy = false
-        return world.say([.report(.done, nil, from: world.claude.session)])
+    if claude.main != .working, used.turns < 1 {
+      steps += step("turn starts") { world in
+        world.used.turns += 1
+        return world.saysOfItself(.working)
       }
     }
+    if claude.main == .working { steps += endsOfATurn }
+    return claude.main == .idle || claude.main == .done ? steps : steps + subagentsSteps
+  }
+
+  private var endsOfATurn: [SubagentWorld] {
+    var steps: [SubagentWorld] = []
+    if claude.running.isEmpty { steps += step("turn ends") { $0.saysOfItself(.done) } }
+    if used.trouble < 1 {
+      steps += step("turn fails") { world in
+        world.used.trouble += 1
+        return world.saysOfItself(.error)
+      }
+    }
+    if !claude.running.isEmpty, pipe.isEmpty { steps += step("Esc") { $0.saysOfItself(.working) } }
+    if let ended = claude.running.first, claude.running.count == 1, pipe.isEmpty, used.starts < 2 {
+      steps += step("nested \(ended) ends") { $0.wakeTheOther(of: ended) }
+    }
+    return steps
+  }
+
+  private var subagentsSteps: [SubagentWorld] {
+    var steps: [SubagentWorld] = []
     for id in Self.ids where !claude.running.contains(id) && used.starts < 2 {
       steps += step("\(id) starts") { world in
         world.claude.running.insert(id)
         world.used.starts += 1
         return world.say([.report(.working, id, from: world.claude.session)])
       }
-    }
-    if !claude.running.isEmpty, pipe.isEmpty {
-      steps += step("Esc") { $0.say([.report(.working, nil, from: $0.claude.session)]) }
-    }
-    if let ended = claude.running.first, claude.running.count == 1, pipe.isEmpty, used.starts < 2 {
-      steps += step("nested \(ended) ends") { $0.wakeTheOther(of: ended) }
     }
     for id in claude.running {
       steps += step("\(id) ends") { world in
@@ -259,6 +266,11 @@ struct SubagentWorld {
     return [world]
   }
 
+  private mutating func saysOfItself(_ state: ProgramStatusReport.State) -> Bool {
+    claude.main = state
+    return say([.report(state, nil, from: claude.session)])
+  }
+
   private mutating func say(_ said: [Said]) -> Bool {
     guard !isGap else { return true }
     pipe += said
@@ -280,7 +292,7 @@ struct SubagentWorld {
 
   private mutating func end(isSilent: Bool) {
     claude.isAlive = false
-    claude.isBusy = false
+    claude.main = .idle
     claude.running = []
     claude.isPromptDue = true
     self.isSilent = isSilent

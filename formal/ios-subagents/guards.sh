@@ -14,6 +14,7 @@ quietMeansNone ANumberIsRight
 newRecordCantTell ANumberIsRight
 clearEndsAll OnlyWhatWasLastSaidToWork
 promptEndsAll OnlyWhatWasLastSaidToWork
+promptEndsAllAfterAnError OnlyWhatWasLastSaidToWork
 onlyWhenKnown ANumberIsRight
 onlyWhileItWorks NoneOfAnEndedSession
 clearEndsOne OnlyWhatWasLastSaidToWork

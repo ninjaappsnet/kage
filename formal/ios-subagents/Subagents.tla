@@ -9,15 +9,15 @@ CantTell == {None}
 VARIABLES
   session,   \* the Claude in the terminal, counted; 0 before the first
   alive,     \* it runs
-  main,      \* what it last said about itself: "quiet" is idle or done
+  main,      \* what it last said about itself: "quiet" is idle or done, "error" that its turn ended in one
   running,   \* its subagents that run
   promptDue, \* it is gone and its shell hasn't said that its prompt is back
   pipe,      \* reports on their way to Kage
   up,        \* Kage runs
   open,      \* the tab is there
-  record,    \* Kage's record of the main session: "none", "quiet" or "busy"
+  record,    \* Kage's record of the main session: "none", "quiet", "busy" or "error"
   list,      \* the subagents Kage lists, or that it can't tell
-  kept,      \* the layout on disk holds a record
+  kept,      \* the record the layout on disk holds, as Kage reads it back: "none", "quiet" or "error"
   starts, turns, trouble,
   origin,    \* the session whose report last named this id
   told,      \* what Kage was last told about it, since it last knew that none runs
@@ -42,7 +42,7 @@ Child(report) == report.is \in {"subagent works", "subagent clear"}
 Init ==
   /\ session = 0 /\ alive = FALSE /\ main = "quiet" /\ running = {} /\ promptDue = FALSE
   /\ pipe = <<>> /\ up = TRUE /\ open = TRUE
-  /\ record = "none" /\ list = CantTell /\ kept = FALSE
+  /\ record = "none" /\ list = CantTell /\ kept = "none"
   /\ starts = 0 /\ turns = 0 /\ trouble = 0
   /\ origin = [id \in Ids |-> 0] /\ told = [id \in Ids |-> "nothing"]
   /\ endedSeen = 0 /\ missed = FALSE /\ silent = FALSE /\ quietSeen = FALSE
@@ -66,7 +66,7 @@ Start(first) ==
   /\ UNCHANGED <<starts, turns, up, open, kage, kept, trouble, missed, silent, way>>
 
 TurnStarts ==
-  /\ alive /\ main = "quiet" /\ turns < MaxTurns
+  /\ alive /\ main # "busy" /\ turns < MaxTurns
   /\ main' = "busy" /\ turns' = turns + 1
   /\ Say(<<Report("busy")>>)
   /\ UNCHANGED <<session, alive, running, promptDue, starts, up, open, kage, kept, trouble, missed, silent, way>>
@@ -77,8 +77,15 @@ TurnEnds ==
   /\ Say(<<Report("quiet")>>)
   /\ UNCHANGED <<session, alive, running, promptDue, starts, turns, up, open, kage, kept, trouble, missed, silent, way>>
 
+\* Measured: a turn can end in an error while a subagent is still listed.
+TurnFails ==
+  /\ alive /\ main = "busy" /\ trouble < MaxTrouble
+  /\ main' = "error" /\ trouble' = trouble + 1
+  /\ Say(<<Report("error")>>)
+  /\ UNCHANGED <<session, alive, running, promptDue, starts, turns, up, open, kage, kept, missed, silent, way>>
+
 SubagentStarts(id) ==
-  /\ alive /\ main = "busy" /\ id \notin running /\ starts < MaxStarts
+  /\ alive /\ main # "quiet" /\ id \notin running /\ starts < MaxStarts
   /\ running' = running \union {id} /\ starts' = starts + 1
   /\ Say(<<About("subagent works", id)>>)
   /\ UNCHANGED <<session, alive, main, promptDue, turns, up, open, kage, kept, trouble, missed, silent, way>>
@@ -152,8 +159,8 @@ Hears(report) ==
          /\ quietSeen' = TRUE /\ ToldNothing
          /\ endedSeen' = IF report.from - 1 > endedSeen THEN report.from - 1 ELSE endedSeen
          /\ missed' = FALSE
-    [] report.is = "busy" ->
-         /\ record' = "busy"
+    [] report.is \in {"busy", "error"} ->
+         /\ record' = report.is
          /\ list' = IF record = "none" /\ ~On("newRecordCantTell") THEN {} ELSE list
          /\ UNCHANGED <<quietSeen, told, endedSeen, origin, missed>>
     [] report.is = "clear" ->
@@ -164,13 +171,15 @@ Hears(report) ==
     [] report.is = "prompt" ->
          /\ record' = IF record = "busy" THEN "none" ELSE record
          /\ quietSeen' = FALSE /\ ToldNothing
-         /\ list' = IF record = "busy" /\ On("promptEndsAll") THEN CantTell ELSE list
+         /\ list' = IF \/ record = "busy" /\ On("promptEndsAll")
+                       \/ record = "error" /\ On("promptEndsAllAfterAnError")
+                    THEN CantTell ELSE list
          /\ endedSeen' = report.from
          /\ UNCHANGED missed
     [] report.is = "subagent works" ->
          /\ list' = IF list = CantTell
                     THEN IF On("onlyWhenKnown") THEN CantTell ELSE {report.id}
-                    ELSE IF record = "busy" \/ ~On("onlyWhileItWorks") THEN list \union {report.id} ELSE list
+                    ELSE IF record \in {"busy", "error"} \/ ~On("onlyWhileItWorks") THEN list \union {report.id} ELSE list
          /\ origin' = [origin EXCEPT ![report.id] = report.from]
          /\ told' = [told EXCEPT ![report.id] = "works"]
          /\ UNCHANGED <<record, quietSeen, endedSeen, missed>>
@@ -214,8 +223,9 @@ ReadsLate ==
   /\ late' = Tail(late)
   /\ LET report == Head(late) IN
      IF On("lateCantTell")
-     THEN /\ record' = CASE report.is \in {"quiet", "busy"} -> report.is
-                         [] report.is \in {"clear", "prompt"} -> "none"
+     THEN /\ record' = CASE report.is \in {"quiet", "busy", "error"} -> report.is
+                         [] report.is = "clear" -> "none"
+                         [] report.is = "prompt" -> IF record = "busy" THEN "none" ELSE record
                          [] OTHER -> record
           /\ list' = CantTell /\ quietSeen' = FALSE /\ ToldNothing
           /\ UNCHANGED <<endedSeen, missed>>
@@ -242,20 +252,20 @@ TabCloses ==
 KageQuits ==
   /\ up /\ trouble < MaxTrouble
   /\ up' = FALSE /\ trouble' = trouble + 1 /\ pipe' = <<>>
-  /\ kept' = (record # "none") /\ late' = <<>> /\ gap' = FALSE
+  /\ kept' = (IF record = "busy" THEN "quiet" ELSE record) /\ late' = <<>> /\ gap' = FALSE
   /\ Forget
   /\ UNCHANGED <<claude, open, missed, silent, endedSeen>>
 
 KageStarts ==
   /\ ~up
   /\ up' = TRUE
-  /\ record' = IF kept /\ open THEN "quiet" ELSE "none"
-  /\ list' = IF kept /\ open /\ ~On("restoredCantTell") THEN {} ELSE CantTell
+  /\ record' = IF open THEN kept ELSE "none"
+  /\ list' = IF kept # "none" /\ open /\ ~On("restoredCantTell") THEN {} ELSE CantTell
   /\ UNCHANGED <<claude, pipe, open, kept, trouble, missed, silent, origin, told, endedSeen, quietSeen, way>>
 
 Next ==
   \/ \E first \in {"quiet", "busy"} : Start(first)
-  \/ TurnStarts \/ TurnEnds
+  \/ TurnStarts \/ TurnEnds \/ TurnFails
   \/ \E id \in Ids : SubagentStarts(id) \/ SubagentEnds(id)
   \/ \E id, woken \in Ids : NestedEndWakes(id, woken)
   \/ Escapes \/ Exits \/ IsKilled \/ PromptReturns

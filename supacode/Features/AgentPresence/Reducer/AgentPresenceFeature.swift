@@ -172,6 +172,7 @@ struct AgentPresenceFeature {
         return Self.surfacesChangedEffect(changed)
 
       case .programStatusPromptReturned(let surfaceID):
+        state.endSubagentsOfAFailedSession(onSurface: surfaceID)
         let changed = Self.endTransientProgramStatus(onSurface: surfaceID, into: &state)
         return Self.surfacesChangedEffect(changed)
 

@@ -1,5 +1,6 @@
 import ComposableArchitecture
 import Darwin
+import DependenciesTestSupport
 import Foundation
 import SupacodeSettingsShared
 import Testing
@@ -112,6 +113,31 @@ struct SubagentPresenceTests {
     kage.promptReturns()
     #expect(kage.activity == (hasHook ? .idle : nil))
     #expect(kage.list == nil)
+  }
+
+  @Test(.dependencies, .timeLimit(.minutes(1)))
+  func aReturningPromptEndsThemAlsoAfterAnErrorWhichStays() async throws {
+    let reports: [ProgramStatusReport] = [
+      .claude(.idle), .claude(.working), .subagent("a", "walk the walls"), .claude(.error),
+    ]
+    var kage = SubagentKage()
+    let mac = await SubagentMac()
+    for report in reports {
+      kage.hear(report)
+      await mac.sayAndHear(report)
+    }
+    kage.promptReturns()
+    #expect(kage.activity == .error)
+    #expect(kage.list == nil)
+    kage.hear(.subagent("a", "walk the walls"), .claude(.working), .subagent("b", "b"))
+    #expect(kage.list == nil)
+    kage.hear(.subagentCleared("b"), .claude(.done))
+    #expect(kage.list == [])
+
+    mac.store.send(.terminalEvent(.programStatusPromptReturned(surfaceID: mac.surface)))
+    let told = try SubagentMac.tab(in: try await mac.snapshot(DeviceSubagents.question))
+    #expect(told.agents.map(\.activity) == ["error"])
+    #expect(told.subagents == nil)
   }
 
   @Test func aSessionWhoseProcessIsGoneHasNone() {

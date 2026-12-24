@@ -35,6 +35,13 @@ extension AgentPresenceFeature.State {
     records[key]?.subagents?.works(report.id, description: report.title)
   }
 
+  /// A prompt ends the session. Its error stays, but nothing runs under it any more.
+  mutating func endSubagentsOfAFailedSession(onSurface surfaceID: UUID) {
+    let key = AgentPresenceFeature.PresenceKey(agent: .claude, surfaceID: surfaceID)
+    guard case .programStatus(.error) = records[key]?.source else { return }
+    records[key]?.subagents = nil
+  }
+
   /// Reports may have got lost, so Kage can't tell until the session is next idle or done.
   mutating func loseTrackOfSubagents(onSurface surfaceID: UUID) {
     records[AgentPresenceFeature.PresenceKey(agent: .claude, surfaceID: surfaceID)]?.subagents = nil

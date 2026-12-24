@@ -1,6 +1,7 @@
 supacode/ClaudeSession/ClaudeSubagents.swift	^nonisolated struct ClaudeSubagents	^}$
 supacode/Features/AgentPresence/Reducer/AgentPresenceFeature+Subagents.swift	^extension AgentPresenceFeature.State	^}$
 supacode/Features/AgentPresence/Reducer/AgentPresenceFeature.swift	^  nonisolated struct PresenceRecord	^  }$
+supacode/Features/AgentPresence/Reducer/AgentPresenceFeature.swift	^      case .programStatusPromptReturned\(	^        return
 supacode/Features/AgentPresence/Reducer/AgentPresenceFeature.swift	^      case .programStatusInterrupted\(	^        return
 supacode/Features/AgentPresence/Reducer/AgentPresenceFeature.swift	^    programStatus report: ProgramStatusReport	^  }$
 supacode/Features/AgentPresence/Reducer/AgentPresenceFeature.swift	^  private static func endTransientProgramStatus\(	^  }$
