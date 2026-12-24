@@ -140,6 +140,23 @@ struct SubagentPresenceTests {
     #expect(told.subagents == nil)
   }
 
+  @Test(arguments: [ProgramStatusReport.State.idle, .done], [true, false])
+  func whatItKnewStaysKnownWhenOnlyThePromptTellsOfTheEnd(
+    _ quiet: ProgramStatusReport.State, _ isInterrupted: Bool
+  ) {
+    var kage = SubagentKage()
+    kage.hear(.claude(quiet))
+    kage.promptReturns()
+    #expect(kage.list == [])
+    if isInterrupted { kage.send(.programStatusInterrupted(surfaceID: kage.surface)) }
+    kage.hear(.claude(.working))
+    #expect(kage.list == (isInterrupted ? nil : []))
+    kage.hear(.subagent("a", "a"))
+    #expect(kage.list == (isInterrupted ? nil : ["a"]))
+    kage.hear(.subagentCleared("a"), .claude(.done))
+    #expect(kage.list == [])
+  }
+
   @Test func aSessionWhoseProcessIsGoneHasNone() {
     var kage = SubagentKage()
     kage.hook("session_start", pid: 4711)
@@ -149,13 +166,13 @@ struct SubagentPresenceTests {
     #expect(kage.list == nil)
   }
 
-  @Test(arguments: [ProgramStatusReport.State.working, .error])
-  func aProcessSeenGoneBesideTheNextOnesLeavesNone(_ last: ProgramStatusReport.State) {
+  @Test(arguments: [ProgramStatusReport.State.working, .error], [Set<pid_t>([1, 2]), [1]])
+  func aProcessSeenGoneBesideTheNextOnesLeavesNone(_ last: ProgramStatusReport.State, _ snapshot: Set<pid_t>) {
     var kage = SubagentKage()
     kage.hook("session_start", pid: 1)
     kage.hear(.claude(.idle), .claude(.working), .subagent("a", "a"), .claude(last))
     kage.hook("session_start", pid: 2)
-    kage.sees(gone: 1)
+    kage.sees(gone: 1, in: snapshot)
     #expect(kage.record?.pids == [2])
     #expect(kage.list == nil)
     kage.hear(.claude(.working), .subagent("b", "b"))
@@ -246,10 +263,9 @@ struct SubagentKage {
     send(.livenessSweepResult(snapshot: [key: record?.pids ?? []], alive: [key: []]))
   }
 
-  mutating func sees(gone pid: pid_t) {
+  mutating func sees(gone pid: pid_t, in snapshot: Set<pid_t>) {
     let key = AgentPresenceFeature.PresenceKey(agent: .claude, surfaceID: surface)
-    let pids = record?.pids ?? []
-    send(.livenessSweepResult(snapshot: [key: pids], alive: [key: pids.subtracting([pid])]))
+    send(.livenessSweepResult(snapshot: [key: snapshot], alive: [key: snapshot.subtracting([pid])]))
   }
 
   mutating func restart() {

@@ -255,11 +255,13 @@ struct SubagentWorld {
       }
     }
     if kage.record?.pids == [1, 2], !(pipe + late).contains(where: { $0.isSaid(by: 1) }) {
-      steps += step("sees the first gone") { world in
-        world.kage.sees(gone: 1)
-        world.ended = max(world.ended, 1)
-        if world.claude.isAlive { world.isSilent = false }
-        return true
+      for looked in ["after", "before"] {
+        steps += step("sees 1 gone, looked \(looked) 2 started") { world in
+          world.kage.sees(gone: 1, in: looked == "after" ? [1, 2] : [1])
+          world.ended = max(world.ended, 1)
+          if world.claude.isAlive { world.isSilent = false }
+          return true
+        }
       }
     }
     return steps
