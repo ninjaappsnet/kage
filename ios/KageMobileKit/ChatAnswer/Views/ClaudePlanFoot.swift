@@ -85,12 +85,25 @@ private struct ClosedPlan: View {
 
   @ScaledMetric(relativeTo: .subheadline) private var tallest: CGFloat = 180
   @State private var isCopied = false
+  @State private var id = UUID()
+  @State private var view: UUID?
+
+  private struct Seen: Equatable {
+    var view: UUID?
+    var isCopied: Bool
+  }
 
   var body: some View {
     AtMost(height: tallest) {
       ViewThatFits(in: .vertical) {
         whole
         ScrollView { whole }
+          .scrollIndicatorsFlash(trigger: Seen(view: view, isCopied: isCopied))
+      }
+    }
+    .background {
+      ChatAnswerSight(id: id) { sight in
+        if case .cardShown(_, let view) = sight { self.view = view } else { view = nil }
       }
     }
     ViewThatFits(in: .horizontal) {

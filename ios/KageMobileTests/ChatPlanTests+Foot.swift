@@ -273,6 +273,21 @@ extension ChatPlanTests {
   }
 
   @Test(.timeLimit(.minutes(1)), arguments: [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge])
+  func aClosedFootTallerThanItsRoomFlashesItsScrollIndicatorAlsoWhenCopiedTakesRoom(
+    _ size: UIContentSizeCategory
+  ) async throws {
+    let isTall = size.isAccessibilityCategory
+    let card = try await ShownCard.withAPlan(PlanSamples.tidy, size)
+    try await card.ends(.untouched)
+    #expect(await card.app.window.becomes(within: 2) { card.footIndicatorIsShown } == isTall, "when it closes")
+    #expect(await card.app.window.becomes(within: 5) { !card.footIndicatorIsShown }, "it stays")
+    try await card.chat.tap("Copy")
+    try #require(await card.reader.finds("Copied") != nil, "\(card.reader.labels.suffix(10))")
+    #expect(await card.app.window.becomes(within: 2) { card.footIndicatorIsShown } == isTall, "after Copy")
+    UIPasteboard.general.items = []
+  }
+
+  @Test(.timeLimit(.minutes(1)), arguments: [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge])
   func copyPutsTheWholeWordsOnThePasteboardAndOnlyThen(_ size: UIContentSizeCategory) async throws {
     let words = String(repeating: "Take step two out\u{202E}. ", count: 200)
     UIPasteboard.general.string = "before"
@@ -331,6 +346,16 @@ extension ChatPlanTests {
     let field = try await card.ownWords()
     #expect(await card.app.window.becomes { field.text == Words.mine }, "\(field.text ?? "")")
     #expect(card.reader.element(Words.field) != nil, "the field lost its name: \(card.reader.labels.suffix(8))")
+  }
+}
+
+extension ShownCard {
+  /// The foot's own scroll view comes after the card's.
+  fileprivate var footIndicatorIsShown: Bool {
+    let scrolls = app.window.window.all(UIScrollView.self).filter { !($0 is UICollectionView) && !($0 is UITextView) }
+    return scrolls.dropFirst().flatMap(\.subviews).contains {
+      String(describing: type(of: $0)).contains("ScrollIndicator") && $0.alpha > 0 && !$0.isHidden
+    }
   }
 }
 
