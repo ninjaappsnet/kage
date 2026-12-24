@@ -13,7 +13,7 @@ extension SubagentPresenceTests {
     var numbers = 0
     while let world = next.popLast() {
       guard seen.insert(world.key).inserted else { continue }
-      if seen.count.isMultiple(of: 200) { await Task.yield() }
+      if seen.count.isMultiple(of: 50) { await Task.yield() }
       if let problem = world.problem {
         Issue.record("\(problem) after \(world.path.joined(separator: ", "))")
         return
@@ -29,8 +29,12 @@ extension SubagentPresenceTests {
 struct SubagentWorld {
   enum Said: Hashable {
     case report(ProgramStatusReport.State, String?, from: pid_t)
-    case prompt
+    case prompt(pid_t)
     case hook(pid_t)
+
+    func ends(_ session: pid_t) -> Bool {
+      self == .prompt(session) || self == .report(.clear, nil, from: session)
+    }
   }
 
   struct Claude: Hashable {
@@ -56,6 +60,8 @@ struct SubagentWorld {
     let source: String
     let pids: Set<pid_t>
     let list: [String?]?
+    let origin: [String: pid_t]
+    let ended: pid_t
   }
 
   static let ids = ["a", "b"]
@@ -73,6 +79,10 @@ struct SubagentWorld {
   private var isMissed = false
   /// Claude is gone, nothing told Kage, and no later one has been idle or done since.
   private var isSilent = false
+  /// The session whose report last said that this one works, while it is listed.
+  private var origin: [String: pid_t] = [:]
+  /// The newest session Kage was told has ended.
+  private var ended: pid_t = 0
 
   init(hasHook: Bool) { self.hasHook = hasHook }
 
@@ -80,12 +90,13 @@ struct SubagentWorld {
     Key(
       claude: claude, left: used, pipe: pipe, late: late, flags: [isOpen, isGap, isMissed, isSilent],
       source: kage.record.map { "\($0.source) \($0.activity)" } ?? "", pids: kage.record?.pids ?? [],
-      list: kage.list)
+      list: kage.list, origin: origin, ended: ended)
   }
 
   var problem: String? {
     guard let list = kage.list else { return nil }
     guard isOpen else { return "a closed tab has a list" }
+    guard origin.values.allSatisfy({ $0 > ended }) else { return "\(list) are listed and session \(ended) has ended" }
     guard pipe.isEmpty, late.isEmpty, !isMissed, !isSilent, Set(list) != claude.running else { return nil }
     return "\(list) are listed and \(claude.running) run"
   }
@@ -110,7 +121,7 @@ struct SubagentWorld {
       steps += step("prompt") { world in
         world.claude.isPromptDue = false
         if !world.isGap { world.isSilent = false }
-        return world.say([.prompt])
+        return world.say([.prompt(world.claude.session)])
       }
     }
     guard claude.isAlive else { return steps }
@@ -136,6 +147,12 @@ struct SubagentWorld {
         world.used.starts += 1
         return world.say([.report(.working, id, from: world.claude.session)])
       }
+    }
+    if !claude.running.isEmpty, pipe.isEmpty {
+      steps += step("Esc") { $0.say([.report(.working, nil, from: $0.claude.session)]) }
+    }
+    if let ended = claude.running.first, claude.running.count == 1, pipe.isEmpty, used.starts < 2 {
+      steps += step("nested \(ended) ends") { $0.wakeTheOther(of: ended) }
     }
     for id in claude.running {
       steps += step("\(id) ends") { world in
@@ -183,6 +200,13 @@ struct SubagentWorld {
       world.kage.restart()
       return true
     }
+    if pipe.count > 1, case .report(_, .some, let session) = pipe[0], pipe[1].ends(session) {
+      steps += step("overtaken") { world in
+        world.used.trouble += 1
+        world.pipe.swapAt(0, 1)
+        return true
+      }
+    }
     guard !pipe.isEmpty else { return steps }
     return steps
       + step("lost") { world in
@@ -229,6 +253,8 @@ struct SubagentWorld {
   private func step(_ name: String, _ change: (inout SubagentWorld) -> Bool) -> [SubagentWorld] {
     var world = self
     guard change(&world) else { return [] }
+    let listed = world.kage.list ?? []
+    world.origin = world.origin.filter { listed.contains($0.key) }
     world.path.append(name)
     return [world]
   }
@@ -236,7 +262,20 @@ struct SubagentWorld {
   private mutating func say(_ said: [Said]) -> Bool {
     guard !isGap else { return true }
     pipe += said
-    return pipe.count <= 3
+    return pipe.count <= 2
+  }
+
+  /// As measured: "done" comes before the "clear" of the nested one, and the one that started it is woken at once.
+  private mutating func wakeTheOther(of id: String) -> Bool {
+    let session = claude.session
+    used.starts += 1
+    claude.running = Set(Self.ids).subtracting([id])
+    guard !isGap else { return true }
+    pipe = [
+      .report(.done, nil, from: session), .report(.clear, id, from: session), .report(.working, nil, from: session),
+    ]
+    pipe += claude.running.map { .report(.working, $0, from: session) }
+    return true
   }
 
   private mutating func end(isSilent: Bool) {
@@ -259,12 +298,16 @@ struct SubagentWorld {
     switch said {
     case .report(let state, nil, let session):
       kage.hear(state == .clear ? .cleared : .claude(state))
-      guard state == .done || state == .idle else { return }
-      isMissed = false
-      if claude.isAlive, session == claude.session { isSilent = false }
-    case .report(let state, let id?, _): kage.hear(state == .clear ? .subagentCleared(id) : .subagent(id, id))
+      if state == .done || state == .idle {
+        isMissed = false
+        if claude.isAlive, session == claude.session { isSilent = false }
+      }
+    case .report(let state, let id?, let session):
+      kage.hear(state == .clear ? .subagentCleared(id) : .subagent(id, id))
+      if state == .working { origin[id] = session }
     case .prompt: kage.promptReturns()
     case .hook(let pid): kage.hook("session_start", pid: pid)
     }
+    for session in [claude.session - 1, claude.session] where said.ends(session) { ended = session }
   }
 }
