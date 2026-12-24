@@ -1,0 +1,2 @@
+ios/KageMobileKit/Connection/LinkHeartbeat.swift	^import 	^#never-matches#$
+ios/KageMobileKit/Connection/MacLinkLive.swift	^    LinkHeartbeat\.start\(	^
