@@ -25,6 +25,10 @@ struct ClaudeAccountsFeature {
     var isAddAccountPresented = false
     var login: LoginState?
     var mcpSync: MCPSyncState = .idle
+    /// What the last sync that took servers out of an account, or replaced them, did.
+    var mcpRemoved: ClaudeMCPRemovedServers.Notice?
+    /// Asked for, or an account added, while a sync ran: one more follows it.
+    var isMCPSyncOwed = false
     var errorMessage: String?
     @Presents var alert: AlertState<Alert>?
     /// Restart-tab confirmation, presented by the main window (not Settings).
@@ -113,7 +117,7 @@ struct ClaudeAccountsFeature {
     case logoutButtonTapped(ClaudeAccountID)
     case logoutCompleted(ClaudeAccountID, Result<Void, Error>)
     case syncMCPServersButtonTapped
-    case mcpSyncCompleted(Result<ClaudeMCPServerSync.Servers, Error>)
+    case mcpSyncCompleted(Result<Void, Error>, ClaudeMCPRemovedServers.Notice?)
     case newTabRequested(ClaudeAccountID, Worktree)
     /// Restart a tab under another account; nil targets the selected tab.
     case restartTabRequested(ClaudeAccountID, Worktree, tabID: TabID?)
@@ -306,6 +310,7 @@ struct ClaudeAccountsFeature {
           configDirectoryPath: ClaudeAccountEnvironment.normalizedPath(directory.path(percentEncoded: false)))
         state.isAddAccountPresented = false
         state.$file.withLock { $0.accounts.append(account) }
+        if state.mcpSync == .syncing { state.isMCPSyncOwed = true }
         state.statuses[id] = .loading
         return .run { [client] send in
           await send(.accountPrepared(account, Result { try await client.prepareDirectory(directory) }))
@@ -453,29 +458,28 @@ struct ClaudeAccountsFeature {
         return .send(.refreshStatuses)
 
       case .syncMCPServersButtonTapped:
-        guard state.mcpSync != .syncing else { return .none }
-        let accounts = state.file.allAccounts
-        let baseline = state.file.mcpServersBaseline
+        guard state.mcpSync != .syncing else {
+          state.isMCPSyncOwed = true
+          return .none
+        }
+        state.isMCPSyncOwed = false
         state.mcpSync = .syncing
-        return .run { [client] send in
-          await send(
-            .mcpSyncCompleted(
-              Result {
-                try await Self.syncMCPServers(accounts: accounts, baseline: baseline, client: client)
-              }
-            )
-          )
+        let sync = ClaudeMCPSync(
+          accounts: state.file.allAccounts, places: ClaudeMCPSyncPlaces(client: client, file: state.$file), now: now)
+        return .run { send in
+          await send(.mcpSyncCompleted(Result { try await sync.run() }, try? sync.places.removed().notice))
         }
         .cancellable(id: CancelID.mcpSync, cancelInFlight: true)
 
-      case .mcpSyncCompleted(.success(let merged)):
-        state.$file.withLock { $0.mcpServersBaseline = merged }
+      case .mcpSyncCompleted(.success, let notice):
         state.mcpSync = .synced(now)
-        return .none
+        state.mcpRemoved = notice
+        return state.isMCPSyncOwed ? .send(.syncMCPServersButtonTapped) : .none
 
-      case .mcpSyncCompleted(.failure(let error)):
+      case .mcpSyncCompleted(.failure(let error), let notice):
         state.mcpSync = .failed(error.localizedDescription)
-        return .none
+        state.mcpRemoved = notice
+        return state.isMCPSyncOwed ? .send(.syncMCPServersButtonTapped) : .none
 
       case .newTabRequested(let accountID, let worktree):
         guard state.file.account(id: accountID) != nil, !worktree.isMissing else { return .none }
@@ -559,26 +563,6 @@ struct ClaudeAccountsFeature {
     return .run { [notifications] _ in
       await notifications.send("Claude login needs attention", message, nil)
     }
-  }
-
-  /// Reads every account's servers, merges, and applies the edits. Main goes first
-  /// so it wins conflicts. A read failure aborts before anything is written.
-  private static func syncMCPServers(
-    accounts: [ClaudeAccount],
-    baseline: ClaudeMCPServerSync.Servers?,
-    client: ClaudeAccountsClient
-  ) async throws -> ClaudeMCPServerSync.Servers {
-    var current: [(id: ClaudeAccountID, servers: ClaudeMCPServerSync.Servers)] = []
-    for account in accounts {
-      current.append((account.id, try await client.readMCPServers(account)))
-    }
-    let plan = ClaudeMCPServerSync.plan(baseline: baseline, accounts: current)
-    for account in accounts {
-      let operations = plan.operations[account.id] ?? []
-      guard !operations.isEmpty else { continue }
-      try await client.applyMCPOperations(account, operations)
-    }
-    return plan.merged
   }
 
   /// `~/.kage/claude-accounts/<slug>`, suffixed when taken. The path is fixed for

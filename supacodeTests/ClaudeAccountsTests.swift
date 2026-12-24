@@ -14,68 +14,80 @@ struct ClaudeMCPServerSyncTests {
   private let server: JSONValue = ["type": "stdio", "command": "/usr/bin/true"]
   private let edited: JSONValue = ["type": "stdio", "command": "/usr/bin/false"]
 
-  @Test func firstSyncUnitesEveryAccountWithMainWinningConflicts() {
-    let plan = ClaudeMCPServerSync.plan(
-      baseline: nil,
-      accounts: [
-        ("main", ["shared": server, "mainOnly": server]),
-        ("work", ["shared": edited, "workOnly": edited]),
-      ]
-    )
-    #expect(plan.merged == ["shared": server, "mainOnly": server, "workOnly": edited])
-    #expect(plan.operations["main"] == [.init(serverName: "workOnly", kind: .upsert(edited))])
-    #expect(
-      plan.operations["work"] == [
-        .init(serverName: "mainOnly", kind: .upsert(server)),
-        .init(serverName: "shared", kind: .upsert(server)),
-      ])
+  private func record(_ agreed: [String: JSONValue], _ accounts: [String]) -> ClaudeMCPSyncRecord {
+    let account = ClaudeMCPSyncRecord.Account(
+      lastRead: agreed.mapValues { ClaudeMCPMark.of($0) }, synced: Set(agreed.keys))
+    return ClaudeMCPSyncRecord(
+      agreed: agreed, accounts: Dictionary(uniqueKeysWithValues: accounts.map { ($0, account) }))
+  }
+
+  private func plan(_ record: ClaudeMCPSyncRecord, _ accounts: [(String, [String: JSONValue]?)])
+    -> ClaudeMCPServerSync.Plan
+  {
+    ClaudeMCPServerSync.plan(record: record, accounts: accounts.map { .init(id: $0.0, servers: $0.1) })
+  }
+
+  @Test func aNewAccountRemovesNothing() {
+    let plan = plan(record(["x": server], ["main"]), [("main", ["x": server]), ("new", nil)])
+    #expect(plan.record.agreed == ["x": server])
+    #expect(plan.work == [.init(accountID: "new", name: "x", before: nil, after: server)])
+  }
+
+  @Test func aNewAccountGivesItsOwnServers() {
+    let plan = plan(record(["x": server], ["main"]), [("main", ["x": server]), ("new", ["y": edited])])
+    #expect(plan.record.agreed == ["x": server, "y": edited])
+  }
+
+  @Test func theAgreedSettingsWinOverThoseOfANewAccount() {
+    let plan = plan(record(["x": server], ["main"]), [("main", ["x": server]), ("new", ["x": edited])])
+    #expect(plan.record.agreed == ["x": server])
+    #expect(plan.work == [.init(accountID: "new", name: "x", before: edited, after: server)])
   }
 
   @Test func additionInAnyAccountPropagates() {
-    let plan = ClaudeMCPServerSync.plan(
-      baseline: [:],
-      accounts: [("main", [:]), ("work", ["new": server])]
-    )
-    #expect(plan.merged == ["new": server])
-    #expect(plan.operations["main"] == [.init(serverName: "new", kind: .upsert(server))])
-    #expect(plan.operations["work"] == [])
+    let plan = plan(record([:], ["main", "work"]), [("main", [:]), ("work", ["new": server])])
+    #expect(plan.record.agreed == ["new": server])
+    #expect(plan.work == [.init(accountID: "main", name: "new", before: nil, after: server)])
   }
 
   @Test func removalInAnyAccountPropagates() {
-    let plan = ClaudeMCPServerSync.plan(
-      baseline: ["gone": server],
-      accounts: [("main", ["gone": server]), ("work", [:])]
-    )
-    #expect(plan.merged.isEmpty)
-    #expect(plan.operations["main"] == [.init(serverName: "gone", kind: .remove)])
-    #expect(plan.operations["work"] == [])
+    let plan = plan(record(["gone": server], ["main", "work"]), [("main", ["gone": server]), ("work", [:])])
+    #expect(plan.record.agreed.isEmpty)
+    #expect(plan.work == [.init(accountID: "main", name: "gone", before: server, after: nil)])
   }
 
   @Test func editInSecondaryAccountPropagatesWhenMainIsUnchanged() {
-    let plan = ClaudeMCPServerSync.plan(
-      baseline: ["srv": server],
-      accounts: [("main", ["srv": server]), ("work", ["srv": edited])]
-    )
-    #expect(plan.merged == ["srv": edited])
-    #expect(plan.operations["main"] == [.init(serverName: "srv", kind: .upsert(edited))])
+    let plan = plan(record(["srv": server], ["main", "work"]), [("main", ["srv": server]), ("work", ["srv": edited])])
+    #expect(plan.record.agreed == ["srv": edited])
+    #expect(plan.work == [.init(accountID: "main", name: "srv", before: server, after: edited)])
   }
 
   @Test func concurrentEditsResolveToMain() {
     let third: JSONValue = ["type": "http", "url": "https://example.invalid"]
-    let plan = ClaudeMCPServerSync.plan(
-      baseline: ["srv": server],
-      accounts: [("main", ["srv": third]), ("work", ["srv": edited])]
-    )
-    #expect(plan.merged == ["srv": third])
-    #expect(plan.operations["work"] == [.init(serverName: "srv", kind: .upsert(third))])
+    let plan = plan(record(["srv": server], ["main", "work"]), [("main", ["srv": third]), ("work", ["srv": edited])])
+    #expect(plan.record.agreed == ["srv": third])
+    #expect(plan.work == [.init(accountID: "work", name: "srv", before: edited, after: third)])
+  }
+
+  @Test(arguments: [("main", "work"), ("work", "main")])
+  func anEditWinsOverARemoval(_ editing: String, _ removing: String) {
+    let plan = plan(
+      record(["srv": server], ["main", "work"]),
+      ["main", "work"].map { ($0, $0 == editing ? ["srv": edited] : [:]) })
+    #expect(plan.record.agreed == ["srv": edited])
+    #expect(plan.work == [.init(accountID: removing, name: "srv", before: nil, after: edited)])
+  }
+
+  @Test func whatClaudeCodeAddsWhenItSavesIsNoEdit() {
+    let saved: JSONValue = ["type": "stdio", "command": "/usr/bin/true", "args": []]
+    let plan = plan(record(["srv": server], ["main", "work"]), [("main", ["srv": server]), ("work", ["srv": saved])])
+    #expect(plan.record.agreed == ["srv": server])
+    #expect(plan.work.isEmpty)
   }
 
   @Test func agreementIsANoOp() {
-    let plan = ClaudeMCPServerSync.plan(
-      baseline: ["srv": server],
-      accounts: [("main", ["srv": server]), ("work", ["srv": server])]
-    )
-    #expect(plan.isNoOp)
+    let plan = plan(record(["srv": server], ["main", "work"]), [("main", ["srv": server]), ("work", ["srv": server])])
+    #expect(plan.work.isEmpty)
   }
 
   @Test func readsUserServersAndToleratesAMissingFile() throws {
@@ -83,7 +95,11 @@ struct ClaudeMCPServerSyncTests {
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: directory) }
     let url = directory.appending(path: ".claude.json")
-    #expect(try ClaudeMCPServerSync.readServers(globalStateURL: url).isEmpty)
+    #expect(try ClaudeMCPServerSync.readServers(globalStateURL: url) == nil)
+    try Data(#"{"userID":"x"}"#.utf8).write(to: url)
+    #expect(try ClaudeMCPServerSync.readServers(globalStateURL: url) == nil)
+    try Data(#"{"mcpServers":{}}"#.utf8).write(to: url)
+    #expect(try ClaudeMCPServerSync.readServers(globalStateURL: url) == [:])
     try Data(#"{"userID":"x","mcpServers":{"a":{"type":"http","url":"https://e.invalid"}}}"#.utf8).write(to: url)
     #expect(
       try ClaudeMCPServerSync.readServers(globalStateURL: url) == ["a": ["type": "http", "url": "https://e.invalid"]])
@@ -452,43 +468,86 @@ struct ClaudeAccountsFeatureTests {
     #expect(!store.state.file.loggedInAccountIDs.contains("work"))
   }
 
-  @Test(.dependencies) func mcpSyncAppliesThePlanAndStoresTheBaseline() async {
+  @Test(.dependencies) func mcpSyncCopiesServersAndStoresTheSetForAnOlderKage() async {
     let server: JSONValue = ["type": "http", "url": "https://e.invalid"]
-    let applied = LockIsolated<[String: [ClaudeMCPServerSync.Operation]]>([:])
+    let disk = LockIsolated<[String: [String: JSONValue]]>(["main": ["srv": server]])
+    let store = mcpStore(disk)
+    await store.send(.syncMCPServersButtonTapped)
+    await store.receive(\.mcpSyncCompleted)
+    #expect(disk.value == ["main": ["srv": server], "work": ["srv": server]])
+    #expect(store.state.file.mcpServersBaseline == ["srv": server])
+    #expect(store.state.mcpSync == .synced(Date(timeIntervalSince1970: 1_000_000)))
+    #expect(store.state.mcpRemoved == nil)
+  }
+
+  @Test(.dependencies) func mcpReadFailureWritesNothing() async {
+    let disk = LockIsolated<[String: [String: JSONValue]]>(["main": ["srv": ["type": "http"]]])
+    let store = mcpStore(disk) { account in
+      if account.isMain { return disk.value["main"] }
+      throw ClaudeAccountsError.commandFailed("unreadable")
+    }
+    await store.send(.syncMCPServersButtonTapped)
+    await store.receive(\.mcpSyncCompleted)
+    #expect(store.state.mcpSync == .failed("unreadable"))
+    #expect(disk.value["work"] == nil)
+    #expect(store.state.file.mcpServersBaseline == nil)
+  }
+
+  @Test(.dependencies) func anAccountAddedWhileASyncRunsGetsItsOwnRightAfter() async {
+    let server: JSONValue = ["type": "http", "url": "https://e.invalid"]
+    let disk = LockIsolated<[String: [String: JSONValue]]>(["main": ["srv": server]])
+    let (gate, open) = AsyncStream<Void>.makeStream()
+    let reads = LockIsolated(0)
+    let store = mcpStore(disk) { account in
+      let isFirst = reads.withValue { count in
+        count += 1
+        return count == 1
+      }
+      if isFirst { for await _ in gate { break } }
+      return disk.value[account.id]
+    }
+    await store.send(.syncMCPServersButtonTapped)
+    await store.send(.binding(.set(\.newAccountName, "Later")))
+    await store.send(.addAccountConfirmed)
+    open.yield()
+    await store.receive(\.mcpSyncCompleted)
+    await store.receive(\.mcpSyncCompleted)
+    #expect(disk.value[UUID(0).uuidString] == ["srv": server])
+    #expect(store.state.mcpSync != .syncing)
+  }
+
+  @Test(.dependencies) func aSyncThatTakesAServerOutSaysSo() async {
+    let server: JSONValue = ["type": "http", "url": "https://e.invalid"]
+    let disk = LockIsolated<[String: [String: JSONValue]]>(["main": ["srv": server]])
+    let store = mcpStore(disk)
+    await store.send(.syncMCPServersButtonTapped)
+    await store.receive(\.mcpSyncCompleted)
+    disk.setValue(["main": [:], "work": ["srv": server]])
+    await store.send(.syncMCPServersButtonTapped)
+    await store.receive(\.mcpSyncCompleted)
+    #expect(disk.value == ["main": [:], "work": [:]])
+    #expect(store.state.mcpRemoved?.removed == ["srv": 1])
+  }
+
+  private func mcpStore(
+    _ disk: LockIsolated<[String: [String: JSONValue]]>,
+    read: (@Sendable (ClaudeAccount) async throws -> [String: JSONValue]?)? = nil
+  ) -> TestStoreOf<ClaudeAccountsFeature> {
     let store = TestStore(initialState: state { $0.accounts = [work] }) {
       ClaudeAccountsFeature()
     } withDependencies: {
       $0.date = .constant(Date(timeIntervalSince1970: 1_000_000))
-      $0[ClaudeAccountsClient.self].readMCPServers = { account in account.isMain ? ["srv": server] : [:] }
-      $0[ClaudeAccountsClient.self].applyMCPOperations = { account, operations in
-        applied.withValue { $0[account.id] = operations }
+      $0.uuid = .incrementing
+      $0[ClaudeAccountsClient.self].readMCPServers = read ?? { account in disk.value[account.id] }
+      $0[ClaudeAccountsClient.self].addMCPServer = { account, name, settings in
+        disk.withValue { $0[account.id, default: [:]][name] = settings }
+      }
+      $0[ClaudeAccountsClient.self].removeMCPServer = { account, name in
+        disk.withValue { $0[account.id]?[name] = nil }
       }
     }
     store.exhaustivity = .off(showSkippedAssertions: false)
-    await store.send(.syncMCPServersButtonTapped)
-    await store.receive(\.mcpSyncCompleted)
-    #expect(applied.value == ["work": [.init(serverName: "srv", kind: .upsert(server))]])
-    #expect(store.state.file.mcpServersBaseline == ["srv": server])
-    #expect(store.state.mcpSync != .syncing)
-  }
-
-  @Test(.dependencies) func mcpReadFailureWritesNothing() async {
-    let applied = LockIsolated(0)
-    let store = TestStore(initialState: state { $0.accounts = [work] }) {
-      ClaudeAccountsFeature()
-    } withDependencies: {
-      $0[ClaudeAccountsClient.self].readMCPServers = { account in
-        if account.isMain { return [:] }
-        throw ClaudeAccountsError.commandFailed("unreadable")
-      }
-      $0[ClaudeAccountsClient.self].applyMCPOperations = { _, _ in applied.withValue { $0 += 1 } }
-    }
-    store.exhaustivity = .off(showSkippedAssertions: false)
-    await store.send(.syncMCPServersButtonTapped)
-    await store.receive(\.mcpSyncCompleted)
-    #expect(applied.value == 0)
-    #expect(store.state.mcpSync == .failed("unreadable"))
-    #expect(store.state.file.mcpServersBaseline == nil)
+    return store
   }
 
   @Test(.dependencies) func loginStreamsOutputForwardsTheCodeAndRefreshesOnSuccess() async {

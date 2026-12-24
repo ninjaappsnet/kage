@@ -28,8 +28,10 @@ nonisolated struct ClaudeAccountsClient: Sendable {
   var cancelLogin: @Sendable () async -> Void
   var logout: @Sendable (ClaudeAccount) async throws -> Void
   var prepareDirectory: @Sendable (URL) async throws -> ClaudeAccountLayout.Report
-  var readMCPServers: @Sendable (ClaudeAccount) async throws -> ClaudeMCPServerSync.Servers
-  var applyMCPOperations: @Sendable (ClaudeAccount, [ClaudeMCPServerSync.Operation]) async throws -> Void
+  /// Nil when the account's `.claude.json` or its `mcpServers` key is missing.
+  var readMCPServers: @Sendable (ClaudeAccount) async throws -> ClaudeMCPServerSync.Servers?
+  var addMCPServer: @Sendable (ClaudeAccount, String, JSONValue) async throws -> Void
+  var removeMCPServer: @Sendable (ClaudeAccount, String) async throws -> Void
   /// Plan usage for the account's stored login; see `ClaudeCredentials.fetchUsage`.
   var usage: @Sendable (ClaudeAccount) async throws -> ClaudeUsage
   /// Has Claude Code renew the account's expired access token; see `ClaudeAccessTokenRenewal`.
@@ -61,24 +63,19 @@ nonisolated extension ClaudeAccountsClient: DependencyKey {
       readMCPServers: { account in
         try ClaudeMCPServerSync.readServers(globalStateURL: account.globalStateURL())
       },
-      applyMCPOperations: { account, operations in
-        // Through the CLI, not by editing `.claude.json`: a running session rewrites
-        // that file, and the CLI owns its locking and format.
-        for operation in operations {
-          switch operation.kind {
-          case .remove:
-            _ = try await runner.run(["mcp", "remove", "--scope", "user", operation.serverName], as: account)
-          case .upsert(let configuration):
-            if try ClaudeMCPServerSync.readServers(globalStateURL: account.globalStateURL())[operation.serverName]
-              != nil
-            {
-              _ = try await runner.run(["mcp", "remove", "--scope", "user", operation.serverName], as: account)
-            }
-            let json = try ClaudeMCPServerSync.encodedConfiguration(configuration)
-            _ = try await runner.run(
-              ["mcp", "add-json", "--scope", "user", operation.serverName, json], as: account)
-          }
+      // Through the CLI, not by editing `.claude.json`: a running session rewrites
+      // that file, and the CLI owns its locking and format.
+      addMCPServer: { account, name, settings in
+        let json = try ClaudeMCPServerSync.encodedConfiguration(settings)
+        do {
+          _ = try await runner.run(["mcp", "add-json", "--scope", "user", name, json], as: account)
+        } catch ClaudeAccountsError.commandFailed {
+          // What claude says can repeat the settings, which may hold keys.
+          throw ClaudeAccountsError.commandFailed("Claude Code couldn't add the MCP server \(name) to \(account.name).")
         }
+      },
+      removeMCPServer: { account, name in
+        _ = try await runner.run(["mcp", "remove", "--scope", "user", name], as: account)
       },
       usage: { account in
         try await ClaudeCredentials.fetchUsage(for: account)
@@ -98,7 +95,8 @@ nonisolated extension ClaudeAccountsClient: DependencyKey {
     logout: { _ in },
     prepareDirectory: { _ in ClaudeAccountLayout.Report() },
     readMCPServers: { _ in [:] },
-    applyMCPOperations: { _, _ in },
+    addMCPServer: { _, _, _ in },
+    removeMCPServer: { _, _ in },
     usage: { _ in throw ClaudeUsageError.notLoggedIn },
     renewAccessToken: { _ in }
   )

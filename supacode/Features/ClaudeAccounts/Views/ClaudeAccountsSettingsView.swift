@@ -98,6 +98,13 @@ struct ClaudeAccountsSettingsView: View {
             .help("Copy MCP servers added with --scope user to every account now")
           }
         }
+        if let removed = store.mcpRemoved {
+          Text(removed.text(file: ClaudeMCPRemovedServers.shownPath))
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .textSelection(.enabled)
+            .fixedSize(horizontal: false, vertical: true)
+        }
       } header: {
         Text("Shared Between Accounts")
       } footer: {

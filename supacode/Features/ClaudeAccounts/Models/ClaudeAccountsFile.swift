@@ -21,8 +21,8 @@ nonisolated struct ClaudeAccountsFile: Codable, Equatable, Sendable {
   /// Overrides everything. Kept so a tab restored after relaunch recreates its
   /// session under the same account.
   var tabAccountIDs: [String: ClaudeAccountID] = [:]
-  /// User-scope MCP servers as of the last successful sync, the common ancestor for
-  /// the three-way merge in `ClaudeMCPServerSync`. `nil` until the first sync.
+  /// User-scope MCP servers as of the last finished sync, only for an older Kage, whose
+  /// merge starts from them. `nil` until the first sync and while one is unfinished.
   var mcpServersBaseline: [String: JSONValue]?
   /// Accounts seen logged in at least once. Only these get "log in again"
   /// reminders, so an account the user never finished setting up stays quiet.
@@ -116,8 +116,8 @@ nonisolated extension SupacodePaths {
   }
 }
 
-/// Reads and writes `claude-accounts.json` through the shared settings-file storage
-/// (in-memory in tests). Absent or undecodable both serve an empty file.
+/// Reads and writes `claude-accounts.json`, readable by its owner only because it holds
+/// MCP servers' settings (in-memory in tests). Absent or undecodable both serve an empty file.
 nonisolated struct ClaudeAccountsFileKey: SharedKey {
   private static let logger = SupaLogger("ClaudeAccounts")
 
@@ -130,7 +130,7 @@ nonisolated struct ClaudeAccountsFileKey: SharedKey {
   var id: URL { url }
 
   func load(context _: LoadContext<ClaudeAccountsFile>, continuation: LoadContinuation<ClaudeAccountsFile>) {
-    @Dependency(\.settingsFileStorage) var storage
+    @Dependency(\.claudePrivateFileStorage) var storage
     guard let data = try? storage.load(url) else {
       continuation.resumeReturningInitialValue()
       return
@@ -151,7 +151,7 @@ nonisolated struct ClaudeAccountsFileKey: SharedKey {
   }
 
   func save(_ value: ClaudeAccountsFile, context _: SaveContext, continuation: SaveContinuation) {
-    @Dependency(\.settingsFileStorage) var storage
+    @Dependency(\.claudePrivateFileStorage) var storage
     do {
       let encoder = JSONEncoder()
       encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
