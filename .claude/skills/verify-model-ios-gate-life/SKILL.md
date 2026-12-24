@@ -43,7 +43,7 @@ After changing the model itself, also run `sh formal/ios-gate-life/guards.sh <em
 
 ## Bounds and assumptions
 
-One connection, two gates, a tick is one look, the limit is three looks (the code: 12 looks of 15 s), the Mac sleeps once, a session prints once. Two gates whose looks lie part of a look apart are not in the model. Measured, documented nowhere: the timer (`tcpsi_timer[2]`) changes with every packet that arrives, a bare acknowledgement too, and never when this Mac sends. Left out: a timer that stops changing in the middle of a connection of which only beats arrive; nothing tells that apart from a phone that vanished.
+One connection, two gates, a tick is one look, the limit is three looks (the code: 12 looks of 15 s), the Mac sleeps once, a session prints once. Two gates whose looks lie part of a look apart are not in the model. Measured, documented nowhere: the timer (`tcpsi_timer[2]`) changes with every packet that arrives, a bare acknowledgement too. Once this Mac has sent something to a phone that is gone, it also changes about every two seconds with nothing arriving; that can only delay a gate's end, and the model leaves it out. Left out too: a timer that stops changing in the middle of a connection of which only beats arrive; nothing tells that apart from a phone that vanished.
 
 ## Real bug or modelling error
 
