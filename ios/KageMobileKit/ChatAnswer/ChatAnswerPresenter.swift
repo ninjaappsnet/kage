@@ -220,7 +220,8 @@ struct ChatAnswerPresenter: Reducer {
     state.chatAnswer.channel = ChatAnswerState.Channel(number: number, place: wanted)
     state.chatAnswer.ended = nil
     let opening: Effect<Action> = .run { send in
-      for try await list in link.requests(wanted.session, wanted.listsCommands, wanted.listsChanges) {
+      let lists = link.requests(wanted.session, wanted.listsCommands, wanted.listsChanges, wanted.tellsReasons)
+      for try await list in lists {
         await send(.chatAnswer(.listed(ChatAnswerAction.Listed(channel: number, list: list))))
       }
       await send(.chatAnswer(.channelEnded(channel: number, isFinal: false)))
@@ -325,6 +326,7 @@ extension ProjectsFeature.State {
     else { return nil }
     return ChatAnswerState.Place(
       tab: tab, session: session, link: link.generation, listsCommands: mac.snapshot?.listsClaudesCommands == true,
-      listsChanges: mac.snapshot?.listsClaudesChanges == true)
+      listsChanges: mac.snapshot?.listsClaudesChanges == true,
+      tellsReasons: mac.snapshot?.tellsClaudesReasons == true)
   }
 }

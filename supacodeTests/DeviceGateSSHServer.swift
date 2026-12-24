@@ -11,10 +11,10 @@ struct DeviceGateSSHServer {
   let host: DeviceGateHost
   let device: PairedDevice
   let port: UInt16
-  let process: Process
+  let stopServing: () -> Void
 
   func stop() {
-    if process.isRunning { process.terminate() }
+    stopServing()
     host.shutdown()
   }
 
@@ -34,11 +34,13 @@ struct DeviceGateSSHServer {
     host.root.appending(path: name).path(percentEncoded: false)
   }
 
-  func sharedConnection(_ access: DeviceAccess, _ name: String) async throws -> DeviceGateStream {
+  func sharedConnection(
+    _ access: DeviceAccess, _ name: String, _ extra: [String] = [], lifetime: Double = 180
+  ) async throws -> DeviceGateStream {
     let stream = try DeviceGateStream(
       Self.ssh,
-      arguments(access, ["-M", "-N", "-o", "ControlPersist=no"], control: controlPath(name)) + ["127.0.0.1"],
-      environment: host.processEnvironment(), lifetime: 180)
+      arguments(access, ["-M", "-N", "-o", "ControlPersist=no"] + extra, control: controlPath(name)) + ["127.0.0.1"],
+      environment: host.processEnvironment(), lifetime: lifetime)
     var isReady = false
     for _ in 0..<200 where !isReady {
       let check = try await host.run(
@@ -62,7 +64,9 @@ struct DeviceGateSSHServer {
     try await host.run(Self.ssh, arguments(access, extra) + ["127.0.0.1"] + command)
   }
 
-  static func start() async throws -> DeviceGateSSHServer {
+  static func start(
+    adding variables: [String: String] = [:], _ start: SSHDStart = .listens, at address: OwnAddress = .loopback
+  ) async throws -> DeviceGateSSHServer {
     let host = try DeviceGateHost()
     let root = host.root
     for (name, kind) in [("hostkey", "ed25519"), ("view", "ecdsa"), ("typing", "ecdsa")] {
@@ -84,12 +88,14 @@ struct DeviceGateSSHServer {
     let device = try #require(try? decoder.decode(PairedDevice.self, from: Data(added.output.utf8)))
 
     let port = try Self.freePort()
-    let environment = host.environment.filter { $0.key != "SSH_CONNECTION" }.map { "\($0.key)=\($0.value)" }
+    let environment = host.environment.merging(variables) { _, new in new }.filter { $0.key != "SSH_CONNECTION" }
+      .map { "\($0.key)=\($0.value)" }
     let config = """
       Port \(port)
-      ListenAddress 127.0.0.1
+      \(address.listens.map { "ListenAddress \($0)" }.joined(separator: "\n"))
       HostKey \(root.appending(path: "hostkey").path(percentEncoded: false))
       PidFile none
+      LogLevel QUIET
       AuthorizedKeysFile \(host.paths.authorizedKeys.path(percentEncoded: false))
       PasswordAuthentication no
       KbdInteractiveAuthentication no
@@ -102,21 +108,31 @@ struct DeviceGateSSHServer {
       """
     let configURL = root.appending(path: "sshd_config")
     try Data((config + "\n").utf8).write(to: configURL)
+    let stopServing = try serve(configURL, address.listens, port, start)
+    var isListening = false
+    for _ in 0..<200 where !isListening {
+      let probe = try await host.run(
+        URL(filePath: "/usr/bin/nc"), ["-z", "-w", "1", address.client, String(port)])
+      isListening = probe.status == 0
+    }
+    try #require(isListening)
+    return DeviceGateSSHServer(host: host, device: device, port: port, stopServing: stopServing)
+  }
+
+  private static func serve(
+    _ config: URL, _ addresses: [String], _ port: UInt16, _ start: SSHDStart
+  ) throws -> () -> Void {
+    if start == .isHandedTheConnection {
+      return try ConnectionHandingSSHD(config: config, addresses, port: port).stop
+    }
     let process = Process()
     process.executableURL = URL(filePath: "/usr/sbin/sshd")
-    process.arguments = ["-D", "-e", "-f", configURL.path(percentEncoded: false)]
+    process.arguments = ["-D", "-e", "-f", config.path(percentEncoded: false)]
     process.standardInput = FileHandle.nullDevice
     process.standardOutput = FileHandle.nullDevice
     process.standardError = FileHandle.nullDevice
     try process.run()
-    var isListening = false
-    for _ in 0..<200 where !isListening {
-      let probe = try await host.run(
-        URL(filePath: "/usr/bin/nc"), ["-z", "-w", "1", "127.0.0.1", String(port)])
-      isListening = probe.status == 0
-    }
-    try #require(isListening)
-    return DeviceGateSSHServer(host: host, device: device, port: port, process: process)
+    return { if process.isRunning { process.terminate() } }
   }
 
   private static func freePort() throws -> UInt16 {
