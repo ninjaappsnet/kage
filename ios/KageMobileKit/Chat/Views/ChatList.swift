@@ -59,7 +59,10 @@ final class ChatListCoordinator<Row: View> {
     var snapshot = NSDiffableDataSourceSnapshot<Int, ChatLine.ID>()
     snapshot.appendSections([0])
     snapshot.appendItems(list.lines.map(\.id))
-    snapshot.reconfigureItems(list.lines.filter { shown[$0.id].map { [line = $0] in $0 != line } ?? false }.map(\.id))
+    let changed = list.lines.compactMap { line in shown[line.id].flatMap { $0 != line ? (old: $0, new: line) : nil } }
+    // UIKit doesn't draw a view that a reconfigured cell gets new, so a line that gets or loses one gets a new cell.
+    snapshot.reloadItems(changed.filter { $0.old.saysPlanAnswer != $0.new.saysPlanAnswer }.map(\.new.id))
+    snapshot.reconfigureItems(changed.filter { $0.old.saysPlanAnswer == $0.new.saysPlanAnswer }.map(\.new.id))
     view.keepPlace { source.apply(snapshot, animatingDifferences: false) }
   }
 

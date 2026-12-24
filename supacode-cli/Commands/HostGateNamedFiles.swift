@@ -4,7 +4,8 @@ import Foundation
 nonisolated extension DeviceGate {
   func serveNamedFiles(_ session: String, _ processID: pid_t?, log: DeviceGateLog) throws -> Int32 {
     guard claude(in: session, reported: processID) != nil else { throw DeviceGateRefusal.unknownTarget }
-    var lines = DeviceRequestLines(input: STDIN_FILENO, longest: DeviceNamedFilesRequest.longestLine)
+    var lines = DeviceRequestLines(
+      input: STDIN_FILENO, longest: DeviceNamedFilesRequest.longestLine, silence: silence)
     var played: Set<String> = []
     while let line = try lines.next() {
       guard let request = try? RemoteFileWire.decode(DeviceNamedFilesRequest.self, from: line) else {
@@ -82,14 +83,16 @@ nonisolated extension DeviceGate {
   }
 }
 
-nonisolated private struct DeviceRequestLines {
+nonisolated struct DeviceRequestLines {
   var input: Int32
   var longest: Int
+  var silence: DeviceConnectionSilence
   private var buffer = Data()
 
-  init(input: Int32, longest: Int) {
+  init(input: Int32, longest: Int, silence: DeviceConnectionSilence) {
     self.input = input
     self.longest = longest
+    self.silence = silence
   }
 
   mutating func next() throws(DeviceGateRefusal) -> Data? {
@@ -101,6 +104,9 @@ nonisolated private struct DeviceRequestLines {
         return line
       }
       guard buffer.count <= longest else { throw .malformed }
+      var polled = [pollfd(fd: input, events: Int16(POLLIN), revents: 0)]
+      guard let ready = silence.poll(&polled, device: 0, upTo: -1) else { return nil }
+      guard ready > 0 else { continue }
       var chunk = [UInt8](repeating: 0, count: longest)
       let count = read(input, &chunk, chunk.count)
       if count < 0, errno == EINTR { continue }
