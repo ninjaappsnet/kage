@@ -43,8 +43,7 @@ struct ChatAnswerSlot: View {
         ChatAnswerSight(id: card.request.id) { projects.send(.chatAnswer($0)) }
       }
     } else if tellsOfWaiting, let waiting = answers.waiting(in: tab) {
-      ScrollView { ChatAnswerWaiting(waiting: waiting, onOpenTerminal: onOpenTerminal) }
-        .scrollBounceBehavior(.basedOnSize)
+      ChatAnswerWaiting(waiting: waiting, onOpenTerminal: onOpenTerminal)
         .background(.bar)
         .overlay(alignment: .top) { Divider() }
     }
@@ -256,12 +255,25 @@ private struct QuestionView: View {
   }
 }
 
-/// Claude asks something only its terminal can answer: what it is, Claude's own short words, and the terminal.
+/// Claude asks something only its terminal can answer: what it is, Claude's own short words, and the terminal, which
+/// stands below what scrolls.
 private struct ChatAnswerWaiting: View {
   let waiting: ClaudeWaiting
   let onOpenTerminal: () -> Void
 
   var body: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      ScrollView { words }
+        .scrollBounceBehavior(.basedOnSize)
+      OpenTerminalButton(action: onOpenTerminal)
+        .buttonStyle(.borderedProminent)
+        .layoutPriority(1)
+        .chatWidth()
+    }
+    .padding(.vertical, 12)
+  }
+
+  private var words: some View {
     VStack(alignment: .leading, spacing: 8) {
       Text(waiting.kind.words)
         .font(.subheadline.weight(.semibold))
@@ -275,11 +287,8 @@ private struct ChatAnswerWaiting: View {
           .foregroundStyle(.secondary)
         VisibleText(words, .folder)
       }
-      OpenTerminalButton(action: onOpenTerminal)
-        .buttonStyle(.borderedProminent)
     }
     .frame(maxWidth: .infinity, alignment: .leading)
     .chatWidth()
-    .padding(.vertical, 12)
   }
 }

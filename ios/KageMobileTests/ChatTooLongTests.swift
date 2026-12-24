@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import UIKit
 
 @testable import KageMobileKit
 
@@ -38,6 +39,20 @@ struct ChatTooLongTests {
     let card = try await Self.shown(Self.withTheWord.replacing(#","reason":"changeTooLong""#, with: reason))
     #expect(card.reader.element("Claude asks for permission in the terminal.") != nil, "\(card.reader.labels)")
     #expect(!card.reader.labels.contains { $0.contains("too long") }, "\(card.reader.labels)")
+  }
+
+  @Test(
+    .timeLimit(.minutes(1)),
+    arguments: [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge], [false, true])
+  func openTerminalIsInSightHoweverLargeTheText(_ text: UIContentSizeCategory, _ isTyping: Bool) async throws {
+    let card = try await ShownCard()
+    try card.fillsTheScreen()
+    card.use(text)
+    if isTyping { try card.isOverAKeyboard() }
+    let list = try DeviceClaudeRequestsWire.list(Data(Self.withTheWord.utf8))
+    try await card.list(list.requests, waiting: list.waiting)
+    #expect(await card.shows(Self.sentence), "\(card.reader.labels)")
+    #expect(await card.app.window.becomes { (try? card.isBetweenTheBars("Open Terminal")) == true }, "\(card.places)")
   }
 
   @Test(.timeLimit(.minutes(1))) func theSentenceGoesWithItsPrompt() async throws {
