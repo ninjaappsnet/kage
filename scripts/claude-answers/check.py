@@ -117,9 +117,7 @@ class Model:
                 blocks = [{"type": "text", "text": '{"title":"Check"}'}]
                 if has_tools:
                     model.seen.append(body)
-                    is_helper = "helper-goes" in json.dumps(body.get("messages", [""])[0])
-                    queue = model.helper if is_helper else model.script
-                    blocks = queue.pop(0) if queue else [{"type": "text", "text": "ok"}]
+                    blocks = model.next(body)
                 calls = any(block["type"] == "tool_use" for block in blocks)
                 message = {
                     "id": "msg_" + uuid.uuid4().hex[:20], "type": "message", "role": "assistant",
@@ -167,6 +165,11 @@ class Model:
         self.server.daemon_threads = True
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.url = "http://127.0.0.1:%d" % self.server.server_port
+
+    def next(self, body):
+        is_helper = "helper-goes" in json.dumps(body.get("messages", [""])[0])
+        queue = self.helper if is_helper else self.script
+        return queue.pop(0) if queue else [{"type": "text", "text": "ok"}]
 
     def result(self, tool):
         """What Claude Code told the model about a tool call, nil while it told nothing."""

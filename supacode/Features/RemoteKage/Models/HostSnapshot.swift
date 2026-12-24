@@ -188,6 +188,9 @@ nonisolated struct HostSnapshot: Codable, Equatable, Sendable {
     /// Whether the tab's zmx session exists on the host; false for a tab the
     /// host restored but never opened. Nil without zmx or from an older host.
     var isSessionRunning: Bool?
+    /// What runs under the tab's Claude session, only for a paired device's gate that asks for it. Nil also while
+    /// this Mac can't tell.
+    var subagents: DeviceSubagents?
   }
 
   nonisolated struct Agent: Codable, Equatable, Sendable {

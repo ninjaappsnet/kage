@@ -113,7 +113,8 @@ nonisolated struct DeviceGate {
     let kage: RunningKage
     let snapshot: DeviceGateSnapshot
     do {
-      guard let running = try runningKage() else { return try unavailable(.kageNotRunning, log, action) }
+      let more = request.action == .snapshot ? DeviceSubagents.question : [:]
+      guard let running = try runningKage(asking: more) else { return try unavailable(.kageNotRunning, log, action) }
       kage = running
       snapshot = try DeviceGateSnapshot.decode(running.snapshot)
     } catch {
@@ -235,9 +236,9 @@ nonisolated struct DeviceGate {
     }
   }
 
-  func runningKage() throws -> RunningKage? {
+  func runningKage(asking more: [String: String] = [:]) throws -> RunningKage? {
     guard let socket = try kageSocket() else { return nil }
-    let request = try JSONSerialization.data(withJSONObject: ["query": "host-snapshot"])
+    let request = try JSONSerialization.data(withJSONObject: more.merging(["query": "host-snapshot"]) { _, new in new })
     let response: Data
     do {
       response = try SocketClient.sendAndReceiveData(
