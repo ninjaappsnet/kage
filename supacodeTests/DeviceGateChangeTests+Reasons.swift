@@ -83,15 +83,21 @@ extension DeviceGateChangeTests {
     #expect(
       try await Self.line(host, Self.asksForReasons, as: device)
         == #"{"requests":[],"waiting":{"kind":"permission","reason":"changeTooLong","words":"approve Write: a.txt"}}"#)
+  }
+
+  @Test(.timeLimit(.minutes(2)), arguments: VersionTwoSeven.asks.indices)
+  func anAppFromBeforeIsToldWhatItWas(_ index: Int) async throws {
+    let host = try Self.host()
+    defer { host.shutdown() }
+    let device = try host.addDevice()
+    try await host.startSession()
     let before = try VersionTwoSeven.sorted(Data(VersionTwoSeven.waitingForAWrite.utf8))
-    for (command, params) in VersionTwoSeven.asks {
-      host.queries.setValue([])
-      #expect(try await Self.line(host, command, as: device) == before, "\(command)")
-      let asked = host.queries.value.filter { $0["resource"] == "claude-requests" }
-      #expect(!asked.isEmpty)
-      let expected = params.merging(["resource": "claude-requests", "surfaceID": Self.tab.uuidString]) { $1 }
-      #expect(asked.allSatisfy { $0 == expected }, "\(asked)")
-    }
+    let (command, params) = VersionTwoSeven.asks[index]
+    #expect(try await Self.line(host, command, as: device) == before, "\(command)")
+    let asked = host.queries.value.filter { $0["resource"] == "claude-requests" }
+    #expect(!asked.isEmpty)
+    let expected = params.merging(["resource": "claude-requests", "surfaceID": Self.tab.uuidString]) { $1 }
+    #expect(asked.allSatisfy { $0 == expected }, "\(asked)")
   }
 
   @Test func theAppsFromBeforeAskAsTheyDid() throws {

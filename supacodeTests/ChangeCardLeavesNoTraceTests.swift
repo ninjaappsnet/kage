@@ -47,11 +47,12 @@ struct ChangeCardLeavesNoTraceTests {
 
   private static func expectNoTrace(
     of secret: Secret, _ host: DeviceGateHost, written: String, errors: [String], since start: Date
-  ) throws {
+  ) async throws {
+    let logged = try await Traces.logged(since: start)
     for word in secret.all {
       #expect(!written.contains(word), "Kage wrote it out")
       #expect(errors.allSatisfy { !$0.contains(word) }, "a command line tool wrote it out")
-      #expect(try Traces.logged(since: start).allSatisfy { !$0.contains(word) }, "it was logged")
+      #expect(logged.allSatisfy { !$0.contains(word) }, "it was logged")
     }
     let files = Traces.files(below: host.root, holding: secret.all)
     #expect(files.isEmpty, "\(files)")
@@ -98,7 +99,7 @@ struct ChangeCardLeavesNoTraceTests {
       _ = await list.exit()
       errors = [answering.errorText, list.errorText, hook.errorText]
     }
-    try Self.expectNoTrace(of: secret, host, written: written, errors: errors, since: start)
+    try await Self.expectNoTrace(of: secret, host, written: written, errors: errors, since: start)
     #expect(try host.logEntries().contains { $0.action == "answer" })
   }
 
@@ -121,7 +122,7 @@ struct ChangeCardLeavesNoTraceTests {
       errors = [hook.errorText]
     }
     #expect(written.contains(ClaudeFileChange.Silence.hiddenName.rawValue))
-    try Self.expectNoTrace(of: secret, host, written: written, errors: errors, since: start)
+    try await Self.expectNoTrace(of: secret, host, written: written, errors: errors, since: start)
   }
 
   @Test(.timeLimit(.minutes(2)), arguments: [30_000, 70_000])
@@ -164,7 +165,7 @@ struct ChangeCardLeavesNoTraceTests {
       _ = await list.exit()
       errors.append(list.errorText)
     }
-    try Self.expectNoTrace(of: secret, host, written: written, errors: errors, since: start)
+    try await Self.expectNoTrace(of: secret, host, written: written, errors: errors, since: start)
   }
 
   @Test func whatCarriesAChangeWritesNothing() throws {

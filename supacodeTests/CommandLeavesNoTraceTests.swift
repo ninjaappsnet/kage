@@ -72,7 +72,8 @@ struct CommandLeavesNoTraceTests {
     .map(\.path)
   }
 
-  static func logged(since start: Date) throws -> [String] {
+  @concurrent
+  nonisolated static func logged(since start: Date) async throws -> [String] {
     let store = try OSLogStore(scope: .currentProcessIdentifier)
     return try store.getEntries(at: store.position(date: start)).map(\.composedMessage)
   }
@@ -90,7 +91,7 @@ struct CommandLeavesNoTraceTests {
       Logger(subsystem: "net.ninjaapps.kage.tests", category: "NoTrace").notice("planted-in-the-log")
     }
     #expect(written.contains("planted-in-the-output"))
-    #expect(try Self.logged(since: start).contains { $0.contains("planted-in-the-log") })
+    #expect(try await Self.logged(since: start).contains { $0.contains("planted-in-the-log") })
   }
 
   @Test(.timeLimit(.minutes(2)), arguments: [true, false])
@@ -132,11 +133,12 @@ struct CommandLeavesNoTraceTests {
       errors.append(list.errorText)
       errors.append(hook.errorText)
     }
+    let logged = try await Self.logged(since: start)
     for word in secret.all {
       #expect(!written.contains(word), "Kage wrote it out")
       #expect(errors.allSatisfy { !$0.contains(word) }, "a command line tool wrote it out")
       #expect(try !host.logText().contains(word), "the gate logged it")
-      #expect(try Self.logged(since: start).allSatisfy { !$0.contains(word) }, "it was logged")
+      #expect(logged.allSatisfy { !$0.contains(word) }, "it was logged")
     }
     let files = Self.files(below: host.root, holding: secret.all)
     #expect(files.isEmpty, "\(files)")
