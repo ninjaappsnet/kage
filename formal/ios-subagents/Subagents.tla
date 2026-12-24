@@ -26,12 +26,14 @@ VARIABLES
   silent,    \* a main session died, Kage wasn't told, and no "quiet" of a later one has come since
   quietSeen, \* "quiet" came since the session started, since Kage did and since the way last changed
   late,      \* reports still on the old way: from the watcher of a sleeping tab that has just been woken
-  gap        \* the tab went from its terminal to the watcher or back, and the new way isn't connected yet
+  gap,       \* the tab went from its terminal to the watcher or back, and the new way isn't connected yet
+  numbers,   \* the sessions whose process number Kage's record has
+  hooked     \* Kage's hooks tell it the process numbers
 
 claude == <<session, alive, main, running, promptDue, starts, turns>>
-kage == <<record, list, origin, told, endedSeen, quietSeen>>
+kage == <<record, list, origin, told, endedSeen, quietSeen, numbers>>
 way == <<late, gap>>
-vars == <<claude, pipe, up, open, kage, kept, trouble, missed, silent, way>>
+vars == <<claude, pipe, up, open, kage, kept, trouble, missed, silent, way, hooked>>
 
 On(guard) == guard \in Guards
 
@@ -47,6 +49,7 @@ Init ==
   /\ origin = [id \in Ids |-> 0] /\ told = [id \in Ids |-> "nothing"]
   /\ endedSeen = 0 /\ missed = FALSE /\ silent = FALSE /\ quietSeen = FALSE
   /\ late = <<>> /\ gap = FALSE
+  /\ numbers = {} /\ hooked \in BOOLEAN
 
 Hearing == up /\ open /\ ~gap
 
@@ -150,44 +153,47 @@ IsOvertaken ==
 ToldNothing == told' = [id \in Ids |-> "nothing"] /\ origin' = [id \in Ids |-> 0]
 
 Forget ==
-  /\ record' = "none" /\ list' = CantTell /\ quietSeen' = FALSE /\ ToldNothing
+  /\ record' = "none" /\ numbers' = {} /\ list' = CantTell /\ quietSeen' = FALSE /\ ToldNothing
+
+\* A session's hook comes right before the first it says.
+Numbers(report) == IF hooked THEN numbers \union {report.from} ELSE {}
 
 Hears(report) ==
   CASE report.is = "quiet" ->
-         /\ record' = "quiet"
+         /\ record' = "quiet" /\ numbers' = Numbers(report)
          /\ list' = IF On("quietMeansNone") \/ list = CantTell THEN {} ELSE list
          /\ quietSeen' = TRUE /\ ToldNothing
          /\ endedSeen' = IF report.from - 1 > endedSeen THEN report.from - 1 ELSE endedSeen
          /\ missed' = FALSE
     [] report.is \in {"busy", "error"} ->
-         /\ record' = report.is
+         /\ record' = report.is /\ numbers' = Numbers(report)
          /\ list' = IF record = "none" /\ ~On("newRecordCantTell") THEN {} ELSE list
          /\ UNCHANGED <<quietSeen, told, endedSeen, origin, missed>>
     [] report.is = "clear" ->
-         /\ record' = "none" /\ quietSeen' = FALSE /\ ToldNothing
+         /\ record' = "none" /\ numbers' = {} /\ quietSeen' = FALSE /\ ToldNothing
          /\ list' = IF On("clearEndsAll") THEN CantTell ELSE list
          /\ endedSeen' = report.from
          /\ UNCHANGED missed
     [] report.is = "prompt" ->
-         /\ record' = IF record = "busy" THEN "none" ELSE record
+         /\ record' = IF record # "busy" THEN record ELSE IF numbers = {} THEN "none" ELSE "quiet"
          /\ quietSeen' = FALSE /\ ToldNothing
          /\ list' = IF \/ record = "busy" /\ On("promptEndsAll")
                        \/ record = "error" /\ On("promptEndsAllAfterAnError")
                     THEN CantTell ELSE list
          /\ endedSeen' = report.from
-         /\ UNCHANGED missed
+         /\ UNCHANGED <<missed, numbers>>
     [] report.is = "subagent works" ->
          /\ list' = IF list = CantTell
                     THEN IF On("onlyWhenKnown") THEN CantTell ELSE {report.id}
                     ELSE IF record \in {"busy", "error"} \/ ~On("onlyWhileItWorks") THEN list \union {report.id} ELSE list
          /\ origin' = [origin EXCEPT ![report.id] = report.from]
          /\ told' = [told EXCEPT ![report.id] = "works"]
-         /\ UNCHANGED <<record, quietSeen, endedSeen, missed>>
+         /\ UNCHANGED <<record, quietSeen, endedSeen, missed, numbers>>
     [] report.is = "subagent clear" ->
          /\ list' = IF list # CantTell /\ On("clearEndsOne") THEN list \ {report.id} ELSE list
          /\ told' = [told EXCEPT ![report.id] = "nothing"]
          /\ origin' = [origin EXCEPT ![report.id] = 0]
-         /\ UNCHANGED <<record, quietSeen, endedSeen, missed>>
+         /\ UNCHANGED <<record, quietSeen, endedSeen, missed, numbers>>
 
 Reads ==
   /\ up /\ open /\ pipe # <<>>
@@ -203,7 +209,7 @@ FallsAsleep ==
   /\ list' = IF On("changeCantTell") THEN CantTell ELSE list
   /\ quietSeen' = FALSE
   /\ silent' = (silent \/ ~alive)
-  /\ UNCHANGED <<claude, up, open, kept, missed, record, origin, told, endedSeen>>
+  /\ UNCHANGED <<claude, up, open, kept, missed, record, origin, told, endedSeen, numbers>>
 
 \* It is woken: what the watcher had read still arrives, in its own order, beside what the terminal says.
 IsWoken ==
@@ -212,7 +218,7 @@ IsWoken ==
   /\ list' = IF On("changeCantTell") THEN CantTell ELSE list
   /\ quietSeen' = FALSE
   /\ silent' = (silent \/ ~alive)
-  /\ UNCHANGED <<claude, up, open, kept, missed, record, origin, told, endedSeen>>
+  /\ UNCHANGED <<claude, up, open, kept, missed, record, origin, told, endedSeen, numbers>>
 
 Connects ==
   /\ gap /\ gap' = FALSE
@@ -226,24 +232,33 @@ ReadsLate ==
      THEN /\ record' = CASE report.is \in {"quiet", "busy", "error"} -> report.is
                          [] report.is = "clear" -> "none"
                          [] OTHER -> record
+          /\ numbers' = CASE report.is \in {"quiet", "busy", "error"} -> Numbers(report)
+                          [] report.is = "clear" -> {}
+                          [] OTHER -> numbers
           /\ list' = CantTell /\ quietSeen' = FALSE /\ ToldNothing
           /\ UNCHANGED <<endedSeen, missed>>
      ELSE Hears(report)
   /\ UNCHANGED <<claude, pipe, up, open, kept, trouble, silent, gap>>
 
-\* A process number from a hook: where Kage has one it looks every two seconds whether the process still runs.
-\* What the session said before its end has been read by then.
-SeesItGone ==
-  /\ up /\ open /\ ~alive /\ record # "none" /\ pipe = <<>> /\ late = <<>>
-  /\ record' = "none" /\ quietSeen' = FALSE /\ ToldNothing
-  /\ list' = IF On("goneEndsAll") THEN CantTell ELSE list
-  /\ endedSeen' = session /\ silent' = FALSE
+\* Kage looks every two seconds whether each process still runs. The number of another session can stay in the record.
+\* What the gone one said before its end has been read by then.
+SeesItGone(gone) ==
+  /\ up /\ open /\ gone \in numbers /\ (gone # session \/ ~alive)
+  /\ \A i \in 1..Len(pipe) : pipe[i].from # gone
+  /\ \A i \in 1..Len(late) : late[i].from # gone
+  /\ numbers' = numbers \ {gone}
+  /\ record' = IF numbers = {gone} THEN "none" ELSE record
+  /\ quietSeen' = FALSE
+  /\ IF numbers = {gone} THEN ToldNothing ELSE UNCHANGED <<told, origin>>
+  /\ list' = IF On(IF numbers = {gone} THEN "goneEndsAll" ELSE "goneBesideAnotherEndsAll") THEN CantTell ELSE list
+  /\ endedSeen' = IF gone > endedSeen THEN gone ELSE endedSeen
+  /\ silent' = (silent /\ ~alive /\ gone # session)
   /\ UNCHANGED <<claude, pipe, up, open, kept, trouble, missed, way>>
 
 TabCloses ==
   /\ up /\ open
   /\ open' = FALSE /\ pipe' = <<>> /\ alive' = FALSE /\ main' = "quiet" /\ running' = {} /\ promptDue' = FALSE
-  /\ record' = "none" /\ quietSeen' = FALSE /\ ToldNothing
+  /\ record' = "none" /\ numbers' = {} /\ quietSeen' = FALSE /\ ToldNothing
   /\ list' = IF On("closingEndsAll") THEN CantTell ELSE list
   /\ endedSeen' = session /\ silent' = FALSE /\ late' = <<>> /\ gap' = FALSE
   /\ UNCHANGED <<session, starts, turns, up, kept, trouble, missed>>
@@ -259,6 +274,7 @@ KageStarts ==
   /\ ~up
   /\ up' = TRUE
   /\ record' = IF open THEN kept ELSE "none"
+  /\ numbers' = IF hooked /\ open /\ kept # "none" /\ alive THEN {session} ELSE {}
   /\ list' = IF kept # "none" /\ open /\ ~On("restoredCantTell") THEN {} ELSE CantTell
   /\ UNCHANGED <<claude, pipe, open, kept, trouble, missed, silent, origin, told, endedSeen, quietSeen, way>>
 
@@ -269,9 +285,10 @@ Next ==
   \/ \E id, woken \in Ids : NestedEndWakes(id, woken)
   \/ Escapes \/ Exits \/ IsKilled \/ PromptReturns
   \/ IsLost \/ IsOvertaken
-  \/ Reads \/ ReadsLate \/ SeesItGone \/ FallsAsleep \/ IsWoken \/ Connects \/ TabCloses \/ KageQuits \/ KageStarts
+  \/ (\E gone \in numbers : SeesItGone(gone))
+  \/ Reads \/ ReadsLate \/ FallsAsleep \/ IsWoken \/ Connects \/ TabCloses \/ KageQuits \/ KageStarts
 
-Spec == Init /\ [][Next]_vars
+Spec == Init /\ [][Next /\ UNCHANGED hooked]_vars
 
 \* ---- What has to hold
 

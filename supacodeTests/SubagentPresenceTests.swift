@@ -149,6 +149,21 @@ struct SubagentPresenceTests {
     #expect(kage.list == nil)
   }
 
+  @Test(arguments: [ProgramStatusReport.State.working, .error])
+  func aProcessSeenGoneBesideTheNextOnesLeavesNone(_ last: ProgramStatusReport.State) {
+    var kage = SubagentKage()
+    kage.hook("session_start", pid: 1)
+    kage.hear(.claude(.idle), .claude(.working), .subagent("a", "a"), .claude(last))
+    kage.hook("session_start", pid: 2)
+    kage.sees(gone: 1)
+    #expect(kage.record?.pids == [2])
+    #expect(kage.list == nil)
+    kage.hear(.claude(.working), .subagent("b", "b"))
+    #expect(kage.list == nil)
+    kage.hear(.subagentCleared("b"), .claude(.done))
+    #expect(kage.list == [])
+  }
+
   @Test func aClosedTabHasNone() {
     var kage = SubagentKage()
     kage.hear(.claude(.idle), .claude(.working), .subagent("a", "a"))
@@ -229,6 +244,12 @@ struct SubagentKage {
   mutating func itsProcessesAreGone() {
     let key = AgentPresenceFeature.PresenceKey(agent: .claude, surfaceID: surface)
     send(.livenessSweepResult(snapshot: [key: record?.pids ?? []], alive: [key: []]))
+  }
+
+  mutating func sees(gone pid: pid_t) {
+    let key = AgentPresenceFeature.PresenceKey(agent: .claude, surfaceID: surface)
+    let pids = record?.pids ?? []
+    send(.livenessSweepResult(snapshot: [key: pids], alive: [key: pids.subtracting([pid])]))
   }
 
   mutating func restart() {

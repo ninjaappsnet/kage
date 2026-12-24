@@ -19,6 +19,7 @@ onlyWhenKnown ANumberIsRight
 onlyWhileItWorks NoneOfAnEndedSession
 clearEndsOne OnlyWhatWasLastSaidToWork
 goneEndsAll OnlyWhatWasLastSaidToWork
+goneBesideAnotherEndsAll NoneOfAnEndedSession
 closingEndsAll NothingIsListedForAClosedTab
 restoredCantTell ANumberIsRight
 changeCantTell ANumberIsRight

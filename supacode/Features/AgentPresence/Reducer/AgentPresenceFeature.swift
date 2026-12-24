@@ -458,6 +458,7 @@ struct AgentPresenceFeature {
         dirtySurfaces.insert(key.surfaceID)
       } else if record.pids != next {
         record.pids = next
+        record.subagents = nil
         state.records[key] = record
         dirtySurfaces.insert(key.surfaceID)
       }

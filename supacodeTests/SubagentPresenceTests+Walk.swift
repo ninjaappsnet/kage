@@ -32,6 +32,12 @@ struct SubagentWorld {
     case prompt(pid_t)
     case hook(pid_t)
 
+    func isSaid(by session: pid_t) -> Bool {
+      switch self {
+      case .report(_, _, let from), .prompt(let from), .hook(let from): from == session
+      }
+    }
+
     func ends(_ session: pid_t) -> Bool {
       self == .prompt(session) || self == .report(.clear, nil, from: session)
     }
@@ -245,6 +251,14 @@ struct SubagentWorld {
       steps += step("sees it gone") { world in
         world.kage.itsProcessesAreGone()
         world.isSilent = false
+        return true
+      }
+    }
+    if kage.record?.pids == [1, 2], !(pipe + late).contains(where: { $0.isSaid(by: 1) }) {
+      steps += step("sees the first gone") { world in
+        world.kage.sees(gone: 1)
+        world.ended = max(world.ended, 1)
+        if world.claude.isAlive { world.isSilent = false }
         return true
       }
     }
