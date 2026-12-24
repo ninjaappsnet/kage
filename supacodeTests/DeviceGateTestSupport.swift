@@ -28,6 +28,8 @@ final class DeviceGateHost {
 
   nonisolated let root: URL
   nonisolated let queries = LockIsolated<[[String: String]]>([])
+  /// What each question for the snapshot said besides.
+  nonisolated let snapshotQuestions = LockIsolated<[[String: String]]>([])
   nonisolated let commands = LockIsolated<[URL]>([])
   nonisolated let sessionProcesses = LockIsolated<[ProcessIdentity]>([])
   nonisolated let answersSnapshot = LockIsolated(true)
@@ -60,9 +62,13 @@ final class DeviceGateHost {
     let project = projectPath ?? root.appending(path: projectFolder).path(percentEncoded: false)
     listed = LockIsolated(Self.snapshot(project: project))
     server.onQuery = {
-      [weak self, queries, answersSnapshot, beforeSnapshot, listed, replies, refusals, breaksOff, newTabAccounts]
+      [
+        weak self, queries, snapshotQuestions, answersSnapshot, beforeSnapshot, listed, replies, refusals, breaksOff,
+        newTabAccounts,
+      ]
       resource, params, client in
       if resource == "host-snapshot" {
+        snapshotQuestions.withValue { $0.append(params) }
         let json = Self.json(listed.value, newTabAccounts: newTabAccounts.value)
         let reply: @Sendable () -> Void = {
           AgentHookSocketServer.sendQueryResponse(clientFD: client, data: answersSnapshot.value ? [["json": json]] : [])

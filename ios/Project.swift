@@ -21,6 +21,7 @@ let shared: [SourceFileGlob] = [
   "../supacode/DeviceGate/DevicePathInText.swift",
   "../supacode/DeviceGate/DeviceSayText.swift",
   "../supacode/DeviceGate/DeviceSayWire.swift",
+  "../supacode/DeviceGate/DeviceSubagents.swift",
   "../supacode/DeviceGate/DeviceVideoWire.swift",
   "../supacode/DeviceGate/DeviceWatchFrame.swift",
   "../supacode/RemoteFileProtocol/RemoteFileWire.swift",
