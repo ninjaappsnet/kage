@@ -1,3 +1,4 @@
+import ConcurrencyExtras
 import Darwin
 import Foundation
 import OSLog
@@ -61,6 +62,22 @@ struct CommandLeavesNoTraceTests {
         try await ClaudeHookBench.pause(0.05)
       }
     }
+  }
+
+  /// Runs the hook of something Kage leaves to the Mac, again as long as Kage was too slow to answer its first
+  /// question, and gives back what the hooks wrote.
+  static func runSilentHook(_ input: Data, on host: DeviceGateHost) async throws -> [String] {
+    let socket = host.root.appending(path: host.socketName).path(percentEncoded: false)
+    var errors: [String] = []
+    repeat {
+      let hook = try startHook(input, on: host)
+      defer { hook.stop() }
+      #expect(await !hook.waits { !hook.bytes.isEmpty })
+      #expect(await hook.exitStatus() == 0)
+      errors.append(hook.errorText)
+      try #require(await TestKageSocket.hasHeardAll(at: socket))
+    } while !host.queries.value.contains { $0["resource"] == ClaudeRequestQuery.ask.rawValue }
+    return errors
   }
 
   static func files(below folder: URL, holding secrets: [String]) -> [String] {
@@ -163,14 +180,12 @@ struct CommandLeavesNoTraceTests {
     let requests = ClaudeRequests(isOn: { false }, allowsCommands: { true })
     host.claudeRequests = requests
     let secret = Secret()
+    var errors: [String] = []
     let written = try await StandardOutput.written {
-      let hook = try Self.startHook(try secret.input(more: ["shell_kind": secret.words]), on: host)
-      defer { hook.stop() }
-      #expect(await !hook.waits { !hook.bytes.isEmpty })
-      #expect(await hook.exitStatus() == 0)
+      errors = try await Self.runSilentHook(try secret.input(more: ["shell_kind": secret.words]), on: host)
     }
     #expect(written.contains("shell_kind"))
-    #expect(secret.all.allSatisfy { !written.contains($0) })
+    #expect(secret.all.allSatisfy { word in !([written] + errors).contains { $0.contains(word) } })
   }
 }
 

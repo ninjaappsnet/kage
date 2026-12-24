@@ -111,11 +111,7 @@ struct ChangeCardLeavesNoTraceTests {
     let start = Date()
     var errors: [String] = []
     let written = try await StandardOutput.written {
-      let hook = try Traces.startHook(try secret.message(in: sample, named: "."), on: host)
-      defer { hook.stop() }
-      #expect(await !hook.waits { !hook.bytes.isEmpty })
-      #expect(await hook.exitStatus() == 0)
-      errors = [hook.errorText]
+      errors = try await Traces.runSilentHook(try secret.message(in: sample, named: "."), on: host)
     }
     #expect(written.contains(ClaudeFileChange.Silence.hiddenName.rawValue))
     try await Self.expectNoTrace(of: secret, host, written: written, errors: errors, since: start)
