@@ -29,6 +29,7 @@ struct PullRequestRow: View {
         Label("Pull Request \(pullRequest.number), \(pullRequest.state)", systemImage: "arrow.triangle.pull")
         if hasProblem { Image(systemName: "exclamationmark.triangle") }
       }
+      .foregroundStyle(.tint)
     }
     .hangingIconLabelsAtAccessibilitySizes()
     .accessibilityLabel(

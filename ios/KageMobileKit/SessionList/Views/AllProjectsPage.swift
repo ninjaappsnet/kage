@@ -38,7 +38,7 @@ extension View {
     if UIDevice.current.userInterfaceIdiom == .pad {
       listStyle(.sidebar)
         .scrollContentBackground(.hidden)
-        .background(Color(uiColor: .secondarySystemBackground))
+        .containerBackground(.clear, for: .navigation)
     } else {
       self
     }

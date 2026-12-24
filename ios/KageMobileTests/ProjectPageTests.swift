@@ -63,6 +63,18 @@ struct ProjectPageTests {
   }
 
   @Test
+  func theMarkOfAWorktreeIsOneRoundedBlock() {
+    func corners(_ isFirst: Bool, _ isLast: Bool) -> [Bool] {
+      let radii = WorktreeMark.corners(isFirst: isFirst, isLast: isLast)
+      return [radii.topLeading, radii.topTrailing, radii.bottomLeading, radii.bottomTrailing].map { $0 > 0 }
+    }
+    #expect(corners(true, false) == [true, true, false, false])
+    #expect(corners(false, false) == [false, false, false, false])
+    #expect(corners(false, true) == [false, false, true, true])
+    #expect(corners(true, true) == [true, true, true, true])
+  }
+
+  @Test
   func withNothingRunningTheScreenSaysSoAndPointsToAllProjects() {
     let quiet = MacSnapshot.made([.made("app", [.made("main", [.made("zsh")])])])
     let rest = "Open a project under All Projects to start Claude there."

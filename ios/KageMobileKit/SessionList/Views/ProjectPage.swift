@@ -31,8 +31,9 @@ private struct WorktreeSection: View {
   let openTab: ProjectsFeature.OpenTab?
   @Environment(\.tabCommands) private var commands
 
+  private var isMarked: Bool { commands?.isMarked(worktree.place) == true }
+
   var body: some View {
-    let isMarked = commands?.isMarked(worktree.place) == true
     Section {
       Group {
         ForEach(worktree.tabs) { tab in
@@ -40,17 +41,23 @@ private struct WorktreeSection: View {
             .tag(tab.id)
             .tabRowActions(tab)
             .id(tab.id == worktree.tabs.first?.id ? AnyHashable(worktree.place) : AnyHashable(tab.id))
+            .listRowBackground(mark(isFirst: tab.id == worktree.tabs.first?.id))
         }
         if let pullRequest = worktree.pullRequest {
           PullRequestRow(worktree: worktree, pullRequest: pullRequest)
+            .listRowBackground(mark(isFirst: worktree.tabs.isEmpty))
         }
         WorktreeActions(worktree: worktree)
           .id(worktree.tabs.isEmpty ? AnyHashable(worktree.place) : AnyHashable("actions of \(worktree.id)"))
+          .listRowBackground(mark(isFirst: worktree.tabs.isEmpty && worktree.pullRequest == nil, isLast: true))
       }
-      .listRowBackground(isMarked ? Color(uiColor: .systemGray).opacity(0.35) : nil)
     } header: {
       WorktreeHeading(worktree: worktree, isMarked: isMarked)
     }
+  }
+
+  private func mark(isFirst: Bool, isLast: Bool = false) -> WorktreeMark? {
+    isMarked ? WorktreeMark(isFirst: isFirst, isLast: isLast) : nil
   }
 }
 
@@ -71,7 +78,7 @@ private struct WorktreeHeading: View {
     }
     .textCase(nil)
     .padding(isMarked ? 6 : 0)
-    .background(isMarked ? Color(uiColor: .systemGray).opacity(0.35) : .clear, in: .rect(cornerRadius: 8))
+    .background(isMarked ? WorktreeMark.headingColor : .clear, in: .rect(cornerRadius: 8))
   }
 }
 

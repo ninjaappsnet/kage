@@ -64,14 +64,18 @@ extension UnreadListTests {
   ) async throws {
     let news = MacNews.unread([MacNews.notification(UUID(), tab: nil, body: "Finished")])
     let app = try await HostedNewsPhone(news, above: 1, style: style)
-    func brightness(of row: String) throws -> Int {
+    func color(of row: String, at column: CGFloat) throws -> [Int] {
       let frame = try #require(app.reader.element(row)).accessibilityFrame
-      return try Int(#require(app.window.pixel(at: CGPoint(x: 26, y: frame.midY)).first))
+      return try app.window.pixel(at: CGPoint(x: column, y: frame.midY)).prefix(3).map(Int.init)
+    }
+    func edgeStandsOutBy() throws -> Int {
+      try zip(color(of: own, at: edge), color(of: plain, at: edge)).map { abs($0 - $1) }.max() ?? 0
     }
     let (own, plain) = ("New Conversation in main", "New Conversation in other 0")
+    let (edge, inside): (CGFloat, CGFloat) = (17, 26)
     try await app.openPage()
     try #require(await app.reader.finds(own) != nil)
-    #expect(await app.window.becomes { (try? brightness(of: own) == brightness(of: plain)) == true })
+    #expect(await app.window.becomes { (try? edgeStandsOutBy()) == 0 })
     try await app.leavePage()
     try await app.tap("1 unread notification")
     try await app.tap { $0.contains("Finished") }
@@ -80,10 +84,11 @@ extension UnreadListTests {
     for shown in [style, style == .dark ? .light : .dark] {
       app.window.window.overrideUserInterfaceStyle = shown
       let backgrounds = shown == .dark ? 0..<64 : 192..<256
-      _ = await app.window.becomes { (try? brightness(of: plain)).map(backgrounds.contains) == true }
-      let (marked, other) = try (brightness(of: own), brightness(of: plain))
-      #expect(backgrounds.contains(other) && backgrounds.contains(marked), "\(marked) beside \(other)")
-      #expect(shown == .dark ? marked > other + 16 : marked < other - 16, "\(marked) beside \(other)")
+      _ = await app.window.becomes { (try? color(of: plain, at: inside))?.allSatisfy(backgrounds.contains) == true }
+      let (marked, other) = try (color(of: own, at: inside), color(of: plain, at: inside))
+      #expect(other.allSatisfy(backgrounds.contains) && marked == other, "\(marked) beside \(other)")
+      let difference = try edgeStandsOutBy()
+      #expect(difference > 100, "the edge stands out by \(difference) of 255")
     }
   }
 

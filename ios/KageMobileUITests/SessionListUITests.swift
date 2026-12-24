@@ -49,6 +49,56 @@ final class SessionListUITests: SessionListTestCase {
   }
 
   func testANotificationWhoseTabIsGoneOpensItsWorktree() {
+    openTheMarkedWorktree()
+    sleep(1)
+    let first = app.cells.containing(startsWith("make test-zmx-patches")).firstMatch.frame
+    let middle = app.cells.containing(startsWith("Pull request #62")).firstMatch.frame
+    let last = app.cells.containing(startsWith("New Conversation in fix/zmx-abort")).firstMatch.frame
+    let screen = ScreenColors()
+    let page = screen.color(at: CGPoint(x: 6, y: first.midY), in: app.frame)
+    let row = screen.color(at: CGPoint(x: first.maxX - 12, y: first.midY), in: app.frame)
+    let mark = screen.color(at: CGPoint(x: first.minX + 1, y: first.midY), in: app.frame)
+    XCTAssertEqual(page.isDark, isDark, "the look isn't the one this run is for: \(page)")
+    XCTAssertGreaterThan(mark.distance(to: page), 60, "nothing tells its rows from the page")
+    XCTAssertGreaterThan(mark.distance(to: row), 60, "nothing tells its rows from a plain card")
+    for (name, place, wanted) in [
+      ("top corner", CGPoint(x: first.minX + 2, y: first.minY + 2), page),
+      ("top", CGPoint(x: first.midX, y: first.minY + 1), mark),
+      ("left of the first row's end", CGPoint(x: first.minX + 1, y: first.maxY - 3), mark),
+      ("left of the middle row", CGPoint(x: middle.minX + 1, y: middle.minY + 1), mark),
+      ("right of the middle row", CGPoint(x: middle.maxX - 1, y: middle.maxY - 1), mark),
+      ("between the first and the middle row", CGPoint(x: middle.minX + 30, y: middle.minY + 1), row),
+      ("between the middle and the last row", CGPoint(x: middle.minX + 30, y: middle.maxY - 1), row),
+      ("bottom", CGPoint(x: last.midX, y: last.maxY - 1), mark),
+      ("bottom corner", CGPoint(x: last.minX + 2, y: last.maxY - 2), page),
+    ] {
+      let color = screen.color(at: place, in: app.frame)
+      XCTAssertLessThan(color.distance(to: wanted), 12, "\(name): \(color), not one rounded block")
+    }
+  }
+
+  func testTheMarkLeavesTheWordsOfItsRowsAsReadableAsOnAPlainCard() {
+    openTheMarkedWorktree()
+    let screen = ScreenColors().color(at: CGPoint(x: 6, y: app.frame.height * 0.6), in: app.frame)
+    XCTAssertEqual(screen.isDark, isDark, "the look isn't the one this run is for: \(screen)")
+    let marked = [
+      "pull request": contrast(ofWordsIn: "Pull request #62"),
+      "button": contrast(ofWordsIn: "New Conversation in fix/zmx-abort"),
+    ]
+    let plain = [
+      "button": contrast(ofWordsIn: "New Conversation in chore/ci-main-thread-stalls"),
+      "pull request": contrast(ofWordsIn: "Pull request #47"),
+    ]
+    for (name, onMark) in marked {
+      let onCard = plain[name] ?? 0
+      print("CONTRAST \(isDark ? "dark" : "light") \(name): marked \(onMark), plain \(onCard)")
+      XCTAssertGreaterThan(onMark, onCard * 0.9, "\(name): \(onMark) marked, \(onCard) plain")
+    }
+  }
+
+  private var isDark: Bool { ProcessInfo.processInfo.environment["KAGE_UI_LOOK"] == "dark" }
+
+  private func openTheMarkedWorktree() {
     let entry = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'unread' AND label CONTAINS '7'"))
       .firstMatch
     tap(entry)
@@ -58,6 +108,24 @@ final class SessionListUITests: SessionListTestCase {
     XCTAssertTrue(app.navigationBars["kage"].waitForExistence(timeout: 10), "the project's page didn't open")
     let worktree = app.staticTexts["fix/zmx-abort"].firstMatch
     XCTAssertTrue(waitUntil(10) { worktree.exists && worktree.isHittable }, "its worktree isn't in sight")
+  }
+
+  private func contrast(ofWordsIn start: String) -> Double {
+    let button = app.buttons.matching(startsWith(start)).firstMatch
+    XCTAssertTrue(reach(button), "\(start) can't be reached")
+    sleep(1)
+    return ScreenColors().contrast(ofWordsIn: button.frame, in: app.frame)
+  }
+
+  func testAPageKeepsTheBackgroundOfTheListItOpenedFrom() {
+    let edge = CGPoint(x: 6, y: app.frame.height * 0.6)
+    let list = ScreenColors().color(at: edge, in: app.frame)
+    open("All ")
+    XCTAssertLessThan(
+      ScreenColors().color(at: edge, in: app.frame).distance(to: list), 4, "All Projects has a background of its own")
+    open("ghostty")
+    XCTAssertLessThan(
+      ScreenColors().color(at: edge, in: app.frame).distance(to: list), 4, "a project has a background of its own")
   }
 
   func testAPageClosesWhenItsProjectGoes() throws {
