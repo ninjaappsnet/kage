@@ -1,0 +1,31 @@
+# Kage's sync of personal MCP servers
+
+Two servers in the `.claude.json` of up to three accounts, and Kage's sync of them, one step at a time: read, plan, try in an empty folder, look again, remove, add, write down. A person edits, removes, makes a folder anew, adds and removes accounts at any moment. Kage is stopped, and the account refuses, at any step. A command can outlive the Kage that started it.
+
+| File | What it is |
+| --- | --- |
+| `Servers.tla`, `Servers.cfg` | the model, with 2 changes by people and 1 stop or refusal |
+| `TwoStops.cfg`, `ThreeEvents.cfg` | the same with 2 and 2, and with 3 and 1 |
+| `Today.cfg`, `Guess.cfg` | Kage 2.7.0, and the design of 5ec63e88; both lose servers |
+| `reds.sh` | runs those two, and the design with one rule left out at a time; each has to fail |
+
+## What the check lets through
+
+Each case is one the properties leave out on purpose. "Healed by" names what puts it right again.
+
+| Name in the model | The order | Why it is let through | Healed by |
+| --- | --- | --- | --- |
+| `touched` (LeftOutOnlyByAPerson) | A person removes the server, or the account's folder goes, before or while the sync reads. | The server is missing because of a person, so leaving it out is right for a removal. For a folder it would be wrong, so that has properties of its own. | A removal: nothing, it stays gone on purpose (R2). A folder: FoldersAreFilled and NextSyncFills check that it is filled. |
+| `seenEmptied` (FoldersAreFilled) | The running sync has read the account, then its folder goes. | This sync can't know. | The next sync that ends. Checked by NextSyncFills, in `reds.sh` as missingTakenForGone. |
+| `emptied` without `others` (FoldersAreFilled, NextSyncFills) | A folder is made anew, and a person adds a server there, or a late command of Kage lands there, before Kage's next sync. | The `mcpServers` key is back, so the servers missing there look removed by a person. contract.md, Not verified. | Nothing by itself. They stay in the other accounts, and Settings names them. |
+| `emptied` without `unseen` (FoldersAreFilled only) | Kage's own add brings the key back in such a folder, then Kage is stopped before it wrote that down. | Which sync has to fill it is the next one. | The next sync that ends. NextSyncFills does not leave this case out. |
+| `stray` (AnEditIsKept, NoOwnCopy) | Kage is stopped during `mcp add-json`; the command ends after the next sync has begun. | Its settings can't be told from a person's edit; the first account's edit wins. contract.md, Not verified. | No server is lost (OnlyReplacements leaves nothing out here). A replaced edit is in the kept file for 90 days, and Settings names it. |
+| `lateGone`, `passed` (LeftOutOnlyByAPerson, LateRemoveIsMended) | A `mcp remove` outlives its Kage and ends after the next Kage was done with that account. | The open case of contract.md, R1. | Nothing by itself. The server stays in the others, and Settings names it. A remove that lands before that look is not left out: LateRemoveIsMended. |
+| `wish` (GoneStaysGone) | A person removes the server while a sync runs, while Kage is writing that server there, or while a late command is still running. | contract.md, Not verified: such a removal can come back once. | The person removes it again; from then on GoneStaysGone holds. |
+| `IsRefused` (FoldersAreFilled, AllHaveThem), `refused` (NextSyncFills) | Claude Code refuses the settings in the trial. | They can't be given to that account (R2). | New settings are tried again. Settings names the refusal. |
+| Refused while the sync runs (NextSyncFills) | The only account that had the server loses its folder, and Claude Code refuses the settings Kage kept. | No account has it and none takes it. | Nothing by itself. Its last settings go into the kept file, and Settings names it (R4, R5). |
+| `p \in writing` (NextSyncFills) | The trial takes the settings and the account refuses them. | The server is owed (R1). | Every later sync tries again. OnlyReplacements checks that it is written down as owed, AllHaveThem that a quiet sync leaves none. |
+| `clean` (AllHaveThem, ThenQuiet) | A person's change, a stop, a refusal by the account or a late landing falls into the sync. | The rule is about syncs in which nobody changes anything (R1). | The next sync without one, which these two check. |
+| `given[p] = obs[p]` (NoOwnCopy) | An account's settings equal what Kage gave in form 1 or 2, but Kage never recorded giving them there. | Then they are somebody's own settings, not Kage's copy. | Nothing to heal: the first edit wins (R2). |
+
+Two more limits are not cases but bounds: only server x is edited in two ways, removed or refused, and z is only added; and at most 3 changes and 2 stops happen together.
