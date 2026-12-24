@@ -95,7 +95,7 @@ extension ClaudeRequestTests {
     let read = LockIsolated<[String]>([])
     let changes: ClaudeChangeAccess.Read = { message, project in
       read.withValue { $0 += [String(bytes: message, encoding: .utf8) ?? "", project] }
-      return .failure(ClaudeChangeAccess.Problem(words: "made up"))
+      return .failure(ClaudeChangeAccess.Problem(.outsideTheProject))
     }
     let params = ["surfaceID": surface.uuidString, "id": UUID().uuidString, "tool": "Edit", "message": "made up"]
     let requests = ClaudeRequests(isOn: { false }, allowsChanges: { true })

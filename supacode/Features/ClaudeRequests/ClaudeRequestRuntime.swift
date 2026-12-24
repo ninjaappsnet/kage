@@ -20,9 +20,7 @@ enum ClaudeRequestRuntime {
     guard let tab = params["surfaceID"].flatMap(UUID.init(uuidString:)) else { return refuse(clientFD) }
     switch query {
     case .owner:
-      let kinds = ClaudeRequestKind.allCases.filter(requests.mayAnswer)
-      guard !kinds.isEmpty, ownsTab(tab) else { return refuse(clientFD) }
-      let says = Dictionary(uniqueKeysWithValues: kinds.map { ($0.mayAnswer, "1") })
+      guard let says = owner(tab, requests, waits, ownsTab: ownsTab) else { return refuse(clientFD) }
       AgentHookSocketServer.sendQueryResponse(clientFD: clientFD, data: [says])
     case .ask:
       guard ownsTab(tab), let id = params["id"].flatMap(UUID.init(uuidString:)) else { return refuse(clientFD) }
@@ -34,10 +32,10 @@ enum ClaudeRequestRuntime {
         return refuse(clientFD)
       }
     case .list:
-      let list = list(
-        tab, withCommands: params[ClaudeRequestQuery.withCommands] == "1",
-        withChanges: params[ClaudeRequestQuery.withChanges] == "1", requests, waits)
-      reply(list, to: clientFD)
+      reply(list(tab, params, requests, waits, ownsTab: ownsTab), to: clientFD)
+    case .tooLong:
+      noteTooLong(tab, params, requests, waits, ownsTab: ownsTab)
+      AgentHookSocketServer.sendCommandResponse(clientFD: clientFD, ok: true)
     case .answer:
       let json = Data((params["answer"] ?? "").utf8)
       guard let answer = try? JSONDecoder().decode(ClaudeRequestAnswer.self, from: json) else {
@@ -79,20 +77,47 @@ enum ClaudeRequestRuntime {
         else { return refuse(asked.clientFD) }
       case .failure(let problem):
         logger.warning("A change stays in the terminal: \(problem.words)")
-        refuse(asked.clientFD)
+        refuse(asked.clientFD, because: problem.isTooLong ? .changeTooLong : nil)
       }
     }
   }
 
-  private static func list(
-    _ tab: UUID, withCommands: Bool, withChanges: Bool, _ requests: ClaudeRequests, _ waits: ClaudeWaits
+  static func owner(
+    _ tab: UUID, _ requests: ClaudeRequests, _ waits: ClaudeWaits, ownsTab: (UUID) -> Bool
+  ) -> [String: String]? {
+    let kinds = ClaudeRequestKind.allCases.filter(requests.mayAnswer)
+    guard !kinds.isEmpty, ownsTab(tab) else { return nil }
+    var says = Dictionary(uniqueKeysWithValues: kinds.map { ($0.mayAnswer, "1") })
+    if kinds.contains(.change) { says[ClaudeRequestQuery.wait] = waits.openWait(tab: tab)?.uuidString }
+    return says
+  }
+
+  static func noteTooLong(
+    _ tab: UUID, _ params: [String: String], _ requests: ClaudeRequests, _ waits: ClaudeWaits,
+    ownsTab: (UUID) -> Bool
+  ) {
+    guard requests.mayAnswer(.change), ownsTab(tab), let tool = params["tool"],
+      let wait = params[ClaudeRequestQuery.wait].flatMap(UUID.init(uuidString:))
+    else { return }
+    waits.note(.changeTooLong, tab: tab, wait: wait, tool: tool)
+  }
+
+  static func list(
+    _ tab: UUID, _ params: [String: String], _ requests: ClaudeRequests, _ waits: ClaudeWaits,
+    ownsTab: (UUID) -> Bool
   ) -> ClaudeRequestList {
+    let withCommands = params[ClaudeRequestQuery.withCommands] == "1"
+    let withChanges = params[ClaudeRequestQuery.withChanges] == "1"
     let open = requests.list(tab: tab, withCommands: withCommands, withChanges: withChanges)
     let mayList = withCommands && requests.mayAnswer(.command) || withChanges && requests.mayAnswer(.change)
     let permissions: ClaudeWaits.ListedPermissions =
       if open.contains(where: \.isDecided) { .listed } else { mayList ? .missing : .notAsked }
+    let withReason =
+      params[ClaudeRequestQuery.withReasons] == "1" && requests.mayAnswer(.change) && ownsTab(tab)
     return ClaudeRequestList(
-      requests: open, waiting: waits.waiting(tab: tab, hasRequest: !open.isEmpty, permissions: permissions))
+      requests: open,
+      waiting: waits.waiting(
+        tab: tab, hasRequest: !open.isEmpty, permissions: permissions, withReason: withReason))
   }
 
   static func reply(_ value: some Encodable, to clientFD: Int32) {
@@ -102,7 +127,7 @@ enum ClaudeRequestRuntime {
     AgentHookSocketServer.sendQueryResponse(clientFD: clientFD, data: [["json": json]])
   }
 
-  private static func refuse(_ clientFD: Int32) {
-    AgentHookSocketServer.sendCommandResponse(clientFD: clientFD, ok: false, error: "Refused.")
+  private static func refuse(_ clientFD: Int32, because reason: ClaudeWaiting.Reason? = nil) {
+    AgentHookSocketServer.sendCommandResponse(clientFD: clientFD, ok: false, error: reason?.rawValue ?? "Refused.")
   }
 }

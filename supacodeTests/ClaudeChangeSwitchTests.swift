@@ -269,12 +269,12 @@ struct ClaudeChangeSwitchTests {
   }
 
   static func listJSON(
-    _ params: [String: String], _ requests: ClaudeRequests, _ waits: ClaudeWaits
+    _ params: [String: String], _ requests: ClaudeRequests, _ waits: ClaudeWaits, ownsTab: Bool = true
   ) async throws -> Data {
     let ends = try connection()
     ClaudeRequestRuntime.respond(
       .list, params: params.merging(["surfaceID": Samples.tab.uuidString]) { $1 }, clientFD: ends.kage,
-      requests: requests, waits: waits, ownsTab: { _ in true }, project: { _ in nil })
+      requests: requests, waits: waits, ownsTab: { _ in ownsTab }, project: { _ in nil })
     let reply = try await answered(ends.client)
     return Data(try #require((reply?["data"] as? [[String: String]])?.first?["json"]).utf8)
   }
@@ -327,9 +327,12 @@ struct ClaudeChangeSwitchTests {
       """
     let second = """
       Decided on this Mac or in the terminal, as before: hidden files and files that look like keys, files outside the \
-      tab's project, very large changes, plans, and every project on another disk or in a folder macOS guards, such as \
-      Desktop, Documents, Downloads and iCloud Drive. So is everything while Claude isn't asking each time (plan or \
-      accept edits mode), and in terminals opened before you turned this on.
+      tab's project, plans, and every project on another disk or in a folder macOS guards, such as Desktop, Documents, \
+      Downloads and iCloud Drive; on a Mac whose home folder isn't a plain folder in /Users, every file change. So are \
+      changes that are too long: more than 400 lines or 32 KB to show, a file over 1 MB, or more than 64 KB in \
+      Claude's message to Kage, which a change of 58 to 61 KB of text already is. For these the app says that the \
+      change is too long. So is everything while Claude isn't asking each time (plan or accept edits mode), and in \
+      terminals opened before you turned this on.
       """
     #expect(ClaudeChangesSettingsSection.explanation == [first, off, second])
     #expect(
@@ -338,6 +341,50 @@ struct ClaudeChangeSwitchTests {
         This switch is only about questions: commands and file changes each have their own below, and plans and every \
         other permission are decided on this Mac or in the terminal.
         """))
+  }
+
+  @Test func theLimitsInSettingsAreTheOnesInTheCode() throws {
+    let kilobyte = 1024
+    let words = ClaudeChangesSettingsSection.explanation.joined(separator: " ")
+    for limit in [
+      "more than \(ClaudeFileChange.mostRows) lines or \(ClaudeFileChange.longestDrawn / kilobyte) KB to show",
+      "a file over \(ClaudeFileChange.largestFile / kilobyte / kilobyte) MB",
+      "more than \(ClaudeRequestQuery.mostBytes / kilobyte) KB in Claude's message to Kage",
+    ] {
+      #expect(words.contains(limit), "\(limit)")
+    }
+    let source = try String(
+      contentsOf: KageSources.root.appending(
+        path: "supacode/Features/ClaudeRequests/ClaudeAnswersSettingsSection.swift"), encoding: .utf8)
+    for number in ["400 lines", "32 KB", "1 MB", "64 KB"] {
+      #expect(!source.contains(number), "\(number) is written out")
+    }
+  }
+
+  /// How many whole kilobytes of a text are the first that no longer fit into one message to Kage.
+  private static func firstTooLong(_ sample: String) throws -> Int {
+    let kilobyte = 1024
+    for size in 1...100 {
+      let bytes = Array(repeatElement(Array(sample.utf8), count: size * kilobyte / sample.utf8.count + 1).joined())
+      let content = try #require(String(bytes: bytes.prefix(size * kilobyte), encoding: .utf8))
+      var message = ClaudeChangeProject.message(
+        "Write", ["file_path": "/Users/someone/project/new.txt", "content": content])
+      message["session_id"] = Samples.tab.uuidString
+      message["transcript_path"] = "/Users/someone/.claude/projects/-Users-someone-project/\(Samples.tab).jsonl"
+      let json = try JSONSerialization.data(withJSONObject: message, options: .withoutEscapingSlashes)
+      let query = [
+        "query": ClaudeRequestQuery.ask.rawValue, "surfaceID": Samples.tab.uuidString, "id": Samples.tab.uuidString,
+        "tool": "Write", "message": try #require(String(bytes: json, encoding: .utf8)),
+      ]
+      if try JSONSerialization.data(withJSONObject: query).count > ClaudeRequestQuery.mostBytes { return size }
+    }
+    return 0
+  }
+
+  @Test func theSizesOfTextInSettingsAreMeasured() throws {
+    let (source, prose) = (try Self.firstTooLong(MadeUpTexts.source), try Self.firstTooLong(MadeUpTexts.prose))
+    let words = ClaudeChangesSettingsSection.explanation.joined(separator: " ")
+    #expect(words.contains("which a change of \(source) to \(prose) KB of text already is"), "\(source) to \(prose)")
   }
 
   @Test func whatTurningTheCommandsSwitchOffDoesIsAParagraphOfItsOwn() {

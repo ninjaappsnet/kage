@@ -34,7 +34,8 @@ struct CommandLeavesNoTraceTests {
   static func startHook(_ input: Data, on host: DeviceGateHost) throws -> DeviceGateStream {
     let sessions = host.paths.home.appending(path: ".claude/sessions", directoryHint: .isDirectory)
     try FileManager.default.createDirectory(at: sessions, withIntermediateDirectories: true)
-    try Data(#"{"status":"waiting","waitingFor":"permission prompt"}"#.utf8)
+    let since = Int64(Date.now.timeIntervalSince1970 * 1000)
+    try Data(#"{"status":"waiting","waitingFor":"permission prompt","statusUpdatedAt":\#(since)}"#.utf8)
       .write(to: sessions.appending(path: "\(getpid()).json"))
     let environment = host.processEnvironment([
       "SUPACODE_SURFACE_ID": Samples.tab.uuidString, "CLAUDE_PID": String(getpid()),
