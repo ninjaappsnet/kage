@@ -103,7 +103,10 @@ final class SessionListPictures: SessionListTestCase {
     tap(app.staticTexts[waiting].firstMatch)
     XCTAssertTrue(isOpen(waiting))
     picture("6-beside-session")
-    open(working)
+    let row = app.collectionViews.firstMatch.staticTexts[working].firstMatch
+    XCTAssertTrue(reach(row), "the row isn't in sight")
+    row.tap()
+    XCTAssertTrue(isOpen(working))
     picture("6-beside-session-working")
     openKage()
     picture("6-beside-page")
