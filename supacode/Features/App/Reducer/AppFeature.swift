@@ -2157,6 +2157,9 @@ struct AppFeature {
       case .terminalEvent(.programStatusPromptReturned(let surfaceID)):
         return .send(.agentPresence(.programStatusPromptReturned(surfaceID: surfaceID)))
 
+      case .terminalEvent(.programStatusInterrupted(let surfaceID)):
+        return .send(.agentPresence(.programStatusInterrupted(surfaceID: surfaceID)))
+
       // The user is looking at this surface, so whatever was parked on them there
       // is acknowledged. Scoped to the focused surface, so a broken session in
       // another split of the same worktree keeps its warning.

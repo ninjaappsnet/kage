@@ -1,0 +1,19 @@
+supacode/ClaudeSession/ClaudeSubagents.swift	^nonisolated struct ClaudeSubagents	^}$
+supacode/Features/AgentPresence/Reducer/AgentPresenceFeature+Subagents.swift	^extension AgentPresenceFeature.State	^}$
+supacode/Features/AgentPresence/Reducer/AgentPresenceFeature.swift	^  nonisolated struct PresenceRecord	^  }$
+supacode/Features/AgentPresence/Reducer/AgentPresenceFeature.swift	^      case .programStatusReceived\(	^        return
+supacode/Features/AgentPresence/Reducer/AgentPresenceFeature.swift	^      case .programStatusPromptReturned\(	^        return
+supacode/Features/AgentPresence/Reducer/AgentPresenceFeature.swift	^      case .programStatusInterrupted\(	^        return
+supacode/Features/AgentPresence/Reducer/AgentPresenceFeature.swift	^    case .sessionEnd:	^    case .busy:
+supacode/Features/AgentPresence/Reducer/AgentPresenceFeature.swift	^    programStatus report: ProgramStatusReport	^  }$
+supacode/Features/AgentPresence/Reducer/AgentPresenceFeature.swift	^  private static func endTransientProgramStatus\(	^  }$
+supacode/Features/AgentPresence/Reducer/AgentPresenceFeature.swift	^  private static func applySessionStart\(	^  }$
+supacode/Features/AgentPresence/Reducer/AgentPresenceFeature.swift	^  private static func drop\(	^  }$
+supacode/Features/AgentPresence/Reducer/AgentPresenceFeature.swift	^  private static func applyLiveness\(	^  }$
+supacode/Features/AgentPresence/Reducer/AgentPresenceFeature.swift	^  private static func applyRestore\(	^  }$
+supacode/Features/App/Reducer/AppFeature.swift	^      case .terminalEvent\(.programStatusReceived\(	^        return
+supacode/Features/App/Reducer/AppFeature.swift	^      case .terminalEvent\(.programStatusInterrupted\(	^        return
+supacode/Features/Terminal/BusinessLogic/WorktreeContentHost.swift	^  func handleSurfacesHibernated\(	^  }$
+supacode/Features/Terminal/BusinessLogic/WorktreeContentHost.swift	^  func handleDormantOSCSequence\(	^  }$
+supacode/Features/Terminal/BusinessLogic/LayoutSurfaceConduit.swift	^  func wire\(	^  }$
+supacode/Features/Terminal/BusinessLogic/WorktreeTerminalManager.swift	^    host.onProgramStatusInterrupted = 	^    }$
