@@ -189,7 +189,7 @@ nonisolated enum ClaudeAnswerReply: String, Codable, Sendable {
   case changed
 }
 
-nonisolated enum ClaudeRequestQuery: String, Sendable {
+nonisolated enum ClaudeRequestQuery: String, CaseIterable, Sendable {
   case owner = "claude-request-owner"
   case ask = "claude-request"
   case list = "claude-requests"

@@ -158,7 +158,7 @@ let project = Project(
       product: .unitTests,
       bundleId: "net.ninjaapps.kage.mobile.tests",
       deploymentTargets: iOS,
-      sources: ["KageMobileTests/**"],
+      sources: ["KageMobileTests/**", "../supacodeTests/InputZmxHolds.swift"],
       dependencies: [.target(name: "KageMobile"), .target(name: "KageMobileKit")]
     ),
     .target(
