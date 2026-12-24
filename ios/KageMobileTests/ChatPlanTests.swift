@@ -210,6 +210,103 @@ struct ChatPlanTests {
     #expect(phone.card?.refusalWords == Self.words && phone.card?.isLive == false)
   }
 
+  private static func waits(isTold: Bool) async throws -> ChatAnswerPhone {
+    let phone = try await settled()
+    await phone.write(words)
+    await phone.studioIsAsked()
+    await phone.chat.report(.awaitingInput)
+    #expect(phone.status == nil, "the line stands beside a live card")
+    if isTold {
+      await phone.tapSendBack()
+      await phone.reply(.sent)
+    }
+    return phone
+  }
+
+  @Test(arguments: [true, false], [true, false])
+  func afterAPlanClosedTheWaitingLineStaysOutUntilALaterSnapshotIsAnswered(
+    _ isSent: Bool, _ isPutAway: Bool
+  ) async throws {
+    let phone = try await Self.waits(isTold: isSent)
+    await phone.studioIsAsked()
+    await phone.list([])
+    #expect(phone.card?.isLive == false)
+    if isPutAway { await phone.send(.putAwayTapped) }
+    #expect(phone.status == nil, "the line is back with what the Mac said before the card closed")
+    await phone.chat.report(.awaitingInput)
+    #expect(phone.status == nil, "a snapshot asked for before the card closed brought the line back")
+    await phone.studioIsAsked()
+    #expect(phone.studio.asksInFlight == 1 && phone.status == nil, "asking alone brought the line back")
+    await phone.chat.report(.awaitingInput)
+    #expect(phone.status == .claudeWaits, "Claude waits again and the chat doesn't say so")
+  }
+
+  @Test(arguments: [true, false])
+  func everyOtherStatusShowsAtOnceAfterAPlanClosed(_ isPutAway: Bool) async throws {
+    let others: [(MacSnapshot.Activity, String)] = [
+      (.busy, "Claude is working…"), (.error, "Claude stopped with an error."),
+      (.compacting, "Compacting the conversation…"),
+    ]
+    for (activity, text) in others {
+      let phone = try await Self.waits(isTold: true)
+      await phone.studioIsAsked()
+      await phone.list([])
+      if isPutAway { await phone.send(.putAwayTapped) }
+      await phone.chat.report(activity)
+      #expect(phone.status?.text == text)
+    }
+    let phone = try await Self.waits(isTold: true)
+    await phone.list([])
+    if isPutAway { await phone.send(.putAwayTapped) }
+    await phone.phone.after { phone.studio.end() }
+    #expect(phone.status?.text.hasPrefix("Not live.") == true, "\(String(describing: phone.status))")
+  }
+
+  @Test
+  func aPlanThatClosedWhileItsChatWasLeftKeepsTheLineOutToo() async throws {
+    let phone = try await Self.waits(isTold: true)
+    await phone.leaveForTheTerminal()
+    await phone.returnToTheChat()
+    await phone.chat.chat(.opened(ChatPages.talk(2).page(1...2)))
+    await phone.list([])
+    #expect(phone.card == nil && phone.status == nil, "\(String(describing: phone.status))")
+    await phone.studioIsAsked()
+    await phone.chat.report(.awaitingInput)
+    #expect(phone.status == .claudeWaits)
+  }
+
+  @Test
+  func onlyAPlanKeepsTheWaitingLineOut() async throws {
+    let phone = try await ChatAnswerPhone.arrivedWithPlans()
+    await phone.studioIsAsked()
+    await phone.chat.report(.awaitingInput)
+    for request in [AllowSamples.request(1), ChangeSamples.request(1), AnswerSamples.request(1, AnswerSamples.colour)] {
+      await phone.list([request])
+      #expect(phone.status == .claudeWaits)
+      await phone.list([])
+      #expect(phone.status == .claudeWaits)
+      await phone.send(.putAwayTapped)
+    }
+  }
+
+  @Test
+  func wordsTooLargeForTheMacNeverGoOutAndTheCardSaysToShortenThem() async throws {
+    let phone = try await Self.settled()
+    let family = "👩‍👩‍👧‍👦"
+    let mixed = { String(repeating: family, count: $0) + String(repeating: "\"", count: 4_000 - $0) }
+    for words in [mixed(4_000), mixed(2_400)] {
+      await phone.write(words)
+      await phone.tapSendBack()
+      let card = try #require(phone.card)
+      #expect(PlanCardWords.objection(to: card) == "Too long to send. Shorten the text.", "\(words.utf8.count) bytes")
+    }
+    #expect(phone.sent.isEmpty, "it went to a Mac that can't carry it")
+    await phone.write(mixed(2_200))
+    #expect(PlanCardWords.objection(to: try #require(phone.card)) == nil)
+    await phone.tapSendBack()
+    #expect(phone.decisions == [.deny(words: mixed(2_200))])
+  }
+
   @Test
   func forgettingTheMacForgetsTheWords() async throws {
     for isAway in [true, false] {

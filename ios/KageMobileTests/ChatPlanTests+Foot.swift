@@ -185,14 +185,21 @@ extension ChatPlanTests {
   }
 
   @Test(.timeLimit(.minutes(1)))
-  func theStatusLineGivesWayToALivePlanAloneAndComesBack() async throws {
+  func theStatusLineGivesWayToAPlanAloneAndComesBackWithALaterSnapshot() async throws {
     let waits = "Claude is waiting for you."
     let card = try await ShownCard.withAPlan(PlanSamples.tidy, .large, .awaitingInput)
     #expect(card.reader.element(waits) == nil, "\(card.reader.labels)")
     card.app.mac.list(ClaudeRequestList(requests: []))
+    try #require(await card.reader.finds("Done") != nil, "\(card.reader.labels)")
+    #expect(card.reader.element(waits) == nil, "\(card.reader.labels)")
+    try await card.chat.tap("Done")
+    try #require(await card.app.window.becomes { card.reader.element("Done") == nil })
+    #expect(card.reader.element(waits) == nil, "\(card.reader.labels)")
+    for _ in 0..<3 where card.app.mac.asksInFlight == 0 { await card.app.clock.advance(by: ConnectionPulse.interval) }
+    try #require(await card.app.window.becomes { card.app.mac.asksInFlight == 1 })
+    card.app.mac.answer(.success(MacSnapshot.withPlans(.awaitingInput).answer))
     #expect(await card.reader.finds(waits) != nil, "\(card.reader.labels)")
     #expect(card.reader.all("Open Terminal").count == 1, "\(card.reader.labels)")
-    try await card.chat.tap("Done")
     try await card.list([AllowSamples.request(2)])
     try #require(await card.reader.finds("Allow Once") != nil, "\(card.reader.labels)")
     #expect(card.reader.element(waits) != nil, "\(card.reader.labels)")

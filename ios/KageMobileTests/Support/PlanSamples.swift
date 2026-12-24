@@ -119,6 +119,19 @@ extension ChatAnswerPhone {
 
   func returnToTheChat() async { await turn(to: .chat) }
 
+  /// What the chat says under its messages.
+  var status: ChatContent.Status? {
+    phone.state.projects.macs[id: tab.mac].flatMap { ChatContent($0, in: phone.state.projects, tab).status }
+  }
+
+  /// Time passes until the app asks Studio for its next snapshot, which stays unanswered.
+  func studioIsAsked() async {
+    for _ in 0..<3 where studio.asksInFlight == 0 {
+      await phone.waitForConnections(ConnectionPulse.interval)
+      if phone.view(phone.mini).asksInFlight > 0 { await chat.report(on: phone.mini) }
+    }
+  }
+
   private func turn(to face: TabFace) async {
     await phone.send(.projects(.macs(.element(id: tab.mac, action: .faceChosen(face)))))
   }

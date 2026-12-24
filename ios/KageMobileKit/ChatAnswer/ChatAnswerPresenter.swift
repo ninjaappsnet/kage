@@ -29,8 +29,20 @@ struct ChatAnswerPresenter: Reducer {
         case .forgetFinished(let mac, .success): forget(mac, &state)
         default: .none
         }
+      noteLatestPlan(&state)
       return .merge(answering, follow(&state))
     }
+  }
+
+  private func noteLatestPlan(_ state: inout State) {
+    if let card = state.chatAnswer.card, card.isLive, card.request.plan != nil {
+      state.chatAnswer.latestPlans[card.tab] = ChatAnswerState.LatestPlan(request: card.request.id)
+    }
+    guard let listed = state.chatAnswer.listed, let latest = state.chatAnswer.latestPlans[listed.tab],
+      latest.closedAfterSnapshot == nil, !listed.list.requests.contains(where: { $0.id == latest.request })
+    else { return }
+    let asked = state.macs[id: listed.tab.mac]?.snapshotsAsked
+    state.chatAnswer.latestPlans[listed.tab]?.closedAfterSnapshot = asked
   }
 
   private func take(_ action: ChatAnswerAction, _ state: inout State) -> Effect<Action> {
@@ -239,6 +251,7 @@ struct ChatAnswerPresenter: Reducer {
   private func forget(_ mac: PairedMac.ID, _ state: inout State) -> Effect<Action> {
     state.chatAnswer.taps.removeAll { $0.mac == mac }
     state.chatAnswer.kept.removeAll { $0.tab.mac == mac }
+    state.chatAnswer.latestPlans = state.chatAnswer.latestPlans.filter { $0.key.mac != mac }
     guard state.chatAnswer.card?.tab.mac == mac else { return .none }
     state.chatAnswer.card = nil
     return Self.stopSettling

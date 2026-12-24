@@ -97,6 +97,36 @@ final class ChatPlanUITests: XCTestCase {
     picture("7-too-long")
   }
 
+  func testWhereTheSentenceStandsUnderTheTitle() throws {
+    defer { XCUIDevice.shared.orientation = .portrait }
+    openPlan("ten lines")
+    picture("10-card")
+    turn(to: .landscapeLeft)
+    picture("10-on-its-side")
+    write(mine)
+    picture("10-on-its-side-typing")
+    turn(to: .portrait)
+    XCTAssertTrue(sendBack.isHittable && field.isHittable, "the foot is out of sight over the keyboard")
+    picture("10-typing")
+  }
+
+  func testWordsTooLargeForTheMac() throws {
+    openPlan("too many words")
+    UIPasteboard.general.string = String(repeating: "👩‍👩‍👧‍👦", count: 4_000)
+    tap(field)
+    field.press(forDuration: 1.2)
+    tap(app.menuItems["Paste"])
+    XCTAssertTrue(text("Too long to send. Shorten the text.").waitForExistence(timeout: 20), "no reason")
+    XCTAssertFalse(sendBack.isEnabled)
+    sleep(6)
+    picture("9-too-large-words")
+  }
+
+  private func turn(to orientation: UIDeviceOrientation) {
+    XCUIDevice.shared.orientation = orientation
+    sleep(3)
+  }
+
   private var sendBack: XCUIElement { app.buttons["Send Back"] }
 
   private var field: XCUIElement {

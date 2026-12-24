@@ -119,6 +119,13 @@ struct ChatAnswerState: Equatable {
     var isFinal: Bool
   }
 
+  /// The latest plan a chat had a card for, and what the app had asked of the Mac when it learned that the plan was
+  /// closed.
+  struct LatestPlan: Equatable, Sendable {
+    var request: UUID
+    var closedAfterSnapshot: Int?
+  }
+
   var channelsOpened = 0
   var channel: Channel?
   var ended: Ended?
@@ -128,6 +135,15 @@ struct ChatAnswerState: Equatable {
   /// Plans whose chat isn't on screen, with words that weren't sent. They come back with the same request alone.
   var kept: [Card] = []
   var taps: [Tap] = []
+  var latestPlans: [ProjectsFeature.OpenTab: LatestPlan] = [:]
+
+  /// A plan's card says itself that Claude waits. Once the plan is closed, only a snapshot asked for later can say that
+  /// Claude waits again.
+  func keepsWaitingUnsaid(in tab: ProjectsFeature.OpenTab, snapshotsAnswered: Int) -> Bool {
+    if let card = card(in: tab), card.isLive, card.request.plan != nil { return true }
+    guard let closed = latestPlans[tab]?.closedAfterSnapshot else { return false }
+    return snapshotsAnswered <= closed
+  }
 
   /// The latest tap on the request.
   func tap(on request: UUID) -> Tap? { taps.last { $0.answer.request == request } }
@@ -152,7 +168,9 @@ struct ChatAnswerState: Equatable {
     guard card.request.isDecided, card.isLive, card.isSettled, decision.isSayable,
       tap(on: card.request.id).map(\.says.allowsAnotherTap) != false
     else { return false }
-    if card.request.plan != nil { return ClaudePlan.words(in: .decision(decision)) != nil }
+    if card.request.plan != nil {
+      return ClaudePlan.words(in: .decision(decision)).map(PlanCardWords.fitInOneQuery) == true
+    }
     return decision == .allow ? card.isButtonSettled && !card.hasRefusalWords : true
   }
 }

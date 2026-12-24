@@ -232,7 +232,133 @@ private final class PlanningPhone: WalkedPhone {
   }
 }
 
+/// The whole app with one chat, plans of Claude's that open and close, and the Mac's snapshots, asked for and answered
+/// in any order with that.
+@MainActor
+private final class WaitingPhone: WalkedPhone {
+  struct World: Hashable {
+    var isThere = false
+    var open: Int?
+    var opened = 0
+    var isAway = false
+    /// The app has shown a card of a plan that it hasn't heard the end of.
+    var isFollowed = false
+    var card = ""
+    var saysWaiting = false
+    /// The app may not say that Claude waits, because of a plan that closed.
+    var isOut = false
+    var isAsking = false
+    /// The snapshot on its way was asked for after the latest plan closed.
+    var isLater = false
+  }
+
+  enum Event: Hashable {
+    case arrives
+    case planOpens
+    case planCloses
+    case leaves
+    case returns
+    case tapsDone
+    case asks
+    case answers(isWaiting: Bool)
+  }
+
+  private static let plans = 2
+  private let phone: ChatAnswerPhone
+  private(set) var world = World()
+
+  init() {
+    guard var chat = try? ChatSendPhone() else { fatalError("no phone") }
+    (chat.listsCommands, chat.listsChanges, chat.tellsReasons, chat.listsPlans) = (true, true, true, true)
+    phone = ChatAnswerPhone(chat: chat)
+  }
+
+  nonisolated deinit {}
+
+  var events: [Event] {
+    guard world.isThere else { return [.arrives] }
+    var events: [Event] = [world.isAway ? .returns : .leaves]
+    if world.open != nil { events.append(.planCloses) } else if world.opened < Self.plans { events.append(.planOpens) }
+    if phone.card?.isLive == false { events.append(.tapsDone) }
+    return events + (world.isAsking ? [.answers(isWaiting: true), .answers(isWaiting: false)] : [.asks])
+  }
+
+  func take(_ event: Event) async -> String? {
+    switch event {
+    case .arrives:
+      await phone.chat.arrive()
+      world.isThere = true
+    case .planOpens:
+      world.opened += 1
+      world.open = world.opened
+      await list()
+    case .planCloses:
+      world.open = nil
+      await list()
+    case .leaves:
+      await phone.leaveForTheTerminal()
+      world.isAway = true
+    case .returns:
+      await phone.returnToTheChat()
+      await phone.chat.chat(.opened(ChatPages.talk(2).page(1...2)))
+      world.isAway = false
+      await list()
+    case .tapsDone:
+      await phone.send(.putAwayTapped)
+      world.isFollowed = phone.card?.isLive == true
+    case .asks:
+      await phone.studioIsAsked()
+      (world.isAsking, world.isLater) = (true, world.isOut)
+    case .answers(let isWaiting):
+      await phone.chat.report(isWaiting ? .awaitingInput : .busy)
+      (world.isAsking, world.saysWaiting) = (false, isWaiting)
+      if world.isLater { world.isOut = false }
+    }
+    world.card = phone.card.map { "\($0.request.id) \($0.isLive)" } ?? ""
+    return broken()
+  }
+
+  private func list() async {
+    guard !world.isAway else { return }
+    await phone.list(world.open.map { [PlanSamples.request($0)] } ?? [])
+    if world.open == nil, world.isFollowed { (world.isOut, world.isLater) = (true, false) }
+    world.isFollowed = phone.card?.isLive == true
+  }
+
+  private func broken() -> String? {
+    guard world.isThere, !world.isAway else { return nil }
+    if world.isAsking != (phone.studio.asksInFlight > 0) { return "the walk doesn't know what the app asked" }
+    let isBesideALivePlan = phone.card?.isLive == true
+    let expected: ChatContent.Status? =
+      if !world.saysWaiting {
+        phone.status?.isWorking == true ? phone.status : nil
+      } else {
+        world.isOut || isBesideALivePlan ? nil : .claudeWaits
+      }
+    if phone.status != expected {
+      return "the chat says \(phone.status?.text ?? "nothing"), not \(expected?.text ?? "nothing")"
+    }
+    return phone.phone.problems.first
+  }
+
+  func takeLate() async -> (actions: Int, problem: String?) {
+    guard world.isThere else { return (0, nil) }
+    let before = phone.answers
+    await phone.send(.listed(ChatAnswerAction.Listed(channel: 0, list: ClaudeRequestList(requests: []))))
+    return (1, phone.answers == before ? nil : "a list of an older channel changes the app")
+  }
+}
+
 extension ChatPlanTests {
+  @Test(.timeLimit(.minutes(10)))
+  func noOrderOfSnapshotsAndClosingsSaysThatClaudeWaitsForAPlanThatClosed() async throws {
+    let walk = EventWalk { WaitingPhone() }
+    try await walk.explore()
+    #expect(walk.worlds.contains { $0.saysWaiting && $0.isOut && $0.isAsking && !$0.isLater && $0.card.isEmpty })
+    #expect(walk.worlds.contains { $0.saysWaiting && $0.isOut && $0.isLater })
+    #expect(walk.worlds.contains { $0.saysWaiting && !$0.isOut && $0.opened == 2 && $0.open == nil })
+  }
+
   @Test(.timeLimit(.minutes(10)), arguments: [true, false])
   func noOrderLosesWordsSendsThemForAnotherPlanOrOnAnUnsettledCard(_ hasEveryAnswer: Bool) async throws {
     let bounds =
