@@ -1,4 +1,5 @@
 """What Kage's answers from a device rely on in Claude Code. Run by ../check-claude-answers.sh, which has the usage."""
+import base64
 import fcntl
 import glob
 import json
@@ -27,12 +28,15 @@ MODEL = "claude-haiku-4-5"
 QUESTION, COMMAND, MONITOR, EDIT, WRITE = ALL = "AskUserQuestion", "Bash", "Monitor", "Edit", "Write"
 COMMANDS = COMMAND, MONITOR
 CHANGES = EDIT, WRITE
+PLAN = "ExitPlanMode"
 FIELDS_THE_CARD_DRAWS = {
     "command": "string", "description": "string", "timeout": "number", "run_in_background": "boolean",
     "dangerouslyDisableSandbox": "boolean"}
 FIELDS_OF_A_CHANGE = {
     EDIT: {"file_path": "string", "old_string": "string", "new_string": "string", "replace_all": "boolean"},
     WRITE: {"file_path": "string", "content": "string"}}
+TEXT_OF_THE_PLAN = "# Tidy up\n\n1. Read the file\n2. Take the *second* step out\n"
+WORDS_FOR_A_PLAN = "approve plan"
 LOOKED_AT = {"context_window", "cwd", "hook_event_name", "model", "permission_mode", "permission_suggestions",
              "prompt_id", "session_id", "tool_input", "tool_name", "transcript_path"}
 COLOUR = {"question": "Which colour?", "header": "Colour", "multiSelect": False, "options": [
@@ -120,6 +124,7 @@ class Model:
                     is_helper = "helper-goes" in json.dumps(body.get("messages", [""])[0])
                     queue = model.helper if is_helper else model.script
                     blocks = queue.pop(0) if queue else [{"type": "text", "text": "ok"}]
+                    blocks = blocks() if callable(blocks) else blocks
                 calls = any(block["type"] == "tool_use" for block in blocks)
                 message = {
                     "id": "msg_" + uuid.uuid4().hex[:20], "type": "message", "role": "assistant",
@@ -321,7 +326,7 @@ class Session:
     def say(self, *turns):
         """Starts a turn whose model answers with these calls, one list after the other."""
         expect(self.state("status") == "idle", "Claude is idle before a message")
-        self.model.script = [list(turn) for turn in turns]
+        self.model.script = [turn if callable(turn) else list(turn) for turn in turns]
         self.key(b"\x1b[200~go\x1b[201~")
         time.sleep(0.3)
         expect(self.state("status") == "idle", "Claude is idle while a message is typed")
@@ -394,6 +399,24 @@ def notebook(session):
         {"cells": [cell], "metadata": {}, "nbformat": 4, "nbformat_minor": 5}))
     change = {"notebook_path": path, "cell_id": "one", "new_source": "2"}
     return [call("Read", {"file_path": path})], [call("NotebookEdit", change)]
+
+
+def plan(session, given=None):
+    """A plan's call, and the turn that writes the text where Claude Code keeps it, as Claude would, and makes the call."""
+    tool = call(PLAN, given or {})
+
+    def turn():
+        places = re.findall(r'(/[^"\\\s]*?/plans/[^"\\\s]+?\.md)', json.dumps(session.model.seen[-1]))
+        expect(places, "Claude is told where its plan goes")
+        path = os.path.realpath(places[-1])
+        if not path.startswith(os.path.realpath(session.config) + "/plans/"):
+            raise CannotRun("the plan's file isn't in the temporary home")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as target:
+            target.write(TEXT_OF_THE_PLAN)
+        return [tool]
+
+    return tool, turn
 
 
 def stays_open(session, tool, what):
@@ -553,6 +576,58 @@ def change_silent(session):
     session.key(b"\x1b")
     expect(until(lambda: session.state("status") == "idle", 10), "Esc ends the prompt")
     expect(open(session.work + "/made").read() == "one\ntwo\n", "the file is as before")
+
+
+def plan_sent_back(session):
+    """Kage's own hook gets the plan as Claude wrote it, its words are what Claude is told, and Claude goes on planning.
+    Both plans come from one message, so nothing is typed once there is a plan."""
+    session.start().how(ExitPlanMode={"wait": True})
+    (first, brings), (second, brings_again) = plan(session), plan(session)
+    session.say(brings, brings_again)
+    words = 'Use "tabs",\nplease.'
+    for count, tool in enumerate((first, second), 1):
+        hooks = session.asked(count)
+        expect(len(hooks) == count, "a plan starts one hook")
+        given = hooks[-1]["input"]
+        expect(hooks[-1]["arguments"] == ["host", "claude-request"], "Kage's own command is started for a plan")
+        expect(given["hook_event_name"] == "PermissionRequest" and given["tool_name"] == PLAN, "a plan has its name")
+        expect(given["permission_mode"] == "plan", "the hook is told that Claude plans: %s" % given["permission_mode"])
+        expect(given["tool_input"].get("plan") == TEXT_OF_THE_PLAN, "the hook is given the plan unchanged")
+        expect(session.state("waitingFor") == "permission prompt", "Claude's state says that a permission waits")
+        said = re.findall(rb"\x1b\]7501;state=blocked[^\x07\x1b]*:kind=permission[^\x07\x1b]*:msg=([^:\x07\x1b]*)", session.shown)
+        expect(said and base64.b64decode(said[-1]).decode() == WORDS_FOR_A_PLAN, "Claude calls it %r" % WORDS_FOR_A_PLAN)
+        session.answer(hooks[-1], "" if session.broken == "silent" else decision(behavior="deny", message=words))
+        expect(session.told(tool).startswith(words), "Claude is told the words a plan is sent back with")
+    expect(until(lambda: session.state("status") == "idle", 10), "Claude goes on after a refusal")
+    expect(not glob.glob(session.config + "/settings*"), "no settings file is written")
+
+
+def plan_silent(session):
+    """Kage's hook that says nothing leaves the Mac's prompt for a plan as it is."""
+    session.start().how(ExitPlanMode={"print": decision(behavior="deny")} if session.broken == "refuses" else {})
+    tool, brings = plan(session)
+    session.say(brings)
+    session.asked()
+    stays_open(session, tool, "a silent hook")
+    session.key(b"\x1b")
+    expect(until(lambda: session.state("status") == "idle", 10), "Esc ends the prompt")
+
+
+def plan_fields(session):
+    """A plan has only the fields Kage knows, also when the model names prompts."""
+    session.start().how(ExitPlanMode={"print": decision(behavior="deny", message="Not yet.")})
+    prompts = [{"tool": "Bash", "prompt": "run the tests"}]
+    turns = [plan(session)[1], plan(session, {"allowedPrompts": prompts})[1]]
+    session.say(*turns)
+    for hook, more in zip(session.asked(2), ({}, {"allowedPrompts": prompts})):
+        given = dict(hook["input"]["tool_input"])
+        if session.broken == "new-field":
+            given["title"] = "Tidy up"
+        place = given.pop("planFilePath", None)
+        expect(isinstance(place, str) and place.endswith(".md"), "a plan names its file: %s" % place)
+        expect(given == {"plan": TEXT_OF_THE_PLAN, **more}, "a plan has the fields Kage knows: %s" % sorted(given))
+    beside = sorted(set(hook["input"]) - LOOKED_AT)
+    expect(not beside, "nothing new comes beside a plan: %s" % beside)
 
 
 def command_silent(session):
@@ -758,6 +833,9 @@ FACTS = {
     "fields": (fields, "new-field"),
     "command-silent": (command_silent, "refuses"),
     "change-silent": (change_silent, "refuses"),
+    "plan-sent-back": (plan_sent_back, "silent"),
+    "plan-silent": (plan_silent, "refuses"),
+    "plan-fields": (plan_fields, "new-field"),
     "monitor": (monitor, "only-bash"),
     "plan-mode": (plan_mode, "no-plan"),
     "only-questions": (own_switches, "all-on"),
@@ -778,6 +856,8 @@ FACTS = {
 STARTS_OFF = ("kage-off", "loaded-at-start")
 TOOLS = {"kage-command-refused": ALL, "kage-change-refused": ALL, "fields": ALL, "command-silent": ALL,
          "change-silent": ALL, "monitor": ALL, "plan-mode": ALL, "only-commands": COMMANDS, "only-changes": CHANGES}
+PLANS = ("plan-sent-back", "plan-silent", "plan-fields")
+TOOLS.update(dict.fromkeys(PLANS, (PLAN,)))
 KAGES_OWN = (*TOOLS, "only-questions")
 
 
@@ -788,7 +868,8 @@ def check(fact, is_red):
         session = Session(
             broken if is_red else None, timeout=2 if fact == "late" else 86400, kage_on=fact not in STARTS_OFF,
             tools=(COMMAND,) if is_red and broken == "only-bash" else TOOLS.get(fact, (QUESTION,)),
-            mode="plan" if fact == "plan-mode" and not is_red else "default", others="WebFetch" if fact in KAGES_OWN else "Bash|WebFetch")
+            mode="plan" if fact in PLANS or fact == "plan-mode" and not is_red else "default",
+            others="WebFetch" if fact in KAGES_OWN else "Bash|WebFetch")
         look(session)
         return None
     except (Changed, CannotRun) as problem:
