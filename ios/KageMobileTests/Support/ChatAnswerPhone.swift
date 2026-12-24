@@ -33,10 +33,13 @@ enum AnswerSamples {
 struct ChatAnswerPhone {
   let chat: ChatSendPhone
 
-  static func arrived(listsCommands: Bool? = true, listsChanges: Bool? = true) async throws -> ChatAnswerPhone {
+  static func arrived(
+    listsCommands: Bool? = true, listsChanges: Bool? = true, tellsReasons: Bool? = true
+  ) async throws -> ChatAnswerPhone {
     var chat = try ChatSendPhone()
     chat.listsCommands = listsCommands
     chat.listsChanges = listsChanges
+    chat.tellsReasons = tellsReasons
     await chat.arrive()
     return ChatAnswerPhone(chat: chat)
   }

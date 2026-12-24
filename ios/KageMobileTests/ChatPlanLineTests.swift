@@ -12,6 +12,10 @@ extension ShownChat {
   }
 }
 
+extension ShownCard {
+  fileprivate init(of chat: ShownChat) { self.chat = chat }
+}
+
 /// The chat with a plan of Claude's in it, as the device shows it.
 @MainActor
 private struct ShownPlan {
@@ -105,17 +109,19 @@ private struct ShownPlan {
   }
 
   func saysItInTheBar(_ place: SourceLocation = #_sourceLocation) async {
-    await settles { saysItOnce() && sentenceAboveButton && frame(Self.barTitle) != nil }
+    await settles { saysItOnce() && frame(Self.barTitle) != nil }
     #expect(sentences.count == 1, "\(reader.labels)", sourceLocation: place)
     #expect(buttons.count == 1, "\(reader.labels)", sourceLocation: place)
-    #expect(sentenceAboveButton, "the button isn't below the sentence", sourceLocation: place)
     guard let title = frame(Self.barTitle), let sentence = sentences.first?.accessibilityFrame,
-      let step = frame("Move the parser")
+      let step = frame("Move the parser"), let claudes = frame("Claude's words, shortened"),
+      let button = buttons.first?.accessibilityFrame
     else {
       Issue.record("no bar: \(reader.labels)", sourceLocation: place)
       return
     }
     #expect(step.maxY <= title.minY && title.maxY <= sentence.minY, "\(reader.labels)", sourceLocation: place)
+    #expect(sentence.maxY <= claudes.minY, "Claude's words come before Kage's", sourceLocation: place)
+    #expect(claudes.maxY <= button.minY, "the button isn't below the words", sourceLocation: place)
   }
 
   func saysNothing(buttons left: Int = 0, _ place: SourceLocation = #_sourceLocation) async {
@@ -134,6 +140,29 @@ struct ChatPlanLineTests {
     try await plan.list(waiting: ShownPlan.waiting)
     await plan.saysItInTheBar()
     #expect(plan.reader.element("Claude is waiting for you.") != nil, "\(plan.reader.labels)")
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func atTheLargestTextTheBarKeepsItsButtonInSightAndSaysItRightBelowItsFirstWords() async throws {
+    let plan = try await ShownPlan(activity: .awaitingInput)
+    let shown = ShownCard(of: plan.chat)
+    try shown.fillsTheScreen()
+    shown.use(.accessibilityExtraExtraExtraLarge)
+    try await plan.list(waiting: ShownPlan.waiting)
+    try #require(await plan.reader.finds(ShownPlan.words) != nil, "\(plan.reader.labels)")
+    let isInSight = await plan.app.window.becomes { (try? shown.isBetweenTheBars("Open Terminal")) == true }
+    #expect(isInSight, "\(shown.places)")
+    let parts = [ShownPlan.barTitle, ShownPlan.words, "Claude's words, shortened"]
+    #expect(shown.order(of: parts) == parts)
+    let (seen, title) = try (shown.seen(), #require(shown.frame(ShownPlan.barTitle)))
+    let (sentence, button) = try (#require(shown.frame(ShownPlan.words)), #require(shown.frame("Open Terminal")))
+    #expect(title.minY >= seen.minY - 1 && title.maxY <= seen.maxY + 1, "the first words aren't in sight: \(title)")
+    #expect(sentence.minY < seen.maxY, "the sentence doesn't begin in sight: \(sentence) in \(seen)")
+    #expect(button.minY >= seen.maxY - 1, "the button scrolls with the words: \(button) in \(seen)")
+    try shown.scrollToTheEnd()
+    let scrolls = await plan.app.window.becomes { (shown.frame(ShownPlan.words)?.minY ?? 0) < sentence.minY }
+    #expect(scrolls, "the sentence doesn't scroll: \(shown.places)")
+    #expect(try #require(shown.frame("Open Terminal")) == button, "the button moved")
   }
 
   @Test(.timeLimit(.minutes(1)))

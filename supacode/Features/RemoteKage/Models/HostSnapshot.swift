@@ -36,6 +36,8 @@ nonisolated struct HostSnapshot: Codable, Equatable, Sendable {
   var listsClaudesCommands: Bool?
   /// The same for its word for file changes.
   var listsClaudesChanges: Bool?
+  /// The same for its word for reasons.
+  var tellsClaudesReasons: Bool?
 
   /// One of the host's Claude accounts (`ClaudeAccount` on the host).
   nonisolated struct ClaudeAccountInfo: Codable, Equatable, Sendable, Identifiable {

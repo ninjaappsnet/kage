@@ -1,3 +1,4 @@
+import ConcurrencyExtras
 import Foundation
 import Testing
 
@@ -120,6 +121,49 @@ struct ChangeCardLeavesNoTraceTests {
       errors = [hook.errorText]
     }
     #expect(written.contains(ClaudeFileChange.Silence.hiddenName.rawValue))
+    try Self.expectNoTrace(of: secret, host, written: written, errors: errors, since: start)
+  }
+
+  @Test(.timeLimit(.minutes(2)), arguments: [30_000, 70_000])
+  func aChangeThatIsTooLongLeavesNothingButItsWord(_ length: Int) async throws {
+    let sample = try ClaudeChangeSample()
+    defer { sample.remove() }
+    let host = try DeviceGateHost()
+    defer { host.shutdown() }
+    let requests = ClaudeRequests(isOn: { false }, allowsChanges: { true })
+    let waits = ClaudeWaits()
+    (host.claudeRequests, host.claudeChange, host.claudeWaits) = (requests, sample, waits)
+    let device = try host.addDevice()
+    try await host.startSession()
+    let secret = Secret(in: sample)
+    let content = String(repeating: secret.new + "\n", count: length / (secret.new.utf8.count + 1))
+    let input = try JSONSerialization.data(
+      withJSONObject: ClaudeChangeProject.message(
+        "Write", ["file_path": sample.folder + "/\(secret.name).txt", "content": content]))
+    let start = Date()
+    var errors: [String] = []
+    let written = try await StandardOutput.written {
+      let tries = 3
+      for _ in 0..<tries where !host.queries.value.contains(where: { $0["resource"] == "claude-change-too-long" }) {
+        waits.report(
+          ProgramStatusReport(state: .blocked, kind: .permission, app: "claude-code", message: "approve Write: x"),
+          tab: ClaudeQuestionSamples.tab)
+        let hook = try Traces.startHook(input, on: host)
+        defer { hook.stop() }
+        #expect(await !hook.waits { !hook.bytes.isEmpty })
+        #expect(await hook.exitStatus() == 0)
+        errors.append(hook.errorText)
+      }
+      let list = try host.openGate(
+        "kage1 requests \(DeviceGateHost.session) commands changes reasons", as: device, .view, lifetime: 20)
+      defer { list.stop() }
+      _ = await list.waits(for: "changeTooLong")
+      #expect(list.holds("changeTooLong"), "\(String(bytes: list.bytes, encoding: .utf8) ?? "")")
+      #expect(secret.all.allSatisfy { !list.holds($0) }, "the device was told more than the word")
+      try list.closeInput()
+      _ = await list.exit()
+      errors.append(list.errorText)
+    }
     try Self.expectNoTrace(of: secret, host, written: written, errors: errors, since: start)
   }
 

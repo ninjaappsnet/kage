@@ -11,7 +11,7 @@ extension ChatAllowOldAppTests {
     defer { session.removeTab() }
     let phone = try await PairedPhone.paired()
     let link = try await MacLink.open(phone.mac.endpoint, key: phone.keys.view.signingKey)
-    var lists = link.requests(session.name, listsCommands, false).makeAsyncIterator()
+    var lists = link.requests(session.name, listsCommands, false, false).makeAsyncIterator()
     let list = try await lists.next()
     #expect(list == ClaudeRequestList())
     let asked = try AskedOfKage().requests.filter {
