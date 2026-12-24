@@ -5,6 +5,12 @@ public struct MacSnapshot: Decodable, Equatable, Sendable {
     public var id: String
     public var name: String
     public var worktrees: [Worktree]
+    var workspaceID: String?
+  }
+
+  struct Workspace: Decodable, Equatable, Identifiable, Sendable {
+    var id: String
+    var name: String
   }
 
   public struct Worktree: Equatable, Identifiable, Sendable {
@@ -43,6 +49,7 @@ public struct MacSnapshot: Decodable, Equatable, Sendable {
   public var machineName: String
   public var repositories: [Project]
   public var claudeAccounts: [ClaudeAccount]?
+  var workspaces: [Workspace]?
   /// `kage1 requests` knows its word for commands. Nil from a Kage from before.
   var listsClaudesCommands: Bool?
   /// The same for its word for file changes.

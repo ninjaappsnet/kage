@@ -46,7 +46,15 @@ struct AppView<Screen: View>: View {
 
   private var projects: some View {
     NavigationSplitView {
-      ProjectsView(store: store.scope(state: \.projects, action: \.projects))
+      #if DEBUG
+        if ProjectListPrototype.isOn {
+          ProjectListPrototype(store: store.scope(state: \.projects, action: \.projects))
+        } else {
+          ProjectsView(store: store.scope(state: \.projects, action: \.projects))
+        }
+      #else
+        ProjectsView(store: store.scope(state: \.projects, action: \.projects))
+      #endif
     } detail: {
       if let tab = store.projects.openTab,
         let connection = store.scope(state: \.projects.macs[id: tab.mac], action: \.projects.macs[id: tab.mac])
@@ -59,7 +67,7 @@ struct AppView<Screen: View>: View {
           SessionView(store: connection, projects: projects, tab: tab) { screen(tab.mac) }
         }
       } else {
-        ContentUnavailableView("No Session Open", systemImage: "terminal", description: Text("Choose a tab."))
+        ContentUnavailableView("No Session Open", systemImage: "terminal", description: Text("Choose a session."))
       }
     }
   }

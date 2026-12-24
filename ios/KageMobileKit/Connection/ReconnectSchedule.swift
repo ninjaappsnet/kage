@@ -3,6 +3,8 @@ struct ReconnectSchedule: Equatable, Sendable {
 
   private var step = 0
 
+  var hasFailedAgain: Bool { step > 1 }
+
   mutating func nextDelay() -> Duration {
     defer { step = min(step + 1, Self.delays.count - 1) }
     return Self.delays[step]
