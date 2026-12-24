@@ -1,2 +1,16 @@
 ios/KageMobileKit/Connection/LinkHeartbeat.swift	^import 	^#never-matches#$
 ios/KageMobileKit/Connection/MacLinkLive.swift	^    LinkHeartbeat\.start\(	^
+supacode/DeviceGate/DeviceConnectionSilence.swift	^import 	^#never-matches#$
+supacode/DeviceGate/DeviceConnectionTimer.swift	^import 	^#never-matches#$
+supacode/DeviceGate/DeviceSilenceLimits.swift	^/// How long	^#never-matches#$
+supacode/DeviceGate/DeviceSilenceLimits+Debug.swift	^nonisolated extension	^#never-matches#$
+supacode/DeviceGate/DeviceSessionWatch.swift	^  private mutating func step\(	^  }$
+supacode/DeviceGate/DeviceSessionTyping.swift	^  private mutating func step\(	^  }$
+supacode/DeviceGate/DeviceChat.swift	^  private mutating func listen\(	^  }$
+supacode/DeviceGate/DeviceSay.swift	^  private func hearDevice\(	^  }$
+supacode/DeviceGate/DeviceSay.swift	^  private func wait\(	^  }$
+supacode/DeviceGate/HostGateClaudeRequests.swift	^  func serveList\(	^  }$
+supacode/DeviceGate/HostGateClaudeRequests.swift	^  private func waitForInput\(	^  }$
+supacode-cli/Commands/HostGateNamedFiles.swift	^nonisolated struct DeviceRequestLines	^}$
+supacode-cli/Commands/HostGateCommand.swift	^  private func serveFiles\(	^  }$
+supacode-cli/Commands/HostGateCommand.swift	^  var silence: DeviceConnectionSilence	}$
