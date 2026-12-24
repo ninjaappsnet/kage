@@ -92,7 +92,7 @@ Forget(P) == missed' = missed \ P /\ lateGone' = lateGone \ P /\ stray' = Unread
 SetServer(p, v) ==
   /\ Event /\ At(p) \in listed /\ disk[p] # v
   /\ disk' = [disk EXCEPT ![p] = v] /\ keyed' = [keyed EXCEPT ![At(p)] = TRUE]
-  /\ stray' = Unread(stray, {p}) /\ missed' = missed \ {p} /\ lateGone' = lateGone \ {p}
+  /\ stray' = Unread(stray, {p}) /\ missed' = missed \ {p} /\ lateGone' = Unread(lateGone, {p})
   /\ fresh' = fresh \cup {p} /\ wish' = wish \ {p} /\ taken' = taken \ {p}
   /\ UNCHANGED <<listed, added, touched>>
 

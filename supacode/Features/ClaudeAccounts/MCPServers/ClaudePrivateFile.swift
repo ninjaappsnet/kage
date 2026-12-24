@@ -33,7 +33,7 @@ nonisolated enum ClaudePrivateFileStorageKey: DependencyKey {
       load: { try Data(contentsOf: $0) },
       save: { data, url in
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try PrivateFile.replace(url, with: data)
+        try replace(url, with: data)
       },
       remove: { try FileManager.default.removeItem(at: $0) },
       names: { (try? FileManager.default.contentsOfDirectory(atPath: $0.path(percentEncoded: false))) ?? [] }
@@ -41,6 +41,24 @@ nonisolated enum ClaudePrivateFileStorageKey: DependencyKey {
   }
   static var previewValue: ClaudePrivateFileStorage { .inMemory() }
   static var testValue: ClaudePrivateFileStorage { .inMemory() }
+
+  private static func replace(_ url: URL, with data: Data) throws {
+    let target = url.resolvingSymlinksInPath()
+    let temporary = target.deletingLastPathComponent()
+      .appending(path: ".\(target.lastPathComponent).\(UUID().uuidString)")
+    let path = temporary.path(percentEncoded: false)
+    let descriptor = open(path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
+    guard descriptor >= 0 else { throw CocoaError(.fileWriteUnknown) }
+    let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+    do {
+      try handle.write(contentsOf: data)
+      try handle.synchronize()
+      guard rename(path, target.path(percentEncoded: false)) == 0 else { throw CocoaError(.fileWriteUnknown) }
+    } catch {
+      unlink(path)
+      throw error
+    }
+  }
 }
 
 nonisolated extension DependencyValues {
