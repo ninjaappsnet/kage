@@ -141,11 +141,11 @@ struct ChangeCardLeavesNoTraceTests {
     let input = try JSONSerialization.data(
       withJSONObject: ClaudeChangeProject.message(
         "Write", ["file_path": sample.folder + "/\(secret.name).txt", "content": content]))
+    let socket = host.root.appending(path: host.socketName).path(percentEncoded: false)
     let start = Date()
     var errors: [String] = []
     let written = try await StandardOutput.written {
-      let tries = 3
-      for _ in 0..<tries where !host.queries.value.contains(where: { $0["resource"] == "claude-change-too-long" }) {
+      repeat {
         waits.report(
           ProgramStatusReport(state: .blocked, kind: .permission, app: "claude-code", message: "approve Write: x"),
           tab: ClaudeQuestionSamples.tab)
@@ -154,11 +154,15 @@ struct ChangeCardLeavesNoTraceTests {
         #expect(await !hook.waits { !hook.bytes.isEmpty })
         #expect(await hook.exitStatus() == 0)
         errors.append(hook.errorText)
-      }
-      let list = try host.openGate(
-        "kage1 requests \(DeviceGateHost.session) commands changes reasons", as: device, .view, lifetime: 20)
+        try #require(await TestKageSocket.hasHeardAll(at: socket))
+      } while !host.queries.value.contains { $0["resource"] == "claude-change-too-long" }
+      let kageWasTooSlow: Int32 = 69
+      let command = "kage1 requests \(DeviceGateHost.session) commands changes reasons"
+      var list = try host.openGate(command, as: device, .view)
       defer { list.stop() }
-      _ = await list.waits(for: "changeTooLong")
+      while await !list.waits(for: "changeTooLong"), await list.exitStatus() == kageWasTooSlow {
+        list = try host.openGate(command, as: device, .view)
+      }
       #expect(list.holds("changeTooLong"), "\(String(bytes: list.bytes, encoding: .utf8) ?? "")")
       #expect(secret.all.allSatisfy { !list.holds($0) }, "the device was told more than the word")
       try list.closeInput()
