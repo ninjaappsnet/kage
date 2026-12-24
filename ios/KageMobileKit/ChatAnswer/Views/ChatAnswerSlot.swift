@@ -265,6 +265,10 @@ private struct ChatAnswerWaiting: View {
     VStack(alignment: .leading, spacing: 8) {
       Text(waiting.kind.words)
         .font(.subheadline.weight(.semibold))
+      if let reason = waiting.reason {
+        Text(reason.words)
+          .font(.subheadline)
+      }
       if let words = waiting.words {
         Text("Claude's words, shortened")
           .font(.caption)

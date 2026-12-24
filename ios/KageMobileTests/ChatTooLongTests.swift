@@ -1,0 +1,52 @@
+import Foundation
+import Testing
+
+@testable import KageMobileKit
+
+/// A file change that gets no card because of its size: the chat says so and offers the terminal.
+@MainActor
+@Suite(.serialized)
+struct ChatTooLongTests {
+  private static let sentence =
+    "This change is too long to show here. Kage's Settings on the Mac name the limits."
+  private static let claudes = "approve Write: a.txt"
+  private static let withTheWord =
+    #"{"requests":[],"waiting":{"kind":"permission","words":"approve Write: a.txt","reason":"changeTooLong"}}"#
+
+  private static func shown(_ line: String) async throws -> ShownCard {
+    let card = try await ShownCard()
+    let list = try DeviceClaudeRequestsWire.list(Data(line.utf8))
+    try await card.list(list.requests, waiting: list.waiting)
+    #expect(await card.shows(claudes), "\(card.reader.labels)")
+    return card
+  }
+
+  @Test(.timeLimit(.minutes(1))) func theChatSaysThatTheChangeIsTooLongAndOffersTheTerminal() async throws {
+    let card = try await Self.shown(Self.withTheWord)
+    #expect(card.reader.element(Self.sentence) != nil, "\(card.reader.labels)")
+    #expect(card.reader.element("Claude asks for permission in the terminal.") != nil, "\(card.reader.labels)")
+    for button in ["Allow Once", "Don't Allow", "Send to Claude"] {
+      #expect(card.reader.element(button) == nil, "\(button) stands there")
+    }
+    let terminal = try #require(card.reader.all("Open Terminal").last, "\(card.reader.labels)")
+    #expect(terminal.accessibilityActivate())
+    #expect(await card.app.window.becomes { card.app.connection?.face == .terminal })
+  }
+
+  @Test(.timeLimit(.minutes(1)), arguments: ["", #","reason":"commandTooLong""#, #","reason":7"#, #","reason":null"#])
+  func withoutAWordTheAppKnowsItSaysWhatItSaid(_ reason: String) async throws {
+    let card = try await Self.shown(Self.withTheWord.replacing(#","reason":"changeTooLong""#, with: reason))
+    #expect(card.reader.element("Claude asks for permission in the terminal.") != nil, "\(card.reader.labels)")
+    #expect(!card.reader.labels.contains { $0.contains("too long") }, "\(card.reader.labels)")
+  }
+
+  @Test(.timeLimit(.minutes(1))) func theSentenceGoesWithItsPrompt() async throws {
+    let card = try await Self.shown(Self.withTheWord)
+    try #require(card.reader.element(Self.sentence) != nil, "\(card.reader.labels)")
+    try await card.list([], waiting: ClaudeWaiting(kind: .permission, words: "approve Write: b.txt"))
+    #expect(await card.shows("approve Write: b.txt"))
+    #expect(card.reader.element(Self.sentence) == nil, "\(card.reader.labels)")
+    try await card.list([])
+    #expect(await card.app.window.becomes { card.reader.element("Claude's words, shortened") == nil })
+  }
+}
