@@ -208,3 +208,49 @@ struct ClaudeUsageCompactLineTests {
     #expect(ClaudeUsageSidebarPanel.level(percentUsed: 90) == .critical)
   }
 }
+
+@MainActor
+struct ClaudeUsageLoggedOutWordsTests {
+  private typealias Panel = ClaudeUsageSidebarPanel
+  private let loggedIn = ClaudeAccountsFeature.StatusEntry.loaded(ClaudeAuthStatus(loggedIn: true))
+  private let loggedOut = ClaudeAccountsFeature.StatusEntry.loaded(ClaudeAuthStatus(loggedIn: false))
+  private let thisMac = "edrin: Logged out on this Mac. Each Mac has its own Claude login."
+
+  @Test func aLoggedOutLineSaysInItsTooltipThatTheLoginIsThisMacs() {
+    #expect(Panel.lineHelp(name: "edrin", status: loggedOut, usageFailure: nil) == thisMac)
+    #expect(Panel.lineHelp(name: "edrin", status: loggedIn, usageFailure: .notLoggedIn) == thisMac)
+  }
+
+  @Test func theDetailLineSaysLoggedOutOnThisMac() {
+    #expect(Panel.detailPlaceholder(status: loggedOut, usageFailure: nil) == "Logged out on this Mac")
+    #expect(Panel.detailPlaceholder(status: loggedIn, usageFailure: .notLoggedIn) == "Logged out on this Mac")
+    #expect(Panel.detailPlaceholder(status: loggedIn, usageFailure: nil) == "Usage unavailable")
+    #expect(Panel.detailPlaceholder(status: .failed("x"), usageFailure: nil) == "Status unavailable")
+  }
+
+  @Test func aFailedStatusGivesTheFirstLineOfTheReason() {
+    let help = Panel.lineHelp(
+      name: "edrin", status: .failed("\n  claude ran into a wall.  \nsecond line"), usageFailure: nil)
+
+    #expect(help == "edrin: Status unavailable. claude ran into a wall.")
+  }
+
+  @Test func aLongReasonIsCutTo200Characters() {
+    let reason = String(repeating: "a", count: 200) + "bbb"
+
+    let help = Panel.lineHelp(name: "edrin", status: .failed(reason), usageFailure: nil)
+
+    #expect(help == "edrin: Status unavailable. " + String(repeating: "a", count: 200))
+  }
+
+  @Test func aFailureWithoutAReasonSaysJustThat() {
+    #expect(Panel.lineHelp(name: "edrin", status: .failed(" \n"), usageFailure: nil) == "edrin: Status unavailable")
+  }
+
+  @Test func otherLinesKeepTheirTooltip() {
+    #expect(
+      Panel.lineHelp(name: "edrin", status: loggedIn, usageFailure: .httpStatus(429))
+        == "edrin: Usage unavailable (HTTP 429)")
+    #expect(Panel.lineHelp(name: "edrin", status: nil, usageFailure: nil) == "edrin: Checking…")
+  }
+}

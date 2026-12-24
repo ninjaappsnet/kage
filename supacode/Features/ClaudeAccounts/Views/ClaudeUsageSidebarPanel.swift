@@ -17,73 +17,13 @@ struct ClaudeUsageSidebarPanel: View {
 
   var body: some View {
     if isVisible {
-      VStack(alignment: .leading, spacing: 6) {
-        HStack(spacing: 6) {
-          Button {
-            isDetailPresented.toggle()
-          } label: {
-            Label("Claude Usage", systemImage: "gauge.with.dots.needle.33percent")
-              .appFont(.caption, weight: .semibold)
-              .foregroundStyle(.secondary)
-              .contentShape(.rect)
-          }
-          .buttonStyle(.plain)
-          .help("Show when each account's weekly limit resets")
-          Spacer(minLength: 4)
-          Button {
-            $isVisible.withLock { $0 = false }
-          } label: {
-            Image(systemName: "xmark")
-              .imageScale(.small)
-              .foregroundStyle(.tertiary)
-              .contentShape(.rect)
-          }
-          .buttonStyle(.plain)
-          .accessibilityLabel("Hide Claude Usage")
-          .help("Hide Claude Usage (View → Show Claude Usage in Sidebar brings it back)")
-        }
-        // The lines open the detail too; "Log In" inside stays its own button.
-        Button {
-          isDetailPresented.toggle()
-        } label: {
-          TimelineView(.everyMinute) { context in
-            Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 4) {
-              ForEach(store.file.allAccounts) { account in
-                ClaudeUsageCompactLine(
-                  name: account.name,
-                  weekly: store.usages[account.id]?.usage?.sevenDay,
-                  placeholder: placeholder(for: account.id),
-                  now: context.date,
-                  logIn: logIn(for: account.id)
-                )
-              }
-            }
-            .contentShape(.rect)
-          }
-        }
-        .buttonStyle(.plain)
-      }
-      .padding(.horizontal, 12)
-      .padding(.vertical, 8)
-      .frame(maxWidth: .infinity, alignment: .leading)
-      .background(.bar)
-      .overlay(alignment: .top) { Divider() }
+      ClaudeUsageSidebarFooter(
+        accounts: accounts,
+        toggleDetail: { isDetailPresented.toggle() },
+        hide: { $isVisible.withLock { $0 = false } }
+      )
       .popover(isPresented: $isDetailPresented, arrowEdge: .trailing) {
-        TimelineView(.everyMinute) { context in
-          VStack(alignment: .leading, spacing: 10) {
-            ForEach(store.file.allAccounts) { account in
-              ClaudeUsageSidebarRow(
-                name: account.name,
-                weekly: store.usages[account.id]?.usage?.sevenDay,
-                placeholder: placeholder(for: account.id),
-                now: context.date,
-                logIn: logIn(for: account.id)
-              )
-            }
-          }
-          .padding(14)
-          .frame(width: 280, alignment: .leading)
-        }
+        ClaudeUsageSidebarDetail(accounts: accounts)
       }
       .task {
         store.send(.usagePanelAppeared)
@@ -94,13 +34,19 @@ struct ClaudeUsageSidebarPanel: View {
     }
   }
 
-  private func logIn(for id: ClaudeAccountID) -> (() -> Void)? {
-    Self.needsLogin(status: store.statuses[id], usageFailure: store.usageFailures[id])
-      ? { store.send(.logInAgainTapped(id)) } : nil
-  }
-
-  private func placeholder(for id: ClaudeAccountID) -> String {
-    Self.placeholder(status: store.statuses[id], usageFailure: store.usageFailures[id])
+  private var accounts: [ClaudeUsageAccountLine] {
+    store.file.allAccounts.map { account in
+      let status = store.statuses[account.id]
+      let failure = store.usageFailures[account.id]
+      return ClaudeUsageAccountLine(
+        account: account,
+        weekly: store.usages[account.id]?.usage?.sevenDay,
+        status: status,
+        usageFailure: failure,
+        logIn: Self.needsLogin(status: status, usageFailure: failure)
+          ? { store.send(.logInAgainTapped(account.id)) } : nil
+      )
+    }
   }
 
   static func placeholder(
@@ -118,6 +64,40 @@ struct ClaudeUsageSidebarPanel: View {
     case (.failed, _): "Status unavailable"
     case (.loading, _), (nil, _): "Checking…"
     }
+  }
+
+  /// The detail popover's line, which has room to say whose login is missing.
+  static func detailPlaceholder(
+    status: ClaudeAccountsFeature.StatusEntry?,
+    usageFailure: ClaudeUsageError?
+  ) -> String {
+    needsLogin(status: status, usageFailure: usageFailure)
+      ? loggedOutOnThisMac : placeholder(status: status, usageFailure: usageFailure)
+  }
+
+  /// The tooltip, and VoiceOver's words, of a line that has no usage to show.
+  static func lineHelp(
+    name: String,
+    status: ClaudeAccountsFeature.StatusEntry?,
+    usageFailure: ClaudeUsageError?
+  ) -> String {
+    if needsLogin(status: status, usageFailure: usageFailure) {
+      return "\(name): \(loggedOutOnThisMac). Each Mac has its own Claude login."
+    }
+    let line = "\(name): \(placeholder(status: status, usageFailure: usageFailure))"
+    guard case .failed(let reason) = status, let first = firstLine(of: reason) else { return line }
+    return "\(line). \(first)"
+  }
+
+  private static let loggedOutOnThisMac = "Logged out on this Mac"
+  private static let reasonLimit = 200
+
+  private static func firstLine(of reason: String) -> String? {
+    reason.split(whereSeparator: \.isNewline)
+      .lazy
+      .map { $0.trimmingCharacters(in: .whitespaces) }
+      .first { !$0.isEmpty }
+      .map { String($0.prefix(reasonLimit)) }
   }
 
   /// How close an account is to its weekly limit, which tints its bar.
@@ -155,10 +135,108 @@ struct ClaudeUsageSidebarPanel: View {
   }
 }
 
+/// One account as the footer and its detail popover show it.
+struct ClaudeUsageAccountLine: Identifiable {
+  let account: ClaudeAccount
+  let weekly: ClaudeUsage.Window?
+  let status: ClaudeAccountsFeature.StatusEntry?
+  let usageFailure: ClaudeUsageError?
+  let logIn: (() -> Void)?
+
+  var id: ClaudeAccountID { account.id }
+
+  var help: String {
+    ClaudeUsageSidebarPanel.lineHelp(name: account.name, status: status, usageFailure: usageFailure)
+  }
+}
+
+/// The footer itself, apart from the store, so it can be drawn from values.
+struct ClaudeUsageSidebarFooter: View {
+  let accounts: [ClaudeUsageAccountLine]
+  let toggleDetail: () -> Void
+  let hide: () -> Void
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      HStack(spacing: 6) {
+        Button(action: toggleDetail) {
+          Label("Claude Usage", systemImage: "gauge.with.dots.needle.33percent")
+            .appFont(.caption, weight: .semibold)
+            .foregroundStyle(.secondary)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .help("Show when each account's weekly limit resets")
+        Spacer(minLength: 4)
+        Button(action: hide) {
+          Image(systemName: "xmark")
+            .imageScale(.small)
+            .foregroundStyle(.tertiary)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Hide Claude Usage")
+        .help("Hide Claude Usage (View → Show Claude Usage in Sidebar brings it back)")
+      }
+      // The lines open the detail too; "Log In" inside stays its own button.
+      Button(action: toggleDetail) {
+        TimelineView(.everyMinute) { context in
+          Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 4) {
+            ForEach(accounts) { line in
+              ClaudeUsageCompactLine(
+                name: line.account.name,
+                weekly: line.weekly,
+                placeholder: ClaudeUsageSidebarPanel.placeholder(
+                  status: line.status, usageFailure: line.usageFailure),
+                help: line.help,
+                now: context.date,
+                logIn: line.logIn
+              )
+            }
+          }
+          .contentShape(.rect)
+        }
+      }
+      .buttonStyle(.plain)
+    }
+    .padding(.horizontal, 12)
+    .padding(.vertical, 8)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .background(.bar)
+    .overlay(alignment: .top) { Divider() }
+  }
+}
+
+/// What the footer's heading opens: every account with its reset time.
+struct ClaudeUsageSidebarDetail: View {
+  let accounts: [ClaudeUsageAccountLine]
+
+  var body: some View {
+    TimelineView(.everyMinute) { context in
+      VStack(alignment: .leading, spacing: 10) {
+        ForEach(accounts) { line in
+          ClaudeUsageSidebarRow(
+            name: line.account.name,
+            weekly: line.weekly,
+            placeholder: ClaudeUsageSidebarPanel.detailPlaceholder(
+              status: line.status, usageFailure: line.usageFailure),
+            help: line.help,
+            now: context.date,
+            logIn: line.logIn
+          )
+        }
+      }
+      .padding(14)
+      .frame(width: 280, alignment: .leading)
+    }
+  }
+}
+
 private struct ClaudeUsageSidebarRow: View {
   let name: String
   let weekly: ClaudeUsage.Window?
   let placeholder: String
+  let help: String
   let now: Date
   let logIn: (() -> Void)?
 
@@ -196,6 +274,8 @@ private struct ClaudeUsageSidebarRow: View {
           Text(placeholder)
             .appFont(.caption2)
             .foregroundStyle(.secondary)
+            .help(help)
+            .accessibilityLabel(help)
           if let logIn {
             Button("Log In", action: logIn)
               .buttonStyle(.link)
@@ -215,6 +295,7 @@ private struct ClaudeUsageCompactLine: View {
   let name: String
   let weekly: ClaudeUsage.Window?
   let placeholder: String
+  let help: String
   let now: Date
   let logIn: (() -> Void)?
 
@@ -243,6 +324,7 @@ private struct ClaudeUsageCompactLine: View {
             .appFont(.caption2)
             .foregroundStyle(.secondary)
             .lineLimit(1)
+            .accessibilityLabel(help)
           if let logIn {
             Button("Log In", action: logIn)
               .buttonStyle(.link)
@@ -253,8 +335,7 @@ private struct ClaudeUsageCompactLine: View {
         .gridCellColumns(2)
       }
     }
-    .help(
-      weekly.map { ClaudeUsageSidebarPanel.compactHelp(name: name, weekly: $0, now: now) } ?? "\(name): \(placeholder)")
+    .help(weekly.map { ClaudeUsageSidebarPanel.compactHelp(name: name, weekly: $0, now: now) } ?? help)
   }
 }
 

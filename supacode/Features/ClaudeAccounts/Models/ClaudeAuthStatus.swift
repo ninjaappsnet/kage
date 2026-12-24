@@ -32,12 +32,12 @@ nonisolated struct ClaudeAuthStatus: Decodable, Equatable, Sendable {
 
   init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
-    loggedIn = try container.decodeIfPresent(Bool.self, forKey: .loggedIn) ?? false
-    authMethod = try container.decodeIfPresent(String.self, forKey: .authMethod)
-    email = try container.decodeIfPresent(String.self, forKey: .email)
-    orgName = try container.decodeIfPresent(String.self, forKey: .orgName)
-    subscriptionType = try container.decodeIfPresent(String.self, forKey: .subscriptionType)
-    // A malformed timestamp drops the field, not the whole status.
+    loggedIn = try container.decode(Bool.self, forKey: .loggedIn)
+    // A malformed detail drops the field, not the whole status.
+    authMethod = try? container.decodeIfPresent(String.self, forKey: .authMethod)
+    email = try? container.decodeIfPresent(String.self, forKey: .email)
+    orgName = try? container.decodeIfPresent(String.self, forKey: .orgName)
+    subscriptionType = try? container.decodeIfPresent(String.self, forKey: .subscriptionType)
     loginExpiresAt = (try? container.decodeIfPresent(String.self, forKey: .loginExpiresAt))
       .flatMap { $0 }
       .flatMap(Self.parseDate)
