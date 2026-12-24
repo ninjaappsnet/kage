@@ -145,7 +145,7 @@ extension ClaudeRequestHookTests {
     #expect(bench.requests.list(tab: Self.tab, withCommands: true, withChanges: true).isEmpty)
   }
 
-  /// Kage could show this one, but its socket takes no query of 65,536 bytes or more.
+  /// Kage could show this one, but its socket takes no query of more than 65,536 bytes.
   @Test(.timeLimit(.minutes(1))) func aWriteTooLongForKagesSocketStaysOnTheMac() async throws {
     let sample = try ClaudeChangeSample()
     defer { sample.remove() }

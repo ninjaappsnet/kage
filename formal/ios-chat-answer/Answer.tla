@@ -24,13 +24,27 @@
               is no step: that is the same file. Anybody may touch it at any moment
      dropped  each allowance Kage didn't pass on because the file wasn't the one shown: the
               request, the tap and the run of Kage. Only the properties look at it
+   What Claude says of its prompts (OSC 7501), and what Kage makes of it. Only Size.cfg looks at it:
+     given    oversized: the changes whose message is too long for Kage's socket, which their hook finds. long: those
+              Kage finds too long once it has read them. silent: those it can't show for any other reason. tools: the
+              tool a change was asked with, all that Claude's words say of a request
+     reports  made: the request each report names, the one on the Mac's screen, and 0 when Claude waits for nothing.
+              since: the report with which the present waiting began, which Claude's state file tells the time of. start:
+              the last report before the hook of a request began to run. again: one prompt was reported twice
+     hears    upTo: how many of the reports reached Kage. wait: the one it holds as the open wait, 0 without one. note:
+              the change it says "too long" of
+     word     that change on its way to the app, and in the app
+   Assumed, because it was measured (ios-change-too-large/FACTS.md): a request is reported before its hook begins to
+   run, and two changes of one tool are never open at once.
    Which Kage has the tab:
      tab      mine: the Kage the app talks to has it. other: another running Kage says it
               has it too. moves: how often that changed
    Kage's hook, one process for each request:
      hook     asks: started. found: a Kage said the tab is its own. waits: its connection
-              to Kage is open. elsewhere: it told another Kage
-     found    which Kage said "mine", in which run, and whether it was the only one
+              to Kage is open. elsewhere: it told another Kage. tooLong: Kage refused its change for its size
+     found    which Kage said "mine", in which run, whether it was the only one, and which wait it held then. Without a
+              wait the hook has nothing to say of a change that is too long
+              looked: after that it saw in Claude's state file whether the prompt that is open is its own
      pipe     an answer Kage wrote into the connection that the hook hasn't read. It
               outlives Kage
    Kage:
@@ -54,15 +68,19 @@
               how often it was sent *)
 EXTENDS Integers, Sequences, FiniteSets, TLC
 
-CONSTANTS MaxRequests, MaxTaps, MaxRuns, MaxTries, MaxMoves, Commands, Changes, Apps, Switches, TouchesAnytime, Guards
+CONSTANTS MaxRequests, MaxTaps, MaxRuns, MaxTries, MaxMoves, Commands, Changes, Apps, Switches, TouchesAnytime, Guards,
+  Reports, Oversized, Long, Silent, Tools
 
-VARIABLES prompt, took, hook, pipe, kage, frame, wire, back, list, card, aim, taps, handed, tab, found, given, disk, dropped
+VARIABLES prompt, took, hook, pipe, kage, frame, wire, back, list, card, aim, taps, handed, tab, found, given, disk, dropped,
+  reports, hears, word
 
 claude == <<prompt, took>>
 between == <<frame, wire, back>>
 phone == <<list, card, aim, taps>>
 file == <<disk, dropped>>
-vars == <<claude, hook, pipe, kage, between, phone, handed, tab, found, given, file>>
+heard == <<hears, word>>
+talk == <<reports, heard>>
+vars == <<claude, hook, pipe, kage, between, phone, handed, tab, found, given, file, talk>>
 
 Requests == 1..MaxRequests
 Has(g) == g \in Guards
@@ -88,6 +106,9 @@ SwitchOf(r) == IF Kind(r) = "change" /\ ~Has("itsOwnSwitch") THEN "command" ELSE
 IsOff(r, guard) == SwitchOf(r) \notin given.on /\ Has(guard)
 Allows(tap) == taps[tap].button = "allow"
 
+ToolOf(r) == IF Kind(r) = "change" THEN given.tools[r] ELSE Kind(r)
+Last(made) == IF made = <<>> THEN 0 ELSE made[Len(made)]
+
 Init ==
   /\ prompt = [r \in Requests |-> "none"] /\ took = [r \in Requests |-> NoTap]
   /\ hook = [r \in Requests |-> "none"] /\ pipe = [r \in Requests |-> NoTap]
@@ -96,30 +117,56 @@ Init ==
   /\ list = {} /\ card = NoCard /\ aim = Still /\ taps = <<>>
   /\ handed = {}
   /\ tab = [mine |-> TRUE, other |-> FALSE, moves |-> 0]
-  /\ found = [r \in Requests |-> [at |-> "none", run |-> 0, alone |-> FALSE]]
-  /\ given \in [commands : Commands, changes : Changes, asks : Apps, on : {Kinds}]
+  /\ found = [r \in Requests |-> [at |-> "none", run |-> 0, alone |-> FALSE, wait |-> 0]]
+  /\ given \in [commands : Commands, changes : Changes, asks : Apps, on : {Kinds},
+                oversized : Oversized, long : Long, silent : Silent, tools : [Requests -> Tools]]
   /\ given.commands \cap given.changes = {}
   \* An app that doesn't ask for a kind never gets a card for it; its questions are Answer.cfg.
   /\ \/ \A r \in Requests : IsDecided(r) => Kind(r) \in given.asks
      \/ \A r \in Requests : IsDecided(r)
   /\ disk = [at |-> 1, holds |-> 1] /\ dropped = {}
+  /\ given.oversized \cup given.long \cup given.silent \subseteq given.changes
+  /\ Reports => given.oversized \cup given.long \cup given.silent # {}
+  /\ given.oversized \cap given.long = {} /\ (given.oversized \cup given.long) \cap given.silent = {}
+  \* Which of the two tools is which makes no difference.
+  /\ \A r \in Requests : r \notin given.changes \/ r = Min(given.changes) => given.tools[r] = "Write"
+  /\ reports = [made |-> <<>>, since |-> 0, start |-> [r \in Requests |-> 0], again |-> FALSE]
+  /\ hears = [upTo |-> 0, wait |-> 0, note |-> 0] /\ word = [sent |-> 0, told |-> 0]
 
 (* Claude and the person at the Mac *)
+
+\* Of two open prompts only the one on the screen is reported, and the state file goes on waiting when the next follows.
+ReportsOf(after) ==
+  LET open == {r \in Requests : after[r] = "open"}
+      last == Last(reports.made)
+  IN IF ~Reports \/ last \in open \/ (last = 0 /\ open = {}) THEN reports
+     ELSE IF open = {} THEN [reports EXCEPT !.made = Append(@, 0), !.since = 0]
+     ELSE [reports EXCEPT !.made = Append(@, Min(open)), !.since = IF @ = 0 THEN Len(reports.made) + 1 ELSE @]
 
 Asks ==
   /\ \E r \in Requests :
        /\ prompt[r] = "none" /\ \A q \in Requests : q < r => prompt[q] # "none"
        /\ Cardinality(Open) < 2
+       /\ Reports => \A q \in Open : ToolOf(q) # ToolOf(r) \/ Kind(r) # "change"
        /\ prompt' = [prompt EXCEPT ![r] = "open"] /\ hook' = [hook EXCEPT ![r] = "asks"]
-  /\ UNCHANGED <<took, pipe, kage, between, phone, handed, tab, found, given, file>>
+       /\ LET next == ReportsOf(prompt') IN reports' = [next EXCEPT !.start[r] = Len(next.made)]
+  /\ UNCHANGED <<took, pipe, kage, between, phone, handed, tab, found, given, file, heard>>
 
 MacAnswers(r) ==
   /\ prompt[r] = "open" /\ prompt' = [prompt EXCEPT ![r] = "mac"]
-  /\ UNCHANGED <<took, hook, pipe, kage, between, phone, handed, tab, found, given, file>>
+  /\ reports' = ReportsOf(prompt')
+  /\ UNCHANGED <<took, hook, pipe, kage, between, phone, handed, tab, found, given, file, heard>>
 
 ClaudeEnds ==
   /\ Open # {} /\ prompt' = [r \in Requests |-> IF prompt[r] = "open" THEN "over" ELSE prompt[r]]
-  /\ UNCHANGED <<took, hook, pipe, kage, between, phone, handed, tab, found, given, file>>
+  /\ reports' = ReportsOf(prompt')
+  /\ UNCHANGED <<took, hook, pipe, kage, between, phone, handed, tab, found, given, file, heard>>
+
+\* The same prompt, in the same words.
+ReportsAgain ==
+  /\ Reports /\ ~reports.again /\ Last(reports.made) # 0
+  /\ reports' = [reports EXCEPT !.made = Append(@, Last(@)), !.again = TRUE]
+  /\ UNCHANGED <<claude, hook, pipe, kage, between, phone, handed, tab, found, given, file, heard>>
 
 \* Claude makes the change some time after it was allowed, and doesn't look whether the file is still the same.
 IsAboutToWrite(r) == Kind(r) = "change" /\ prompt[r] = "hook" /\ took[r] > 0 /\ Allows(took[r])
@@ -127,7 +174,7 @@ IsAboutToWrite(r) == Kind(r) = "change" /\ prompt[r] = "hook" /\ took[r] > 0 /\ 
 ClaudeWrites(r) ==
   /\ IsAboutToWrite(r) /\ prompt' = [prompt EXCEPT ![r] = "written"]
   /\ disk' = [at |-> 1, holds |-> 2]
-  /\ UNCHANGED <<took, hook, pipe, kage, between, phone, handed, tab, found, given, dropped>>
+  /\ UNCHANGED <<took, hook, pipe, kage, between, phone, handed, tab, found, given, dropped, talk>>
 
 (* The file. It is changed, replaced, removed or made again, or a folder above it becomes a link
    or stops being one. The other place holds the same bytes, which is the worst that can happen.
@@ -144,7 +191,7 @@ SomebodyWillLook ==
 IsTouched ==
   /\ SomebodyWillLook \/ \E r \in given.changes : IsAboutToWrite(r)
   /\ disk' \in Files \ {disk}
-  /\ UNCHANGED <<claude, hook, pipe, kage, between, phone, handed, tab, found, given, dropped>>
+  /\ UNCHANGED <<claude, hook, pipe, kage, between, phone, handed, tab, found, given, dropped, talk>>
 
 (* The hook *)
 
@@ -158,18 +205,49 @@ HookFinds(r) ==
   /\ hook[r] = "asks"
   /\ LET says == (IF kage.isUp /\ tab.mine THEN {"main"} ELSE {}) \cup (IF tab.other THEN {"other"} ELSE {})
      IN /\ says # {} /\ (Has("oneOwner") => Cardinality(says) = 1)
-        /\ \E at \in says : found' = [found EXCEPT ![r] = [at |-> at, run |-> kage.run, alone |-> Cardinality(says) = 1]]
+        /\ \E at \in says : found' = [found EXCEPT ![r] = [at |-> at, run |-> kage.run, alone |-> Cardinality(says) = 1,
+                                                              wait |-> IF at = "main" THEN hears.wait ELSE 0]]
   /\ hook' = [hook EXCEPT ![r] = "found"]
-  /\ UNCHANGED <<claude, pipe, kage, between, phone, handed, tab, given, file>>
+  /\ UNCHANGED <<claude, pipe, kage, between, phone, handed, tab, given, file, talk>>
 
 \* The content goes only to the Kage that said "mine"; a Kage that quit since is a socket nobody answers.
 HookTellsOther(r) ==
   /\ hook[r] = "found" /\ found[r].at = "other" /\ tab.other
   /\ hook' = [hook EXCEPT ![r] = "elsewhere"]
-  /\ UNCHANGED <<claude, pipe, kage, between, phone, handed, tab, found, given, file>>
+  /\ UNCHANGED <<claude, pipe, kage, between, phone, handed, tab, found, given, file, talk>>
+
+\* Its prompt is the open one when the waiting began before the hook did. This comes after Kage named its wait, so that
+\* the wait can't be of a later prompt.
+LooksAtItsPrompt(r) == Reports /\ Kind(r) = "change"
+
+HookLooks(r) ==
+  /\ hook[r] = "found" /\ LooksAtItsPrompt(r) /\ found[r].at = "main"
+  /\ LET isItsOwn == reports.since # 0 /\ reports.since <= reports.start[r]
+     IN found' = [found EXCEPT ![r].wait = IF isItsOwn \/ ~Has("itsOwnPrompt") THEN @ ELSE 0]
+  /\ hook' = [hook EXCEPT ![r] = "looked"]
+  /\ UNCHANGED <<claude, pipe, kage, between, phone, handed, tab, given, file, talk>>
+
+IsReadyToTell(r) == hook[r] = IF LooksAtItsPrompt(r) THEN "looked" ELSE "found"
+
+\* Kage says "too long" of a change only while the wait its hook was told of is still the open one, and is for the same
+\* tool.
+Noted(r, wait) ==
+  IF /\ tab.mine /\ ~IsOff(r, "onAtTheNote") /\ hears.wait # 0
+     /\ hears.wait = wait \/ ~Has("boundToTheWait")
+     /\ ToolOf(reports.made[hears.wait]) = ToolOf(r) \/ ~Has("sameTool")
+  THEN [hears EXCEPT !.note = r] ELSE hears
+
+\* Its message is too long for the socket, or Kage refused it and named that reason. This is the only way the word is made.
+HookSaysTooLong(r) ==
+  /\ hook[r] = "tooLong" \/ (hook[r] = "looked" /\ r \in given.oversized)
+  /\ found[r].wait # 0 /\ kage.isUp /\ kage.run = found[r].run
+  /\ hears' = Noted(r, found[r].wait)
+  /\ hook' = [hook EXCEPT ![r] = "ended"] /\ Prints(r, IF Has("silentEnd") THEN NoTap ELSE Nobody)
+  /\ reports' = ReportsOf(prompt')
+  /\ UNCHANGED <<pipe, kage, between, phone, handed, tab, found, given, file, word>>
 
 HookConnects(r) ==
-  /\ hook[r] = "found" /\ found[r].at = "main" /\ kage.isUp /\ kage.run = found[r].run
+  /\ IsReadyToTell(r) /\ r \notin given.oversized /\ found[r].at = "main" /\ kage.isUp /\ kage.run = found[r].run
   /\ (Has("asksAgain") => tab.mine) /\ ~IsOff(r, "onAtTheAsk")
   /\ LET id == IF Has("ownIds") THEN r ELSE kage.count + 1
          \* What the app will show: the hook's input, or what Claude's screen and state say just then.
@@ -179,52 +257,57 @@ HookConnects(r) ==
      IN kage' = [kage EXCEPT !.count = @ + 1, !.open = @ \cup IF isChange THEN {} ELSE {request},
                              !.reads = @ \cup IF isChange THEN {request} ELSE {}]
   /\ hook' = [hook EXCEPT ![r] = "waits"]
-  /\ UNCHANGED <<claude, pipe, between, phone, handed, tab, found, given, file>>
+  /\ UNCHANGED <<claude, pipe, between, phone, handed, tab, found, given, file, talk>>
 
 \* For whatever reason, at any time: Claude ended it, Claude no longer waits, Kage is gone or refused, time is up.
 HookEnds(r) ==
-  /\ hook[r] \in {"asks", "found", "waits", "elsewhere"} /\ pipe[r] = NoTap
+  /\ hook[r] \in {"asks", "found", "looked", "waits", "tooLong", "elsewhere"} /\ pipe[r] = NoTap
   /\ hook' = [hook EXCEPT ![r] = "ended"]
   /\ Prints(r, IF Has("silentEnd") THEN NoTap ELSE Nobody)
-  /\ UNCHANGED <<pipe, kage, between, phone, handed, tab, found, given, file>>
+  /\ reports' = ReportsOf(prompt')
+  /\ UNCHANGED <<pipe, kage, between, phone, handed, tab, found, given, file, heard>>
 
 HookReads(r) ==
   /\ hook[r] = "waits" /\ pipe[r] # NoTap
   /\ hook' = [hook EXCEPT ![r] = "ended"] /\ pipe' = [pipe EXCEPT ![r] = NoTap]
   /\ Prints(r, pipe[r])
-  /\ UNCHANGED <<kage, between, phone, handed, tab, found, given, file>>
+  /\ reports' = ReportsOf(prompt')
+  /\ UNCHANGED <<kage, between, phone, handed, tab, found, given, file, heard>>
 
 HookIsKilled(r) ==
   /\ hook[r] = "waits" /\ pipe[r] # NoTap
   /\ hook' = [hook EXCEPT ![r] = "ended"] /\ pipe' = [pipe EXCEPT ![r] = NoTap]
-  /\ UNCHANGED <<claude, kage, between, phone, handed, tab, found, given, file>>
+  /\ UNCHANGED <<claude, kage, between, phone, handed, tab, found, given, file, talk>>
 
 (* Kage *)
 
 \* One switch in an order: what turning off one kind does to another shows with one.
 TurnsTheSwitchOff(kind) ==
   /\ given.on = Kinds /\ given' = [given EXCEPT !.on = @ \ {kind}]
-  /\ UNCHANGED <<claude, hook, pipe, kage, between, phone, handed, tab, found, file>>
+  /\ UNCHANGED <<claude, hook, pipe, kage, between, phone, handed, tab, found, file, talk>>
 
 \* Turning it off closes the open requests of its own kind, and no other.
 KageCloses ==
   /\ \E x \in kage.open : Kind(x.req) \notin given.on
   /\ kage' = [kage EXCEPT !.open = {x \in @ : Kind(x.req) \in given.on}]
-  /\ UNCHANGED <<claude, hook, pipe, between, phone, handed, tab, found, given, file>>
+  /\ UNCHANGED <<claude, hook, pipe, between, phone, handed, tab, found, given, file, talk>>
 
 TabLeaves ==
   /\ tab.mine /\ tab.moves < MaxMoves /\ tab' = [tab EXCEPT !.mine = FALSE, !.moves = @ + 1]
-  /\ UNCHANGED <<claude, hook, pipe, kage, between, phone, handed, found, given, file>>
+  /\ UNCHANGED <<claude, hook, pipe, kage, between, phone, handed, found, given, file, talk>>
 
 OtherHasTheTab ==
   /\ ~tab.other /\ tab.moves < MaxMoves /\ tab' = [tab EXCEPT !.other = TRUE, !.moves = @ + 1]
-  /\ UNCHANGED <<claude, hook, pipe, kage, between, phone, handed, found, given, file>>
+  /\ UNCHANGED <<claude, hook, pipe, kage, between, phone, handed, found, given, file, talk>>
 
 \* The card for a change comes when Kage has worked it out. Until then much can have happened.
 KageHasRead(x) ==
   /\ x \in kage.reads
-  /\ kage' = [kage EXCEPT !.reads = @ \ {x}, !.open = @ \cup IF IsOff(x.req, "onAfterReading") THEN {} ELSE {x}]
-  /\ UNCHANGED <<claude, hook, pipe, between, phone, handed, tab, found, given, file>>
+  /\ LET isRefused == IsOff(x.req, "onAfterReading") \/ x.req \in given.long \cup given.silent
+     IN kage' = [kage EXCEPT !.reads = @ \ {x}, !.open = @ \cup IF isRefused THEN {} ELSE {x}]
+  /\ hook' = IF hook[x.req] = "waits" /\ x.req \in given.long \cup (IF Has("sizeOnly") THEN {} ELSE given.silent)
+             THEN [hook EXCEPT ![x.req] = "tooLong"] ELSE hook
+  /\ UNCHANGED <<claude, pipe, between, phone, handed, tab, found, given, file, talk>>
 
 HookIsGone(requests) == {x \in requests : hook[x.req] = "ended" /\ ~x.isMissed}
 
@@ -234,17 +317,26 @@ KageNotices ==
   /\ kage' = [kage EXCEPT !.open = @ \ HookIsGone(@),
                           !.reads = IF Has("noticesWhileItReads") THEN @ \ HookIsGone(@)
                                     ELSE {[x EXCEPT !.isMissed = @ \/ hook[x.req] = "ended"] : x \in kage.reads}]
-  /\ UNCHANGED <<claude, hook, pipe, between, phone, handed, tab, found, given, file>>
+  /\ UNCHANGED <<claude, hook, pipe, between, phone, handed, tab, found, given, file, talk>>
+
+\* A report reaches Kage some time after Claude made it, and never when it doesn't run or no longer has the tab.
+KageHears ==
+  /\ Reports /\ hears.upTo < Len(reports.made)
+  /\ LET at == hears.upTo + 1
+     IN hears' = IF ~kage.isUp \/ ~tab.mine THEN [hears EXCEPT !.upTo = at]
+                 ELSE [upTo |-> at, wait |-> IF reports.made[at] = 0 THEN 0 ELSE at,
+                       note |-> IF Has("goesWithTheReport") THEN 0 ELSE hears.note]
+  /\ UNCHANGED <<claude, hook, pipe, kage, between, phone, handed, tab, found, given, file, reports, word>>
 
 KageQuits ==
-  /\ kage.isUp /\ kage.run < MaxRuns
+  /\ kage.isUp /\ kage.run < MaxRuns /\ hears' = [hears EXCEPT !.wait = 0, !.note = 0]
   /\ kage' = [kage EXCEPT !.isUp = FALSE, !.count = 0, !.open = {}, !.reads = {}, !.looks = {}, !.answers = {}]
   /\ back' = back \cup {[tap |-> look.answer.tap, kind |-> "lost"] : look \in {l \in kage.looks : ~l.answer.mute}}
-  /\ UNCHANGED <<claude, hook, pipe, frame, wire, phone, handed, tab, found, given, file>>
+  /\ UNCHANGED <<claude, hook, pipe, frame, wire, phone, handed, tab, found, given, file, reports, word>>
 
 KageStarts ==
   /\ ~kage.isUp /\ kage' = [kage EXCEPT !.isUp = TRUE, !.run = @ + 1]
-  /\ UNCHANGED <<claude, hook, pipe, between, phone, handed, tab, found, given, file>>
+  /\ UNCHANGED <<claude, hook, pipe, between, phone, handed, tab, found, given, file, talk>>
 
 \* A connection that was made to an earlier run of Kage is not in kage.open any more.
 Asked(id) ==
@@ -308,7 +400,7 @@ Receives(m) ==
   /\ LET Meets(x) == IF NeedsALook(x, m.tap) THEN KeepsLooking(kage.looks \cup {TakesIn(m)})
                      ELSE HandsOver(m, x, kage.looks)
      IN Answers(m, kage.looks, Meets)
-  /\ UNCHANGED <<claude, hook, frame, phone, tab, found, given, disk>>
+  /\ UNCHANGED <<claude, hook, frame, phone, tab, found, given, disk, talk>>
 
 \* Whatever was so when Kage took the allowance in is asked anew. The look is the last thing before the hand-over: both
 \* are this one step.
@@ -320,13 +412,13 @@ LooksLast(look) ==
                      ELSE IF Has("inOneStep") THEN HandsOver(m, x, others)
                      ELSE KeepsLooking(others \cup {[look EXCEPT !.isOver = TRUE]})
      IN Answers(m, others, Meets)
-  /\ UNCHANGED <<claude, hook, frame, wire, phone, tab, found, given, disk>>
+  /\ UNCHANGED <<claude, hook, frame, wire, phone, tab, found, given, disk, talk>>
 
 \* What an await between the last look and the hand-over would allow: anything happens in between.
 HandsOverLater(look) ==
   /\ look \in kage.looks /\ look.isOver
   /\ \E x \in Asked(look.answer.id) : CanHandOver(x) /\ HandsOver(look.answer, x, kage.looks \ {look})
-  /\ UNCHANGED <<claude, hook, frame, wire, phone, tab, found, given, disk>>
+  /\ UNCHANGED <<claude, hook, frame, wire, phone, tab, found, given, disk, talk>>
 
 (* The connections. An answer can be lost on the way, reach Kage after all, or be taken with its reply lost. *)
 
@@ -334,11 +426,11 @@ AnswerBreaks(m, isLost) ==
   /\ m \in wire /\ ~m.mute
   /\ wire' = (wire \ {m}) \cup IF isLost THEN {} ELSE {[m EXCEPT !.mute = TRUE]}
   /\ back' = back \cup {[tap |-> m.tap, kind |-> "lost"]}
-  /\ UNCHANGED <<claude, hook, pipe, kage, frame, phone, handed, tab, found, given, file>>
+  /\ UNCHANGED <<claude, hook, pipe, kage, frame, phone, handed, tab, found, given, file, talk>>
 
 ReplyIsLost(a) ==
   /\ a \in back /\ a.kind # "lost" /\ back' = (back \ {a}) \cup {[a EXCEPT !.kind = "lost"]}
-  /\ UNCHANGED <<claude, hook, pipe, kage, frame, wire, phone, handed, tab, found, given, file>>
+  /\ UNCHANGED <<claude, hook, pipe, kage, frame, wire, phone, handed, tab, found, given, file, talk>>
 
 \* A list for an app that didn't say it can show a kind leaves that kind out.
 Listed == {x \in kage.open : /\ Kind(x.req) \in given.on
@@ -346,14 +438,22 @@ Listed == {x \in kage.open : /\ Kind(x.req) \in given.on
 
 Records == {[id |-> x.id, shows |-> x.shows] : x \in Listed}
 
+\* The change a list made now says "too long" of, 0 for none.
+Word ==
+  IF /\ kage.isUp /\ hears.wait # 0
+     /\ tab.mine \/ ~Has("itsTabAtTheList")
+     /\ "change" \in given.on \/ ~Has("onAtTheList")
+     /\ "reason" \in given.asks \/ ~Has("reasonOnlyIfAsked")
+  THEN hears.note ELSE 0
+
 Lists ==
-  /\ frame = NoFrame /\ Records # list
-  /\ frame' = Records
-  /\ UNCHANGED <<claude, hook, pipe, kage, wire, back, phone, handed, tab, found, given, file>>
+  /\ frame = NoFrame /\ (Records # list \/ (Word # word.told /\ Has("aListForTheWord")))
+  /\ frame' = Records /\ word' = [word EXCEPT !.sent = Word]
+  /\ UNCHANGED <<claude, hook, pipe, kage, wire, back, phone, handed, tab, found, given, file, reports, hears>>
 
 ListIsLost ==
-  /\ frame # NoFrame /\ frame' = NoFrame
-  /\ UNCHANGED <<claude, hook, pipe, kage, wire, back, phone, handed, tab, found, given, file>>
+  /\ frame # NoFrame /\ frame' = NoFrame /\ word' = [word EXCEPT !.sent = 0]
+  /\ UNCHANGED <<claude, hook, pipe, kage, wire, back, phone, handed, tab, found, given, file, reports, hears>>
 
 (* The app and the person holding it *)
 
@@ -364,40 +464,40 @@ After(records) == IF Has("wholeLists") THEN records ELSE list \cup records
 
 ListArrives ==
   /\ frame # NoFrame /\ frame' = NoFrame
-  /\ list' = After(frame)
+  /\ list' = After(frame) /\ word' = [sent |-> 0, told |-> word.sent]
   /\ card' = IF card # NoCard /\ card.id \in Ids(list') THEN card
              ELSE IF card # NoCard /\ Has("keepsItsPlace") THEN [card EXCEPT !.isLive = FALSE, !.isSeen = FALSE, !.isSettled = FALSE]
              ELSE IF list' = {} THEN NoCard ELSE First(list')
-  /\ UNCHANGED <<claude, hook, pipe, kage, wire, back, aim, taps, handed, tab, found, given, file>>
+  /\ UNCHANGED <<claude, hook, pipe, kage, wire, back, aim, taps, handed, tab, found, given, file, reports, hears>>
 
 \* The person puts a closed card away; the next one takes the place only now.
 PutsAway ==
   /\ card # NoCard /\ ~card.isLive
   /\ card' = IF list = {} THEN NoCard ELSE First(list)
-  /\ UNCHANGED <<claude, hook, pipe, kage, between, list, aim, taps, handed, tab, found, given, file>>
+  /\ UNCHANGED <<claude, hook, pipe, kage, between, list, aim, taps, handed, tab, found, given, file, talk>>
 
 Aims ==
   /\ aim' = IF card = NoCard \/ ~card.isSeen THEN Else ELSE card.shows
   /\ aim' # aim /\ (card = NoCard \/ card.isLive)
-  /\ UNCHANGED <<claude, hook, pipe, kage, between, list, card, taps, handed, tab, found, given, file>>
+  /\ UNCHANGED <<claude, hook, pipe, kage, between, list, card, taps, handed, tab, found, given, file, talk>>
 
 Shows ==
   /\ card.isLive /\ ~card.isSeen
   /\ card' = [card EXCEPT !.isSeen = TRUE]
-  /\ UNCHANGED <<claude, hook, pipe, kage, between, list, aim, taps, handed, tab, found, given, file>>
+  /\ UNCHANGED <<claude, hook, pipe, kage, between, list, aim, taps, handed, tab, found, given, file, talk>>
 
 \* Something covers the card, or it leaves the screen: the 0.7 s start anew once it is back.
 Hides ==
   /\ card.isLive /\ card.isSeen
   /\ card' = [card EXCEPT !.isSeen = FALSE, !.isSettled = @ /\ ~Has("settlesAgain")]
-  /\ UNCHANGED <<claude, hook, pipe, kage, between, list, aim, taps, handed, tab, found, given, file>>
+  /\ UNCHANGED <<claude, hook, pipe, kage, between, list, aim, taps, handed, tab, found, given, file, talk>>
 
 \* In 0.7 s a finger that was on its way to what stood there before has come down.
 Settles ==
   /\ card.isLive /\ ~card.isSettled /\ (card.isSeen \/ ~Has("settlesAgain"))
   /\ card' = [card EXCEPT !.isSettled = TRUE]
   /\ aim' = IF aim = card.shows THEN aim ELSE Still
-  /\ UNCHANGED <<claude, hook, pipe, kage, between, list, taps, handed, tab, found, given, file>>
+  /\ UNCHANGED <<claude, hook, pipe, kage, between, list, taps, handed, tab, found, given, file, talk>>
 
 IsDone(t) == t.says \in {"notSent", "unknown", "other"}
 
@@ -415,7 +515,7 @@ TapLands ==
      THEN \E button \in Buttons :
             taps' = Append(taps, [id |-> card.id, meant |-> aim, button |-> button, says |-> "held", tries |-> 0])
      ELSE UNCHANGED taps
-  /\ UNCHANGED <<claude, hook, pipe, kage, between, list, card, handed, tab, found, given, file>>
+  /\ UNCHANGED <<claude, hook, pipe, kage, between, list, card, handed, tab, found, given, file, talk>>
 
 \* The connection for answers opens only now, so time passes between the tap and this.
 Sends(i) ==
@@ -424,7 +524,7 @@ Sends(i) ==
   /\ LET id == IF Has("boundAtTheTap") \/ card = NoCard THEN taps[i].id ELSE card.id
      IN /\ wire' = wire \cup {[tap |-> i, id |-> id, try |-> taps[i].tries + 1, mute |-> FALSE]}
         /\ taps' = [taps EXCEPT ![i].says = "sending", ![i].tries = @ + 1]
-  /\ UNCHANGED <<claude, hook, pipe, kage, frame, back, list, card, aim, handed, tab, found, given, file>>
+  /\ UNCHANGED <<claude, hook, pipe, kage, frame, back, list, card, aim, handed, tab, found, given, file, talk>>
 
 Says(tap, kind) ==
   CASE kind = "sent" -> IF Has("onlySent") THEN "sent" ELSE "answered"
@@ -441,12 +541,14 @@ ReplyArrives(a) ==
                      /\ MayTapAgain(taps'[a.tap])
      IN /\ card' = IF comeBack /\ Has("settlesAfterAReply") THEN [card EXCEPT !.isSettled = FALSE] ELSE card
         /\ aim' = IF comeBack /\ aim = card.shows THEN Else ELSE aim
-  /\ UNCHANGED <<claude, hook, pipe, kage, frame, wire, list, handed, tab, found, given, file>>
+  /\ UNCHANGED <<claude, hook, pipe, kage, frame, wire, list, handed, tab, found, given, file, talk>>
 
 Next ==
   \/ Asks \/ ClaudeEnds
   \/ \E r \in Requests : MacAnswers(r) \/ HookConnects(r) \/ HookEnds(r) \/ HookReads(r) \/ HookIsKilled(r)
   \/ \E r \in Requests : HookFinds(r) \/ HookTellsOther(r)
+  \/ \E r \in Requests : HookLooks(r) \/ HookSaysTooLong(r)
+  \/ ReportsAgain \/ KageHears
   \/ KageNotices \/ KageQuits \/ KageStarts \/ TabLeaves \/ OtherHasTheTab \/ KageCloses
   \/ \E kind \in Switches : TurnsTheSwitchOff(kind)
   \/ \E x \in kage.reads : KageHasRead(x)
@@ -529,7 +631,32 @@ ToldOnlyItsOwner ==
 \* Once the switch of a kind is off Kage takes no request of it any more and hands no answer to one over.
 NothingAfterTheSwitch ==
   [][/\ \A x \in kage'.open \ kage.open : Kind(x.req) \in given.on
-     /\ \A h \in handed' \ handed : Kind(h.req) \in given.on]_<<kage, handed, given>>
+     /\ \A h \in handed' \ handed : Kind(h.req) \in given.on
+     /\ hears'.note \notin {0, hears.note} => "change" \in given.on]_<<kage, handed, given, hears>>
+
+\* Kage says "too long" only while it has heard of nothing after the prompt the word is about. It may not have heard yet
+\* what Claude reported since.
+TheWordIsOfItsPrompt ==
+  Word # 0 => \/ reports.made[hears.wait] = Word
+              \/ \E at \in hears.wait + 1..Len(reports.made) : reports.made[at] = Word
+
+TheWordIsAboutSize == Word # 0 => Word \in given.oversized \cup given.long
+
+TheWordIsOfItsTab == Word # 0 => tab.mine
+
+TheWordFollowsItsSwitch == Word # 0 => "change" \in given.on
+
+TheWordGoesOnlyToThoseWhoAsk == word # [sent |-> 0, told |-> 0] => "reason" \in given.asks
+
+\* Once Kage no longer says it, a list without it is still to come.
+TheWordGoesAgain == word.told # 0 /\ Word = 0 /\ frame = NoFrame => ENABLED Lists
+
+TooLongGetsNoCard ==
+  LET unshown == given.oversized \cup given.long \cup given.silent
+  IN (\A x \in kage.open : x.req \notin unshown) /\ \A h \in handed : h.req \notin unshown
+
+\* Not claimed, and TLC finds it broken: the word does reach the app.
+NoWordEver == word.told = 0
 
 \* Nothing takes the place of a card that still has its buttons.
 ReadInPeace == [][card # NoCard /\ card'.id # card.id => ~card.isLive]_card
@@ -543,6 +670,20 @@ Extras ==
     \/ x = "tap" /\ Len(taps) > 1}
 
 OneAtATime == Cardinality(Extras) <= 1
+
+\* The bounds for Size.cfg and SizeTap.cfg: one of these in an order. Without a finger on the phone nothing of its card
+\* counts. To an app that doesn't ask for reasons Kage says the same but for the word, so one request is enough for it.
+Finger == taps # <<>> \/ aim # Still \/ card.isSeen
+
+OthersThanAFinger ==
+  (Extras \ {"tap"}) \cup {k \in Kinds : k \notin given.on} \cup (IF tab.moves > 0 THEN {"move"} ELSE {})
+    \cup (IF reports.again THEN {"again"} ELSE {})
+
+AsksForReasonsOrIsAlone == "reason" \in given.asks \/ \A r \in Requests : r > 1 => prompt[r] = "none"
+
+OneWithoutAFinger == ~Finger /\ Cardinality(OthersThanAFinger) <= 1 /\ AsksForReasonsOrIsAlone
+
+OnlyAFinger == OthersThanAFinger = {} /\ AsksForReasonsOrIsAlone
 
 \* The bound for Change.cfg: with two requests one of these too, the switch turned off, or an app that doesn't ask for
 \* changes. With one request and one tap all of them together, because Kage forgets a drop when it quits.

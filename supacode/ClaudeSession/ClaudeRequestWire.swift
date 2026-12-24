@@ -79,9 +79,26 @@ nonisolated struct ClaudeWaiting: Codable, Equatable, Sendable {
     case other
   }
 
+  /// Why devices get no card for it. One closed word that says its kind, never a place, a size or a content.
+  nonisolated enum Reason: String, Codable, Sendable {
+    case changeTooLong
+  }
+
   var kind: Kind
   /// Claude Code's own short words, which it cuts; nil when Kage didn't hear them.
   var words: String?
+  /// Only for an app that asked for reasons.
+  var reason: Reason?
+}
+
+/// A word an app doesn't know says nothing and leaves the rest readable.
+nonisolated extension ClaudeWaiting {
+  init(from decoder: any Decoder) throws {
+    let values = try decoder.container(keyedBy: CodingKeys.self)
+    kind = try values.decode(Kind.self, forKey: .kind)
+    words = try values.decodeIfPresent(String.self, forKey: .words)
+    reason = try? values.decode(Reason.self, forKey: .reason)
+  }
 }
 
 nonisolated struct ClaudeRequestList: Codable, Equatable, Sendable {
@@ -172,16 +189,24 @@ nonisolated enum ClaudeAnswerReply: String, Codable, Sendable {
   case changed
 }
 
-nonisolated enum ClaudeRequestQuery: String, Sendable {
+nonisolated enum ClaudeRequestQuery: String, CaseIterable, Sendable {
   case owner = "claude-request-owner"
   case ask = "claude-request"
   case list = "claude-requests"
   case answer = "claude-answer"
+  /// A hook says that its change is too long for a card, for the wait Kage told it of.
+  case tooLong = "claude-change-too-long"
 
+  /// Kage's socket drops a longer query.
+  static let mostBytes = 65_536
   /// With it a list holds commands too. Only an app that can show them says it.
   static let withCommands = "commands"
   /// The same for file changes.
   static let withChanges = "changes"
+  /// With it a list says why there is no card, where Kage may tell.
+  static let withReasons = "reasons"
+  /// Kage's own name for what the tab's Claude waits for just now, handed to the hook and back.
+  static let wait = "wait"
 }
 
 /// What a request of Claude's is about. Each has a switch of its own.
