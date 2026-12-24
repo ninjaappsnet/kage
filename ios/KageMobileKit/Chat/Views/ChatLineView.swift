@@ -29,15 +29,9 @@ struct ChatLineView: View {
     case .notShown:
       ChatNote(text: "This part can't be shown here.", symbol: "eye.slash")
     case .sent(let message, let mayGoAgain):
-      SentMessageView(message: message, mayGoAgain: mayGoAgain, actions: actions)
+      SentMessageView(message: message, mayGoAgain: mayGoAgain, actions: sent)
         .padding(.vertical, 10)
     }
-  }
-
-  private var actions: SentMessageActions {
-    var actions = sent
-    actions.offersTerminal = line.offersTerminal
-    return actions
   }
 }
 

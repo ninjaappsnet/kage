@@ -6,8 +6,6 @@ struct SentMessageActions {
   var sendAgain: (SentMessage.ID) -> Void
   var remove: (SentMessage.ID) -> Void
   var openTerminal: () -> Void
-  /// False where the chat offers the terminal somewhere else.
-  var offersTerminal = true
 }
 
 /// A message the conversation doesn't show yet, in the place its row will have.
@@ -68,6 +66,6 @@ struct SentMessageStatus: View {
     Button("Send Again") { actions.sendAgain(message.id) }
       .disabled(!mayGoAgain)
       .help("Send this message to Claude once more")
-    if actions.offersTerminal { OpenTerminalButton(action: actions.openTerminal) }
+    OpenTerminalButton(action: actions.openTerminal)
   }
 }

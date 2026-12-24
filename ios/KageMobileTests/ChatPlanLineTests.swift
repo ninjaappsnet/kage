@@ -55,6 +55,13 @@ private struct ShownPlan {
   var sentences: [NSObject] { found(Self.words) }
   var buttons: [NSObject] { reader.all("Open Terminal") }
 
+  /// The button that follows the sentence, when others stand further down.
+  private var planButton: NSObject? {
+    guard let sentence = sentences.first?.accessibilityFrame else { return nil }
+    return buttons.filter { $0.accessibilityFrame.minY >= sentence.maxY - 0.5 }
+      .min { $0.accessibilityFrame.minY < $1.accessibilityFrame.minY }
+  }
+
   private func found(_ part: String) -> [NSObject] {
     Set(reader.labels.filter { $0.contains(part) }).flatMap(reader.all)
   }
@@ -68,26 +75,26 @@ private struct ShownPlan {
 
   /// A button that stands out has a fill that isn't the white behind the chat.
   private var buttonIsDrawn: Bool {
-    guard let button = buttons.first?.accessibilityFrame else { return false }
+    guard let button = planButton?.accessibilityFrame else { return false }
     let fill = app.window.pixel(at: CGPoint(x: button.minX + 6, y: button.midY))
     return fill.prefix(3).contains { $0 < 240 }
   }
 
-  private var saysItOnce: Bool { sentences.count == 1 && buttons.count == 1 }
+  private func saysItOnce(_ count: Int = 1) -> Bool { sentences.count == 1 && buttons.count == count }
 
   private var sentenceAboveButton: Bool {
-    guard let sentence = sentences.first?.accessibilityFrame, let button = buttons.first?.accessibilityFrame else {
+    guard let sentence = sentences.first?.accessibilityFrame, let button = planButton?.accessibilityFrame else {
       return false
     }
     return sentence.maxY <= button.minY + 0.5 && button.minY - sentence.maxY < 40
   }
 
-  func saysItUnderTheStep(_ lastOfTheStep: String = "Move the parser", _ place: SourceLocation = #_sourceLocation)
-    async
-  {
-    await settles { saysItOnce && sentenceAboveButton && frame(Self.barTitle) == nil }
+  func saysItUnderTheStep(
+    _ lastOfTheStep: String = "Move the parser", buttons count: Int = 1, _ place: SourceLocation = #_sourceLocation
+  ) async {
+    await settles { saysItOnce(count) && sentenceAboveButton && frame(Self.barTitle) == nil }
     #expect(sentences.count == 1, "\(reader.labels)", sourceLocation: place)
-    #expect(buttons.count == 1, "\(reader.labels)", sourceLocation: place)
+    #expect(buttons.count == count, "\(reader.labels)", sourceLocation: place)
     #expect(sentenceAboveButton, "the button isn't below the sentence", sourceLocation: place)
     await settles { buttonIsDrawn }
     #expect(buttonIsDrawn, "the button isn't drawn", sourceLocation: place)
@@ -98,7 +105,7 @@ private struct ShownPlan {
   }
 
   func saysItInTheBar(_ place: SourceLocation = #_sourceLocation) async {
-    await settles { saysItOnce && sentenceAboveButton && frame(Self.barTitle) != nil }
+    await settles { saysItOnce() && sentenceAboveButton && frame(Self.barTitle) != nil }
     #expect(sentences.count == 1, "\(reader.labels)", sourceLocation: place)
     #expect(buttons.count == 1, "\(reader.labels)", sourceLocation: place)
     #expect(sentenceAboveButton, "the button isn't below the sentence", sourceLocation: place)
@@ -153,25 +160,25 @@ struct ChatPlanLineTests {
   }
 
   @Test(.timeLimit(.minutes(1)))
-  func besideANoticeThatOffersTheTerminalThereIsOneButton() async throws {
+  func aNoticeThatOffersTheTerminalKeepsItsButton() async throws {
     let plan = try await ShownPlan()
     try await plan.chat.write("Yes, do it")
     try await plan.chat.tap("Send")
     try #require(await plan.chat.goesOut())
     try plan.chat.answer(.notTyped(.waiting))
     try #require(await plan.reader.finds { $0.hasPrefix("Not sent: Claude is waiting") } != nil)
-    await plan.saysItUnderTheStep()
+    await plan.saysItUnderTheStep(buttons: 2)
   }
 
   @Test(.timeLimit(.minutes(1)))
-  func besideAMessageThatMayHaveArrivedThereIsOneButton() async throws {
+  func aMessageThatMayHaveArrivedKeepsItsButton() async throws {
     let plan = try await ShownPlan()
     try await plan.chat.write("Yes, do it")
     try await plan.chat.tap("Send")
     try #require(await plan.chat.goesOut())
     plan.app.typing.answerRun(.failure(KageSSHError.closed))
     try #require(await plan.reader.finds("Send Again") != nil, "\(plan.reader.labels)")
-    await plan.saysItUnderTheStep()
+    await plan.saysItUnderTheStep(buttons: 2)
   }
 
   @Test(.timeLimit(.minutes(1)))

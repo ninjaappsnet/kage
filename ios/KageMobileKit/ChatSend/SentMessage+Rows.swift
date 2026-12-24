@@ -66,11 +66,7 @@ extension ChatContent {
   func with(_ messages: [ChatLine]) -> ChatContent {
     guard !messages.isEmpty, place == .lines || place == .empty else { return self }
     var content = self
-    content.lines += messages.map { message in
-      var message = message
-      message.offersTerminal = planLine == nil
-      return message
-    }
+    content.lines += messages
     content.place = .lines
     return content
   }
