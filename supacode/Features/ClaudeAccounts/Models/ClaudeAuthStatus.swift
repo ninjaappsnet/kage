@@ -64,6 +64,14 @@ nonisolated struct ClaudeAuthStatus: Decodable, Equatable, Sendable {
     case loggedOut
   }
 
+  /// A login that has run out is an ended one, whatever `loggedIn` says.
+  func isLogin(now: Date) -> Bool {
+    switch health(now: now) {
+    case .loggedIn, .expiringSoon: true
+    case .expired, .loggedOut: false
+    }
+  }
+
   func health(now: Date) -> Health {
     guard loggedIn else { return .loggedOut }
     guard let loginExpiresAt else { return .loggedIn }

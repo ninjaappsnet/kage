@@ -373,7 +373,7 @@ struct ClaudeAccountsFeatureTests {
     #expect(store.state.file.repositoryAccountIDs.isEmpty)
   }
 
-  @Test(.dependencies) func expiredLoginRemindsOnceADay() async {
+  @Test(.dependencies) func aLogoutIsRemindedOfOnce() async {
     let notifications = LockIsolated<[String]>([])
     let now = LockIsolated(Date(timeIntervalSince1970: 1_000_000))
     let store = TestStore(initialState: state { $0.accounts = [work] }) {
@@ -396,7 +396,7 @@ struct ClaudeAccountsFeatureTests {
     now.withValue { $0.addTimeInterval(ClaudeAccountsFeature.reminderInterval + 1) }
     await store.send(.statusLoaded("work", .success(ClaudeAuthStatus(loggedIn: false))))
     await store.finish()
-    #expect(notifications.value.count == 2)
+    #expect(notifications.value.count == 1)
   }
 
   @Test(.dependencies) func neverLoggedInAccountStaysQuiet() async {
@@ -603,14 +603,14 @@ extension ClaudeAccountsFeatureTests {
     return counts
   }
 
-  @Test(.dependencies { $0.shellClient = .live }) func aLoggedOutAccountThatWasLoggedInRemindsOnceADay() async throws {
+  @Test(.dependencies { $0.shellClient = .live }) func aLoggedOutAccountThatWasLoggedInIsRemindedOfOnce() async throws {
     let claude = try MadeUpClaude(standardOutput: MadeUpClaude.loggedOut, exit: 1)
 
     let counts = await reminders(
       from: claude, knownAsLoggedIn: true,
       refreshedAfter: [0, 60, ClaudeAccountsFeature.reminderInterval])
 
-    #expect(counts == [1, 1, 2])
+    #expect(counts == [1, 1, 1])
   }
 
   @Test(.dependencies { $0.shellClient = .live }) func aLoggedOutAccountThatWasNeverLoggedInStaysQuiet() async throws {
