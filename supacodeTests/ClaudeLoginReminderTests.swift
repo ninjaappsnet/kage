@@ -121,6 +121,15 @@ struct ClaudeLoginReminderTests {
     #expect(await read(loggedOut, after: Self.halfHour, in: store) == 1)
   }
 
+  @Test(.dependencies) func theWarningBeforeAnEndComesAtMostOnceADay() async {
+    let store = store(with: savedFile(known: false))
+    let endingLater = ClaudeAuthStatus(loggedIn: true, loginExpiresAt: now.value.addingTimeInterval(3 * Self.day))
+
+    #expect(await read(endingLater, in: store) == 1)
+    #expect(await read(endingLater, after: Self.halfHour, in: store) == 1)
+    #expect(await read(endingLater, after: Self.day, in: store) == 2)
+  }
+
   @Test(.dependencies) func anEndAfterAWarningIsToldADayAfterTheWarning() async {
     let store = store(with: savedFile(known: false))
     let endingSoon = ClaudeAuthStatus(loggedIn: true, loginExpiresAt: now.value.addingTimeInterval(Self.hour))
