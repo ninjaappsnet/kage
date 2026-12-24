@@ -197,24 +197,30 @@ struct ClaudePlanSwitchTests {
 
   @Test func theWordsInSettingsAreTheAgreedOnes() {
     #expect(ClaudePlansSettingsSection.name == "Send Claude's plans back from your devices")
+    #expect(
+      ClaudePlansSettingsSection.help
+        == "Show Claude's finished plans in the Kage app, to send them back with your words there")
     let first = """
       When Claude has finished a plan and waits for your answer, the Kage app shows the whole plan. Send Back returns \
-      it to Claude with your words, and Claude goes on with them. A plan can't be approved from a device: that also \
-      decides what Claude may do without asking, so it stays on this Mac. Sending back works only while typing is \
-      unlocked on the device. The prompt also stays in the terminal, and whichever answer comes first counts.
+      it to Claude with your words, and Claude goes on with them. This switch never approves a plan: approving also \
+      decides what Claude may do without asking, so it stays on this Mac or in the terminal, as before. Sending back \
+      works only while typing is unlocked on the device. The prompt also stays in the terminal, and whichever answer \
+      comes first counts.
       """
     let second = """
       This changes something on this Mac: in terminals you open from now on, /plan in Claude always uses plan mode \
       with a prompt at the end, never the plan sidebar. The same goes for Claude started from now on in a terminal \
-      you opened while one of the switches above was on. A Claude that is already running stays as it is. A Claude \
-      started while this was on keeps plan mode for /plan until you start it again.
+      you opened while one of the switches above was on. A Claude that is already running stays as it is.
       """
-    let third = """
+    let off = """
       After you turn this off, no plan is sent to a device as a card. The conversation in the app still shows plans, \
-      as before. Plans over 400 lines or 32 KB, or with more than 64 KB in Claude's message to Kage, are answered in \
-      the terminal.
+      as before. A Claude started while this was on keeps plan mode for /plan until you start it again.
       """
-    #expect(ClaudePlansSettingsSection.explanation == [first, second, third])
+    let tooLong = """
+      Plans that are too long are answered on this Mac or in the terminal only: more than 400 lines or 32 KB, or more \
+      than 64 KB in Claude's message to Kage. For these the app says that the plan is too long.
+      """
+    #expect(ClaudePlansSettingsSection.explanation == [first, second, off, tooLong])
     #expect(
       ClaudeAnswersSettingsSection.explanation.contains(
         "This switch is only about questions: commands, file changes and plans each have their own below"))
@@ -224,11 +230,11 @@ struct ClaudePlanSwitchTests {
   @Test func theLimitsInSettingsAreTheOnesInTheCode() throws {
     let kilobyte = 1024
     #expect(
-      ClaudePlansSettingsSection.explanation[2].contains(
+      ClaudePlansSettingsSection.explanation.last?.contains(
         """
-        Plans over \(ClaudePlan.mostLines) lines or \(ClaudePlan.longest / kilobyte) KB, or with more than \
+        more than \(ClaudePlan.mostLines) lines or \(ClaudePlan.longest / kilobyte) KB, or more than \
         \(ClaudeRequestQuery.mostBytes / kilobyte) KB in Claude's message to Kage
-        """))
+        """) == true)
     let source = try String(
       contentsOf: KageSources.root.appending(
         path: "supacode/Features/ClaudeRequests/ClaudePlansSettingsSection.swift"), encoding: .utf8)
