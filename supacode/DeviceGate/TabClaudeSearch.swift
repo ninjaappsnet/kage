@@ -103,7 +103,7 @@ nonisolated enum UnixSocket {
     return lstat(path, &info) == 0 ? Place(device: info.st_dev, file: info.st_ino) : nil
   }
 
-  private static func descriptors(of pid: pid_t) -> [Int32] {
+  static func descriptors(of pid: pid_t) -> [Int32] {
     let stride = MemoryLayout<proc_fdinfo>.stride
     let size = proc_pidinfo(pid, PROC_PIDLISTFDS, 0, nil, 0)
     guard size > 0 else { return [] }

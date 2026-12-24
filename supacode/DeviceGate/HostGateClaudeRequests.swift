@@ -9,18 +9,22 @@ nonisolated struct HostGateClaudeRequests {
   var claude: ClaudeStateWatch
   var listsCommands = false
   var listsChanges = false
+  var tellsReasons = false
   var input: Int32 = STDIN_FILENO
   var output: Int32 = STDOUT_FILENO
   var look: Int32 = 400
   var answerWithin: Int32 = 10_000
   var now: () -> ContinuousClock.Instant = { .now }
+  var silence = DeviceConnectionSilence.never
 
   func serveList() throws {
     var params = ["surfaceID": try tab()]
     if listsCommands { params[ClaudeRequestQuery.withCommands] = "1" }
     if listsChanges { params[ClaudeRequestQuery.withChanges] = "1" }
+    if tellsReasons { params[ClaudeRequestQuery.withReasons] = "1" }
     var lists = DeviceClaudeRequests()
     var claude = claude
+    var silence = silence
     while true {
       guard let json = kage(.list, params)?["json"],
         let list = try? DeviceClaudeRequestsWire.list(Data(json.utf8))
@@ -29,7 +33,7 @@ nonisolated struct HostGateClaudeRequests {
       if let next = lists.next(list, stateSays: claude.stateSays(at: now), at: now) {
         try write(DeviceClaudeRequestsWire.line(next))
       }
-      switch waitForInput(look) {
+      switch waitForInput(look, &silence) {
       case .nothing: continue
       case .closed: return
       case .bytes: throw DeviceGateRefusal.malformed
@@ -65,9 +69,10 @@ nonisolated struct HostGateClaudeRequests {
 
   private enum Input { case nothing, closed, bytes }
 
-  private func waitForInput(_ milliseconds: Int32) -> Input {
-    var look = pollfd(fd: input, events: Int16(POLLIN), revents: 0)
-    guard poll(&look, 1, milliseconds) > 0 else { return .nothing }
+  private func waitForInput(_ milliseconds: Int32, _ silence: inout DeviceConnectionSilence) -> Input {
+    var look = [pollfd(fd: input, events: Int16(POLLIN), revents: 0)]
+    guard let ready = silence.poll(&look, device: 0, upTo: milliseconds) else { return .closed }
+    guard ready > 0 else { return .nothing }
     var byte: UInt8 = 0
     return read(input, &byte, 1) > 0 ? .bytes : .closed
   }

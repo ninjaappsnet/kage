@@ -10,6 +10,7 @@ struct ChatLines: View {
   let reachesUnder: Edge.Set
   let sent: SentMessageActions
   let onOpenFile: (ChatLine.ID, ChatFile) -> Void
+  let onOpenTerminal: () -> Void
 
   @State private var isAtEnd = true
   @State private var jumps = 0
@@ -25,6 +26,7 @@ struct ChatLines: View {
             hold()
             store.send(.stepTapped(step.toolUseID))
           }
+          if line.saysPlanAnswer { ChatPlanAnswer(onOpenTerminal: onOpenTerminal) }
           if !line.files.isEmpty {
             ChatLineFiles(line: line.id, files: line.files, shown: filesShown, onHold: hold) {
               onOpenFile(line.id, $0)
