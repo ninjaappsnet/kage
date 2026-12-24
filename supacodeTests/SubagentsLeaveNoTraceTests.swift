@@ -108,7 +108,7 @@ struct SubagentsLeaveNoTraceTests {
 
   @Test func whatKeepsThemNeitherLogsNorWrites() throws {
     for file in [
-      "supacode/ClaudeSession/ClaudeSubagents.swift", "supacode/DeviceGate/DeviceSubagents.swift",
+      "supacode/ClaudeSession/ClaudeSubagents.swift", "supacode/ClaudeSession/DeviceSubagents.swift",
       "supacode/Features/AgentPresence/Reducer/AgentPresenceFeature+Subagents.swift",
     ] {
       let text = try Self.source(file)
