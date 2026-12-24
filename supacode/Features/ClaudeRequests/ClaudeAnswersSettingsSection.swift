@@ -87,12 +87,16 @@ struct ClaudeChangesSettingsSection: View {
     """
     Decided on this Mac or in the terminal, as before: hidden files and files that look like keys, files outside the \
     tab's project, plans, and every project on another disk or in a folder macOS guards, such as Desktop, Documents, \
-    Downloads and iCloud Drive; on a Mac whose home folder isn't a plain folder in /Users, every file change. So are \
-    changes that are too long: more than \(ClaudeChangeAccess.Most.lines) lines or \
-    \(ClaudeChangeAccess.Most.shownBytes >> 10) KB to show, a file over \(ClaudeChangeAccess.Most.fileBytes >> 20) MB, \
-    or more than \(ClaudeRequestQuery.mostBytes >> 10) KB in Claude's message to Kage, which a change of 58 to 61 KB \
-    of text already is. For these the app says that the change is too long. So is everything while Claude isn't \
-    asking each time (plan or accept edits mode), and in terminals opened before you turned this on.
+    Downloads and iCloud Drive; on a Mac whose home folder isn't a plain folder in /Users, every file change. So is \
+    everything while Claude isn't asking each time (plan or accept edits mode), and in terminals opened before you \
+    turned this on.
+    """,
+    """
+    Changes that are too long are also decided on this Mac or in the terminal: more than \
+    \(ClaudeChangeAccess.Most.lines) lines or \(ClaudeChangeAccess.Most.shownBytes >> 10) KB to show, a file over \
+    \(ClaudeChangeAccess.Most.fileBytes >> 20) MB, or more than \(ClaudeRequestQuery.mostBytes >> 10) KB in Claude's \
+    message to Kage, which a change of 58 to 61 KB of text already is. For these the app says that the change is too \
+    long.
     """,
   ]
 

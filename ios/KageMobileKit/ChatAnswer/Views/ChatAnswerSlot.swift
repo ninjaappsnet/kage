@@ -261,16 +261,30 @@ private struct ChatAnswerWaiting: View {
   let waiting: ClaudeWaiting
   let onOpenTerminal: () -> Void
 
+  private struct Seen: Equatable {
+    var waiting: ClaudeWaiting
+    var view: UUID?
+  }
+
+  @State private var id = UUID()
+  @State private var view: UUID?
+
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
       ScrollView { words }
         .scrollBounceBehavior(.basedOnSize)
+        .scrollIndicatorsFlash(trigger: Seen(waiting: waiting, view: view))
       OpenTerminalButton(action: onOpenTerminal)
         .buttonStyle(.borderedProminent)
         .layoutPriority(1)
         .chatWidth()
     }
     .padding(.vertical, 12)
+    .background {
+      ChatAnswerSight(id: id) { sight in
+        if case .cardShown(_, let view) = sight { self.view = view } else { view = nil }
+      }
+    }
   }
 
   private var words: some View {

@@ -95,7 +95,7 @@ extension ShownCard {
     window.frame = CGRect(x: 0, y: 0, width: screen.width, height: screen.height - 330)
   }
 
-  fileprivate func indicatorIsShown() throws -> Bool {
+  func indicatorIsShown() throws -> Bool {
     let scroll = try #require(cardScroll)
     return scroll.subviews.contains {
       String(describing: type(of: $0)).contains("ScrollIndicator") && $0.alpha > 0 && !$0.isHidden
