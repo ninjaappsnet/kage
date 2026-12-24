@@ -103,10 +103,28 @@ final class ChatPlanUITests: XCTestCase {
     picture("10-card")
     turn(to: .landscapeLeft)
     picture("10-on-its-side")
-    write(mine)
+    let message = app.textViews["Message"].firstMatch
+    XCTAssertTrue(message.isHittable, "the message box is away before anybody types")
+    sendBack.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+    XCTAssertFalse(waitUntil(2) { self.app.keyboards.firstMatch.exists }, "Send Back's side of the row starts typing")
+    let above = CGVector(dx: 0, dy: -20)
+    field.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).withOffset(above).tap()
+    let keyboard = app.keyboards.firstMatch
+    XCTAssertTrue(waitUntil(10) { keyboard.exists && keyboard.frame.minY < self.app.frame.height - 100 }, "no keyboard")
+    field.typeText(mine)
+    sleep(2)
     picture("10-on-its-side-typing")
+    let rest = message.exists && message.isHittable ? [message.frame] : []
+    let end = ([keyboard.frame] + rest).map(\.minY).min() ?? 0
+    for part in [field, sendBack] {
+      XCTAssertGreaterThanOrEqual(part.frame.minY, app.navigationBars.firstMatch.frame.maxY, "\(part) is cut")
+      XCTAssertLessThanOrEqual(part.frame.maxY, end, "\(part) is cut")
+      XCTAssertTrue(part.isHittable && part.isEnabled, "\(part) takes no tap")
+    }
+    XCTAssertFalse(message.exists && message.isHittable, "the message box is still there")
     turn(to: .portrait)
     XCTAssertTrue(sendBack.isHittable && field.isHittable, "the foot is out of sight over the keyboard")
+    XCTAssertTrue(message.isHittable, "the message box isn't back")
     picture("10-typing")
   }
 
@@ -120,6 +138,17 @@ final class ChatPlanUITests: XCTestCase {
     XCTAssertFalse(sendBack.isEnabled)
     sleep(6)
     picture("9-too-large-words")
+    defer { XCUIDevice.shared.orientation = .portrait }
+    turn(to: .landscapeLeft)
+    XCTAssertTrue(app.keyboards.firstMatch.frame.minY < app.frame.height - 100, "no keyboard")
+    XCTAssertTrue(field.isHittable && !sendBack.isEnabled, "the field is out of sight")
+    picture("9-on-its-side-too-large-words")
+    let low = sendBack.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9))
+    low.press(forDuration: 0.05, thenDragTo: low.withOffset(CGVector(dx: 0, dy: -90)))
+    sleep(1)
+    picture("9-on-its-side-too-large-words-scrolled")
+    XCTAssertTrue(app.keyboards.firstMatch.frame.minY < app.frame.height - 100, "scrolling put the keyboard away")
+    XCTAssertTrue(text("Too long to send. Shorten the text.").isHittable, "the reason can't be reached")
   }
 
   private func turn(to orientation: UIDeviceOrientation) {

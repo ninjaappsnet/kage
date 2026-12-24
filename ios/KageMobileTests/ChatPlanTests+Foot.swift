@@ -359,6 +359,161 @@ extension ChatPlanTests {
   }
 }
 
+extension ChatPlanTests {
+  @Test(.timeLimit(.minutes(5)), .enabled("a phone") { await UIDevice.current.userInterfaceIdiom == .phone })
+  func onAPhoneOnItsSideTheFieldAndSendBackAreWholeOverTheKeyboardAtEveryTextSize() async throws {
+    let card = try await ShownCard.withAPlan(PlanSamples.long)
+    try await card.onItsSide {
+      let field = try await card.ownWords()
+      let keyboard = try ScreenKeyboard()
+      try #require(field.becomeFirstResponder())
+      let screen = card.app.window.window.bounds.height
+      let isTyping = await card.app.window.becomes { keyboard.top < screen - 100 }
+      try #require(isTyping, "no keyboard is on the screen")
+      for size in UIContentSizeCategory.allSizes {
+        card.use(size)
+        for words in ["", Words.mine, String(repeating: "word ", count: 780)] {
+          try await card.write(words)
+          let isWhole = await card.app.window.becomes(within: 3) { card.footIsWhole(field, over: keyboard) }
+          let places = card.footPlaces(field, over: keyboard)
+          #expect(isWhole, "\(size.rawValue), \(words.count) letters: \(places)")
+        }
+        let (words, button) = try (#require(card.frame(Words.field)), #require(card.frame(Words.button)))
+        #expect(words.maxX <= button.minX, "\(size.rawValue): not side by side, \(words) and \(button)")
+        #expect(button.height >= 44 && button.width >= 44, "\(size.rawValue): a small target, \(button)")
+        #expect(card.partsOfTheFoot() == [Words.field, Words.button], "\(size.rawValue): VoiceOver finds other parts")
+        let line = field.font?.lineHeight ?? 0
+        #expect(button.height <= max(44, line * 1.6) + 1, "\(size.rawValue): more than one line, \(button)")
+      }
+      try await card.write(Words.mine)
+      await card.settle()
+      let hasSettled = await card.app.window.becomes(within: 3) { card.allowing?.isSettled == true }
+      #expect(hasSettled, "it never settles")
+      #expect(await card.isEnabled(Words.button) == true)
+      try KeyPresses.press(.enter, in: card.app.window.window)
+      let isSent = await card.app.window.becomes(within: 1) {
+        card.allowing.map { card.app.state.projects.chatAnswer.tap(on: $0.request.id) != nil } != false
+      }
+      #expect(!isSent, "Return sent the words")
+      #expect(card.allowing?.refusalWords == Words.mine)
+    }
+  }
+
+  @Test(.timeLimit(.minutes(2)), arguments: [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge])
+  func uprightAFootThatFitsDoesNotScrollAndLeavesThePlanItsDrag(_ size: UIContentSizeCategory) async throws {
+    let card = try await ShownCard.withAPlan(PlanSamples.long, size)
+    let (plan, foot) = try (#require(card.planScroll), #require(card.foot))
+    let room = foot.bounds.inset(by: foot.adjustedContentInset).height
+    #expect(foot.contentSize.height <= room + 0.5, "\(foot.contentSize.height) in \(room)")
+    #expect(!foot.alwaysBounceVertical, "it bounces")
+    let (above, below) = (plan.placeOnScreen, foot.placeOnScreen)
+    #expect(above.maxY <= below.minY + 1, "the plan ends at \(above.maxY), the foot begins at \(below.minY)")
+    let window = card.app.window.window
+    for height in [above.minY + 4, above.midY, above.maxY - 4] {
+      let point = window.convert(CGPoint(x: above.midX, y: height), from: nil)
+      let views = sequence(first: window.hitTest(point, with: nil), next: { $0?.superview }).compactMap(\.self)
+      #expect(views.contains(plan) && !views.contains(foot), "a drag at \(height) isn't the plan's")
+    }
+  }
+
+  @Test(.timeLimit(.minutes(2)), arguments: [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge])
+  func uprightNothingButTheFingerMovesThePlan(_ size: UIContentSizeCategory) async throws {
+    let card = try await ShownCard.withAPlan(PlanSamples.long, size)
+    let plan = try #require(card.planScroll)
+    plan.contentOffset.y = 120
+    try #require(await card.app.window.becomes { plan.contentOffset.y == 120 })
+    let field = try await card.ownWords()
+    let keyboard = try ScreenKeyboard()
+    try #require(field.becomeFirstResponder())
+    try #require(await card.app.window.becomes { keyboard.isUp }, "no keyboard is on the screen")
+    try await card.hearsTheMac()
+    let read = { plan.contentOffset.y + plan.adjustedContentInset.top }
+    let hasMoved = await card.app.window.becomes(within: 1) { abs(read() - 120) > 0.5 }
+    #expect(!hasMoved, "the plan moved from 120 to \(read())")
+  }
+
+  @Test(
+    .timeLimit(.minutes(2)), .enabled("a phone") { await UIDevice.current.userInterfaceIdiom == .phone },
+    arguments: [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge])
+  func onAPhoneOnItsSideTheReasonIsReachedWithoutPuttingTheKeyboardAway(_ size: UIContentSizeCategory) async throws {
+    let card = try await ShownCard.withAPlan(PlanSamples.long, size)
+    try await card.onItsSide {
+      let field = try await card.ownWords()
+      let keyboard = try ScreenKeyboard()
+      try #require(field.becomeFirstResponder())
+      let screen = card.app.window.window.bounds.height
+      let isTyping = await card.app.window.becomes { keyboard.top < screen - 100 }
+      try #require(isTyping, "no keyboard is on the screen")
+      try await card.write(String(repeating: "a", count: 4_001))
+      try #require(await card.reader.finds(Words.tooLong) != nil, "\(card.reader.labels.suffix(6))")
+      let isWhole = await card.app.window.becomes(within: 3) { card.footIsWhole(field, over: keyboard) }
+      #expect(isWhole, "\(card.footPlaces(field, over: keyboard))")
+      let button = try #require(card.reader.element(Words.button))
+      #expect(button.accessibilityTraits.contains(.notEnabled))
+      #expect(button.accessibilityHint == Words.tooLong, "VoiceOver says \(button.accessibilityHint ?? "nothing")")
+      card.scrollsTheFootToItsEnd()
+      let isReached = await card.app.window.becomes(within: 3) {
+        card.frame(Words.tooLong).map { $0.maxY <= keyboard.top + 1 && $0.maxY > keyboard.top - 60 } == true
+      }
+      let reason = String(describing: card.frame(Words.tooLong))
+      #expect(isReached, "the reason stands at \(reason), the keyboard at \(keyboard.top)")
+      #expect(field.isFirstResponder && keyboard.top < screen - 100, "scrolling put the keyboard away")
+      #expect(card.allowing?.view != nil, "the card no longer counts as seen")
+      let end = try #require(card.foot).contentOffset.y
+      try await card.hearsTheMac()
+      let hasMoved = await card.app.window.becomes(within: 1) { card.foot?.contentOffset.y != end }
+      #expect(!hasMoved, "the foot moved from \(end) to \(card.foot?.contentOffset.y ?? -1)")
+      field.insertText("b")
+      let isBack = await card.app.window.becomes(within: 3) { card.footIsWhole(field, over: keyboard) }
+      #expect(isBack, "the line being typed is out of sight: \(card.footPlaces(field, over: keyboard))")
+      field.resignFirstResponder()
+      let isSaid = await card.app.window.becomes(within: 3) { card.isInSight(Words.tooLong, over: keyboard) }
+      let place = String(describing: card.frame(Words.tooLong))
+      #expect(isSaid, "without the keyboard it stands at \(place): \(card.footPlaces(field, over: keyboard))")
+    }
+  }
+
+  @Test(.timeLimit(.minutes(2)), .enabled("a phone") { await UIDevice.current.userInterfaceIdiom == .phone })
+  func onAPhoneOnItsSideTheMessageBoxIsAwayWhileThePlansFieldHasTheKeyboardAndComesBackAsItWas() async throws {
+    let (draft, reason) = ("Yes, do it", "Not sent: Claude is waiting")
+    let card = try await ShownCard.withAPlan()
+    try await card.chat.write(draft)
+    try await card.chat.tap("Send")
+    try #require(await card.chat.goesOut())
+    try card.chat.answer(.notTyped(.waiting))
+    try #require(await card.reader.finds { $0.hasPrefix(reason) } != nil, "\(card.reader.labels)")
+    let box = try await card.chat.box()
+    try #require(await card.app.window.becomes { box.text == draft })
+    let field = try await card.ownWords()
+    try #require(field.becomeFirstResponder())
+    #expect(await !card.app.window.becomes(within: 1) { card.messageBox(reason).count != 2 }, "it is away upright")
+    try await card.onItsSide {
+      try #require(field.isFirstResponder, "turning the phone took the keyboard away")
+      let isAway = await card.app.window.becomes { card.messageBox(reason).isEmpty }
+      #expect(isAway, "\(card.reader.labels)")
+      #expect(box.window != nil, "what covers the chat goes unnoticed")
+      try KeyPresses.press(.letterV, in: card.app.window.window)
+      #expect(await card.app.window.becomes { card.allowing?.refusalWords == "V" }, "\(field.text ?? "")")
+      try KeyPresses.press(.enter, holding: .command, in: card.app.window.window)
+      try KeyPresses.press(.tab, in: card.app.window.window)
+      try KeyPresses.press(.letterV, in: card.app.window.window)
+      let isTouched = await card.app.window.becomes(within: 1) { box.text != draft || card.app.typing.runsInFlight > 0 }
+      #expect(!isTouched, "the message box took a key: \(box.text ?? "")")
+      #expect(!box.isFirstResponder)
+      field.resignFirstResponder()
+      let isBack = await card.app.window.becomes { card.messageBox(reason).count == 2 }
+      #expect(isBack, "\(card.reader.labels)")
+      #expect(box.window != nil && box.text == draft && box.bounds.height >= 30, "\(box.bounds)")
+      #expect(card.app.state.projects.drafts.values.first == draft)
+      try #require(field.becomeFirstResponder())
+      try #require(await card.app.window.becomes { card.messageBox(reason).isEmpty })
+      card.app.mac.list(ClaudeRequestList(requests: []))
+      #expect(await card.app.window.becomes { card.messageBox(reason).count == 2 }, "\(card.reader.labels)")
+    }
+    #expect(await card.app.window.becomes { card.messageBox(reason).count == 2 }, "\(card.reader.labels)")
+  }
+}
+
 extension ShownCard {
   /// The foot's own scroll view comes after the card's.
   fileprivate var footIndicatorIsShown: Bool {
@@ -367,6 +522,108 @@ extension ShownCard {
       String(describing: type(of: $0)).contains("ScrollIndicator") && $0.alpha > 0 && !$0.isHidden
     }
   }
+}
+
+extension ShownCard {
+  /// Turns the phone on its side, and upright again whatever happens.
+  fileprivate func onItsSide(_ body: () async throws -> Void) async throws {
+    try await turn(to: .landscapeRight)
+    do {
+      try await body()
+    } catch {
+      try await turn(to: .portrait)
+      throw error
+    }
+    try await turn(to: .portrait)
+  }
+
+  /// UIKit refuses for a moment after another window was shown, so it is asked until the phone turns.
+  private func turn(to orientation: UIInterfaceOrientationMask) async throws {
+    let scene = try #require(app.window.window.windowScene)
+    var (hasTurned, problem) = (false, "no reason")
+    for _ in 0..<15 where !hasTurned {
+      scene.requestGeometryUpdate(.iOS(interfaceOrientations: orientation)) { problem = "\($0)" }
+      hasTurned = await app.window.becomes(within: 1) {
+        let screen = scene.effectiveGeometry.coordinateSpace.bounds
+        return (screen.width > screen.height) == (orientation != .portrait)
+      }
+    }
+    try #require(hasTurned, "the phone didn't turn: \(problem)")
+    try fillsTheScreen()
+    await passes()
+  }
+
+  /// What VoiceOver finds of the message box: its field, and why its last message came back.
+  fileprivate func messageBox(_ reason: String) -> [String] {
+    reader.labels.filter { $0 == "Message" || $0.hasPrefix(reason) }
+  }
+
+  /// The foot's own scroll view, not the field's.
+  fileprivate var foot: UIScrollView? { cardScrolls.dropFirst().first }
+
+  /// What the plan scrolls in, above the foot.
+  fileprivate var planScroll: UIScrollView? { cardScrolls.first }
+
+  private var cardScrolls: [UIScrollView] {
+    app.window.window.all(UIScrollView.self).filter { !($0 is UICollectionView) && !($0 is UITextView) }
+  }
+
+  /// Everything VoiceOver finds in the foot from the field on, also what has no label. The plan goes on behind it.
+  fileprivate func partsOfTheFoot() -> [String] {
+    guard let place = foot?.placeOnScreen else { return [] }
+    return AccessibilityClient.elements(in: app.window.window)
+      .filter { place.contains(CGPoint(x: $0.accessibilityFrame.midX, y: $0.accessibilityFrame.midY)) }
+      .map { $0.accessibilityLabel ?? "without a label" }
+      .drop { $0 != Words.field }
+      .map(\.self)
+  }
+
+  /// A list with another plan behind this one, and a snapshot.
+  fileprivate func hearsTheMac() async throws {
+    try await list([PlanSamples.request(1, PlanSamples.long), PlanSamples.request(2)])
+    for _ in 0..<3 where app.mac.asksInFlight == 0 { await app.clock.advance(by: ConnectionPulse.interval) }
+    try #require(await app.window.becomes { app.mac.asksInFlight == 1 })
+    app.mac.answer(.success(MacSnapshot.withPlans(.awaitingInput).answer))
+    await passes()
+  }
+
+  /// As a finger would.
+  fileprivate func scrollsTheFootToItsEnd() {
+    guard let foot else { return }
+    let end = foot.contentSize.height + foot.adjustedContentInset.bottom - foot.bounds.height
+    foot.contentOffset.y = max(end, -foot.adjustedContentInset.top)
+  }
+
+  fileprivate func isInSight(_ label: String, over keyboard: ScreenKeyboard) -> Bool {
+    guard let bar = try? barBottom(), let part = frame(label) else { return false }
+    let up = keyboard.isUp ? keyboard.top : .infinity
+    let end = min(up, frame("Message")?.minY ?? .infinity, app.window.window.bounds.maxY)
+    return part.minY >= bar - 1 && part.maxY <= end + 1
+  }
+
+  fileprivate func footIsWhole(_ field: UITextView, over keyboard: ScreenKeyboard) -> Bool {
+    guard let bar = try? barBottom(), let line = field.font?.lineHeight, field.bounds.height >= line - 1 else {
+      return false
+    }
+    let end = min(keyboard.top, frame("Message")?.minY ?? .infinity)
+    return [frame(Words.field), frame(Words.button)].allSatisfy { part in
+      part.map { $0.minY >= bar - 1 && $0.maxY <= end + 1 } == true
+    }
+  }
+
+  fileprivate func footPlaces(_ field: UITextView, over keyboard: ScreenKeyboard) -> String {
+    let parts = [Words.field, Words.button, "Message"].map { label in
+      frame(label).map { "\(label) \($0.minY.rounded()) to \($0.maxY.rounded())" } ?? "\(label) nowhere"
+    }
+    let line = (field.font?.lineHeight ?? 0).rounded()
+    let bar = (try? barBottom()) ?? -1
+    let ends = "bar ends \(bar), keyboard begins \(keyboard.top)"
+    return "\(parts.joined(separator: ", ")), \(ends), a line is \(line), the field \(field.bounds.height)"
+  }
+}
+
+extension UIView {
+  fileprivate var placeOnScreen: CGRect { convert(bounds, to: nil) }
 }
 
 extension UIContentSizeCategory {

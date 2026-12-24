@@ -12,26 +12,61 @@ struct ClaudePlanFoot: View {
 
   @Environment(\.dynamicTypeSize) private var size
   @Environment(\.verticalSizeClass) private var height
+  @FocusState private var isTyping: Bool
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 10) {
-      if card.isLive { answering } else { ClosedPlan(card: card, tap: tap) { send(.putAwayTapped) } }
+    Group {
+      if card.isLive {
+        AsTallAsItsContent {
+          ScrollViewReader { scroll in
+            ScrollView {
+              VStack(alignment: .leading, spacing: 10) { answering }
+                .chatWidth()
+                .padding(.vertical, isOneLineHigh ? 8 : 12)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollDismissesKeyboard(.never)
+            .onChange(of: card.refusalWords) { if isTyping { scroll.scrollTo(Self.typedLine, anchor: .top) } }
+          }
+        }
+      } else {
+        VStack(alignment: .leading, spacing: 10) {
+          ClosedPlan(card: card, tap: tap) { send(.putAwayTapped) }
+        }
+        .chatWidth()
+        .padding(.vertical, 12)
+      }
     }
-    .chatWidth()
-    .padding(.vertical, 12)
     .overlay(alignment: .top) { Divider() }
   }
+
+  private static let typedLine = "typed line"
 
   @ViewBuilder private var answering: some View {
     if let tap { status(tap.says) }
     layout {
       TextField(PlanCardWords.field, text: words, axis: .vertical)
-        .textFieldStyle(.roundedBorder)
-        .lineLimit(1...(hasLittleRoom ? 2 : 4))
-        .disabled(!mayWrite)
+        .textFieldStyle(.plain)
+        .lineLimit(1...mostLines)
         .accessibilityLabel(PlanCardWords.field)
+        .focused($isTyping)
+        .padding(EdgeInsets(top: 4, leading: 6, bottom: 4, trailing: 6))
+        .background { FieldBox() }
+        .frame(minHeight: isOnItsSide ? Self.smallestTarget : nil)
+        .background {
+          Button {
+            isTyping = true
+          } label: {
+            Color.clear.contentShape(.rect)
+          }
+          .buttonStyle(.plain)
+          .accessibilityHidden(true)
+        }
+        .disabled(!mayWrite)
+        .takesTheMessageBoxesRoom(whileTyping: isTyping)
       button
     }
+    .id(Self.typedLine)
     if let objection = PlanCardWords.objection(to: card) {
       Text(objection)
         .font(.footnote)
@@ -48,10 +83,15 @@ struct ClaudePlanFoot: View {
         .disabled(!card.takesItsLastButton)
         .help("Send the same words again")
     } else if tap?.says != .sent {
-      Button(PlanCardWords.button) { send(.denyTapped) }
-        .buttonStyle(.borderedProminent)
-        .disabled(!maySendBack)
-        .help("Send Claude back to its plan with these words")
+      Button {
+        send(.denyTapped)
+      } label: {
+        Text(PlanCardWords.button)
+          .frame(minHeight: isOnItsSide ? Self.smallestTarget - Self.buttonPadding : nil)
+      }
+      .buttonStyle(.borderedProminent)
+      .disabled(!maySendBack)
+      .help(PlanCardWords.objection(to: card) ?? "Send Claude back to its plan with these words")
     }
   }
 
@@ -68,13 +108,36 @@ struct ClaudePlanFoot: View {
 
   private var hasLittleRoom: Bool { PlanApproval.standsUnderTheTitle(size, height) }
 
+  private static let smallestTarget: CGFloat = 44
+  /// Above and below the words of a bordered button.
+  private static let buttonPadding: CGFloat = 14
+
+  private var isOnItsSide: Bool { height == .compact }
+
+  /// Over a keyboard on a phone on its side there is room for one line of the largest texts, beside the button.
+  private var isOneLineHigh: Bool { isOnItsSide && size.isAccessibilitySize }
+
+  private var mostLines: Int { isOneLineHigh ? 1 : hasLittleRoom ? 2 : 4 }
+
   private var layout: AnyLayout {
-    size.isAccessibilitySize
+    size.isAccessibilitySize && !isOnItsSide
       ? AnyLayout(VStackLayout(alignment: .trailing, spacing: 8))
       : AnyLayout(HStackLayout(alignment: .bottom, spacing: 12))
   }
 
   private var words: Binding<String> { Binding(get: { card.refusalWords }, set: { send(.refusalWordsChanged($0)) }) }
+}
+
+/// Drawn like the system's rounded border, which takes the taps beside the text and does nothing with them.
+private struct FieldBox: View {
+  @Environment(\.dynamicTypeSize) private var size
+
+  var body: some View {
+    RoundedRectangle(cornerRadius: 5)
+      .fill(Color(.systemBackground))
+      .stroke(Color(.separator), lineWidth: size.isAccessibilitySize ? 1 : 0.5)
+      .allowsHitTesting(false)
+  }
 }
 
 /// What became of the words, and the words themselves, which scroll where they need more than their share of the room.
@@ -142,6 +205,18 @@ private struct ClosedPlan: View {
   }
 
   private var holdsUnsentWords: Bool { card.hasRefusalWords && tap?.says != .sent && tap?.says != .sending }
+}
+
+/// As tall as its content where there is room for it. A scroll view takes all of the room.
+private struct AsTallAsItsContent: Layout {
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    let whole = subviews.first?.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil)) ?? .zero
+    return CGSize(width: proposal.width ?? whole.width, height: min(whole.height, proposal.height ?? .infinity))
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+  }
 }
 
 /// As tall as its content, up to this height. A frame with a highest height takes all of it.

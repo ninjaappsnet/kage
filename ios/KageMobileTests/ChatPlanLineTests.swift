@@ -74,6 +74,13 @@ private struct ShownPlan {
 
   private func frame(_ part: String) -> CGRect? { found(part).first?.accessibilityFrame }
 
+  /// A snapshot asked for from now on.
+  func answersALaterSnapshot(_ activity: MacSnapshot.Activity) async throws {
+    for _ in 0..<3 where app.mac.asksInFlight == 0 { await app.clock.advance(by: ConnectionPulse.interval) }
+    try #require(await app.window.becomes { app.mac.asksInFlight == 1 })
+    app.mac.answer(.success(MacSnapshot.withPlans(activity).answer))
+  }
+
   private func settles(_ isThere: () -> Bool) async {
     _ = await app.window.becomes(isThere)
     _ = await app.window.becomes(within: 0.3) { false }
@@ -337,6 +344,8 @@ struct ChatPlanLineTests {
     if hasWords { plan.app.send(.projects(.chatAnswer(.refusalWordsChanged("Leave it.")))) }
     try await plan.list(waiting: ShownPlan.waiting)
     try #require(await plan.reader.finds("Done") != nil, "\(plan.reader.labels)")
+    await plan.saysNothing()
+    try await plan.answersALaterSnapshot(.awaitingInput)
     await plan.saysNothing(buttons: 1)
   }
 }
