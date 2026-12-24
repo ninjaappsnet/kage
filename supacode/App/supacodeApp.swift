@@ -455,15 +455,15 @@ struct SupacodeApp: App {
   }
 
   @MainActor
-  private static func handleQuery(
+  static func handleQuery(
     resource: String,
     params: [String: String],
     clientFD: Int32,
     terminalManager: WorktreeTerminalManager,
     store: StoreOf<AppFeature>
   ) {
-    let repos = store.repositories.repositories
-    let selectedWorktreeID = store.repositories.selectedWorktreeID
+    let repos = store.withState { $0.repositories.repositories }
+    let selectedWorktreeID = store.withState { $0.repositories.selectedWorktreeID }
 
     switch resource {
     case "repos":
@@ -527,8 +527,7 @@ struct SupacodeApp: App {
       handleScriptsQuery(params: params, repos: repos, clientFD: clientFD, store: store)
     case "host-snapshot", HostClaudeTabRequest.resource, HostNotificationsRequest.resource,
       HostPullRequestRequest.resource, HostRepositoryRequest.resource, HostTabRequest.resource,
-      ClaudeRequestQuery.owner.rawValue, ClaudeRequestQuery.ask.rawValue, ClaudeRequestQuery.list.rawValue,
-      ClaudeRequestQuery.answer.rawValue:
+      _ where ClaudeRequestQuery(rawValue: resource) != nil:
       HostQueryRuntime.respond(
         resource: resource, params: params, clientFD: clientFD, terminalManager: terminalManager, store: store)
     default:

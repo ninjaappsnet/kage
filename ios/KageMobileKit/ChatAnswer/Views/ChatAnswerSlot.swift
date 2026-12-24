@@ -8,6 +8,8 @@ struct ChatAnswerSlot: View {
   let tab: ProjectsFeature.OpenTab
   /// False while the chat itself tells what Claude waits for.
   var tellsOfWaiting = true
+  /// A plan waits, and the bar says where it is answered.
+  var saysPlanAnswer = false
   let onOpenTerminal: () -> Void
 
   var body: some View {
@@ -43,7 +45,7 @@ struct ChatAnswerSlot: View {
         ChatAnswerSight(id: card.request.id) { projects.send(.chatAnswer($0)) }
       }
     } else if tellsOfWaiting, let waiting = answers.waiting(in: tab) {
-      ChatAnswerWaiting(waiting: waiting, onOpenTerminal: onOpenTerminal)
+      ChatAnswerWaiting(waiting: waiting, saysPlanAnswer: saysPlanAnswer, onOpenTerminal: onOpenTerminal)
         .background(.bar)
         .overlay(alignment: .top) { Divider() }
     }
@@ -259,6 +261,7 @@ private struct QuestionView: View {
 /// stands below what scrolls.
 private struct ChatAnswerWaiting: View {
   let waiting: ClaudeWaiting
+  let saysPlanAnswer: Bool
   let onOpenTerminal: () -> Void
 
   private struct Seen: Equatable {
@@ -291,6 +294,7 @@ private struct ChatAnswerWaiting: View {
     VStack(alignment: .leading, spacing: 8) {
       Text(waiting.kind.words)
         .font(.subheadline.weight(.semibold))
+      if saysPlanAnswer { ChatPlanWords() }
       if let reason = waiting.reason {
         Text(reason.words)
           .font(.subheadline)
