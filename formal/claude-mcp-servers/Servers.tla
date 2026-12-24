@@ -236,7 +236,9 @@ Next1 ==
 Target == agreed[cur[1]]
 (* What the running sync read there and is missing now went in these seconds: not taken for gone. *)
 Missing(p) == Design = "own" /\ At(p) = At(cur) /\ p # cur /\ disk[p] = 0 /\ lastRead[p] \in 1..4
-SeenNow == [p \in Pairs |-> IF Missing(p) THEN U ELSE lastRead[p]]
+(* What was noted gone there and stands there again: the note ends. *)
+Back(p) == Design = "own" /\ At(p) = At(cur) /\ p # cur /\ disk[p] # 0 /\ lastRead[p] = 0
+SeenNow == [p \in Pairs |-> IF Missing(p) \/ Back(p) THEN U ELSE lastRead[p]]
 PutBack ==
   /\ disk' = [disk EXCEPT ![cur] = Saved(before[cur])] /\ keyed' = [keyed EXCEPT ![At(cur)] = TRUE]
   /\ taken' = taken \ {cur} /\ missed' = missed \ {cur}
@@ -275,7 +277,9 @@ LookAgain ==
           /\ lastRead' = SeenNow /\ UNCHANGED <<agreed, given, writing, known, refused>>
      ELSE /\ pc' = "next" /\ writing' = writing \ {cur} /\ before' = [before EXCEPT ![cur] = 0]
           /\ lastRead' = SeenNow /\ UNCHANGED <<agreed, given, known, refused, adding>>
-  /\ wrong' = IF pc' = "remove" /\ disk[cur] # obs[cur] THEN wrong \cup {"a change written over"} ELSE wrong
+  /\ wrong' = wrong
+       \cup (IF pc' = "remove" /\ disk[cur] # obs[cur] THEN {"a change written over"} ELSE {})
+       \cup (IF \E p \in Pairs : Back(p) /\ lastRead'[p] = 0 THEN {"read and still noted gone"} ELSE {})
   /\ UNCHANGED <<disk, keyed, acc, obs, seenKey, todo, cur, read, late, lates, seenFresh, ghosts>>
 
 Remove ==
@@ -380,6 +384,9 @@ Lands ==
 Step == \/ Person \/ Begin \/ Read \/ Plan \/ Next1 \/ Try \/ LookAgain \/ Remove \/ Add \/ Refuse \/ Confirm \/ Done \/ PassAgain
         \/ Stop \/ StopInPutBack \/ Lands
 IsDone == pc = "next" /\ pc' = "idle" /\ stops' = stops
+(* When the sync begins, Kage's note says the server is gone there. Kage hasn't read it there since, or the note
+   would be another, and it can't see that the folder was made anew, because the key is there. *)
+StaysGone(p) == Design = "own" /\ lastRead[p] = 0 /\ keyed[At(p)]
 (* hopeless: Kage forgets a server nobody has any more, and this account refused its last settings (R2, R4). *)
 (* contract.md, Not verified: a server added in a folder made anew before Kage's next sync brings the key back.
    A late command of Kage, or its own add right before a stop, is such an addition too. *)
@@ -393,7 +400,7 @@ Emptied ==
   /\ seenEmptied' = IF (pc' # "read") \/ (read' = {}) THEN {}
                     ELSE seenEmptied \cup {p \in emptied : At(p) \in read' \ read}
   /\ LET person == {p \in Pairs : events' # events /\ disk'[p] # disk[p]}
-         from == IF pc = "idle" /\ pc' = "read" THEN due \cup {p \in emptied : agreed[p[1]] # 0} ELSE due IN
+         from == IF pc = "idle" /\ pc' = "read" THEN due \cup {p \in emptied : agreed[p[1]] # 0 /\ ~StaysGone(p)} ELSE due IN
      /\ due' = IF IsDone THEN {} ELSE from \ (person \cup others \cup landed \cup hopeless)
      /\ sure' = {p \in due' : p \in sure \/ (pc = "idle" /\ lastRead[p] \in 1..4)}
   /\ emptied' = {p \in (emptied \cup anew) \ others : disk'[p] = 0}
@@ -413,6 +420,7 @@ NoOwnCopy == "replaced by its own copy" \notin wrong
 AnEditIsKept == "an edit lost" \notin wrong
 LeftOutOnlyByAPerson == "left out without a person" \notin wrong
 FoldersAreFilled == "a folder left without" \notin wrong
+ReadEndsTheNote == "read and still noted gone" \notin wrong
 NoChangeWrittenOver == "a change written over" \notin wrong
 (* The next sync that ends brings back what a folder made anew had, also when the sync before had read the folder first. *)
 NextSyncFills ==
