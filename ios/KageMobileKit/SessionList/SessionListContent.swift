@@ -9,10 +9,15 @@ struct SessionListContent: Equatable {
   /// How many more need somebody in other workspaces.
   var needsYouElsewhere = 0
   var macs: [MacSessions] = []
-  /// Says that no agent runs anywhere, and where to start one.
+  /// Nil while nobody searches for anything.
+  var found: [SearchHit]?
+  /// Says that no agent runs anywhere.
   var quiet: String?
 
   var projectCount: Int { macs.reduce(0) { $0 + $1.projects.count } }
+
+  /// Some project here can hold a new conversation, now or once its Mac is back.
+  var offersNewConversation: Bool { macs.contains { !$0.startable.isEmpty } }
 
   init(_ state: ProjectsFeature.State) {
     let shown = state.shownMacs
@@ -35,6 +40,7 @@ struct SessionListContent: Equatable {
       macs.append(sessions)
     }
     quiet = quietWords
+    found = state.searchHits
   }
 
   private var quietWords: String? {
@@ -48,7 +54,7 @@ struct SessionListContent: Equatable {
       } else if current.count == macs.count {
         "on your Macs"
       } else { "on the Macs that are connected" }
-    return "No agent is running \(place). Open a project under All Projects to start Claude there."
+    return "No agent is running \(place)."
   }
 
   /// The Macs with their projects as All Projects lists them.
@@ -71,10 +77,15 @@ struct MacSessions: Equatable, Identifiable {
   var hasNoProjects: Bool
   var canFold: Bool
   var isFolded: Bool
+  /// Why no conversation can start there now.
+  var obstacle: ConnectionStatus?
   /// How many of its sessions stand under "Needs You".
   var needsYou = 0
   /// All of them, or those of the chosen workspace.
   var projects: [ProjectSessions] = []
+
+  /// The projects with a worktree to start Claude in.
+  var startable: [ProjectSessions] { projects.filter { $0.worktreeCount > 0 } }
 
   /// The projects with a session that doesn't stand under "Needs You".
   var active: [ProjectSessions] { projects.filter { !$0.others.isEmpty } }
@@ -102,6 +113,11 @@ struct MacSessions: Equatable, Identifiable {
     name = mac.shownName
     isForgetting = state.push.forgetting.contains(mac.id)
     status = isForgetting ? ConnectionStatus(text: "Forgetting \(name)…", isWorking: true) : ConnectionStatus(mac)
+    if isForgetting || !mac.showsSessions {
+      obstacle = status
+    } else if mac.snapshot?.isTooOldToStartClaude == true {
+      obstacle = ConnectionStatus(text: "Update Kage on \(name) to start a conversation from this device.")
+    }
     reportsNews = mac.snapshot?.reportsNews ?? true
     showsSessions = mac.showsSessions
     hasNoProjects = mac.snapshot?.repositories.isEmpty == true
@@ -184,7 +200,12 @@ extension MacConnectionFeature.State {
 }
 
 extension MacSnapshot {
-  fileprivate func workspace(of project: Project) -> String? {
+  fileprivate var isTooOldToStartClaude: Bool {
+    let worktrees = repositories.flatMap(\.worktrees)
+    return !worktrees.isEmpty && worktrees.allSatisfy { $0.newTabClaudeAccountID == nil }
+  }
+
+  func workspace(of project: Project) -> String? {
     workspaces?.first { $0.id == project.workspaceID }?.name
   }
 }

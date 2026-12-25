@@ -138,10 +138,13 @@ struct SessionPlace: View {
 /// A tab's mark before its words, and the mark's own word behind or below them.
 struct MarkedRow<Words: View>: View {
   let mark: SessionMark?
+  /// Stands where there is no mark.
+  var symbol = "terminal"
   let word: String?
   let isOpen: Bool
-  let row: SubagentsRow
-  let subagents: SubagentLine?
+  /// Nil where a row never shows subagents, as in what a search finds.
+  var row: SubagentsRow?
+  var subagents: SubagentLine?
   @ViewBuilder let words: Words
   @Environment(\.dynamicTypeSize) private var textSize
   @Environment(\.tabCommands) private var commands
@@ -153,7 +156,7 @@ struct MarkedRow<Words: View>: View {
       textSize.isAccessibilitySize
       ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
       : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
-    NamesBelow {
+    let marked = NamesBelow {
       Label {
         layout {
           words
@@ -173,7 +176,7 @@ struct MarkedRow<Words: View>: View {
         }
         .alignmentGuide(.rowWords) { $0[.leading] }
       } icon: {
-        Image(systemName: mark?.symbol ?? "terminal")
+        Image(systemName: mark?.symbol ?? symbol)
           .foregroundStyle(isShownOpen ? AnyShapeStyle(.primary) : AnyShapeStyle(mark?.color ?? .secondary))
           .accessibilityLabel(mark?.spoken ?? "")
           .accessibilityHidden(mark == nil)
@@ -181,12 +184,14 @@ struct MarkedRow<Words: View>: View {
       .hangingIconLabelsAtAccessibilitySizes()
       names
     }
-    .modifier(SubagentsTap(row: row, line: subagents))
+    Group {
+      if let row { marked.modifier(SubagentsTap(row: row, line: subagents)) } else { marked }
+    }
     .environment(\.isOpenRow, isShownOpen)
   }
 
   @ViewBuilder private var names: some View {
-    if let subagents, !subagents.names.isEmpty, commands?.showsSubagents(row) == true {
+    if let subagents, !subagents.names.isEmpty, let row, commands?.showsSubagents(row) == true {
       SubagentNames(line: subagents)
         .padding(.top, SubagentsTap.gapAboveNames)
     }
