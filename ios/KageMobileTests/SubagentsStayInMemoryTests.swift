@@ -37,6 +37,15 @@ struct SubagentsStayInMemoryTests {
       try await app.leavesAndComesBack()
       #expect(app.open.isEmpty)
 
+      let page = ProjectPlace(mac: app.studio.paired.id, project: "/app")
+      try await app.goes(to: [.project(page)], from: "Add Mac", showing: "New Tab in main")
+      #expect(await reader.act("Show Subagents"))
+      #expect(await app.window.becomes { app.open.map(\.page) == [page] })
+      #expect(await reader.finds { $0.contains(name) } != nil, "\(reader.labels)")
+      try await app.leavesAndComesBack()
+      #expect(app.open.isEmpty)
+      try await app.goes(to: [], from: "New Tab in main", showing: "Add Mac")
+
       #expect(await reader.act("Show Subagents"))
       #expect(await app.window.becomes { app.open.count == 1 })
       app.studio.answers(Data("no snapshot but \(name)".utf8))
@@ -130,9 +139,27 @@ struct SubagentsStayInMemoryTests {
       sources[file.lastPathComponent] = try String(contentsOf: file, encoding: .utf8)
     }
     #expect(sources["DeviceSubagents.swift"] != nil && sources["NotificationService.swift"] != nil)
-    let logs = /import (os|OSLog)\b|\b(os_log|NSLog|Logger|print|debugPrint|dump)\(/
-    #expect(sources.filter { $0.value.contains(logs) }.keys.sorted() == ["SupaLogger.swift"])
+    #expect(sources.filter { $0.value.contains(Self.logs) }.keys.sorted() == ["SupaLogger.swift"])
   }
+
+  @Test(arguments: [
+    "import os", "import OSLog", "import struct os.Logger", "Logger(subsystem: name, category: name)",
+    "Logger.init(subsystem: name, category: name)", "AppFeature()._printChanges()", "print(name)", "dump(name)",
+    "NSLog(name)", "fputs(name, stderr)", "FileHandle.standardError.write(name)", "Swift.print(name)",
+    "os.Logger(subsystem: name, category: name)",
+  ])
+  func aLineThatLogsPastTheAppsOwnLogIsNoticed(line: String) {
+    let isNoticed = "    \(line)\n".contains(Self.logs)
+    #expect(isNoticed)
+  }
+
+  /// What a source says that logs or prints by itself.
+  private static let logs =
+    #/
+    import\s(\w+\s)?(os|OSLog)\b
+    | \b(os_log|os_signpost|NSLog|Logger|print|debugPrint|dump|puts|fputs|_printChanges)(\.init)?\(
+    | \bstandard(Error|Output)\b
+    /#.wordBoundaryKind(.simple)
 
   private nonisolated static let app = Bundle.main.bundleIdentifier ?? ""
 
@@ -199,6 +226,14 @@ private final class NamingApp {
       self.store.withState { state in ids.allSatisfy { state.projects.macs[id: $0]?.snapshot != nil } }
     }
     try #require(isConnected, "the app never connected to both Macs")
+  }
+
+  /// Goes to other pages, until nothing of the one before is on the screen.
+  func goes(to pages: [SessionListPage], from old: String, showing new: String) async throws {
+    store.send(.projects(.sessionList(.pagesChanged(pages))))
+    let reader = AccessibilityClient(window)
+    let hasGone = await window.becomes { reader.element(new) != nil && reader.element(old) == nil }
+    try #require(hasGone, "\(reader.labels)")
   }
 
   func leavesAndComesBack() async throws {
