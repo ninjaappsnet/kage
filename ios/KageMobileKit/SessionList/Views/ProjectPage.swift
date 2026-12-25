@@ -16,20 +16,23 @@ struct ProjectPage: View {
         }
       }
       .task(id: [store.unread.worktree, store.sessionList.shownWorktree]) {
-        if store.sessionList.isChosen(place) {
-          if let first = content?.worktrees.first { list.scrollTo(first.actionsID) }
-        } else if let shown = store.sessionList.shownWorktree ?? store.unread.worktree {
-          list.scrollTo(shown, anchor: .center)
-          // The list only guesses the heights of rows it has never drawn, so the first scroll ends beside its goal.
-          await Task.yield()
-          list.scrollTo(shown, anchor: .center)
-        }
+        guard let goal = goal(in: content) else { return }
+        list.scrollTo(goal, anchor: .center)
+        // The list only guesses the heights of rows it has never drawn, so the first scroll ends beside its goal.
+        await Task.yield()
+        list.scrollTo(goal, anchor: .center)
       }
     }
     .listPage()
     .navigationTitle(content?.name ?? "")
     .navigationSubtitle(content?.mac ?? "")
     .navigationBarTitleDisplayMode(.inline)
+  }
+
+  /// The row the page opens at.
+  private func goal(in content: ProjectPageContent?) -> AnyHashable? {
+    if store.sessionList.isChosen(place) { return content?.worktrees.first?.actionsID }
+    return (store.sessionList.shownWorktree ?? store.unread.worktree).map(AnyHashable.init)
   }
 }
 
