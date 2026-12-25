@@ -13,18 +13,32 @@ nonisolated enum LongCard: CaseIterable {
 
   static let count = 120
 
-  private static let lines = (1...count).map { "echo step \($0) of a made-up text that is long enough to wrap here" }
+  private static let lines = lines(count)
 
-  @MainActor var request: ClaudeRequest {
+  private static func lines(_ count: Int) -> [String] {
+    (1...count).map { "echo step \($0) of a made-up text that is long enough to wrap here" }
+  }
+
+  @MainActor private static func command(_ lines: [String], _ number: Int) -> ClaudeRequest {
+    AllowSamples.request(
+      number, ClaudeCommand(text: lines.joined(separator: "\n"), folder: "/Users/someone/project"))
+  }
+
+  /// A command, or a new file, of fewer lines.
+  @MainActor static func shorter(_ count: Int, isChange: Bool = false) -> ClaudeRequest {
+    isChange ? ChangeSamples.request(1, ChangeSamples.created(lines(count))) : command(lines(count), 1)
+  }
+
+  @MainActor var request: ClaudeRequest { request(1) }
+
+  @MainActor func request(_ number: Int) -> ClaudeRequest {
     switch self {
-    case .command:
-      AllowSamples.request(
-        1, ClaudeCommand(text: Self.lines.joined(separator: "\n"), folder: "/Users/someone/project"))
-    case .change: ChangeSamples.request(1, ChangeSamples.created(Self.lines))
-    case .plan: PlanSamples.request(1, Self.lines.joined(separator: "\n"))
+    case .command: Self.command(Self.lines, number)
+    case .change: ChangeSamples.request(number, ChangeSamples.created(Self.lines))
+    case .plan: PlanSamples.request(number, Self.lines.joined(separator: "\n"))
     case .questions:
       ClaudeRequest(
-        id: AnswerSamples.request(1).id,
+        id: AnswerSamples.request(number).id,
         questions: stride(from: 0, to: Self.count, by: 10).map { start in
           ClaudeQuestion(
             text: "Which one?", header: "One",
@@ -50,15 +64,29 @@ struct LinesInSight {
 
 extension ShownCard {
   static func long(_ kind: LongCard, _ size: UIContentSizeCategory = .large) async throws -> ShownCard {
+    try await showing(kind.request, of: LongCard.count, size)
+  }
+
+  static func showing(
+    _ request: ClaudeRequest, of count: Int, _ size: UIContentSizeCategory = .large,
+    before: (ShownCard) -> Void = { _ in }
+  ) async throws -> ShownCard {
     let card = try await ShownCard(answering: .withPlans())
     try card.fillsTheScreen()
     card.use(size)
-    try await card.list([kind.request])
+    before(card)
+    try await card.list([request])
     try #require(await card.app.window.becomes { card.allowing?.view != nil })
-    try #require(await card.reader.finds { $0.contains("step \(LongCard.count) ") } != nil)
+    try #require(await card.reader.finds { $0.contains("step \(count) ") } != nil)
     _ = try await card.chat.box()
     await card.rests()
     return card
+  }
+
+  static func watched(_ request: ClaudeRequest, of count: Int) async throws -> (ShownCard, StandstillLooks) {
+    var looks: StandstillLooks?
+    let card = try await showing(request, of: count) { looks = StandstillLooks(of: $0) }
+    return (card, try #require(looks))
   }
 
   var scrolling: UIScrollView? {
@@ -91,6 +119,14 @@ extension ShownCard {
     let end = scroll.contentSize.height + scroll.adjustedContentInset.bottom - scroll.bounds.height
     let top = -scroll.adjustedContentInset.top
     scroll.setContentOffset(CGPoint(x: 0, y: top + (max(end, top) - top) * part), animated: false)
+  }
+
+  /// The settling time, more than once, because one part of the card may be heard after the other.
+  func settlesAgain() async {
+    for _ in 0..<3 {
+      await settle()
+      await passes()
+    }
   }
 
   /// Until the card stands still: nothing about its place changed in twenty frames.

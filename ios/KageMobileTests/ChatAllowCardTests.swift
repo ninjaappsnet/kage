@@ -7,9 +7,9 @@ import UIKit
 extension ShownCard {
   var allowing: ChatAnswerState.Card? { app.state.projects.chatAnswer.card }
 
-  /// The card and its last line have been on the screen long enough.
+  /// Every line of the card was on the screen, and its last button long enough.
   func settleWhole() async throws {
-    try scrollToTheEnd()
+    try await readsDown()
     try #require(await app.window.becomes { allowing?.view != nil && allowing?.button != nil }, "\(allowPlaces)")
     for _ in 0..<5 {
       await settle()
@@ -148,7 +148,7 @@ struct ChatAllowCardTests {
     try #require(await card.app.window.becomes { card.allowing?.view != nil })
     await card.settle()
     try #require(await card.app.window.becomes { card.allowing?.isSettled == true })
-    try card.scrollToTheEnd()
+    try await card.readsDown()
     try #require(await card.app.window.becomes { card.allowing?.button != nil }, "\(card.allowPlaces)")
     await card.app.clock.advance(by: ChatAnswerPresenter.settling - .milliseconds(1))
     await card.passes()

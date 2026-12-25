@@ -15,9 +15,9 @@ struct ChatTurnedCardTests {
   ]
   private static let parts: [CGFloat] = [0.1, 0.5, 0.9]
 
-  private nonisolated static func isPhone() async -> Bool { await UIDevice.current.userInterfaceIdiom == .phone }
+  nonisolated static func isPhone() async -> Bool { await UIDevice.current.userInterfaceIdiom == .phone }
 
-  private nonisolated static func isPad() async -> Bool { await UIDevice.current.userInterfaceIdiom == .pad }
+  nonisolated static func isPad() async -> Bool { await UIDevice.current.userInterfaceIdiom == .pad }
 
   @Test(.timeLimit(.minutes(2)), .enabled("a phone") { await isPhone() }, arguments: LongCard.allCases, sizes)
   func aTurnedPhoneKeepsTheFirstLineInSight(_ kind: LongCard, _ size: UIContentSizeCategory) async throws {
@@ -289,10 +289,10 @@ extension DrawnTexts {
 }
 
 extension ShownCard {
-  fileprivate var fields: [UITextView] { app.window.window.all(UITextView.self).filter { !($0 is ComposeTextView) } }
+  var fields: [UITextView] { app.window.window.all(UITextView.self).filter { !($0 is ComposeTextView) } }
 
   /// The lines that are whole on the screen, with nothing over them, before and after the card stood still.
-  fileprivate func linesReadBeforeTheKeyboard() async throws -> Set<Int> {
+  func linesReadBeforeTheKeyboard() async throws -> Set<Int> {
     let scroll = try #require(scrolling)
     let isInTheOpen = { [window = app.window.window] in
       !Presentations.cover(scroll) && window.all(UITextView.self).allSatisfy { !$0.isFirstResponder }
@@ -304,7 +304,7 @@ extension ShownCard {
     return before.intersection(try linesInSight().whole)
   }
 
-  fileprivate func showsTheTypedLine(of field: UITextView) -> Bool {
+  func showsTheTypedLine(of field: UITextView) -> Bool {
     guard let end = field.selectedTextRange?.end, let seen = try? seen() else { return false }
     let caret = field.convert(field.caretRect(for: end), to: nil)
     return caret.minY >= seen.minY - 1 && caret.maxY <= seen.maxY + 1

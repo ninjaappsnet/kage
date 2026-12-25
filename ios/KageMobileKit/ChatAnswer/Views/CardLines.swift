@@ -72,7 +72,8 @@ final class CardLines {
   /// Where a key moves the card to. What it passes on the way there isn't read.
   private var keyTarget: CGFloat?
 
-  private let clock: @MainActor () -> CFTimeInterval
+  var clock: @MainActor () -> CFTimeInterval
+  var isMovedByAFinger: @MainActor (UIScrollView) -> Bool = { $0.isTracking || $0.isDragging || $0.isDecelerating }
 
   init(clock: @escaping @MainActor () -> CFTimeInterval = { CACurrentMediaTime() }) { self.clock = clock }
 
@@ -133,7 +134,7 @@ extension CardLines {
     return Span(top: room.minY, bottom: room.maxY)
   }
 
-  private var rows: [(row: Row, span: Span)] {
+  var rows: [(row: Row, span: Span)] {
     listed.compactMap { listed in listed.row.flatMap { row in row.span.map { (row, $0) } } }
       .sorted { $0.span.top < $1.span.top }
   }
@@ -237,7 +238,7 @@ extension CardLines {
     guard keyTarget == nil, let content, !rows.isEmpty, !Presentations.cover(content) else { return false }
     guard seen.bottom - seen.top >= ChatAnswerSight.lowestRoom else { return true }
     let read = isRead ? .infinity : unread?.span.map { $0.top + depth } ?? 0
-    let isMovedByAFinger = scroll.isTracking || scroll.isDragging || scroll.isDecelerating
+    let isMovedByAFinger = isMovedByAFinger(scroll)
     let isAtRest = clock() - standsSince >= Self.rest
     guard isMovedByAFinger || (isAtRest && seen.top <= read + 1) else { return isAtRest }
     let bottom = max(read, seen.bottom)
@@ -303,7 +304,7 @@ struct CardScroll<Content: View>: View {
   }
 }
 
-private struct CardLinesView: UIViewRepresentable {
+struct CardLinesView: UIViewRepresentable {
   let lines: CardLines
 
   func makeUIView(context: Context) -> UIView {
@@ -318,8 +319,8 @@ private struct CardLinesView: UIViewRepresentable {
 
   static func dismantleUIView(_ view: UIView, coordinator: ()) { (view as? Content)?.lines?.leave() }
 
-  private final class Content: UIView {
-    weak var lines: CardLines?
+  final class Content: UIView {
+    fileprivate(set) weak var lines: CardLines?
 
     nonisolated deinit {}
 

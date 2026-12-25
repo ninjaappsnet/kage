@@ -299,6 +299,8 @@ extension ChatPlanTests {
     #expect(await card.isEnabled(Words.button) == true)
     try await card.chatArrives()
     let box = try await card.chat.box()
+    #expect(
+      await card.app.window.becomes { card.allowing?.isSettled == false }, "the message box left the card settled")
     let isWhole = await card.app.window.becomes(within: 3) {
       card.footIsWhole(field, over: keyboard) && (try? card.boxBottom()).map { $0 <= keyboard.top + 1 } == true
     }
