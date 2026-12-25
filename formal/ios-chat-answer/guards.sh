@@ -71,6 +71,11 @@ startsAtTheTop Sight INVARIANT TappedOnlyWhenWhole
 belowTheLastLine Sight INVARIANT TappedOnlyWhenWhole
 settlesItself Sight INVARIANT NoStrayTap
 settlesAfterWords Sight INVARIANT NoStrayTap
+keepsTheLine Sight INVARIANT TappedOnlyWhenWhole
+settlesAfterLayout Sight INVARIANT NoStrayTap
+followsOnlyFromTheEnd Sight INVARIANT TappedOnlyWhenWhole
+looksBeforeATap Sight INVARIANT NoStrayTap
+keysSkipNothing Sight INVARIANT TappedOnlyWhenWhole
 '
 
 [[ $# -gt 0 && "$1" != -* ]] || { usage; exit 2; }
@@ -78,6 +83,9 @@ here="$(cd "$(dirname "$0")" && pwd)"
 mkdir -p "$1"
 logs="$(cd "$1" && pwd)"; shift
 failed=0
+for name; do
+  grep -q "^$name " <<< "$expected" || { printf '%s\tno such guard\n' "$name"; exit 2; }
+done
 while read -r guard model kind property; do
   [[ -n "$guard" ]] || continue
   [[ $# -eq 0 || " $* " == *" $guard "* ]] || continue
