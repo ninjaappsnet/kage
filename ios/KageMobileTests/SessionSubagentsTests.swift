@@ -10,7 +10,7 @@ import UIKit
 @MainActor
 @Suite(.serialized, .onMainSerialExecutor)
 struct SessionSubagentsTests {
-  private static let names = ["Check the menu at every width", "Read the notes on focus order", "Take pictures"]
+  static let names = ["Check the menu at every width", "Read the notes on focus order", "Take pictures"]
   private static let mini = MacSnapshot.made("mini", [.made("site", [.made("site", [.made("deploy", .busy)])])])
 
   private static func studio(
@@ -23,7 +23,7 @@ struct SessionSubagentsTests {
     ])
   }
 
-  private static func line(_ named: [String?]?) -> SubagentLine? { SubagentLine(named.map { .init($0) }) }
+  static func line(_ named: [String?]?) -> SubagentLine? { SubagentLine(named.map { .init($0) }) }
 
   // MARK: The count
 

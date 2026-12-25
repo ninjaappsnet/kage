@@ -76,6 +76,31 @@ final class SubagentsUITests: SessionListTestCase {
     }
   }
 
+  func testTheMarkAndTheTitleStayWhereTheyAreOnTheFirstScreen() {
+    for row in rows { theMarkAndTheTitleStay(in: row) }
+  }
+
+  func testTheMarkAndTheTitleStayWhereTheyAreOnThePage() {
+    open("storefront-web, show all ")
+    theMarkAndTheTitleStay(in: rows[0])
+  }
+
+  private func theMarkAndTheTitleStay(in row: Row) {
+    _ = count(of: row)
+    let mark = cell(of: row).images["Working"].firstMatch
+    let title = cell(of: row).staticTexts[row.title].firstMatch
+    XCTAssertTrue(mark.exists, "\(row.title) has no mark")
+    let closed = [mark.frame, title.frame]
+    for isOpen in [true, false] {
+      show(row, isOpen: isOpen)
+      sleep(1)
+      for (now, before) in zip([mark.frame, title.frame], closed) {
+        XCTAssertEqual(now.minX, before.minX, accuracy: 0.5, row.title)
+        XCTAssertEqual(now.midY, before.midY, accuracy: 0.5, "\(row.title), \(isOpen ? "open" : "closed again")")
+      }
+    }
+  }
+
   func testATapOnANameOpensTheSession() {
     for row in rows {
       let count = count(of: row)
@@ -131,7 +156,8 @@ final class SubagentsUITests: SessionListTestCase {
     }
   }
 
-  func testAPointersClickGoesWhereATapGoes() {
+  func testAPointersClickGoesWhereATapGoes() throws {
+    try XCTSkipUnless(XCUIDevice.shared.supportsPointerInteraction, "this device has no pointer")
     let row = rows[0]
     let count = count(of: row)
     openAnother()

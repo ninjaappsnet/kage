@@ -37,7 +37,7 @@ final class SubagentsPictures: SessionListTestCase {
 
   func testTheOpenSessionsOwnRow() throws {
     try XCTSkipUnless(isPad, "an iPhone shows the session in place of the list")
-    let title = app.staticTexts["Small screens"].firstMatch
+    let title = app.cells.staticTexts["Small screens"].firstMatch
     XCTAssertTrue(bring(title))
     title.tap()
     XCTAssertTrue(isOpen("Small screens"))
@@ -45,7 +45,7 @@ final class SubagentsPictures: SessionListTestCase {
   }
 
   private func show(_ title: String, _ count: String, as name: String) {
-    XCTAssertTrue(bring(app.staticTexts[title].firstMatch), "\(title) isn't listed")
+    XCTAssertTrue(bring(app.cells.staticTexts[title].firstMatch), "\(title) isn't listed")
     let count = app.cells.containing(.staticText, identifier: title).buttons[count].firstMatch
     XCTAssertTrue(bring(count), "\(title) doesn't say \(count)")
     picture("\(name)-closed")

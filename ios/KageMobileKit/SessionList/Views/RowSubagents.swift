@@ -56,7 +56,6 @@ struct SubagentsTap: ViewModifier {
   let row: SubagentsRow
   let line: SubagentLine?
   @Environment(\.tabCommands) private var commands
-  @Environment(\.dynamicTypeSize) private var textSize
 
   private var opens: Bool { line?.names.isEmpty == false }
   private var areShown: Bool { line != nil && commands?.showsSubagents(row) == true }
@@ -77,10 +76,7 @@ struct SubagentsTap: ViewModifier {
   /// iOS hands over taps from some 15 points around the target, where the state's word and the names are.
   private func target(over count: CGRect, in size: CGSize) -> some View {
     let top = count.minY - Self.gapAboveCount
-    let bottom =
-      if textSize.isAccessibilitySize { count.maxY } else if areShown {
-        count.maxY + Self.gapAboveNames
-      } else { size.height + Self.toTheCellsEdge }
+    let bottom = areShown ? count.maxY + Self.gapAboveNames : size.height + Self.toTheCellsEdge
     let target = CGRect(x: 0, y: 0, width: size.width - count.minX + Self.toTheCellsEdge, height: bottom - top)
     return Color.clear
       .frame(width: target.width, height: target.height)
@@ -101,18 +97,13 @@ private struct SubagentsCountBounds: PreferenceKey {
 }
 
 extension View {
-  /// The line itself, or as high a line in which its words make room for the count.
-  @ViewBuilder func followed(by count: SubagentLine?, @ViewBuilder words: () -> some View) -> some View {
+  /// The line itself, or as high a line that ends in the count.
+  @ViewBuilder func followed(by count: SubagentLine?, line: (SubagentsCount) -> some View) -> some View {
     if let count {
       frame(maxWidth: .infinity, alignment: .leading)
         .hidden()
         .overlay(alignment: .topLeading) {
-          HStack(spacing: 4) {
-            words()
-            Text("·")
-              .accessibilityHidden(true)
-            SubagentsCount(line: count)
-          }
+          line(SubagentsCount(line: count))
         }
     } else {
       self
