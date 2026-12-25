@@ -16,6 +16,8 @@ struct SessionListState: Equatable {
   func isChosen(_ place: ProjectPlace) -> Bool {
     zip(pages, pages.dropFirst()).contains { $0 == .chooseProject && $1 == .project(place) }
   }
+  /// The rows that show the names of their subagents.
+  var openSubagents: Set<SubagentsRow> = []
 }
 
 @CasePathable
@@ -25,6 +27,7 @@ public enum SessionListAction: Equatable, Sendable {
   case workspaceChosen(String?)
   case searchChanged(String?)
   case resultOpened(SearchResult)
+  case subagentsTapped(SubagentsRow)
 }
 
 public enum SessionListPage: Hashable, Sendable {
@@ -63,6 +66,10 @@ struct SessionListPresenter: Reducer {
         }
       case .tabOpened(.some), .allowedChanged(false):
         state.sessionList.search = nil
+      case .sessionList(.subagentsTapped(let row)):
+        state.toggleSubagents(in: row)
+      case .onScreenChanged(false):
+        state.sessionList.openSubagents = []
       case .unread(.opened(let worktree, _)) where state.unread.worktree == worktree:
         state.sessionList.shownWorktree = nil
         if let project = state.project(of: worktree) { state.sessionList.pages = [.project(project)] }
@@ -106,5 +113,6 @@ extension ProjectsFeature.State {
       sessionList.pages.removeSubrange(gone...)
       sessionList.shownWorktree = nil
     }
+    closeSubagentsThatAreGone()
   }
 }

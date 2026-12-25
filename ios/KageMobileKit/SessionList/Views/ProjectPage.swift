@@ -12,7 +12,7 @@ struct ProjectPage: View {
       List(selection: $store.openTab.sending(\.tabOpened)) {
         if let status = content?.status { Section { ConnectionStatusLine(status: status) } }
         ForEach(content?.worktrees ?? []) { worktree in
-          WorktreeSection(worktree: worktree, openTab: store.openTab)
+          WorktreeSection(worktree: worktree, page: place, openTab: store.openTab)
         }
       }
       .task(id: [store.unread.worktree, store.sessionList.shownWorktree]) {
@@ -42,6 +42,7 @@ extension WorktreeContent {
 
 private struct WorktreeSection: View {
   let worktree: WorktreeContent
+  let page: ProjectPlace
   let openTab: ProjectsFeature.OpenTab?
   @Environment(\.tabCommands) private var commands
 
@@ -51,7 +52,7 @@ private struct WorktreeSection: View {
     Section {
       Group {
         ForEach(worktree.tabs) { tab in
-          PageTabRow(tab: tab, isOpen: openTab == tab.id)
+          PageTabRow(tab: tab, page: page, isOpen: openTab == tab.id)
             .tag(tab.id)
             .tabRowActions(tab)
             .id(tab.id == worktree.tabs.first?.id ? AnyHashable(worktree.place) : AnyHashable(tab.id))
@@ -98,15 +99,21 @@ private struct WorktreeHeading: View {
 
 private struct PageTabRow: View {
   let tab: TabContent
+  let page: ProjectPlace
   let isOpen: Bool
   @Environment(\.dynamicTypeSize) private var textSize
 
   var body: some View {
-    MarkedRow(mark: tab.mark, word: tab.mark?.word, isOpen: isOpen) {
+    MarkedRow(
+      mark: tab.mark, word: tab.mark?.word, isOpen: isOpen, row: SubagentsRow(tab: tab.id, page: page),
+      subagents: tab.subagents
+    ) {
       VStack(alignment: .leading, spacing: 2) {
         Text(tab.title)
           .lineLimit(textSize.isAccessibilitySize ? 3 : 2)
-        if let agents = tab.agents { SessionPlace(worktree: nil, others: [agents]) }
+        if tab.agents != nil || tab.subagents != nil {
+          SessionPlace(worktree: nil, others: [tab.agents].compactMap(\.self), subagents: tab.subagents)
+        }
       }
     }
   }
