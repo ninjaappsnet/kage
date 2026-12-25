@@ -25,7 +25,7 @@ final class ChatAnswerUITests: XCTestCase {
     tap(app.buttons["Send to Claude"])
     XCTAssertTrue(text("Sent to Claude").waitForExistence(timeout: 60), "the Mac's word never came")
     sleep(2)
-    scroll(toTheWhole: "Done")
+    XCTAssertTrue(waitUntil(30) { self.app.buttons["Done"].isHittable }, "Done isn't in sight")
     sleep(1)
     picture("3-sent")
 
