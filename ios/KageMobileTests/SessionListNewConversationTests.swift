@@ -117,14 +117,13 @@ struct SessionListNewConversationTests {
       app.titles.contains { $0.bounds.width + 0.5 < $0.intrinsicContentSize.width }
     }
     #expect(!isCut, "\(app.titles.map { "\($0.frameInWindow) of \($0.intrinsicContentSize)" })")
-    let size = min(category, .extraExtraExtraLarge)
     let font = UIFont.preferredFont(
-      forTextStyle: .headline, compatibleWith: UITraitCollection(preferredContentSizeCategory: size))
+      forTextStyle: .headline, compatibleWith: UITraitCollection(preferredContentSizeCategory: .large))
     let whole = ("Sessions" as NSString).size(withAttributes: [.font: font]).width
     var titles: [CGRect] = []
     let standsOnce = await app.window.becomes {
       titles = Array(Set(reader.all("Sessions").map(\.accessibilityFrame)))
-      return titles.count == 1 && titles[0].width >= whole * 0.8
+      return titles.count == 1 && titles[0].width >= whole - 0.5
     }
     #expect(standsOnce, "\(titles) of \(whole)")
   }

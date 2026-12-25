@@ -204,15 +204,14 @@ private struct WorkspaceMenu: View {
 }
 
 /// The title in the iPad's column. Beside three buttons the bar would cut its own title at larger text sizes, and
-/// iPadOS draws no large one there, so this one gets a little smaller instead.
+/// iPadOS draws no large one there, so this one keeps the ordinary size, which fits.
 private struct ColumnTitle: ToolbarContent {
   var body: some ToolbarContent {
     ToolbarItem(placement: .title) {
       Text("Sessions")
         .font(.headline)
         .lineLimit(1)
-        .minimumScaleFactor(0.8)
-        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .dynamicTypeSize(...DynamicTypeSize.large)
         .accessibilityAddTraits(.isHeader)
     }
   }
