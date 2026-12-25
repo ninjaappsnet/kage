@@ -1,0 +1,142 @@
+import ComposableArchitecture
+import SwiftUI
+
+/// All worktrees of a project, with all their tabs and everything that can be done there.
+struct ProjectPage: View {
+  @Bindable var store: StoreOf<ProjectsFeature>
+  let place: ProjectPlace
+
+  var body: some View {
+    let content = ProjectPageContent(store.state, place)
+    ScrollViewReader { list in
+      List(selection: $store.openTab.sending(\.tabOpened)) {
+        if let status = content?.status { Section { ConnectionStatusLine(status: status) } }
+        ForEach(content?.worktrees ?? []) { worktree in
+          WorktreeSection(worktree: worktree, openTab: store.openTab)
+        }
+      }
+      .task(id: store.unread.worktree) {
+        if let marked = store.unread.worktree { list.scrollTo(marked, anchor: .center) }
+      }
+    }
+    .listPage()
+    .navigationTitle(content?.name ?? "")
+    .navigationSubtitle(content?.mac ?? "")
+    .navigationBarTitleDisplayMode(.inline)
+  }
+}
+
+private struct WorktreeSection: View {
+  let worktree: WorktreeContent
+  let openTab: ProjectsFeature.OpenTab?
+  @Environment(\.tabCommands) private var commands
+
+  private var isMarked: Bool { commands?.isMarked(worktree.place) == true }
+
+  var body: some View {
+    Section {
+      Group {
+        ForEach(worktree.tabs) { tab in
+          PageTabRow(tab: tab, isOpen: openTab == tab.id)
+            .tag(tab.id)
+            .tabRowActions(tab)
+            .id(tab.id == worktree.tabs.first?.id ? AnyHashable(worktree.place) : AnyHashable(tab.id))
+            .listRowBackground(mark(isFirst: tab.id == worktree.tabs.first?.id))
+        }
+        if let pullRequest = worktree.pullRequest {
+          PullRequestRow(worktree: worktree, pullRequest: pullRequest)
+            .listRowBackground(mark(isFirst: worktree.tabs.isEmpty))
+        }
+        WorktreeActions(worktree: worktree)
+          .id(worktree.tabs.isEmpty ? AnyHashable(worktree.place) : AnyHashable("actions of \(worktree.id)"))
+          .listRowBackground(mark(isFirst: worktree.tabs.isEmpty && worktree.pullRequest == nil, isLast: true))
+      }
+    } header: {
+      WorktreeHeading(worktree: worktree, isMarked: isMarked)
+    }
+  }
+
+  private func mark(isFirst: Bool, isLast: Bool = false) -> WorktreeMark? {
+    isMarked ? WorktreeMark(isFirst: isFirst, isLast: isLast) : nil
+  }
+}
+
+private struct WorktreeHeading: View {
+  let worktree: WorktreeContent
+  let isMarked: Bool
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 2) {
+      Text(worktree.name)
+        .foregroundStyle(Color.primary)
+        .accessibilityAddTraits(isMarked ? [.isHeader, .isSelected] : .isHeader)
+      if let branch = worktree.branch {
+        Text(branch)
+          .font(.caption.monospaced())
+          .foregroundStyle(Color.secondary)
+      }
+    }
+    .textCase(nil)
+    .padding(isMarked ? 6 : 0)
+    .background(isMarked ? WorktreeMark.headingColor : .clear, in: .rect(cornerRadius: 8))
+  }
+}
+
+private struct PageTabRow: View {
+  let tab: TabContent
+  let isOpen: Bool
+  @Environment(\.dynamicTypeSize) private var textSize
+
+  var body: some View {
+    MarkedRow(mark: tab.mark, word: tab.mark?.word, isOpen: isOpen) {
+      VStack(alignment: .leading, spacing: 2) {
+        Text(tab.title)
+          .lineLimit(textSize.isAccessibilitySize ? 3 : 2)
+        if let agents = tab.agents { SessionPlace(worktree: nil, others: [agents]) }
+      }
+    }
+  }
+}
+
+private struct WorktreeActions: View {
+  let worktree: WorktreeContent
+  @Environment(\.tabCommands) private var commands
+
+  var body: some View {
+    ViewThatFits(in: .horizontal) {
+      HStack(spacing: 8) {
+        conversation
+        files
+        NewTabMenu(worktree: worktree)
+      }
+      VStack(alignment: .leading, spacing: 8) {
+        conversation
+        HStack(spacing: 8) {
+          files
+          NewTabMenu(worktree: worktree)
+        }
+      }
+      VStack(alignment: .leading, spacing: 12) {
+        conversation
+        files
+        NewTabMenu(worktree: worktree)
+      }
+    }
+    .buttonStyle(.bordered)
+    .font(.subheadline)
+  }
+
+  private var conversation: some View {
+    Button("New Conversation") { commands?.newConversation(worktree.place) }
+      .accessibilityLabel("New Conversation in \(worktree.name)")
+      .help("Write to a new Claude in \(worktree.name)")
+  }
+
+  @ViewBuilder private var files: some View {
+    if let files = worktree.files {
+      Button("Files") { commands?.showFiles(files) }
+        .accessibilityLabel("Files of \(worktree.name)")
+        .help("Browse the files of \(worktree.name)")
+    }
+  }
+}

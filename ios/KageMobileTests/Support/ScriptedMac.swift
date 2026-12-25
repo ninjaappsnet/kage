@@ -497,9 +497,14 @@ extension MacSnapshot {
     var fields: [String: Any] = [
       "machineName": machineName,
       "repositories": zip(repositories, worktrees).map { project, worktrees in
-        ["id": project.id, "name": project.name, "worktrees": worktrees] as [String: Any]
+        [
+          "id": project.id, "name": project.name, "worktrees": worktrees,
+          "workspaceID": project.workspaceID ?? NSNull(),
+        ]
+          as [String: Any]
       },
     ]
+    fields["workspaces"] = workspaces?.map { ["id": $0.id, "name": $0.name] }
     fields["listsClaudesCommands"] = listsClaudesCommands
     fields["listsClaudesChanges"] = listsClaudesChanges
     fields["tellsClaudesReasons"] = tellsClaudesReasons

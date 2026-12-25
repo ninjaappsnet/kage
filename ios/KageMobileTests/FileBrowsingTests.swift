@@ -17,11 +17,8 @@ struct FileBrowsingTests {
       try Data(repeating: 1, count: name.count).write(to: notes.appending(path: name))
     }
     try await phone.becomes { $0.macs.first?.snapshot != nil }
-    guard case .projects(let projects) = ProjectsContent(phone.state.shownMacs).macs[0].list else {
-      Issue.record("no projects")
-      return
-    }
-    let worktree = try #require(projects.last?.worktrees.first?.files)
+    let last = try #require(SessionListContent(phone.state).macs.first?.projects.last)
+    let worktree = try #require(ProjectPageContent(phone.state, last.place)?.worktrees.first?.files)
     #expect(worktree == .init(mac: phone.paired.mac.id, name: "notes", path: notes.path(percentEncoded: false)))
 
     phone.store.send(.filesTapped(worktree))

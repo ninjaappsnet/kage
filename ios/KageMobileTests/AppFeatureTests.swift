@@ -215,7 +215,7 @@ private final class App {
   nonisolated deinit {}
 
   var state: AppFeature.State { store.withState { $0 } }
-  var names: [String] { ProjectsContent(state.projects.shownMacs).macs.map(\.name) }
+  var names: [String] { SessionListContent(state.projects).macs.map(\.name) }
 
   func settle() async { await Settled.after { mac.calls + typing.calls + actions.value } }
 

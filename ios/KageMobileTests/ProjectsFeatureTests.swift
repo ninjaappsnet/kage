@@ -33,26 +33,23 @@ struct ProjectsFeatureTests {
     let mini = PairedMac.studio("mini")
     let phone = PhoneWithMacs([studio, mini], list: Self.list)
     await phone.send(.onScreenChanged(true))
-    #expect(ProjectsContent(phone.state.shownMacs).macs.map(\.status?.text) == ["Connecting…", "Connecting…"])
+    #expect(SessionListContent(phone.state).macs.map(\.status?.text) == ["Connecting…", "Connecting…"])
     await phone.connect(studio, answering: try MacSnapshot.decode(Data(Self.snapshotJSON.utf8)))
     await phone.connect(mini, answering: MacSnapshot(machineName: "Mac mini", repositories: []))
 
-    let macs = ProjectsContent(phone.state.shownMacs).macs
+    let macs = SessionListContent(phone.state).macs
     #expect(macs.map(\.name) == ["Studio", "Mac mini"])
     #expect(macs.map(\.status) == [nil, nil])
-    #expect(macs[1].list == .empty("No projects on this Mac yet."))
-    guard case .projects(let projects) = macs[0].list else {
-      Issue.record("no projects: \(macs[0].list)")
-      return
-    }
-    #expect(projects.map(\.name) == ["app", "notes"])
-    #expect(projects[0].worktrees.map(\.name) == ["main", "Login page"])
-    #expect(projects[0].worktrees.map(\.branch) == [nil, "login"])
-    let tabs = projects[0].worktrees[0].tabs
+    #expect(macs.map(\.notice) == ["No other sessions", "No projects on this Mac yet."])
+    #expect(macs[0].projects.map(\.name) == ["app", "notes"])
+    let page = try #require(ProjectPageContent(phone.state, ProjectPlace(mac: studio.id, project: "/app")))
+    #expect(page.worktrees.map(\.name) == ["main", "Login page"])
+    #expect(page.worktrees.map(\.branch) == [nil, "login"])
+    let tabs = page.worktrees[0].tabs
     #expect(tabs.map(\.title) == ["claude", "zsh", "review"])
-    #expect(tabs.map(\.isAwaitingInput) == [true, false, true])
-    #expect(tabs[0].agents == "Claude Code: waiting for you, Codex: working")
-    #expect(tabs[1].agents == "someday, Pi: idle, Kimi Code: stopped with an error, Grok Code: compacting")
+    #expect(tabs.map(\.mark) == [.waiting, .stopped, .waiting])
+    #expect(tabs[0].agents == "Claude Code, Codex")
+    #expect(tabs[1].agents == "someday, Pi, Kimi Code, Grok Code")
   }
 
   @Test
@@ -69,12 +66,12 @@ struct ProjectsFeatureTests {
         """#.utf8))
     var mac = MacConnectionFeature.State(mac: .studio("Old"), snapshot: older, viewed: .tab("T2"))
     mac.phase = .connected
-    guard case .projects(let projects) = MacContent(mac).list else {
-      Issue.record("no projects")
-      return
-    }
-    #expect(projects[0].worktrees[0].branch == nil)
-    #expect(projects[0].worktrees[0].tabs.map(\.agents) == [nil, "Claude Code: idle"])
+    var projects = ProjectsFeature.State()
+    projects.macs.append(mac)
+    let page = try #require(ProjectPageContent(projects, ProjectPlace(mac: mac.id, project: "/a")))
+    #expect(page.worktrees[0].branch == nil)
+    #expect(page.worktrees[0].tabs.map(\.mark) == [nil, .idle])
+    #expect(SessionListContent(projects).listed == ["Old/app: claude"])
     #expect(mac.viewedTab?.runningSession == "supa-2", "an older Kage doesn't say whether a session runs")
   }
 
