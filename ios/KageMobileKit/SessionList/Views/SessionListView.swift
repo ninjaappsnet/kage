@@ -5,41 +5,28 @@ import SwiftUI
 struct SessionListView: View {
   @Bindable var store: StoreOf<ProjectsFeature>
   @Environment(\.dynamicTypeSize) private var textSize
+  @State private var search = ListSearch()
 
   var body: some View {
     let content = SessionListContent(store.state)
     NavigationStack(path: $store.sessionList.pages.sending(\.sessionList.pagesChanged)) {
-      List(selection: $store.openTab.sending(\.tabOpened)) {
-        UnreadProblemRow(store: store)
-        needsYou(content)
-        if content.macs.count > 1, let quiet = content.quiet {
-          Section { QuietNote(text: quiet, onStart: chooseProject) }
-        }
-        ForEach(content.macs) { mac in
-          MacSection(
-            store: store, mac: mac, quiet: content.macs.count == 1 ? content.quiet : nil, onStart: chooseProject)
-          ForEach(mac.shownProjects) { project in
-            Section {
-              ForEach(project.others, content: row)
-            } header: {
-              ProjectHeading(project: project) { open(.project(project.place)) }
-            }
+      List(selection: Binding(get: { store.openTab }, set: open)) {
+        if store.sessionList.search == nil {
+          Section {
+            searchSlot(.row)
+              .listRowInsets(EdgeInsets())
+              .listRowBackground(Color.clear)
           }
         }
-        Section {
-          Button {
-            open(.allProjects)
-          } label: {
-            PageLink(title: "All Projects", note: content.projectCount.formatted())
-          }
-          .foregroundStyle(.primary)
-          .accessibilityLabel("All Projects, \(content.projectCount)")
-          .help("Show every project of your Macs")
-          Button("Add Mac", systemImage: "desktopcomputer") { store.send(.addMacTapped) }
-            .help("Pair with another Mac")
+        if let words = store.sessionList.search, let found = content.found {
+          SearchResults(words: words, hits: found, onOpen: open)
+        } else {
+          sessions(content)
         }
       }
       .listSectionSpacing(.compact)
+      .scrollDismissesKeyboard(.interactively)
+      .safeAreaBar(edge: .top, spacing: 0) { ListSearchBar(slot: searchSlot(.bar), onCancel: search.end) }
       .navigationTitle("Sessions")
       .navigationSubtitle(content.workspace ?? "")
       .navigationBarTitleDisplayMode(textSize.isAccessibilitySize ? .inline : .automatic)
@@ -63,6 +50,37 @@ struct SessionListView: View {
     .modifier(WorktreeNews(store: store))
     .pushSettings(store)
     .navigationSplitViewColumnWidth(360)
+  }
+
+  @ViewBuilder private func sessions(_ content: SessionListContent) -> some View {
+    UnreadProblemRow(store: store)
+    needsYou(content)
+    if content.macs.count > 1, let quiet = content.quiet {
+      Section { QuietNote(text: quiet, onStart: chooseProject) }
+    }
+    ForEach(content.macs) { mac in
+      MacSection(
+        store: store, mac: mac, quiet: content.macs.count == 1 ? content.quiet : nil, onStart: chooseProject)
+      ForEach(mac.shownProjects) { project in
+        Section {
+          ForEach(project.others, content: row)
+        } header: {
+          ProjectHeading(project: project) { open(.project(project.place)) }
+        }
+      }
+    }
+    Section {
+      Button {
+        open(.allProjects)
+      } label: {
+        PageLink(title: "All Projects", note: content.projectCount.formatted())
+      }
+      .foregroundStyle(.primary)
+      .accessibilityLabel("All Projects, \(content.projectCount)")
+      .help("Show every project of your Macs")
+      Button("Add Mac", systemImage: "desktopcomputer") { store.send(.addMacTapped) }
+        .help("Pair with another Mac")
+    }
   }
 
   @ViewBuilder private func needsYou(_ content: SessionListContent) -> some View {
@@ -96,6 +114,22 @@ struct SessionListView: View {
   }
 
   private func chooseProject() { store.send(.sessionList(.pagesChanged([.chooseProject]))) }
+
+  private func searchSlot(_ place: ListSearch.Place) -> ListSearchSlot {
+    ListSearchSlot(search: search, place: place, words: store.sessionList.search) {
+      store.send(.sessionList(.searchChanged($0)))
+    }
+  }
+
+  private func open(_ tab: ProjectsFeature.OpenTab?) {
+    if let tab { search.putAway(forShownSession: tab == store.openTab) }
+    store.send(.tabOpened(tab))
+  }
+
+  private func open(_ result: SearchResult) {
+    if case .session(let tab) = result { open(tab) } else { search.putAway() }
+    store.send(.sessionList(.resultOpened(result)))
+  }
 
   private func open(_ page: SessionListPage) {
     store.send(.sessionList(.pagesChanged(store.sessionList.pages + [page])))

@@ -9,6 +9,8 @@ struct SessionListContent: Equatable {
   /// How many more need somebody in other workspaces.
   var needsYouElsewhere = 0
   var macs: [MacSessions] = []
+  /// Nil while nobody searches for anything.
+  var found: [SearchHit]?
   /// Says that no agent runs anywhere.
   var quiet: String?
 
@@ -38,6 +40,7 @@ struct SessionListContent: Equatable {
       macs.append(sessions)
     }
     quiet = quietWords
+    found = state.searchHits
   }
 
   private var quietWords: String? {
@@ -202,7 +205,7 @@ extension MacSnapshot {
     return !worktrees.isEmpty && worktrees.allSatisfy { $0.newTabClaudeAccountID == nil }
   }
 
-  fileprivate func workspace(of project: Project) -> String? {
+  func workspace(of project: Project) -> String? {
     workspaces?.first { $0.id == project.workspaceID }?.name
   }
 }

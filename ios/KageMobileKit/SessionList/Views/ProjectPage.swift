@@ -15,11 +15,14 @@ struct ProjectPage: View {
           WorktreeSection(worktree: worktree, openTab: store.openTab)
         }
       }
-      .task(id: store.unread.worktree) {
+      .task(id: [store.unread.worktree, store.sessionList.shownWorktree]) {
         if store.sessionList.isChosen(place) {
           if let first = content?.worktrees.first { list.scrollTo(first.actionsID) }
-        } else if let marked = store.unread.worktree {
-          list.scrollTo(marked, anchor: .center)
+        } else if let shown = store.sessionList.shownWorktree ?? store.unread.worktree {
+          list.scrollTo(shown, anchor: .center)
+          // The list only guesses the heights of rows it has never drawn, so the first scroll ends beside its goal.
+          await Task.yield()
+          list.scrollTo(shown, anchor: .center)
         }
       }
     }

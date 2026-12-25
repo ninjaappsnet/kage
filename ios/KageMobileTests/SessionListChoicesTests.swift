@@ -151,6 +151,19 @@ struct SessionListChoicesTests {
     for pages: [SessionListPage] in [[.project(place)], [.chooseProject], [.chooseProject, .project(place)], []] {
       await store.send(.sessionList(.pagesChanged(pages))) { $0.sessionList.pages = pages }
     }
+    let results = [
+      SearchResult.session(ProjectsFeature.OpenTab(mac: studio, tab: "ask")), .project(place, nil),
+      .project(place, MacWorktree(mac: studio, worktree: "/tree/main")),
+    ]
+    for result in results {
+      await store.send(.sessionList(.searchChanged("as"))) { $0.sessionList.search = "as" }
+      await store.send(.sessionList(.resultOpened(result))) {
+        $0.sessionList.search = nil
+        guard case .project(_, let worktree) = result else { return }
+        $0.sessionList.pages = [.project(place)]
+        $0.sessionList.shownWorktree = worktree
+      }
+    }
     await store.finish()
   }
 

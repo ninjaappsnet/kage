@@ -7,6 +7,10 @@ struct SessionListState: Equatable {
   var folded: Set<PairedMac.ID> = []
   /// Nil for all workspaces.
   var workspace: String?
+  /// What is searched for, nil while nobody searches. Gone when the app locks.
+  var search: String?
+  /// The worktree a search opened its project's page for.
+  var shownWorktree: MacWorktree?
 
   /// The project's page was opened to start a conversation there.
   func isChosen(_ place: ProjectPlace) -> Bool {
@@ -19,6 +23,8 @@ public enum SessionListAction: Equatable, Sendable {
   case pagesChanged([SessionListPage])
   case foldChanged(PairedMac.ID, isFolded: Bool)
   case workspaceChosen(String?)
+  case searchChanged(String?)
+  case resultOpened(SearchResult)
 }
 
 public enum SessionListPage: Hashable, Sendable {
@@ -40,13 +46,25 @@ struct SessionListPresenter: Reducer {
       switch action {
       case .sessionList(.pagesChanged(let pages)):
         state.sessionList.pages = pages
+        state.sessionList.shownWorktree = nil
       case .sessionList(.foldChanged(let mac, isFolded: true)):
         state.sessionList.folded.insert(mac)
       case .sessionList(.foldChanged(let mac, isFolded: false)):
         state.sessionList.folded.remove(mac)
       case .sessionList(.workspaceChosen(let name)):
         state.sessionList.workspace = name
+      case .sessionList(.searchChanged(let words)):
+        state.sessionList.search = words
+      case .sessionList(.resultOpened(let result)):
+        state.sessionList.search = nil
+        if case .project(let place, let worktree) = result {
+          state.sessionList.pages = [.project(place)]
+          state.sessionList.shownWorktree = worktree
+        }
+      case .tabOpened(.some), .allowedChanged(false):
+        state.sessionList.search = nil
       case .unread(.opened(let worktree, _)) where state.unread.worktree == worktree:
+        state.sessionList.shownWorktree = nil
         if let project = state.project(of: worktree) { state.sessionList.pages = [.project(project)] }
       default:
         break
@@ -84,6 +102,9 @@ extension ProjectsFeature.State {
       guard case .project(let place) = page else { return false }
       return project(at: place) == nil
     }
-    if let gone { sessionList.pages.removeSubrange(gone...) }
+    if let gone {
+      sessionList.pages.removeSubrange(gone...)
+      sessionList.shownWorktree = nil
+    }
   }
 }

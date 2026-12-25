@@ -73,6 +73,8 @@ struct SessionPlace: View {
 /// A tab's mark before its words, and the mark's own word behind or below them.
 struct MarkedRow<Words: View>: View {
   let mark: SessionMark?
+  /// Stands where there is no mark.
+  var symbol = "terminal"
   let word: String?
   let isOpen: Bool
   @ViewBuilder let words: Words
@@ -98,7 +100,7 @@ struct MarkedRow<Words: View>: View {
         }
       }
     } icon: {
-      Image(systemName: mark?.symbol ?? "terminal")
+      Image(systemName: mark?.symbol ?? symbol)
         .foregroundStyle(isShownOpen ? AnyShapeStyle(.primary) : AnyShapeStyle(mark?.color ?? .secondary))
         .accessibilityLabel(mark?.spoken ?? "")
         .accessibilityHidden(mark == nil)
