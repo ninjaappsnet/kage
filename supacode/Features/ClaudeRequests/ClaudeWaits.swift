@@ -8,7 +8,7 @@ final class ClaudeWaits {
   /// A hook needs a moment to bring its question; until then nothing is said about one.
   static let headStartOfTheHook: Duration = .seconds(1)
 
-  /// Whether the list goes to an app that shows commands or changes, while devices may allow them, and holds one.
+  /// Whether the list goes to an app that shows commands, changes or plans, while devices may answer them, and has one.
   enum ListedPermissions {
     case notAsked
     case missing
@@ -22,8 +22,9 @@ final class ClaudeWaits {
     var since: ContinuousClock.Instant
   }
 
-  /// How Claude Code's words for a permission begin, by the tool it asks for.
+  /// How Claude Code's words for a permission begin, by the tool it asks for. For a plan they are all it says.
   private static let words = ["Write": "approve Write:", "Edit": "approve Update:"]
+  private static let wordsForAPlan = "approve plan"
 
   private let now: () -> ContinuousClock.Instant
   private var waits: [UUID: Wait] = [:]
@@ -55,17 +56,18 @@ final class ClaudeWaits {
 
   /// Counts only while the wait the hook was told of is still the open one, and is for the hook's tool.
   func note(_ reason: ClaudeWaiting.Reason, tab: UUID, wait: UUID, tool: String) {
-    guard let open = waits[tab], open.id == wait, open.waiting.kind == .permission, let words = Self.words[tool],
-      open.waiting.words?.hasPrefix(words) == true
+    guard let open = waits[tab], open.id == wait, open.waiting.kind == .permission, let words = open.waiting.words,
+      Self.words[tool].map(words.hasPrefix) ?? (tool == ClaudePlan.toolName && words == Self.wordsForAPlan)
     else { return }
     waits[tab]?.waiting.reason = reason
   }
 
   func waiting(
-    tab: UUID, hasRequest: Bool, permissions: ListedPermissions = .notAsked, withReason: Bool = false
+    tab: UUID, hasRequest: Bool, permissions: ListedPermissions = .notAsked,
+    telling reasons: Set<ClaudeWaiting.Reason> = []
   ) -> ClaudeWaiting? {
     guard var wait = waits[tab] else { return nil }
-    if !withReason { wait.waiting.reason = nil }
+    if let reason = wait.waiting.reason, !reasons.contains(reason) { wait.waiting.reason = nil }
     let isExpected = now() - wait.since < Self.headStartOfTheHook
     return switch (wait.waiting.kind, permissions) {
     case (.question, _): hasRequest || isExpected ? nil : wait.waiting

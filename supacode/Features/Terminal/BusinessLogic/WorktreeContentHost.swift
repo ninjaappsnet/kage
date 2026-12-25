@@ -45,6 +45,7 @@ final class WorktreeContentHost {
   @ObservationIgnored var onAgentHookEvent: ((AgentHookEvent) -> Void)?
   @ObservationIgnored var onProgramStatus: ((UUID, ProgramStatusReport) -> Void)?
   @ObservationIgnored var onProgramStatusPromptReturned: ((UUID) -> Void)?
+  @ObservationIgnored var onProgramStatusInterrupted: ((UUID) -> Void)?
 
   var socketPath: String?
   var notificationsEnabled = true
@@ -1200,6 +1201,7 @@ final class WorktreeContentHost {
   /// but the held OSC (the dormant watcher re-ingests).
   func handleSurfacesHibernated(_ surfaceIDs: Set<UUID>) {
     onSurfacesHibernated?(surfaceIDs)
+    surfaceIDs.forEach { onProgramStatusInterrupted?($0) }
     reconcileDormantWatchers()
     for tabID in Array(lastTabProgressDisplays.keys) {
       emitTabProgressDisplay(for: tabID)
@@ -1260,9 +1262,10 @@ final class WorktreeContentHost {
       else { return }
       handleContextSignal(surfaceID: surfaceID, id: fields.id, metadata: fields.metadata)
     case 7501:
-      guard let payload = sequence.payloadString, let report = ProgramStatusReport.parse(body: payload) else {
+      guard let payload = sequence.payloadString, var report = ProgramStatusReport.parse(body: payload) else {
         return
       }
+      report.isLate = !isDormantSurface(surfaceID)
       handleProgramStatus(surfaceID: surfaceID, report: report)
     case 133:
       // Command end, the same signal a live surface reports as command finished.

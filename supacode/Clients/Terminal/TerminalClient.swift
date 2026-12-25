@@ -183,6 +183,10 @@ nonisolated struct TerminalClient: Sendable {
     /// A shell prompt came back on a surface (OSC 133 command end).
     /// `AppFeature` translates this into `agentPresence(.programStatusPromptReturned)`.
     case programStatusPromptReturned(surfaceID: UUID)
+    /// The surface changed between its live terminal and the watcher of a sleeping one, or its terminal was built
+    /// anew, so reports may have got lost.
+    /// `AppFeature` translates this into `agentPresence(.programStatusInterrupted)`.
+    case programStatusInterrupted(surfaceID: UUID)
     /// Flips when the "any live surface anywhere" aggregate changes. Lets
     /// menu / focused-action gates read one Bool instead of iterating
     /// `sidebarItems` from a view body.

@@ -14,7 +14,8 @@ final class PushUITests: XCTestCase {
     continueAfterFailure = false
   }
 
-  func testTurningOnAsksIOSThenANotificationOpensItsChatAndAGoneTabOrMacSaysSo() throws {
+  /// Turning on asks Apple for a token.
+  func testTurningOnAsksIOSAndIOSShowsANotification() throws {
     let tab = try XCTUnwrap(environment["KAGE_PUSH_TAB"])
     let title = try XCTUnwrap(environment["KAGE_PUSH_TAB_TITLE"])
     launch("settings")
@@ -40,7 +41,10 @@ final class PushUITests: XCTestCase {
     let banner = springboard.otherElements["Notification"].firstMatch
     XCTAssertTrue(banner.waitForExistence(timeout: 30), "iOS showed no notification")
     picture("4-notification")
+  }
 
+  func testANotificationOpensItsChatAndAGoneTabOrMacSaysSo() throws {
+    let tab = try XCTUnwrap(environment["KAGE_PUSH_TAB"])
     launch("open|\(tab)")
     let opened = waitUntil(timeout: 90) { self.isChat }
     sleep(3)

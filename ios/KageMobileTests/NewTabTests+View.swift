@@ -6,12 +6,13 @@ import UIKit
 
 extension NewTabTests {
   @Test(.timeLimit(.minutes(1)))
-  func theNewTabMenuOnAWorktreeRowOffersShellClaudeAndEachAccountFromTwo() async throws {
+  func theNewTabMenuOfAWorktreeOffersShellClaudeAndEachAccountFromTwo() async throws {
     let app = try AppWithMac()
     let reader = AccessibilityClient(app.window)
     #expect(await app.connects(answering: MacSnapshot.studio().with(accounts: Self.accounts)))
+    try await app.openPage()
     let titles = await reader.menuTitles(inMenuOf: "New Tab in main")
-    #expect(titles == ["New Conversation", "Shell", "Claude", "Claude as Work", "Claude as Personal"])
+    #expect(titles == ["Shell", "Claude", "Claude as Work", "Claude as Personal"])
   }
 
   @Test(.timeLimit(.minutes(1)))
@@ -19,7 +20,8 @@ extension NewTabTests {
     let app = try AppWithMac()
     let reader = AccessibilityClient(app.window)
     #expect(await app.connects(answering: MacSnapshot.studio().with(accounts: [MacSnapshot.work])))
-    #expect(await reader.menuTitles(inMenuOf: "New Tab in main") == ["New Conversation", "Shell", "Claude"])
+    try await app.openPage()
+    #expect(await reader.menuTitles(inMenuOf: "New Tab in main") == ["Shell", "Claude"])
   }
 
   @Test(.timeLimit(.minutes(1)))
@@ -27,6 +29,7 @@ extension NewTabTests {
     let app = try AppWithMac()
     let reader = AccessibilityClient(app.window)
     #expect(await app.connects(answering: MacSnapshot.studio().with(accounts: Self.accounts)))
+    try await app.openPage()
     let item = try #require(await reader.menuItem("Claude as Personal", inMenuOf: "New Tab in main"))
     item.performWithSender(nil, target: nil)
     #expect(
@@ -48,6 +51,7 @@ extension NewTabTests {
     let app = try AppWithMac()
     let reader = AccessibilityClient(app.window)
     #expect(await app.connects(answering: MacSnapshot.studio().adding(worktree: "/app-feature", name: "feature")))
+    try await app.openPage()
     let item = try #require(await reader.menuItem("Shell", inMenuOf: "New Tab in feature"))
     item.performWithSender(nil, target: nil)
     #expect(

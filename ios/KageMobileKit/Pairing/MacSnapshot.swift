@@ -5,6 +5,13 @@ public struct MacSnapshot: Decodable, Equatable, Sendable {
     public var id: String
     public var name: String
     public var worktrees: [Worktree]
+    /// Nil when it is in no workspace.
+    var workspaceID: String?
+  }
+
+  struct Workspace: Decodable, Equatable, Identifiable, Sendable {
+    var id: String
+    var name: String
   }
 
   public struct Worktree: Equatable, Identifiable, Sendable {
@@ -24,6 +31,8 @@ public struct MacSnapshot: Decodable, Equatable, Sendable {
     public var session: String?
     public var isSessionRunning: Bool?
     public var agents: [Agent] = []
+    /// Nil when the Mac can't tell, or from a Kage from before.
+    var subagents: DeviceSubagents?
   }
 
   public struct Agent: Decodable, Equatable, Sendable {
@@ -43,12 +52,16 @@ public struct MacSnapshot: Decodable, Equatable, Sendable {
   public var machineName: String
   public var repositories: [Project]
   public var claudeAccounts: [ClaudeAccount]?
+  /// In the order of the Mac's own switcher.
+  var workspaces: [Workspace]?
   /// `kage1 requests` knows its word for commands. Nil from a Kage from before.
   var listsClaudesCommands: Bool?
   /// The same for its word for file changes.
   var listsClaudesChanges: Bool?
   /// The same for its word for reasons.
   var tellsClaudesReasons: Bool?
+  /// The same for its word for plans.
+  var listsClaudesPlans: Bool?
 
   public init(machineName: String, repositories: [Project]) {
     self.machineName = machineName
@@ -93,6 +106,7 @@ extension MacSnapshot.Tab: Decodable {
     case session = "zmxSession"
     case isSessionRunning
     case agents
+    case subagents
   }
 
   public init(from decoder: any Decoder) throws {
@@ -101,7 +115,8 @@ extension MacSnapshot.Tab: Decodable {
       id: try values.decode(String.self, forKey: .id), title: try values.decode(String.self, forKey: .title),
       session: try values.decodeIfPresent(String.self, forKey: .session),
       isSessionRunning: try values.decodeIfPresent(Bool.self, forKey: .isSessionRunning),
-      agents: try values.decodeIfPresent([MacSnapshot.Agent].self, forKey: .agents) ?? [])
+      agents: try values.decodeIfPresent([MacSnapshot.Agent].self, forKey: .agents) ?? [],
+      subagents: try values.decodeIfPresent(DeviceSubagents.self, forKey: .subagents))
   }
 
   var isAwaitingInput: Bool { agents.contains { $0.activity == .awaitingInput } }

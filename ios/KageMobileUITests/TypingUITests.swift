@@ -11,8 +11,8 @@ final class TypingUITests: XCTestCase {
   override func setUp() async throws {
     continueAfterFailure = false
     app.launch()
-    XCTAssertTrue(app.staticTexts[title].firstMatch.waitForExistence(timeout: 90), "the projects never came")
-    tap(app.staticTexts[title].firstMatch)
+    app.openPage(of: "app")
+    app.tapInList(app.staticTexts[title].firstMatch)
   }
 
   func testTypingIsPossibleAtOnceAndEveryWayItIsOffSaysSoWithTheWayBack() throws {

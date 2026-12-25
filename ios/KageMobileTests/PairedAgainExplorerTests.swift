@@ -19,9 +19,9 @@ extension ProjectsFeatureTests {
     await phone.send(.macPaired(again, .studio()))
     #expect(again.id != mac.id)
     #expect(phone.state.shownMacs.map(\.id) == [again.id])
-    let shown = ProjectsContent(phone.state.shownMacs).macs.first
+    let shown = SessionListContent(phone.state).macs.first
     #expect(shown?.status == ConnectionStatus(text: "Connecting…", isWorking: true))
-    #expect(shown?.list != MacContent.List.none)
+    #expect(shown?.projects.map(\.name) == ["app"])
     #expect(phone.macs[mac.id]?.problems == [])
     #expect(phone.macs[mac.id]?.attempts == 1)
 
@@ -29,7 +29,7 @@ extension ProjectsFeatureTests {
     #expect(phone.state.macs.map(\.id) == [again.id])
     #expect(phone.macs[mac.id]?.attempts == 2)
     await phone.connect(mac, answering: .studio())
-    #expect(ProjectsContent(phone.state.shownMacs).macs.first?.status == nil)
+    #expect(SessionListContent(phone.state).macs.first?.status == nil)
   }
 
   @Test(.timeLimit(.minutes(5)))

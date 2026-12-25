@@ -3,8 +3,10 @@ import ProjectDescription
 let shared: [SourceFileGlob] = [
   "../supacode/ClaudeSession/ClaudeChange.swift",
   "../supacode/ClaudeSession/ClaudeCommand.swift",
+  "../supacode/ClaudeSession/ClaudePlan.swift",
   "../supacode/ClaudeSession/ClaudeQuestions.swift",
   "../supacode/ClaudeSession/ClaudeRequestWire.swift",
+  "../supacode/ClaudeSession/DeviceSubagents.swift",
   "../supacode/DeviceGate/ClaudeConversation.swift",
   "../supacode/DeviceGate/ClaudeNamedPath.swift",
   "../supacode/DeviceGate/ClaudeTextPaths.swift",
@@ -160,6 +162,8 @@ let project = Project(
       deploymentTargets: iOS,
       sources: [
         "KageMobileTests/**", "../supacode/DeviceGate/DeviceSilenceLimits.swift", "../supacodeTests/InputZmxHolds.swift",
+        "../supacode/Features/RemoteKage/Models/HostSnapshot.swift",
+        "../supacode/ClaudeSession/DeviceSubagents.swift",
       ],
       dependencies: [.target(name: "KageMobile"), .target(name: "KageMobileKit")]
     ),

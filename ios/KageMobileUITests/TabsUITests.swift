@@ -11,8 +11,9 @@ final class TabsUITests: XCTestCase {
     continueAfterFailure = false
     requestsBefore = allRequests().count
     app.launch()
+    app.openPage(of: "app")
     XCTAssertTrue(
-      app.staticTexts["review the tests"].firstMatch.waitForExistence(timeout: 90), "the projects never came")
+      app.staticTexts["review the tests"].firstMatch.waitForExistence(timeout: 20), "its page shows no tabs")
   }
 
   func testSwipingATabAndTappingCloseTabAsksFirstAndCancelKeepsTheTab() {
@@ -106,22 +107,25 @@ final class TabsUITests: XCTestCase {
     XCTAssertTrue(
       sent[0].removingPercentEncoding?.contains("app-feature") == true, "asked for another worktree: \(sent[0])")
     waitForTheNextSnapshot()
-    let worktree = row("feature")
+    let worktree = app.staticTexts["feature"].firstMatch
     let opened = app.cells.containing(.staticText, identifier: "zsh").firstMatch
     XCTAssertTrue(waitUntil(timeout: 30) { opened.exists }, "the new tab never listed")
     XCTAssertGreaterThan(opened.frame.minY, worktree.frame.minY, "the new tab is above its worktree")
-    XCTAssertTrue(row("main").frame.minY < worktree.frame.minY)
+    XCTAssertTrue(app.staticTexts["main"].firstMatch.frame.minY < worktree.frame.minY)
   }
 
-  func testTheNewTabLabelIsWholeAtTheLargestTextSizeInTheNarrowSidebar() {
+  func testTheNewTabButtonIsWholeAtTheLargestTextSizeInTheNarrowSidebar() {
     app.terminate()
     app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
     app.launch()
+    app.openPage(of: "app")
     let menu = app.buttons["New Tab in main"]
-    XCTAssertTrue(exists(menu, within: 90, missing: "new-tab-largest-type-missing"))
+    let isInSight = app.scrolls(to: menu, .slow)
+    if !isInSight { picture("new-tab-largest-type-missing") }
+    XCTAssertTrue(isInSight, "New Tab can't be reached")
     sleep(2)
     picture("new-tab-largest-type")
-    XCTAssertFalse(menu.staticTexts["New Tab"].exists, "a text that does not fit the narrow sidebar is drawn")
+    XCTAssertLessThanOrEqual(menu.frame.maxX, app.collectionViews.firstMatch.frame.maxX, "it leaves the sidebar")
     XCTAssertGreaterThanOrEqual(menu.frame.width, 44)
     XCTAssertGreaterThanOrEqual(menu.frame.height, 44)
   }

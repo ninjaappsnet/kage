@@ -4,9 +4,9 @@ import Dispatch
 import Foundation
 
 extension HostCommand {
-  /// Claude Code runs this when it asks a question or for permission to run a command or change a file
-  /// (`ClaudeAnswersFolder`). It waits for an answer from a paired device and prints it. In every other case it leaves
-  /// with status 0 and without a word, which is the only end that leaves Claude Code's own prompt as it was.
+  /// Claude Code runs this when it asks a question or for permission to run a command or change a file, or waits with
+  /// a plan (`ClaudeAnswersFolder`). It waits for an answer from a paired device and prints it. In every other case it
+  /// leaves with status 0 and without a word, which is the only end that leaves Claude Code's own prompt as it was.
   struct ClaudeRequest: ParsableCommand {
     static let configuration = CommandConfiguration(
       commandName: "claude-request",
@@ -58,13 +58,30 @@ nonisolated struct ClaudeRequestHook {
     case command(folder: String)
     /// Kage reads the file and refuses a change it can't show whole, so it gets Claude Code's message as it came.
     case change(tool: String, message: String)
+    /// Of Claude Code's message only the text goes to Kage.
+    case plan(ClaudePlan)
 
     var kind: ClaudeRequestKind {
       switch self {
       case .questions: .question
       case .command: .command
       case .change: .change
+      case .plan: .plan
       }
+    }
+
+    /// The tool Kage may call too long.
+    var toolWithAWord: String? {
+      switch self {
+      case .questions, .command: nil
+      case .change(let tool, _): tool
+      case .plan: ClaudePlan.toolName
+      }
+    }
+
+    /// Known here before Kage is asked, so that the text isn't sent.
+    var isTooLong: Bool {
+      if case .plan(let plan) = self { plan.isTooLong } else { false }
     }
 
     init?(_ event: Event, mode: String?, input: Data, message: Data) {
@@ -82,6 +99,9 @@ nonisolated struct ClaudeRequestHook {
           return nil
         }
         self = .change(tool: tool, message: message)
+      case ClaudePlan.toolName:
+        guard mode == ClaudePlan.mode, let plan = ClaudePlan(input: input) else { return nil }
+        self = .plan(plan)
       default: return nil
       }
     }
@@ -89,7 +109,7 @@ nonisolated struct ClaudeRequestHook {
     func isWaiting(_ state: ClaudeState) -> Bool {
       switch self {
       case .questions: state.waiting == .question
-      case .command, .change: state.waiting == .permission
+      case .command, .change, .plan: state.waiting == .permission
       }
     }
 
@@ -101,6 +121,7 @@ nonisolated struct ClaudeRequestHook {
       case (.command, .decision(.allow)), (.change, .decision(.allow)): ["behavior": "allow"]
       case (.command, .decision(.deny(let words))), (.change, .decision(.deny(let words))):
         ["behavior": "deny"].merging(words.map { ["message": $0] } ?? [:]) { $1 }
+      case (.plan, _): ClaudePlan.words(in: answer).map { ["behavior": "deny", "message": $0] }
       default: nil
       }
     }
@@ -110,6 +131,7 @@ nonisolated struct ClaudeRequestHook {
       case .questions: ["input": input]
       case .command(let folder): ["input": input, "tool": ClaudeCommand.toolName, "folder": folder]
       case .change(let tool, let message): ["tool": tool, "message": message]
+      case .plan(let plan): ["tool": ClaudePlan.toolName, "plan": plan.text]
       }
     }
   }
@@ -203,7 +225,7 @@ nonisolated struct ClaudeRequestHook {
   }
 
   private func sayTooLong(to kage: Kage) {
-    guard case .change(let tool, _) = asked, let wait = kage.wait else { return }
+    guard let tool = asked.toolWithAWord, let wait = kage.wait else { return }
     let params = ["surfaceID": tab.uuidString, "tool": tool, ClaudeRequestQuery.wait: wait]
     _ = ClaudeRequestSocket.ask(.tooLong, at: kage.socket, params, timeoutSeconds: Self.timeForAKage)
   }
@@ -213,7 +235,7 @@ nonisolated struct ClaudeRequestHook {
     let box = ReplyBox()
     let params = ["surfaceID": tab.uuidString, "id": id.uuidString].merging(asked.params(input: input)) { $1 }
     guard let question = ClaudeRequestSocket.question(.ask, params) else { return nil }
-    guard question.count <= ClaudeRequestQuery.mostBytes else {
+    guard !asked.isTooLong, question.count <= ClaudeRequestQuery.mostBytes else {
       sayTooLong(to: kage)
       return nil
     }

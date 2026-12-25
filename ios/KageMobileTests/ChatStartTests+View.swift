@@ -18,18 +18,24 @@ extension ChatStartTests {
   }
 
   @Test(.timeLimit(.minutes(1)))
-  func newConversationIsTheFirstEntryOfEveryFoldersMenu() async throws {
-    for name in ["main", "feature", "notes"] {
-      let (_, reader) = try await shown()
-      let titles = await reader.menuTitles(inMenuOf: "New Tab in \(name)")
-      #expect(titles.first == "New Conversation", "\(titles)")
+  func newConversationIsAButtonOfEveryFolderOnItsProjectsPage() async throws {
+    let snapshot = MacSnapshot.thatStartsClaude()
+    let (app, reader) = try await shown(snapshot)
+    for project in snapshot.repositories {
+      try await app.openPage(project.id)
+      for worktree in project.worktrees {
+        #expect(await reader.finds("New Conversation in \(worktree.name)") != nil, "\(reader.labels)")
+      }
     }
   }
 
   @Test(.timeLimit(.minutes(1)))
-  func fromTheMenuToTheFirstMessageWithTheTabOnScreenBeforeTheMacListsIt() async throws {
+  func fromTheButtonToTheFirstMessageWithTheTabOnScreenBeforeTheMacListsIt() async throws {
     let (app, reader) = try await shown()
-    try #require(await reader.choose("New Conversation", inMenuOf: "New Tab in notes"))
+    let notes = try #require(
+      app.state.projects.macs.first?.snapshot?.repositories.first { $0.worktrees.contains { $0.name == "notes" } })
+    try await app.openPage(notes.id)
+    try await app.tap("New Conversation in notes")
     #expect(await reader.finds("Claude starts here on Studio with your first message.") != nil, "\(reader.labels)")
     #expect(await reader.finds(where: { $0.contains("Personal") }) != nil, "\(reader.labels)")
     try #require(await app.window.becomes { self.box(app) != nil })

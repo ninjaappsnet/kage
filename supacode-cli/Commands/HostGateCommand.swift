@@ -113,7 +113,8 @@ nonisolated struct DeviceGate {
     let kage: RunningKage
     let snapshot: DeviceGateSnapshot
     do {
-      guard let running = try runningKage() else { return try unavailable(.kageNotRunning, log, action) }
+      let more = request.action == .snapshot ? DeviceSubagents.question : [:]
+      guard let running = try runningKage(asking: more) else { return try unavailable(.kageNotRunning, log, action) }
       kage = running
       snapshot = try DeviceGateSnapshot.decode(running.snapshot)
     } catch {
@@ -220,10 +221,11 @@ nonisolated struct DeviceGate {
       try fit.run()
       return 0
     case .say(let session, let processID): return try say(session, processID)
-    case .claudeRequests(let session, let processID, let listsCommands, let listsChanges, let tellsReasons):
+    case .claudeRequests(
+      let session, let processID, let listsCommands, let listsChanges, let tellsReasons, let listsPlans):
       var requests = claudeRequests(session, processID: processID, kage: kage)
       (requests.listsCommands, requests.listsChanges) = (listsCommands, listsChanges)
-      requests.tellsReasons = tellsReasons
+      (requests.tellsReasons, requests.listsPlans) = (tellsReasons, listsPlans)
       return try list(requests, log)
     case .answerClaude(let session): return try answerClaude(session, kage, log)
     case .saveImage(let format):
@@ -235,9 +237,9 @@ nonisolated struct DeviceGate {
     }
   }
 
-  func runningKage() throws -> RunningKage? {
+  func runningKage(asking more: [String: String] = [:]) throws -> RunningKage? {
     guard let socket = try kageSocket() else { return nil }
-    let request = try JSONSerialization.data(withJSONObject: ["query": "host-snapshot"])
+    let request = try JSONSerialization.data(withJSONObject: more.merging(["query": "host-snapshot"]) { _, new in new })
     let response: Data
     do {
       response = try SocketClient.sendAndReceiveData(

@@ -1,0 +1,11 @@
+[
+  "state=idle:app=claude-code",
+  "state=working:app=claude-code",
+  "state=working:app=claude-code:msg=bWFkZS11cCB0YXNrIGE=",
+  "state=working:app=claude-code:id=abc5125408fd3aa2d:title=bWFkZS11cCB0YXNrIGE=",
+  "state=working:app=claude-code",
+  "state=clear:id=abc5125408fd3aa2d",
+  "state=working:app=claude-code:id=abc5125408fd3aa2d:title=bWFkZS11cCB0YXNrIGE=",
+  "state=clear:id=abc5125408fd3aa2d",
+  "state=done:app=claude-code"
+]

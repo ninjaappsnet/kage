@@ -32,14 +32,7 @@ struct DeviceGateAllowTests {
   private static func firstList(_ host: DeviceGateHost, _ command: String, as device: PairedDevice) async throws
     -> ClaudeRequestList
   {
-    let kageWasTooSlow: Int32 = 69
-    var stream = try host.openGate(command, as: device, .view)
-    defer { stream.stop() }
-    while await !stream.waits(for: "\n"), await stream.exitStatus() == kageWasTooSlow {
-      stream = try host.openGate(command, as: device, .view)
-    }
-    let line = try #require(stream.bytes.split(separator: UInt8(ascii: "\n")).first)
-    return try DeviceClaudeRequestsWire.list(Data(line))
+    try DeviceClaudeRequestsWire.list(await host.firstList(command, as: device))
   }
 
   @Test func theWordForCommandsIsTheOnlyOneMore() throws {
@@ -82,8 +75,7 @@ struct DeviceGateAllowTests {
     let id = Self.ask(requests, from: hook)
     isOn.setValue(false)
     let allow = ClaudeRequestAnswer(request: id, tap: UUID(), decision: .allow)
-    let run = try await host.gate(
-      "kage1 answer \(Self.session)", as: device, .typing, input: try DeviceClaudeRequestsWire.line(allow))
+    let run = try await host.answerClaude(try DeviceClaudeRequestsWire.line(allow), as: device)
     #expect(try DeviceClaudeRequestsWire.reply(Data(run.output.utf8)) == .closed)
     #expect(hook.answers.isEmpty && hook.wasClosed)
     #expect(try await Self.firstList(host, Self.withCommands, as: device).requests.isEmpty)
@@ -101,7 +93,7 @@ struct DeviceGateAllowTests {
     let refused = try await host.gate("kage1 answer \(Self.session)", as: device, .view, input: line)
     #expect(refused.status == 77, "\(refused)")
     #expect(hook.answers.isEmpty)
-    let run = try await host.gate("kage1 answer \(Self.session)", as: device, .typing, input: line)
+    let run = try await host.answerClaude(line, as: device)
     #expect(run.status == 0, "\(run)")
     #expect(try DeviceClaudeRequestsWire.reply(Data(run.output.utf8)) == .sent)
     #expect(hook.answers == [deny])

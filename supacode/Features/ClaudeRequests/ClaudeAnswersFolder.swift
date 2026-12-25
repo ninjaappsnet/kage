@@ -16,9 +16,11 @@ nonisolated struct ClaudeAnswersFolder: Sendable {
       cli: resources.appending(path: "bin/supacode", directoryHint: .notDirectory))
   }
 
-  func follow(isOn: Bool, allowsCommands: Bool = false, allowsChanges: Bool = false) throws {
+  func follow(
+    isOn: Bool, allowsCommands: Bool = false, allowsChanges: Bool = false, sendsPlansBack: Bool = false
+  ) throws {
     let hooks = root.appending(path: "hooks", directoryHint: .isDirectory)
-    guard isOn || allowsCommands || allowsChanges else {
+    guard isOn || allowsCommands || allowsChanges || sendsPlansBack else {
       if FileManager.default.fileExists(atPath: hooks.path(percentEncoded: false)) {
         try FileManager.default.removeItem(at: hooks)
       }
@@ -27,8 +29,11 @@ nonisolated struct ClaudeAnswersFolder: Sendable {
     try place(".claude-plugin/plugin.json")
     try linkTheCommand()
     try place("hooks/hooks.json") { questions in
-      guard allowsCommands || allowsChanges else { return questions }
-      let kinds = [(isOn, ClaudeRequestKind.question), (allowsCommands, .command), (allowsChanges, .change)]
+      guard allowsCommands || allowsChanges || sendsPlansBack else { return questions }
+      let kinds = [
+        (isOn, ClaudeRequestKind.question), (allowsCommands, .command), (allowsChanges, .change),
+        (sendsPlansBack, .plan),
+      ]
       return try Self.hooks(questions, for: kinds.filter(\.0).map(\.1))
     }
   }
@@ -86,17 +91,20 @@ enum ClaudeAnswersFolderSync {
     @Shared(.answersClaudeFromDevices) var isOn
     @Shared(.allowsClaudesCommandsFromDevices) var allowsCommands
     @Shared(.allowsClaudesChangesFromDevices) var allowsChanges
-    let (answers, commands, changes) = ($isOn, $allowsCommands, $allowsChanges)
+    @Shared(.sendsClaudesPlansBackFromDevices) var sendsPlansBack
+    let (answers, commands, changes, plans) = ($isOn, $allowsCommands, $allowsChanges, $sendsPlansBack)
     let follow = {
       do {
         try folder.follow(
-          isOn: answers.wrappedValue, allowsCommands: commands.wrappedValue, allowsChanges: changes.wrappedValue)
+          isOn: answers.wrappedValue, allowsCommands: commands.wrappedValue, allowsChanges: changes.wrappedValue,
+          sendsPlansBack: plans.wrappedValue)
       } catch {
         logger.warning("Kage's plugin folder for Claude Code couldn't follow the switch: \(error.localizedDescription)")
       }
     }
     follow()
-    return $isOn.publisher.merge(with: $allowsCommands.publisher, $allowsChanges.publisher)
+    return $isOn.publisher
+      .merge(with: $allowsCommands.publisher, $allowsChanges.publisher, $sendsPlansBack.publisher)
       .receive(on: DispatchQueue.main)
       .sink { _ in MainActor.assumeIsolated { follow() } }
   }

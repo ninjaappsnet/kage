@@ -64,12 +64,13 @@ final class ClaudeHookBench {
 
   init(
     isOn: Bool = true, allowsCommands: @escaping () -> Bool = { false },
-    allowsChanges: @escaping () -> Bool = { false },
+    allowsChanges: @escaping () -> Bool = { false }, sendsPlansBack: @escaping () -> Bool = { false },
     runsKage: Bool = true
   ) throws {
     folder = try KageSocketFolder()
     waits = ClaudeWaits(now: { [now] in now.value })
-    requests = ClaudeRequests(isOn: { isOn }, allowsCommands: allowsCommands, allowsChanges: allowsChanges)
+    requests = ClaudeRequests(
+      isOn: { isOn }, allowsCommands: allowsCommands, allowsChanges: allowsChanges, sendsPlansBack: sendsPlansBack)
     if runsKage { try startKage(at: folder.socketOfThisProcess) }
   }
 
@@ -171,7 +172,7 @@ final class ClaudeHookBench {
     return hook
   }
 
-  private nonisolated static let shortestPatienceOfAHook: Duration = .seconds(1)
+  nonisolated static let shortestPatienceOfAHook: Duration = .seconds(1)
 
   func request(
     alsoAsking others: [ClaudeHookBench] = [], askedBy start: () async throws -> DeviceGateStream
@@ -188,7 +189,8 @@ final class ClaudeHookBench {
 
   private func request(of hook: DeviceGateStream) async throws -> ClaudeRequest? {
     while hook.isRunning {
-      let open = requests.list(tab: ClaudeQuestionSamples.tab, withCommands: true, withChanges: true)
+      let open = requests.list(
+        tab: ClaudeQuestionSamples.tab, withCommands: true, withChanges: true, withPlans: true)
       if let request = open.last { return request }
       try await pause(0.05)
     }

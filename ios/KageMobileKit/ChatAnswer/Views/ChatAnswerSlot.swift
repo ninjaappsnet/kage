@@ -1,8 +1,8 @@
 import ComposableArchitecture
 import SwiftUI
 
-/// What Claude asks in the chat on screen: a card with its questions, its command or its file change, or what it waits
-/// for in the terminal.
+/// What Claude asks in the chat on screen: a card with its questions, its command, its file change or its plan, or what
+/// it waits for in the terminal.
 struct ChatAnswerSlot: View {
   @Bindable var projects: StoreOf<ProjectsFeature>
   let tab: ProjectsFeature.OpenTab
@@ -23,16 +23,27 @@ struct ChatAnswerSlot: View {
       VStack(spacing: 0) {
         ScrollViewReader { scroll in
           ScrollView {
-            ChatAnswerCard(
-              card: card, tap: tap, mayChoose: mayChoose, mayAnswer: mayAnswer, mayDeny: mayDeny, mayAllow: mayAllow,
-              send: { projects.send(.chatAnswer($0)) },
-              onTypedLine: { scroll.scrollTo(TypedLine(question: $0)) })
+            if card.request.plan != nil {
+              ClaudePlanView(card: card, onOpenTerminal: onOpenTerminal)
+            } else {
+              ChatAnswerCard(
+                card: card, tap: tap, mayChoose: mayChoose, mayAnswer: mayAnswer, mayDeny: mayDeny, mayAllow: mayAllow,
+                send: { projects.send(.chatAnswer($0)) },
+                onTypedLine: { scroll.scrollTo(TypedLine(question: $0)) })
+            }
           }
           .id(card.request.id)
         }
         .scrollBounceBehavior(.basedOnSize)
         .scrollIndicatorsFlash(trigger: card.view)
-        if !card.isLive {
+        if card.request.plan != nil {
+          ClaudePlanFoot(
+            card: card, tap: tap, mayWrite: mayChoose, maySendBack: mayDeny,
+            send: { projects.send(.chatAnswer($0)) }, onOpenTerminal: onOpenTerminal
+          )
+          .id(card.request.id)
+          .layoutPriority(1)
+        } else if !card.isLive {
           ClosedCardFoot(ending: ChatAnswerWords.ending(after: tap, on: card.request)) {
             projects.send(.chatAnswer(.putAwayTapped))
           }
