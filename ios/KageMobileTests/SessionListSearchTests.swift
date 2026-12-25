@@ -199,6 +199,35 @@ struct SessionListSearchTests {
   }
 
   @Test(.timeLimit(.minutes(1)))
+  func whatIsFoundBeginsBelowTheFieldAlsoWhereItsFirstRowIsTallerThanTheScreen() async throws {
+    var snapshot = Self.studio
+    snapshot.repositories += (1...9).map { .made("p\($0)", [.made("w", [.made("a long title of tab \($0)", .idle)])]) }
+    let app = try AppWithMac(size: CGSize(width: 402, height: 420))
+    app.window.window.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge
+    try #require(await app.connects(answering: snapshot))
+    let field = try await app.searchField()
+    try #require(field.becomeFirstResponder())
+    let list = try #require(app.window.first(UICollectionView.self))
+    for words in ["long", "nowhere", "title", ""] {
+      list.setContentOffset(CGPoint(x: 0, y: 90), animated: false)
+      field.text = ""
+      field.insertText(words)
+      let isAtTop = await app.window.becomes(within: 3) {
+        app.state.projects.sessionList.search == words && abs(list.contentOffset.y + list.adjustedContentInset.top) < 2
+      }
+      #expect(isAtTop, "\(words) begins at \(list.contentOffset.y) of \(-list.adjustedContentInset.top)")
+    }
+    field.insertText("long")
+    list.setContentOffset(CGPoint(x: 0, y: 300), animated: false)
+    let reader = AccessibilityClient(app.window)
+    #expect(reader.activate(try #require(await reader.finds("Cancel"))))
+    #expect(
+      await app.window.becomes(within: 3) {
+        app.state.projects.sessionList.search == nil && abs(list.contentOffset.y + list.adjustedContentInset.top) < 2
+      })
+  }
+
+  @Test(.timeLimit(.minutes(1)))
   func theWordsLeaveNoTrace() async throws {
     let word = "kagesearch\(UUID().uuidString.prefix(8))"
     let home = URL(filePath: NSHomeDirectory(), directoryHint: .isDirectory)

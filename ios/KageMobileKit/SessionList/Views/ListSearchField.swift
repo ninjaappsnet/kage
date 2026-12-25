@@ -64,12 +64,14 @@ struct ListSearchBar: View {
             .frame(minWidth: 44, minHeight: 44)
             .background(.fill.tertiary, in: .circle)
             .contentShape(.circle)
+            .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         }
         .buttonStyle(.plain)
         .help("End the search")
       }
     }
     .padding(.horizontal)
+    .padding(.top, 4)
     .padding(.bottom, 8)
     .frame(height: isOn ? nil : 0)
     .clipped()

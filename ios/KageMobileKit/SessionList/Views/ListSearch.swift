@@ -43,6 +43,7 @@ final class ListSearch {
     field.resignFirstResponder()
     field.text = nil
     settle()
+    showTop()
     if isShown, let terminal, terminal.window != nil, !Presentations.cover(terminal) { terminal.becomeFirstResponder() }
   }
 
@@ -66,10 +67,20 @@ final class ListSearch {
   private func began() {
     isOn = true
     settle()
-    typed()
+    changed(field.text ?? "")
   }
 
-  private func typed() { changed(field.text ?? "") }
+  private func typed() {
+    changed(field.text ?? "")
+    showTop()
+  }
+
+  /// What was found, and the list after it, begin below the field, wherever the rows before them were scrolled to.
+  private func showTop() {
+    guard let bar, let list = sequence(first: bar as UIView, next: \.superview).lazy.compactMap(\.listBelow).first
+    else { return }
+    list.setContentOffset(CGPoint(x: list.contentOffset.x, y: -list.adjustedContentInset.top), animated: false)
+  }
 
   private func settle() {
     bar?.isHidden = !isOn
@@ -131,5 +142,11 @@ extension UIView {
   fileprivate var typedInto: TerminalTypingView? {
     if let terminal = self as? TerminalTypingView, terminal.isFirstResponder { return terminal }
     return subviews.lazy.compactMap(\.typedInto).first
+  }
+}
+
+extension UIView {
+  fileprivate var listBelow: UICollectionView? {
+    self as? UICollectionView ?? subviews.lazy.compactMap(\.listBelow).first
   }
 }

@@ -79,6 +79,17 @@ struct SessionListSearchKeyboardTests {
     }
     #expect(await typing.window.becomes { typing.search == "111" }, "\(typing.search ?? "nil")")
     #expect(typing.written.isEmpty)
+
+    field.text = ""
+    field.insertText("p")
+    try #require(await typing.window.becomes { list.contentSize.height > list.bounds.height + 600 })
+    list.setContentOffset(CGPoint(x: 0, y: 500), animated: false)
+    field.text = ""
+    field.insertText("s")
+    let isAtTop = await typing.window.becomes(within: 3) {
+      typing.search == "s" && abs(list.contentOffset.y + list.adjustedContentInset.top) < 2
+    }
+    #expect(isAtTop, "what was found for \(typing.search ?? "nil") begins at \(list.contentOffset.y)")
   }
 
   @Test(.timeLimit(.minutes(1)), arguments: Ending.allCases)
