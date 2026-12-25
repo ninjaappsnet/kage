@@ -29,8 +29,20 @@ struct ChatAnswerPresenter: Reducer {
         case .forgetFinished(let mac, .success): forget(mac, &state)
         default: .none
         }
+      noteLatestPlan(&state)
       return .merge(answering, follow(&state))
     }
+  }
+
+  private func noteLatestPlan(_ state: inout State) {
+    if let card = state.chatAnswer.card, card.isLive, card.request.plan != nil {
+      state.chatAnswer.latestPlans[card.tab] = ChatAnswerState.LatestPlan(request: card.request.id)
+    }
+    guard let listed = state.chatAnswer.listed, let latest = state.chatAnswer.latestPlans[listed.tab],
+      latest.closedAfterSnapshot == nil, !listed.list.requests.contains(where: { $0.id == latest.request })
+    else { return }
+    let asked = state.macs[id: listed.tab.mac]?.snapshotsAsked
+    state.chatAnswer.latestPlans[listed.tab]?.closedAfterSnapshot = asked
   }
 
   private func take(_ action: ChatAnswerAction, _ state: inout State) -> Effect<Action> {
@@ -196,15 +208,19 @@ struct ChatAnswerPresenter: Reducer {
       state.chatAnswer.taps[index].says == .sending
     else { return .none }
     state.chatAnswer.taps[index].says = ChatAnswerState.Says(result, tries: state.chatAnswer.taps[index].tries)
+    if state.chatAnswer.taps[index].says == .sent {
+      state.chatAnswer.dropKeptWords(for: state.chatAnswer.taps[index].answer.request)
+    }
     return settleAnew(after: id, &state)
   }
 
-  /// One channel, for the chat on screen while its Mac's connection is open. A card of another chat goes.
+  /// One channel, for the chat on screen while its Mac's connection is open. A card of another chat goes, and of a
+  /// plan's the words that weren't sent are kept.
   private func follow(_ state: inout State) -> Effect<Action> {
     let shown = state.chatOnScreen
     var leaving: Effect<Action> = .none
     if let card = state.chatAnswer.card, card.tab != shown {
-      state.chatAnswer.card = nil
+      state.chatAnswer.leave(card)
       leaving = Self.stopSettling
     }
     if state.chatAnswer.listed?.tab != shown { state.chatAnswer.listed = nil }
@@ -220,7 +236,8 @@ struct ChatAnswerPresenter: Reducer {
     state.chatAnswer.channel = ChatAnswerState.Channel(number: number, place: wanted)
     state.chatAnswer.ended = nil
     let opening: Effect<Action> = .run { send in
-      let lists = link.requests(wanted.session, wanted.listsCommands, wanted.listsChanges, wanted.tellsReasons)
+      let lists = link.requests(
+        wanted.session, wanted.listsCommands, wanted.listsChanges, wanted.tellsReasons, wanted.listsPlans)
       for try await list in lists {
         await send(.chatAnswer(.listed(ChatAnswerAction.Listed(channel: number, list: list))))
       }
@@ -233,26 +250,55 @@ struct ChatAnswerPresenter: Reducer {
 
   private func forget(_ mac: PairedMac.ID, _ state: inout State) -> Effect<Action> {
     state.chatAnswer.taps.removeAll { $0.mac == mac }
-    return .none
+    state.chatAnswer.kept.removeAll { $0.tab.mac == mac }
+    state.chatAnswer.latestPlans = state.chatAnswer.latestPlans.filter { $0.key.mac != mac }
+    guard state.chatAnswer.card?.tab.mac == mac else { return .none }
+    state.chatAnswer.card = nil
+    return Self.stopSettling
   }
 }
 
 extension ChatAnswerState {
   /// A list is always the whole list: a card it doesn't hold is closed, and keeps its place.
   mutating func take(_ list: ClaudeRequestList, on place: Place) {
-    listed = Listed(tab: place.tab, session: place.session, list: list)
+    let listed = Listed(tab: place.tab, session: place.session, list: list)
+    self.listed = listed
     guard let card else {
-      self.card = list.requests.first.map { draw($0, tab: place.tab, session: place.session) }
+      self.card = next(in: listed)
       return
     }
     if card.isLive, !list.requests.contains(where: { $0.id == card.request.id }) { self.card?.isLive = false }
   }
 
   /// The next card appears only now, where the closed one was.
-  mutating func putAway() {
-    card = listed.flatMap { listed in
-      listed.list.requests.first.map { draw($0, tab: listed.tab, session: listed.session) }
+  mutating func putAway() { card = listed.flatMap { next(in: $0) } }
+
+  /// The card goes with its chat.
+  mutating func leave(_ card: Card) {
+    self.card = nil
+    guard card.request.plan != nil, card.hasRefusalWords, tap(on: card.request.id)?.says != .sent else { return }
+    kept.append(card)
+  }
+
+  mutating func dropKeptWords(for request: UUID) { kept.removeAll { $0.request.id == request } }
+
+  /// A plan that closed while its chat wasn't on screen comes first, closed, with its words.
+  private mutating func next(in listed: Listed) -> Card? {
+    let open = listed.list.requests
+    if let index = kept.firstIndex(where: { card in
+      card.tab == listed.tab && !open.contains { $0.id == card.request.id }
+    }) {
+      var card = kept.remove(at: index)
+      card.seen(in: nil)
+      card.isLive = false
+      return card
     }
+    guard let request = open.first else { return nil }
+    var card = draw(request, tab: listed.tab, session: listed.session)
+    if let index = kept.firstIndex(where: { $0.request.id == request.id }) {
+      card.refusalWords = kept.remove(at: index).refusalWords
+    }
+    return card
   }
 
   /// A card drawn again while a tap on its request may still count shows that tap's choices.
@@ -327,6 +373,15 @@ extension ProjectsFeature.State {
     return ChatAnswerState.Place(
       tab: tab, session: session, link: link.generation, listsCommands: mac.snapshot?.listsClaudesCommands == true,
       listsChanges: mac.snapshot?.listsClaudesChanges == true,
-      tellsReasons: mac.snapshot?.tellsClaudesReasons == true)
+      tellsReasons: mac.snapshot?.tellsClaudesReasons == true,
+      listsPlans: mac.snapshot?.mayBeAskedForPlans == true)
+  }
+}
+
+extension MacSnapshot {
+  /// Whoever asks for plans says every word before it too.
+  var mayBeAskedForPlans: Bool {
+    listsClaudesCommands == true && listsClaudesChanges == true && tellsClaudesReasons == true
+      && listsClaudesPlans == true
   }
 }

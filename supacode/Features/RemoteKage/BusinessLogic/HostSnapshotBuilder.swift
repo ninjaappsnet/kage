@@ -62,6 +62,7 @@ nonisolated enum HostSnapshotBuilder {
     var repositoryOperations: [HostSnapshot.RepositoryOperation]?
     var homePath: String?
     var claudeAccountsFile: ClaudeAccountsFile?
+    var subagentsBySurface: [UUID: DeviceSubagents] = [:]
   }
 
   static func claudeProcess(
@@ -109,7 +110,8 @@ nonisolated enum HostSnapshotBuilder {
                   .map { HostSnapshot.Agent(kind: $0.kind, activity: $0.activity, processID: $0.processID) },
                 workingDirectory: tab.workingDirectory,
                 claudeAccountID: tab.claudeAccountID,
-                isSessionRunning: zmxAvailable && tab.usesZmx ? tab.isSessionRunning : nil
+                isSessionRunning: zmxAvailable && tab.usesZmx ? tab.isSessionRunning : nil,
+                subagents: inputs.subagentsBySurface[tab.surfaceID]
               )
             },
             branch: entry.worktree.name,
@@ -134,7 +136,8 @@ nonisolated enum HostSnapshotBuilder {
       homePath: inputs.homePath,
       listsClaudesCommands: true,
       listsClaudesChanges: true,
-      tellsClaudesReasons: true
+      tellsClaudesReasons: true,
+      listsClaudesPlans: true
     )
   }
 

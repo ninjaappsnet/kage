@@ -19,13 +19,13 @@ struct ClaudeAnswersSettingsSection: View {
   static let explanation = """
     When Claude asks you a question, the Kage app shows it and can send your answer. The question also stays in the \
     terminal, and whichever answer comes first counts. This works for Claude started in terminals you open from now \
-    on. This switch is only about questions: commands and file changes each have their own below, and plans and every \
-    other permission are decided on this Mac or in the terminal. Claude Code's own settings aren't changed, and \
+    on. This switch is only about questions: commands, file changes and plans each have their own below, and every \
+    other permission is decided on this Mac or in the terminal. Claude Code's own settings aren't changed, and \
     turning this off stops it at once.
     """
 }
 
-private struct ClaudeSwitchParagraphs: View {
+struct ClaudeSwitchParagraphs: View {
   let paragraphs: [String]
 
   var body: some View {
@@ -86,7 +86,7 @@ struct ClaudeChangesSettingsSection: View {
     """,
     """
     Decided on this Mac or in the terminal, as before: hidden files and files that look like keys, files outside the \
-    tab's project, plans, and every project on another disk or in a folder macOS guards, such as Desktop, Documents, \
+    tab's project, and every project on another disk or in a folder macOS guards, such as Desktop, Documents, \
     Downloads and iCloud Drive; on a Mac whose home folder isn't a plain folder in /Users, every file change. So is \
     everything while Claude isn't asking each time (plan or accept edits mode), and in terminals opened before you \
     turned this on.

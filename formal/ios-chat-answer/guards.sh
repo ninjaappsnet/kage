@@ -47,6 +47,12 @@ remembersTheDrop Change INVARIANT TheSameTapHearsTheSame
 dropIsNoAnswer Change INVARIANT SaysOnlyWhatIsKnown
 dropIsFinal Change PROPERTY NoTapAfterADrop
 afterTheLook Change PROPERTY UntouchedUntilWritten
+plansAreOnlySentBack Plan INVARIANT NoPlanIsApproved
+byId Plan INVARIANT OnlyWhatWasMeant
+boundAtTheTap Plan INVARIANT OnlyWhatWasMeant
+onceOnly Plan INVARIANT AtMostOnce
+onlyToThoseWhoAsk Plan INVARIANT OnlyToThoseWhoAsk
+itsOwnSwitch Plan PROPERTY NothingAfterTheSwitch
 goesWithTheReport Size INVARIANT TheWordIsOfItsPrompt
 boundToTheWait Size INVARIANT TheWordIsOfItsPrompt
 itsOwnPrompt Size INVARIANT TheWordIsOfItsPrompt
@@ -56,6 +62,7 @@ onAtTheList Size INVARIANT TheWordFollowsItsSwitch
 itsTabAtTheList Size INVARIANT TheWordIsOfItsTab
 reasonOnlyIfAsked Size INVARIANT TheWordGoesOnlyToThoseWhoAsk
 sizeOnly Size INVARIANT TheWordIsAboutSize
+plansWordOnlyIfAsked Size INVARIANT TheWordGoesOnlyToThoseWhoAsk
 aListForTheWord Size INVARIANT TheWordGoesAgain
 silentEnd Size INVARIANT NothingWithoutATap
 theWordComes Size INVARIANT NoWordEver
