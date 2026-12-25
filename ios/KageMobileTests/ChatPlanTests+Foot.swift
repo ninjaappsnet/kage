@@ -303,6 +303,7 @@ extension ChatPlanTests {
       card.footIsWhole(field, over: keyboard) && (try? card.boxBottom()).map { $0 <= keyboard.top + 1 } == true
     }
     #expect(isWhole, "\(card.footPlaces(field, over: keyboard)): \(card.places)")
+    try await card.settlesInSight()
     #expect(field.isFirstResponder && keyboard.isUp, "the message box took the keyboard")
     #expect(field.text == Words.mine && card.allowing?.refusalWords == Words.mine && box.text.isEmpty)
     #expect(card.allowing?.isSettled == true, "the card has to settle again")

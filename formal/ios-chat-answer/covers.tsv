@@ -57,3 +57,13 @@ ios/KageMobileKit/ChatAnswer/DrawnPlan.swift	^struct DrawnPlan	^}$
 ios/KageMobileKit/ChatAnswer/Views/ClaudePlanFoot.swift	^struct ClaudePlanFoot	^}$
 ios/KageMobileKit/ChatAnswer/Views/ClaudePlanView.swift	^struct ClaudePlanView	^}$
 ios/KageMobileKit/Chat/ChatPlanLine.swift	^enum ChatPlanLine	^}$
+ios/KageMobileKit/ChatAnswer/Views/CardLines.swift	^final class CardLines	^}$
+ios/KageMobileKit/ChatAnswer/Views/CardLines.swift	^extension CardLines \{	^  private static let border
+ios/KageMobileKit/ChatAnswer/Views/CardLines.swift	^struct CardScroll	^}$
+ios/KageMobileKit/ChatAnswer/Views/CardLines.swift	^private struct CardLinesView	^}$
+ios/KageMobileKit/ChatAnswer/Views/CardLines.swift	^private struct CardRow	^}$
+ios/KageMobileKit/ChatAnswer/Views/CardRoom.swift	^final class CardRoom	^}$
+ios/KageMobileKit/ChatAnswer/Views/CardRoom.swift	^struct CardRoomView	^}$
+ios/KageMobileKit/ChatAnswer/Views/CardRoom.swift	^extension ChatAnswerAction	^}$
+ios/KageMobileKit/ChatAnswer/Views/VisibleText.swift	^private struct RowOfWords	^}$
+ios/KageMobileKit/Chat/Views/ChatView.swift	^      \.background \{ CardRoomView	^      \.environment\(

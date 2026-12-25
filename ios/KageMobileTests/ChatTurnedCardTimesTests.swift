@@ -58,6 +58,17 @@ extension ShownCard {
     allowing.flatMap { app.state.projects.chatAnswer.tap(on: $0.request.id) }
   }
 
+  /// Two buttons end just below the card's edge there. Send to Claude has no time of its own that scrolling could
+  /// start. Send Again has one, so what the turn alone does to it is seen when the phone is upright again.
+  fileprivate func comesIntoSightOnItsSide(_ button: TimedButton) async throws {
+    if button == .sendAgain || button == .sendToClaude {
+      await rests()
+      try scrollToTheEnd()
+      await rests()
+    }
+    try #require(try isBetweenTheBars(button.rawValue), "\(button.rawValue) is out of sight: \(places)")
+  }
+
   /// No time passes for the app but what the test lets pass, so everything here is counted from the last change.
   fileprivate func startsItsTimeAnew(
     _ button: TimedButton, _ name: String, _ change: () async throws -> Void
@@ -86,8 +97,19 @@ struct ChatTurnedCardTimesTests {
   @Test(.timeLimit(.minutes(2)), .enabled("a phone") { await isPhone() }, arguments: TimedButton.allCases)
   func turningThePhoneStartsTheTimesAnew(_ button: TimedButton) async throws {
     let card = try await ShownCard.timed(button)
-    try await card.startsItsTimeAnew(button, "to its side") { try await card.turn(to: .landscapeRight) }
-    try await card.startsItsTimeAnew(button, "upright") { try await card.turn(to: .portrait) }
+    do {
+      try await card.startsItsTimeAnew(button, "to its side") {
+        try await card.turn(to: .landscapeRight)
+        try await card.comesIntoSightOnItsSide(button)
+      }
+      try await card.startsItsTimeAnew(button, "upright") {
+        try await card.turn(to: .portrait)
+        try #require(try card.isBetweenTheBars(button.rawValue), "\(button.rawValue) is out of sight: \(card.places)")
+      }
+    } catch {
+      try await card.turn(to: .portrait)
+      throw error
+    }
   }
 
   @Test(.timeLimit(.minutes(2)), .enabled("an iPad") { await isPad() }, arguments: TimedButton.allCases)
@@ -109,6 +131,15 @@ struct ChatTurnedCardTimesTests {
   @Test(.timeLimit(.minutes(2)), arguments: TimedButton.allCases)
   func anotherTextSizeStartsTheTimesAnew(_ button: TimedButton) async throws {
     let card = try await ShownCard.timed(button)
+    try await card.startsItsTimeAnew(button, "larger") { card.use(.extraLarge) }
+    try await card.startsItsTimeAnew(button, "as before") { card.use(.large) }
+  }
+
+  /// Without the message box, which grows with its text, the chat offers the card the same room at every text size.
+  @Test(.timeLimit(.minutes(2)), arguments: TimedButton.allCases)
+  func anotherTextSizeInTheSameRoomStartsTheTimesAnew(_ button: TimedButton) async throws {
+    let card = try await ShownCard.timed(button, showing: nil)
+    try #require(card.app.window.first(ComposeTextView.self) == nil, "the message box is there")
     try await card.startsItsTimeAnew(button, "larger") { card.use(.extraLarge) }
     try await card.startsItsTimeAnew(button, "as before") { card.use(.large) }
   }

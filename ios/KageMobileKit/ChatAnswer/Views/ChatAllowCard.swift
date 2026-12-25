@@ -61,10 +61,8 @@ struct ClaudeDecisionButtons: View {
   let mayDeny: Bool
   let mayAllow: Bool
   let send: @MainActor (ChatAnswerAction) -> Void
-  let onTypedLine: () -> Void
 
   @Environment(\.dynamicTypeSize) private var size
-  @FocusState private var isTyping: Bool
 
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
@@ -76,11 +74,6 @@ struct ClaudeDecisionButtons: View {
         TextField("", text: words, axis: .vertical)
           .textFieldStyle(.roundedBorder)
           .accessibilityLabel(ChatAllowWords.wordsForClaude)
-          .focused($isTyping)
-          .onGeometryChange(for: CGFloat.self, of: \.size.height) { _ in
-            if isTyping { onTypedLine() }
-          }
-          .overlay(alignment: .bottom) { Color.clear.frame(height: 44).id(TypedLine(question: 0)) }
       }
       if card.hasRefusalWords {
         Text(ChatAllowWords.wordsStand(for: card.request))

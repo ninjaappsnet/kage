@@ -101,6 +101,7 @@ private struct RowOfWords: View {
       .fixedSize(horizontal: false, vertical: true)
       .padding(.top, room.above)
       .padding(.bottom, room.below)
+      .isARowOfTheCard()
   }
 
   private var words: AttributedString {

@@ -35,6 +35,12 @@ nonisolated enum LongCard: CaseIterable {
   }
 }
 
+/// With a hardware keyboard, the one on the screen stays away.
+nonisolated enum KeyboardPlace: CaseIterable {
+  case onTheScreen
+  case away
+}
+
 struct LinesInSight {
   /// The first line of which any part is in sight.
   var first = 0
@@ -102,10 +108,13 @@ extension ShownCard {
   }
 
   /// The system scrolls to a field a moment after it gets the keyboard.
-  func takesTheKeyboard(_ field: UITextView) async throws {
+  func takesTheKeyboard(_ field: UITextView, _ place: KeyboardPlace) async throws -> ScreenKeyboard {
+    let keyboard = try ScreenKeyboard(staysAway: place == .away)
     try #require(field.becomeFirstResponder())
     _ = await app.window.becomes(within: 1) { false }
     await rests()
+    try #require(keyboard.isUp == (place == .onTheScreen), "the keyboard is up: \(keyboard.isUp)")
+    return keyboard
   }
 
   /// The first line in sight is still the first one, or the one before it. A card at its end may show more above.

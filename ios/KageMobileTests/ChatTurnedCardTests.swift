@@ -145,14 +145,17 @@ struct ChatTurnedCardTests {
     #expect(missing.isEmpty, "Allow Once is on, and these lines were never on the screen: \(missing)")
   }
 
-  @Test(.timeLimit(.minutes(2)), arguments: [LongCard.command, .change, .questions])
-  func theLineBeingTypedStaysInSightWhenTheCardIsLaidOutAnew(_ kind: LongCard) async throws {
+  @Test(.timeLimit(.minutes(2)), arguments: [LongCard.command, .change, .questions], KeyboardPlace.allCases)
+  func theLineBeingTypedStaysInSightWhenTheCardIsLaidOutAnew(
+    _ kind: LongCard, _ place: KeyboardPlace
+  ) async throws {
     let card = try await ShownCard.long(kind)
     let isPhone = UIDevice.current.userInterfaceIdiom == .phone
     try card.scrollToTheEnd()
     await card.rests()
     let field = try #require(card.fields.last)
-    try await card.takesTheKeyboard(field)
+    let keyboard = try await card.takesTheKeyboard(field, place)
+    defer { withExtendedLifetime(keyboard) {} }
     field.insertText("Use make instead, and leave the second step out.")
     await card.rests()
     let isInSightAtFirst = card.showsTheTypedLine(of: field)
@@ -170,13 +173,15 @@ struct ChatTurnedCardTests {
     }
   }
 
-  @Test(.timeLimit(.minutes(2)))
-  func aPlanKeepsItsLineWhileItsFieldHasTheKeyboard() async throws {
+  @Test(.timeLimit(.minutes(2)), arguments: KeyboardPlace.allCases)
+  func aPlanKeepsItsLineWhileItsFieldHasTheKeyboard(_ place: KeyboardPlace) async throws {
     let card = try await ShownCard.long(.plan)
     try card.scroll(toPart: 0.5)
     await card.rests()
     let field = try #require(card.fields.last)
-    try await card.keepsItsLine("the keyboard comes") { try #require(field.becomeFirstResponder()) }
+    var keyboard: ScreenKeyboard?
+    defer { withExtendedLifetime(keyboard) {} }
+    try await card.keepsItsLine("the keyboard comes") { keyboard = try await card.takesTheKeyboard(field, place) }
     try await card.keepsItsLine("words are typed") { field.insertText("Leave the second step out.") }
     if UIDevice.current.userInterfaceIdiom == .phone {
       try await card.keepsItsLine("to its side") { try await card.turn(to: .landscapeRight) }
@@ -190,8 +195,8 @@ struct ChatTurnedCardTests {
   func aFieldThatGetsTheKeyboardOutOfSightLeavesTheCardAtItsLine(_ kind: LongCard) async throws {
     let card = try await ShownCard.long(kind)
     let box = try await card.chat.box()
-    try #require(box.becomeFirstResponder())
-    await card.rests()
+    let keyboard = try await card.takesTheKeyboard(box, .away)
+    defer { withExtendedLifetime(keyboard) {} }
     let field = try #require(card.fields.last)
     try await card.keepsItsLine("Shift-Tab") {
       try KeyPresses.press(.tab, holding: .shift, in: card.app.window.window)
@@ -226,12 +231,14 @@ struct ChatTurnedCardTests {
     [UIKeyboardHIDUsage.keyboardEnd, .keyboardPageDown])
   func aKeyTakesTheCardPastNoLineThatWasNeverOnTheScreen(_ kind: LongCard, _ key: UIKeyboardHIDUsage) async throws {
     let card = try await ShownCard.long(kind)
+    var read = try await card.linesReadBeforeTheKeyboard()
     let field = try #require(card.fields.last)
-    try await card.takesTheKeyboard(field)
+    let keyboard = try await card.takesTheKeyboard(field, .away)
+    defer { withExtendedLifetime(keyboard) {} }
     try card.scrollToTheTop()
     await card.rests()
     await card.settle()
-    var read = try card.linesInSight().whole
+    read.formUnion(try card.linesInSight().whole)
     try #require(read.contains(1) && !read.contains(LongCard.count), "\(read.sorted()), \(card.places)")
     var presses = 0
     while !card.isAtItsEnd, presses < 40 {
@@ -283,6 +290,19 @@ extension DrawnTexts {
 
 extension ShownCard {
   fileprivate var fields: [UITextView] { app.window.window.all(UITextView.self).filter { !($0 is ComposeTextView) } }
+
+  /// The lines that are whole on the screen, with nothing over them, before and after the card stood still.
+  fileprivate func linesReadBeforeTheKeyboard() async throws -> Set<Int> {
+    let scroll = try #require(scrolling)
+    let isInTheOpen = { [window = app.window.window] in
+      !Presentations.cover(scroll) && window.all(UITextView.self).allSatisfy { !$0.isFirstResponder }
+    }
+    try #require(isInTheOpen(), "something is over the card")
+    let before = try linesInSight().whole
+    await rests()
+    try #require(isInTheOpen(), "something came over the card")
+    return before.intersection(try linesInSight().whole)
+  }
 
   fileprivate func showsTheTypedLine(of field: UITextView) -> Bool {
     guard let end = field.selectedTextRange?.end, let seen = try? seen() else { return false }

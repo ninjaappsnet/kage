@@ -1,0 +1,350 @@
+import Combine
+import SwiftUI
+import UIKit
+
+/// Keeps a card at its line when its lines are laid out anew, or at the line being typed, and holds the keys that move
+/// it at the first line that wasn't on the screen yet, as modelled in formal/ios-chat-answer/Sight.tla. What was on the
+/// screen is known only here, for as long as this view of the card lives.
+@MainActor
+final class CardLines {
+  struct Span: Equatable, Sendable {
+    var top: CGFloat
+    var bottom: CGFloat
+
+    func isInSight(of other: Span) -> Bool { bottom > other.top + 1 && top < other.bottom - 1 }
+  }
+
+  /// One row of Claude's words, and where it stands on the card.
+  @MainActor
+  final class Row {
+    fileprivate(set) var span: Span?
+
+    nonisolated deinit {}
+  }
+
+  private struct Listed {
+    weak var row: Row?
+  }
+
+  private struct Look: Equatable {
+    var seen: Span
+    var width: CGFloat
+    var content: CGSize
+    var whole: CGSize
+    var field: CGFloat?
+
+    var room: CGSize { CGSize(width: width, height: seen.bottom - seen.top) }
+  }
+
+  nonisolated static let space = "card"
+  /// How much of its room a card goes on by with Page Down.
+  private static let page = 0.8
+  /// How long the card stands still before what it shows counts as having been on the screen. The system scrolls to a
+  /// field that gets the keyboard, past everything above it.
+  private static let rest: CFTimeInterval = 0.1
+
+  private weak var content: UIView?
+  private var passes: MainLoopPasses?
+  private var editing: [AnyCancellable] = []
+  private var scrolling: NSKeyValueObservation?
+  private weak var scrolled: UIScrollView?
+  private var listed: [Listed] = []
+
+  private var last: Look?
+  private var isLaidOutAnew = false
+  /// Another look at the same place finds nothing new.
+  private var isLookedAt = false
+  private var standsSince: CFTimeInterval = 0
+  /// The row the card stands at, and where it stood. There is none while the card stands above every row.
+  private weak var first: Row?
+  private var firstSpan: Span?
+
+  /// The field that has the keyboard.
+  private weak var field: UITextView?
+  /// The field was in sight since it got the keyboard. Until then the card stays at its line while words are typed.
+  private var follows = false
+  private var keepsTheTypedLine = false
+
+  /// The first row that wasn't wholly on the screen yet, and how far down it was.
+  private weak var unread: Row?
+  private var depth: CGFloat = 0
+  private var isRead = false
+  /// Where a key moves the card to. What it passes on the way there isn't read.
+  private var keyTarget: CGFloat?
+
+  private let clock: @MainActor () -> CFTimeInterval
+
+  init(clock: @escaping @MainActor () -> CFTimeInterval = { CACurrentMediaTime() }) { self.clock = clock }
+
+  nonisolated deinit {}
+
+  func watch(_ content: UIView) {
+    self.content = content
+    passes = MainLoopPasses { [weak self] in self?.look() }
+    let center = NotificationCenter.default
+    editing = [
+      center.publisher(for: UITextView.textDidBeginEditingNotification).sink { [weak self] began in
+        MainActor.assumeIsolated { self?.takesTheKeyboard(began.object as? UITextView) }
+      },
+      center.publisher(for: UITextView.textDidEndEditingNotification).sink { [weak self] ended in
+        MainActor.assumeIsolated { self?.losesTheKeyboard(ended.object as? UITextView) }
+      },
+    ]
+  }
+
+  func leave() { (passes, editing, scrolling) = (nil, [], nil) }
+
+  func place(_ row: Row, _ span: Span) {
+    guard row.span != span else { return }
+    if row.span == nil {
+      listed.append(Listed(row: row))
+      if isRead { (isRead, unread, depth) = (false, row, 0) }
+    }
+    if row === unread { depth = 0 }
+    row.span = span
+    isLaidOutAnew = true
+    keepsItsLine()
+  }
+
+  /// UIKit lays the card out in the same pass in which SwiftUI gave its lines another place.
+  func isLaidOut() { keepsItsLine() }
+
+  func moves(by key: KeyEquivalent) {
+    guard let scroll, let seen else { return }
+    if seen == last?.seen { isLookedAt = read(rows, seen, scroll) }
+    let page = (seen.bottom - seen.top) * Self.page
+    let target = min(key == .end ? .infinity : (keyTarget ?? seen.top) + page, furthest(from: seen))
+    keyTarget = min(target, end(of: scroll))
+    move(to: target, animated: !UIAccessibility.isReduceMotionEnabled)
+  }
+}
+
+extension CardLines {
+  private var scroll: UIScrollView? {
+    guard let content else { return nil }
+    if let scrolled, content.isDescendant(of: scrolled) { return scrolled }
+    return sequence(first: content, next: \.superview).lazy.compactMap { $0 as? UIScrollView }.first
+  }
+
+  /// The part of the card in sight.
+  private var seen: Span? {
+    guard let scroll, let content else { return nil }
+    let room = scroll.convert(scroll.bounds.inset(by: scroll.adjustedContentInset), to: content)
+    return Span(top: room.minY, bottom: room.maxY)
+  }
+
+  private var rows: [(row: Row, span: Span)] {
+    listed.compactMap { listed in listed.row.flatMap { row in row.span.map { (row, $0) } } }
+      .sorted { $0.span.top < $1.span.top }
+  }
+
+  /// Where the card stands at its end.
+  private func end(of scroll: UIScrollView) -> CGFloat {
+    guard let content, let seen else { return 0 }
+    return max(content.bounds.height - (seen.bottom - seen.top), 0)
+  }
+
+  private func move(to target: CGFloat, animated: Bool = false) {
+    guard let scroll, let seen else { return }
+    let distance = min(max(target, 0), end(of: scroll)) - seen.top
+    guard abs(distance) > 0.5 else { return }
+    scroll.setContentOffset(
+      CGPoint(x: scroll.contentOffset.x, y: scroll.contentOffset.y + distance), animated: animated)
+  }
+
+  private func look() {
+    guard let scroll, let content, let seen else { return }
+    let now = look(at: seen, of: content, in: scroll)
+    guard isLaidOutAnew || !isLookedAt || now != last else { return }
+    listed.removeAll { $0.row == nil }
+    follow(scroll)
+    if seen != last?.seen { standsSince = clock() }
+    let isAnotherLayout = isLaidOutAnew || now.room != last?.room || now.content != last?.content
+    if isAnotherLayout {
+      isLaidOutAnew = true
+      if follows, now.room == last?.room, now.field != last?.field { keepsTheTypedLine = true }
+      keepsItsLine()
+    }
+    remember(now, isAnotherLayout: isAnotherLayout)
+    isLaidOutAnew = false
+  }
+
+  private func look(at seen: Span, of content: UIView, in scroll: UIScrollView) -> Look {
+    Look(
+      seen: seen, width: scroll.bounds.width, content: content.bounds.size, whole: scroll.contentSize,
+      field: field?.bounds.height)
+  }
+
+  private func follow(_ scroll: UIScrollView) {
+    guard scroll !== scrolled else { return }
+    scrolled = scroll
+    scrolling = scroll.observe(\.contentOffset) { [weak self] _, _ in
+      MainActor.assumeIsolated { self?.isScrolled() }
+    }
+  }
+
+  /// The card can be laid out anew in the pass in which it was scrolled, before the next look at it.
+  private func isScrolled() {
+    guard !isLaidOutAnew, let last, let scroll, let content, let seen else { return }
+    let now = look(at: seen, of: content, in: scroll)
+    guard now.room == last.room, now.content == last.content, now.whole == last.whole else { return }
+    stands(at: seen, rows)
+  }
+
+  private func stands(at seen: Span, _ rows: [(row: Row, span: Span)]) {
+    first = rows.last { $0.span.top <= seen.top + 1 }?.row
+    firstSpan = first?.span ?? rows.first?.span
+  }
+
+  /// The first row in sight is still the first one, or the card stands a little earlier.
+  private func keepsItsLine() {
+    guard isLaidOutAnew, last != nil, let seen else { return }
+    keyTarget = nil
+    if keepsTheTypedLine, let line = typedLine {
+      if line.bottom > seen.bottom { move(to: line.bottom - (seen.bottom - seen.top)) }
+      if line.top < seen.top { move(to: line.top) }
+    } else if let first, let span = first.span {
+      if span != firstSpan { move(to: span.top) }
+    } else if rows.first?.span != firstSpan {
+      move(to: 0)
+    }
+  }
+
+  private func remember(_ look: Look, isAnotherLayout: Bool) {
+    guard let seen, let scroll else { return }
+    let rows = rows
+    if let line = typedLine {
+      let isInSight = line.isInSight(of: seen)
+      follows = follows || isInSight
+      if isInSight {
+        keepsTheTypedLine = true
+      } else if !isAnotherLayout, seen.top != last?.seen.top {
+        keepsTheTypedLine = false
+      }
+    }
+    stands(at: seen, rows)
+    if let target = keyTarget, abs(seen.top - target) < 1 || !scroll.isScrollAnimating { keyTarget = nil }
+    isLookedAt = read(rows, seen, scroll)
+    last = look
+    last?.seen = seen
+  }
+}
+
+/// The keys: they go no further than what was on the screen.
+extension CardLines {
+  /// Whether that is all there is to read at this place.
+  private func read(_ rows: [(row: Row, span: Span)], _ seen: Span, _ scroll: UIScrollView) -> Bool {
+    guard keyTarget == nil, let content, !rows.isEmpty, !Presentations.cover(content) else { return false }
+    guard seen.bottom - seen.top >= ChatAnswerSight.lowestRoom else { return true }
+    let read = isRead ? .infinity : unread?.span.map { $0.top + depth } ?? 0
+    let isMovedByAFinger = scroll.isTracking || scroll.isDragging || scroll.isDecelerating
+    let isAtRest = clock() - standsSince >= Self.rest
+    guard isMovedByAFinger || (isAtRest && seen.top <= read + 1) else { return isAtRest }
+    let bottom = max(read, seen.bottom)
+    let next = rows.first { $0.span.bottom > bottom + 1 }
+    (isRead, unread, depth) = (next == nil, next?.row, next.map { max(bottom - $0.span.top, 0) } ?? 0)
+    return isAtRest
+  }
+
+  /// The furthest a key may take the card, so that every row is wholly on the screen once, where the card has room for
+  /// it, and otherwise every part of it.
+  private func furthest(from seen: Span) -> CGFloat {
+    guard !isRead else { return .infinity }
+    guard let span = (unread ?? rows.first?.row)?.span else { return seen.top }
+    let before = rows.last { $0.span.bottom <= span.top + 1 }?.span.bottom
+    if let start = [before, span.top].compactMap(\.self).first(where: { $0 > seen.top + 1 }) { return start }
+    return max(span.top + depth - (seen.bottom - seen.top) / 3, seen.top)
+  }
+
+  private func takesTheKeyboard(_ view: UITextView?) {
+    guard let view, let scroll, view.isDescendant(of: scroll) else { return }
+    (field, isLookedAt) = (view, false)
+    follows = typedLine.flatMap { line in last.map { line.isInSight(of: $0.seen) } } ?? false
+    keepsTheTypedLine = follows
+  }
+
+  private func losesTheKeyboard(_ view: UITextView?) {
+    guard let view, view === field else { return }
+    (field, follows, keepsTheTypedLine) = (nil, false, false)
+  }
+
+  /// The row with the cursor in the field that has the keyboard, with the field's border, on the card.
+  private var typedLine: Span? {
+    guard let field, let content, let end = field.selectedTextRange?.end else { return nil }
+    let cursor = field.convert(field.caretRect(for: end), to: content)
+    guard cursor.minY.isFinite, cursor.maxY.isFinite else { return nil }
+    return Span(top: cursor.minY - Self.border, bottom: cursor.maxY + Self.border)
+  }
+
+  private static let border: CGFloat = 7
+}
+
+extension EnvironmentValues {
+  @Entry var cardLines: CardLines?
+}
+
+/// What scrolls of a card.
+struct CardScroll<Content: View>: View {
+  @ViewBuilder let content: Content
+
+  @State private var lines = CardLines()
+
+  var body: some View {
+    ScrollView {
+      content
+        .coordinateSpace(.named(CardLines.space))
+        .background { CardLinesView(lines: lines) }
+        .environment(\.cardLines, lines)
+    }
+    .onKeyPress(keys: [.end, .pageDown]) { press in
+      lines.moves(by: press.key)
+      return .handled
+    }
+  }
+}
+
+private struct CardLinesView: UIViewRepresentable {
+  let lines: CardLines
+
+  func makeUIView(context: Context) -> UIView {
+    let view = Content()
+    view.isUserInteractionEnabled = false
+    view.lines = lines
+    lines.watch(view)
+    return view
+  }
+
+  func updateUIView(_ view: UIView, context: Context) {}
+
+  static func dismantleUIView(_ view: UIView, coordinator: ()) { (view as? Content)?.lines?.leave() }
+
+  private final class Content: UIView {
+    weak var lines: CardLines?
+
+    nonisolated deinit {}
+
+    override func layoutSubviews() {
+      super.layoutSubviews()
+      lines?.isLaidOut()
+    }
+  }
+}
+
+extension View {
+  /// One row of a card's words, which the card can stand at.
+  func isARowOfTheCard() -> some View { modifier(CardRow()) }
+}
+
+private struct CardRow: ViewModifier {
+  @Environment(\.cardLines) private var lines
+  @State private var row = CardLines.Row()
+
+  func body(content: Content) -> some View {
+    content.onGeometryChange(for: CardLines.Span.self) { row in
+      let frame = row.frame(in: .named(CardLines.space))
+      return CardLines.Span(top: frame.minY, bottom: frame.maxY)
+    } action: { [lines, row] in
+      lines?.place(row, $0)
+    }
+  }
+}

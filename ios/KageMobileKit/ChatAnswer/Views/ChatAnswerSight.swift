@@ -29,10 +29,15 @@ struct ChatAnswerSight: UIViewRepresentable {
 
   func makeCoordinator() -> Sight { Sight(part) }
 
+  @Environment(\.cardRoom) private var room
+
+  /// A keyboard in large text can press the card to a strip too low for a button.
+  static let lowestRoom: CGFloat = 44
+
   func makeUIView(context: Context) -> UIView {
     let view = UIView()
     view.isUserInteractionEnabled = false
-    context.coordinator.watch(view)
+    context.coordinator.watch(view, in: room)
     return view
   }
 
@@ -49,14 +54,16 @@ struct ChatAnswerSight: UIViewRepresentable {
     private var passes: MainLoopPasses?
     private var id: UUID?
     private var isSeen = false
+    private weak var room: CardRoom?
+    private var seenIn: CardRoom.Offer?
     private var send: @MainActor (ChatAnswerAction) -> Void = { _ in }
 
     init(_ part: Part) { self.part = part }
 
     nonisolated deinit {}
 
-    func watch(_ view: UIView) {
-      self.view = view
+    func watch(_ view: UIView, in room: CardRoom?) {
+      (self.view, self.room) = (view, room)
       passes = MainLoopPasses { [weak self] in self?.look() }
     }
 
@@ -78,15 +85,16 @@ struct ChatAnswerSight: UIViewRepresentable {
     private func look() {
       guard let id, let view else { return }
       let isSeen = !Presentations.cover(view) && (part == .card ? Self.hasRoom(view) : Self.isWhollyInSight(view))
-      guard isSeen != self.isSeen else { return }
-      self.isSeen = isSeen
+      let offer = room?.offer
+      guard isSeen != self.isSeen || (isSeen && offer != seenIn) else { return }
+      (self.isSeen, seenIn) = (isSeen, offer)
+      if part == .card, isSeen { room?.counts(for: offer) }
       send(isSeen ? part.shown(id, by: name) : part.hidden(id, by: name))
     }
 
-    /// A keyboard in large text can press the card to a strip too low for a button.
     private static func hasRoom(_ view: UIView) -> Bool {
       guard let window = view.window else { return false }
-      return view.convert(view.bounds, to: window).intersection(window.bounds).height >= 44
+      return view.convert(view.bounds, to: window).intersection(window.bounds).height >= ChatAnswerSight.lowestRoom
     }
 
     private static func isWhollyInSight(_ view: UIView) -> Bool {
