@@ -81,13 +81,7 @@ struct DeviceGatePlanTests {
   }
 
   private static func line(_ bench: Bench, _ command: String) async throws -> String {
-    let kageWasTooSlow: Int32 = 69
-    var stream = try bench.host.openGate(command, as: bench.device, .view)
-    defer { stream.stop() }
-    while await !stream.waits(for: "\n"), await stream.exitStatus() == kageWasTooSlow {
-      stream = try bench.host.openGate(command, as: bench.device, .view)
-    }
-    return try Today.sorted(try #require(stream.bytes.split(separator: UInt8(ascii: "\n")).first))
+    try Today.sorted(await bench.host.firstList(command, as: bench.device))
   }
 
   @Test func theWordForPlansComesOnlyAfterTheThreeOthers() throws {
@@ -206,16 +200,19 @@ struct DeviceGatePlanTests {
     defer { bench.host.shutdown() }
     let hook = FakeHookConnection()
     let id = try bench.requests.ask(from: hook)
-    func send(_ decision: ClaudeDecision, _ access: DeviceAccess) async throws -> String {
-      let line = try DeviceClaudeRequestsWire.line(ClaudeRequestAnswer(request: id, tap: UUID(), decision: decision))
-      return try await bench.host.gate(Self.answers, as: bench.device, access, input: line).output
+    func line(_ decision: ClaudeDecision) throws -> Data {
+      try DeviceClaudeRequestsWire.line(ClaudeRequestAnswer(request: id, tap: UUID(), decision: decision))
     }
-    #expect(try await !send(Plans.sentBack, .view).contains("reply"))
+    func reply(_ decision: ClaudeDecision) async throws -> String {
+      try Today.sorted(Data(await bench.host.answerClaude(line(decision), as: bench.device).output.utf8))
+    }
+    let viewing = try await bench.host.gate(Self.answers, as: bench.device, .view, input: line(Plans.sentBack))
+    #expect(viewing.status == 77 && viewing.output.isEmpty, "\(viewing)")
     for decision in [ClaudeDecision.allow, .deny()] {
-      #expect(try Today.sorted(Data(try await send(decision, .typing).utf8)) == #"{"reply":"refused"}"#)
+      #expect(try await reply(decision) == #"{"reply":"refused"}"#)
     }
     #expect(hook.answers.isEmpty && !hook.wasClosed)
-    #expect(try Today.sorted(Data(try await send(Plans.sentBack, .typing).utf8)) == #"{"reply":"sent"}"#)
+    #expect(try await reply(Plans.sentBack) == #"{"reply":"sent"}"#)
     #expect(hook.answers.map(\.decision) == [Plans.sentBack])
   }
 
