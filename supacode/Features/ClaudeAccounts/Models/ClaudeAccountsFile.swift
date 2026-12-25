@@ -21,8 +21,8 @@ nonisolated struct ClaudeAccountsFile: Codable, Equatable, Sendable {
   /// Overrides everything. Kept so a tab restored after relaunch recreates its
   /// session under the same account.
   var tabAccountIDs: [String: ClaudeAccountID] = [:]
-  /// User-scope MCP servers as of the last successful sync, the common ancestor for
-  /// the three-way merge in `ClaudeMCPServerSync`. `nil` until the first sync.
+  /// The set an older Kage starts its merge from, and with which it removes servers. This version never writes one
+  /// and clears the one it finds; see `ClaudeMCPSync`.
   var mcpServersBaseline: [String: JSONValue]?
   /// Accounts seen logged in whose end of login is still to be told. Telling it takes the account out until
   /// it is seen logged in again, so one end is reminded of once and an account never set up stays quiet.
@@ -116,8 +116,8 @@ nonisolated extension SupacodePaths {
   }
 }
 
-/// Reads and writes `claude-accounts.json` through the shared settings-file storage
-/// (in-memory in tests). Absent or undecodable both serve an empty file.
+/// Reads and writes `claude-accounts.json`, readable by its owner only because it holds
+/// MCP servers' settings (in-memory in tests). Absent or undecodable both serve an empty file.
 nonisolated struct ClaudeAccountsFileKey: SharedKey {
   private static let logger = SupaLogger("ClaudeAccounts")
 
@@ -130,7 +130,7 @@ nonisolated struct ClaudeAccountsFileKey: SharedKey {
   var id: URL { url }
 
   func load(context _: LoadContext<ClaudeAccountsFile>, continuation: LoadContinuation<ClaudeAccountsFile>) {
-    @Dependency(\.settingsFileStorage) var storage
+    @Dependency(\.claudePrivateFileStorage) var storage
     guard let data = try? storage.load(url) else {
       continuation.resumeReturningInitialValue()
       return
@@ -151,7 +151,7 @@ nonisolated struct ClaudeAccountsFileKey: SharedKey {
   }
 
   func save(_ value: ClaudeAccountsFile, context _: SaveContext, continuation: SaveContinuation) {
-    @Dependency(\.settingsFileStorage) var storage
+    @Dependency(\.claudePrivateFileStorage) var storage
     do {
       let encoder = JSONEncoder()
       encoder.outputFormatting = [.prettyPrinted, .sortedKeys]

@@ -17,6 +17,8 @@ nonisolated enum DeviceKeyFiles {
 
   private static let beginnings = [
     ".env", "credentials", ".credentials", "client_secret", "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519",
+    "claude-accounts.json", "claude-mcp-servers.json", "claude-mcp-removed.json",
+    ".claude-accounts.json", ".claude-mcp-servers.json", ".claude-mcp-removed.json",
   ]
 
   private static let extensions: Set<String> = [

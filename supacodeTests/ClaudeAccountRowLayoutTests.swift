@@ -297,12 +297,20 @@ struct LaidOutAccountRow {
 
   private static func part(_ item: AnyObject, in host: NSView) -> Part {
     let onScreen = item.accessibilityFrame?() ?? .zero
+    let reported = host.convert(host.window?.convertFromScreen(onScreen) ?? .zero, from: nil)
     let value: Any? = item.accessibilityValue?() ?? nil
     return Part(
       role: role(item),
       label: item.accessibilityLabel?() ?? nil,
       value: value as? String,
       help: item.accessibilityHelp?() ?? nil,
-      frame: host.convert(host.window?.convertFromScreen(onScreen) ?? .zero, from: nil))
+      frame: drawnFrame(ofMenu: item, in: host) ?? reported)
+  }
+
+  /// Where the menu button stands on screen. The frame its cell reports to accessibility is one point larger on every
+  /// side in some runs, with the button itself unchanged.
+  private static func drawnFrame(ofMenu item: AnyObject, in host: NSView) -> CGRect? {
+    guard let button = (item as? NSPopUpButtonCell)?.controlView, let parent = button.superview else { return nil }
+    return parent.convert(button.alignmentRect(forFrame: button.frame), to: host)
   }
 }
