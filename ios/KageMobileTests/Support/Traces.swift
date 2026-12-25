@@ -97,12 +97,15 @@ struct Traces {
 
   static func leaveNotification(_ word: String) async throws {
     let center = UNUserNotificationCenter.current()
+    let asked = ContinuousClock.now
     #expect(try await center.requestAuthorization(options: [.alert, .provisional]))
+    let granted = ContinuousClock.now
     let content = UNMutableNotificationContent()
     content.body = "x \(word)"
     let later = UNTimeIntervalNotificationTrigger(timeInterval: 3_600, repeats: false)
     try await center.accepts(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: later))
-    print("NOTIFICATION left at \(Date.now)")
+    let taken = ContinuousClock.now
+    print("NOTIFICATION left at \(Date.now), granted after \(granted - asked), taken \(taken - granted) later")
   }
 
   private var notifications: [Data] {
