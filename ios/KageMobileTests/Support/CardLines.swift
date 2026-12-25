@@ -1,0 +1,168 @@
+import SwiftUI
+import Testing
+import UIKit
+
+@testable import KageMobileKit
+
+/// A card of 120 numbered lines, of each kind Claude can ask with.
+nonisolated enum LongCard: CaseIterable {
+  case command
+  case change
+  case plan
+  case questions
+
+  static let count = 120
+
+  private static let lines = (1...count).map { "echo step \($0) of a made-up text that is long enough to wrap here" }
+
+  @MainActor var request: ClaudeRequest {
+    switch self {
+    case .command:
+      AllowSamples.request(
+        1, ClaudeCommand(text: Self.lines.joined(separator: "\n"), folder: "/Users/someone/project"))
+    case .change: ChangeSamples.request(1, ChangeSamples.created(Self.lines))
+    case .plan: PlanSamples.request(1, Self.lines.joined(separator: "\n"))
+    case .questions:
+      ClaudeRequest(
+        id: AnswerSamples.request(1).id,
+        questions: stride(from: 0, to: Self.count, by: 10).map { start in
+          ClaudeQuestion(
+            text: "Which one?", header: "One",
+            options: Self.lines[start..<(start + 10)].map { .init(label: $0, description: "Made up") },
+            allowsSeveral: true)
+        })
+    }
+  }
+}
+
+struct LinesInSight {
+  /// The first line of which any part is in sight.
+  var first = 0
+  /// The lines that are wholly in sight.
+  var whole: Set<Int> = []
+}
+
+extension ShownCard {
+  static func long(_ kind: LongCard, _ size: UIContentSizeCategory = .large) async throws -> ShownCard {
+    let card = try await ShownCard(answering: .withPlans())
+    try card.fillsTheScreen()
+    card.use(size)
+    try await card.list([kind.request])
+    try #require(await card.app.window.becomes { card.allowing?.view != nil })
+    try #require(await card.reader.finds { $0.contains("step \(LongCard.count) ") } != nil)
+    _ = try await card.chat.box()
+    await card.rests()
+    return card
+  }
+
+  var scrolling: UIScrollView? {
+    app.window.window.all(UIScrollView.self).first { !($0 is UICollectionView) && !($0 is UITextView) }
+  }
+
+  func linesInSight() throws -> LinesInSight {
+    let seen = try seen()
+    var lines = LinesInSight(first: .max)
+    for element in AccessibilityClient.elements(in: app.window.window) {
+      guard let match = (element.accessibilityLabel ?? "").firstMatch(of: #/step (\d+) /#), let line = Int(match.1)
+      else {
+        continue
+      }
+      let frame = element.accessibilityFrame
+      if frame.maxY > seen.minY + 2 { lines.first = min(lines.first, line) }
+      if frame.minY >= seen.minY - 1, frame.maxY <= seen.maxY + 1 { lines.whole.insert(line) }
+    }
+    return lines
+  }
+
+  var isAtItsEnd: Bool {
+    guard let scroll = scrolling else { return false }
+    let end = scroll.contentSize.height + scroll.adjustedContentInset.bottom - scroll.bounds.height
+    return scroll.contentOffset.y >= end - 2
+  }
+
+  func scroll(toPart part: CGFloat) throws {
+    let scroll = try #require(scrolling)
+    let end = scroll.contentSize.height + scroll.adjustedContentInset.bottom - scroll.bounds.height
+    let top = -scroll.adjustedContentInset.top
+    scroll.setContentOffset(CGPoint(x: 0, y: top + (max(end, top) - top) * part), animated: false)
+  }
+
+  /// Until the card stands still: nothing about its place changed in twenty frames.
+  func rests() async {
+    var (last, frames) = ([CGFloat](), 0)
+    _ = await app.window.becomes(within: 5) {
+      let room = (try? seen()) ?? .zero
+      let now =
+        scrolling.map { [$0.contentOffset.y, $0.contentSize.height, room.minX, room.minY, room.width, room.height] }
+        ?? []
+      frames = now == last ? frames + 1 : 0
+      last = now
+      return frames >= 20
+    }
+  }
+
+  /// The system scrolls to a field a moment after it gets the keyboard.
+  func takesTheKeyboard(_ field: UITextView) async throws {
+    try #require(field.becomeFirstResponder())
+    _ = await app.window.becomes(within: 1) { false }
+    await rests()
+  }
+
+  /// The first line in sight is still the first one, or the one before it. A card at its end may show more above.
+  func keepsItsLine(
+    _ name: String, at place: SourceLocation = #_sourceLocation, while change: () async throws -> Void
+  ) async throws {
+    let before = try linesInSight().first
+    try await change()
+    await rests()
+    let after = try linesInSight().first
+    #expect(after <= before, "\(name): line \(before) was the first in sight, then \(after)", sourceLocation: place)
+    #expect(
+      after >= before - 1 || isAtItsEnd, "\(name): line \(before) was the first in sight, then only \(after)",
+      sourceLocation: place)
+  }
+
+  /// Turns the phone on its side, and upright again whatever happens.
+  func onItsSide(_ body: () async throws -> Void) async throws {
+    try await turn(to: .landscapeRight)
+    do {
+      try await body()
+    } catch {
+      try await turn(to: .portrait)
+      throw error
+    }
+    try await turn(to: .portrait)
+  }
+
+  /// UIKit refuses for a moment after another window was shown, so it is asked until the phone turns.
+  func turn(to orientation: UIInterfaceOrientationMask) async throws {
+    let scene = try #require(app.window.window.windowScene)
+    var (hasTurned, problem) = (false, "no reason")
+    for _ in 0..<15 where !hasTurned {
+      scene.requestGeometryUpdate(.iOS(interfaceOrientations: orientation)) { problem = "\($0)" }
+      hasTurned = await app.window.becomes(within: 1) {
+        let screen = scene.effectiveGeometry.coordinateSpace.bounds
+        return (screen.width > screen.height) == (orientation != .portrait)
+      }
+    }
+    try #require(hasTurned, "the phone didn't turn: \(problem)")
+    try fillsTheScreen()
+    await passes()
+  }
+
+  /// On an iPad: the list of tabs beside the chat, as its button in the bar does it.
+  func showsTheListOfTabs(_ isShown: Bool) async throws {
+    let root = try #require(app.window.window.rootViewController)
+    let split = try #require(Self.split(in: root), "no split view")
+    if isShown { split.show(.primary) } else { split.hide(.primary) }
+    let list = 200.0
+    let isDone = await app.window.becomes {
+      app.window.first(ComposeTextView.self).map { ($0.frameInWindow.minX > list) == isShown } == true
+    }
+    try #require(isDone, "the list of tabs stays as it was, \(places)")
+  }
+
+  private static func split(in controller: UIViewController) -> UISplitViewController? {
+    controller as? UISplitViewController ?? controller.children.lazy.compactMap { split(in: $0) }.first
+  }
+}

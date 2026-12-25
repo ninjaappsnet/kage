@@ -656,34 +656,6 @@ extension ShownCard {
 }
 
 extension ShownCard {
-  /// Turns the phone on its side, and upright again whatever happens.
-  fileprivate func onItsSide(_ body: () async throws -> Void) async throws {
-    try await turn(to: .landscapeRight)
-    do {
-      try await body()
-    } catch {
-      try await turn(to: .portrait)
-      throw error
-    }
-    try await turn(to: .portrait)
-  }
-
-  /// UIKit refuses for a moment after another window was shown, so it is asked until the phone turns.
-  private func turn(to orientation: UIInterfaceOrientationMask) async throws {
-    let scene = try #require(app.window.window.windowScene)
-    var (hasTurned, problem) = (false, "no reason")
-    for _ in 0..<15 where !hasTurned {
-      scene.requestGeometryUpdate(.iOS(interfaceOrientations: orientation)) { problem = "\($0)" }
-      hasTurned = await app.window.becomes(within: 1) {
-        let screen = scene.effectiveGeometry.coordinateSpace.bounds
-        return (screen.width > screen.height) == (orientation != .portrait)
-      }
-    }
-    try #require(hasTurned, "the phone didn't turn: \(problem)")
-    try fillsTheScreen()
-    await passes()
-  }
-
   /// What VoiceOver finds of the message box: its field, and why its last message came back.
   fileprivate func messageBox(_ reason: String) -> [String] {
     reader.labels.filter { $0 == "Message" || $0.hasPrefix(reason) }
