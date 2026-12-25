@@ -13,6 +13,9 @@ struct TabCommands {
   var showPullRequest: (MacWorktree) -> Void
   var pullRequestFailed: (MacWorktree) -> Bool
   var isMarked: (MacWorktree) -> Bool
+  var open: (ProjectsFeature.OpenTab) -> Void
+  var showsSubagents: (SubagentsRow) -> Bool
+  var toggleSubagents: (SubagentsRow) -> Void
 
   init(_ store: StoreOf<ProjectsFeature>) {
     accounts = { store.macs[id: $0]?.snapshot?.claudeAccounts }
@@ -24,6 +27,9 @@ struct TabCommands {
     showPullRequest = { store.send(.pullRequests(.shownChanged($0))) }
     pullRequestFailed = { store.pullRequests.hasProblem($0) }
     isMarked = { store.unread.worktree == $0 }
+    open = { store.send(.tabOpened($0)) }
+    showsSubagents = { store.sessionList.openSubagents.contains($0) }
+    toggleSubagents = { store.send(.sessionList(.subagentsTapped($0)), animation: .default) }
   }
 }
 

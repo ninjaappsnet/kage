@@ -86,6 +86,16 @@ final class AccessibilityClient {
     return true
   }
 
+  /// What the elements offer besides being activated.
+  var actions: [String] { elements.flatMap { $0.accessibilityCustomActions ?? [] }.map(\.name) }
+
+  /// Performs the first action of that name, whichever element offers it.
+  func act(_ name: String) async -> Bool {
+    guard await window.becomes({ self.actions.contains(name) }) else { return false }
+    let action = elements.flatMap { $0.accessibilityCustomActions ?? [] }.first { $0.name == name }
+    return action.flatMap { $0.actionHandler?($0) } ?? false
+  }
+
   func customActions(of label: String) async -> [String] {
     await finds(label)?.accessibilityCustomActions?.map(\.name) ?? []
   }

@@ -44,12 +44,15 @@ struct TabContent: Equatable, Identifiable {
   /// Nil when no agent but Claude Code is in the tab.
   var agents: String?
   var mark: SessionMark?
+  /// Nil without an agent, and on a Mac that is away.
+  var subagents: SubagentLine?
 
   init(_ tab: MacSnapshot.Tab, mac: PairedMac.ID, unread: Set<ProjectsFeature.OpenTab>?) {
     id = ProjectsFeature.OpenTab(mac: mac, tab: tab.id)
     title = tab.title
     agents = tab.agents.contains { $0.kind != "claude" } ? Self.names(of: tab.agents) : nil
     mark = unread.flatMap { SessionMark(tab, isUnread: $0.contains(id)) }
+    subagents = unread == nil || tab.agents.isEmpty ? nil : SubagentLine(tab.subagents)
   }
 
   private static func names(of agents: [MacSnapshot.Agent]) -> String {
