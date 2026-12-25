@@ -93,6 +93,27 @@ struct ChatPlanTests {
     #expect(phone.sent.map(\.request) == [Samples.request(1).id] && phone.decisions == [.deny(words: Self.words)])
   }
 
+  @Test(arguments: [false, true])
+  func aTapWhileTheMacIsntConnectedEndsInWordsAndNeverInSent(_ reachesTheMac: Bool) async throws {
+    let phone = try await Self.settled()
+    await phone.write(Self.words)
+    await phone.phone.after { phone.studio.end() }
+    #expect(phone.status?.text.hasPrefix("Not live.") == true, "\(phone.status?.text ?? "no status")")
+    await phone.send(.denyTapped)
+    #expect(phone.says == .sending && phone.typing.connection?.stage == .opening)
+    if reachesTheMac {
+      await phone.chat.acceptTyping()
+      #expect(phone.sent.count == 1)
+      await phone.phone.after { phone.typing.end() }
+      #expect(phone.says == .unknown)
+    } else {
+      await phone.phone.after { phone.typing.refuse(KageSSHError.unreachable) }
+      #expect(phone.says == .notSent("Nothing was done on the Mac. Kage couldn't reach the Mac."))
+      #expect(phone.sent.isEmpty)
+    }
+    #expect(phone.card?.refusalWords == Self.words)
+  }
+
   @Test
   func whenNobodyKnowsOnlyTheSameWordsGoAgainOnceTheCardSettledAnew() async throws {
     let phone = try await Self.settled()

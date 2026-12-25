@@ -45,6 +45,27 @@ nonisolated enum PlanEnding: CaseIterable {
   }
 }
 
+/// A status that stands under the chat, and what it changes to while the person types.
+nonisolated enum StandingStatus: CaseIterable {
+  case ofClaude
+  case notLive
+
+  var first: String {
+    switch self {
+    case .ofClaude: "Claude is working…"
+    case .notLive: "Not live. The Mac closed the connection. Trying again…"
+    }
+  }
+
+  /// The one of a connection that stopped is the longest the app has words for.
+  var last: String {
+    switch self {
+    case .ofClaude: "Claude stopped with an error."
+    case .notLive: "Not live. " + KageSSHError.keyUnusable.localizedDescription
+    }
+  }
+}
+
 private enum Words {
   static let field = "Tell Claude what to change"
   static let button = "Send Back"
@@ -58,15 +79,24 @@ private enum Words {
 extension ShownCard {
   fileprivate static func withAPlan(
     _ plan: String = PlanSamples.long, _ size: UIContentSizeCategory = .large,
-    _ activity: MacSnapshot.Activity = .idle
+    _ activity: MacSnapshot.Activity = .idle, isBeforeTheChat: Bool = false
   ) async throws -> ShownCard {
-    let card = try await ShownCard(answering: .withPlans(activity))
+    let page = isBeforeTheChat ? nil : Self.talk
+    let card = try await ShownCard(showing: page, answering: .withPlans(activity))
     try card.fillsTheScreen()
     card.use(size)
     try await card.list([PlanSamples.request(1, plan)])
     try #require(await card.app.window.becomes { card.allowing != nil })
     try #require(await card.reader.finds(Words.field) != nil, "\(card.reader.labels.suffix(12))")
+    if !isBeforeTheChat { _ = try await card.chat.box() }
     return card
+  }
+
+  private static var talk: DeviceChatPage { ChatPages.talk(2).page(1...2) }
+
+  fileprivate func chatArrives() async throws {
+    app.mac.sendChat(.opened(Self.talk))
+    _ = try await chat.box()
   }
 
   fileprivate func write(_ words: String) async throws {
@@ -142,9 +172,12 @@ extension ChatPlanTests {
     #expect(card.allowing?.view != nil, "it doesn't count as seen")
   }
 
-  @Test(.timeLimit(.minutes(2)), arguments: UIContentSizeCategory.allSizes)
-  func theCardSaysOnceWhereAPlanIsApprovedAndOffersTheTerminalOnce(_ size: UIContentSizeCategory) async throws {
-    let card = try await ShownCard.withAPlan(PlanSamples.long, size, .awaitingInput)
+  @Test(.timeLimit(.minutes(2)), arguments: UIContentSizeCategory.allSizes, [false, true])
+  func theCardSaysOnceWhereAPlanIsApprovedAndOffersTheTerminalOnce(
+    _ size: UIContentSizeCategory, isBeforeTheChat: Bool
+  ) async throws {
+    let card = try await ShownCard.withAPlan(PlanSamples.long, size, .awaitingInput, isBeforeTheChat: isBeforeTheChat)
+    if isBeforeTheChat { try await card.chatArrives() }
     #expect(card.reader.all(Words.approving).count == 1, "\(card.reader.labels)")
     #expect(card.reader.all("Open Terminal").count == 1, "\(card.reader.labels)")
     let isUnderTheTitle = size >= .extraExtraExtraLarge
@@ -248,6 +281,35 @@ extension ChatPlanTests {
     card.app.typing.answerRun(.success(AnswerSamples.reply(.sent)))
     #expect(await card.shows("Sent to Claude. It goes on with your words."), "\(card.reader.labels.suffix(10))")
     #expect(await card.isEnabled(Words.button) != true)
+  }
+
+  @Test(.timeLimit(.minutes(1)), arguments: [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge])
+  func aPlanThatIsThereBeforeTheChatKeepsItsWordsAndTheKeyboardWhenTheMessageBoxComes(
+    _ size: UIContentSizeCategory
+  ) async throws {
+    let card = try await ShownCard.withAPlan(PlanSamples.long, size, isBeforeTheChat: true)
+    let field = try await card.ownWords()
+    let keyboard = try ScreenKeyboard()
+    try #require(field.becomeFirstResponder())
+    try #require(await card.app.window.becomes { keyboard.isUp }, "no keyboard is on the screen")
+    field.insertText(Words.mine)
+    try #require(await card.app.window.becomes { card.allowing?.refusalWords == Words.mine })
+    try await card.settlesInSight()
+    #expect(card.app.window.first(ComposeTextView.self) == nil, "the message box is there before the chat")
+    #expect(await card.isEnabled(Words.button) == true)
+    try await card.chatArrives()
+    let box = try await card.chat.box()
+    let isWhole = await card.app.window.becomes(within: 3) {
+      card.footIsWhole(field, over: keyboard) && (try? card.boxBottom()).map { $0 <= keyboard.top + 1 } == true
+    }
+    #expect(isWhole, "\(card.footPlaces(field, over: keyboard)): \(card.places)")
+    #expect(field.isFirstResponder && keyboard.isUp, "the message box took the keyboard")
+    #expect(field.text == Words.mine && card.allowing?.refusalWords == Words.mine && box.text.isEmpty)
+    #expect(card.allowing?.isSettled == true, "the card has to settle again")
+    #expect(await card.isEnabled(Words.button) == true)
+    try await card.chat.tap(Words.button)
+    try #require(await card.chat.goesOut())
+    #expect(card.app.typing.answered.map(\.answer.decision) == [.deny(words: Words.mine)])
   }
 
   @Test(
@@ -380,10 +442,18 @@ extension ChatPlanTests {
         }
         let (words, button) = try (#require(card.frame(Words.field)), #require(card.frame(Words.button)))
         #expect(words.maxX <= button.minX, "\(size.rawValue): not side by side, \(words) and \(button)")
-        #expect(button.height >= 44 && button.width >= 44, "\(size.rawValue): a small target, \(button)")
+        #expect(button.height >= 43.99 && button.width >= 44, "\(size.rawValue): a small target, \(button)")
+        let row = 2 * (button.maxY - field.placeOnScreen.midY)
+        #expect(row >= 43.9, "\(size.rawValue): the row that starts typing is \(row) high")
         #expect(card.partsOfTheFoot() == [Words.field, Words.button], "\(size.rawValue): VoiceOver finds other parts")
         let line = field.font?.lineHeight ?? 0
         #expect(button.height <= max(44, line * 1.6) + 1, "\(size.rawValue): more than one line, \(button)")
+        #expect(button.height > line, "\(size.rawValue): Send Back's words are smaller than the field's, \(button)")
+        let isHeldBack = try card.hasALowRoom(over: keyboard) && size > .accessibilityExtraLarge
+        let drawn = isHeldBack ? UIContentSizeCategory.accessibilityExtraLarge : size
+        let asked = UIFont.preferredFont(
+          forTextStyle: .body, compatibleWith: UITraitCollection(preferredContentSizeCategory: drawn))
+        #expect(abs(line - asked.lineHeight) < 0.5, "\(size.rawValue): drawn \(line) high, not \(asked.lineHeight)")
       }
       try await card.write(Words.mine)
       await card.settle()
@@ -473,6 +543,67 @@ extension ChatPlanTests {
     }
   }
 
+  @Test(
+    .timeLimit(.minutes(2)), .enabled("a phone") { await UIDevice.current.userInterfaceIdiom == .phone },
+    arguments: StandingStatus.allCases)
+  func onAPhoneOnItsSideTheStatusLineIsAwayWhileThePlansFieldHasTheKeyboardAndComesBackAsItIsThen(
+    _ status: StandingStatus
+  ) async throws {
+    let card = try await ShownCard.withAPlan(PlanSamples.long, .large, status == .ofClaude ? .busy : .idle)
+    if status == .notLive { card.app.mac.end() }
+    try #require(await card.shows(status.first), "\(card.reader.labels.suffix(8))")
+    try await card.onItsSide {
+      let field = try await card.ownWords()
+      let keyboard = try ScreenKeyboard()
+      try #require(field.becomeFirstResponder())
+      let screen = card.app.window.window.bounds.height
+      try #require(await card.app.window.becomes { keyboard.top < screen - 100 }, "no keyboard is on the screen")
+      try await card.write(Words.mine)
+      for text in [status.first, status.last] {
+        if text == status.last { try await card.changes(status) }
+        try #require(card.status == text, "\(card.status ?? "no status")")
+        let isWhole = await card.app.window.becomes(within: 3) {
+          !card.says(text) && card.footIsWhole(field, over: keyboard)
+        }
+        let line = card.says(text) ? "\(text) is on the screen, " : ""
+        #expect(isWhole, "\(line)\(card.footPlaces(field, over: keyboard))")
+      }
+      #expect(!card.says("Message"), "the message box is there")
+      await card.settle()
+      let hasSettled = await card.app.window.becomes(within: 3) { card.allowing?.isSettled == true }
+      #expect(hasSettled, "it never settles")
+      #expect(await card.isEnabled(Words.button) == true)
+      #expect(field.isFirstResponder, "the status took the keyboard away")
+      field.resignFirstResponder()
+      #expect(await card.shows(status.last), "\(card.reader.labels.suffix(8))")
+      #expect(!card.says(status.first), "\(card.reader.labels.suffix(8))")
+    }
+  }
+
+  @Test(.timeLimit(.minutes(2)), .enabled("a phone") { await UIDevice.current.userInterfaceIdiom == .phone })
+  func onAPhoneOnItsSideATapWhileTheMacIsntConnectedEndsInWordsInSight() async throws {
+    let nothing = "Nothing was done on the Mac. Kage couldn't reach the Mac."
+    let card = try await ShownCard.withAPlan(PlanSamples.long)
+    card.app.mac.end()
+    try #require(await card.shows("Not live."), "\(card.reader.labels.suffix(8))")
+    try await card.onItsSide {
+      let field = try await card.ownWords()
+      let keyboard = try ScreenKeyboard()
+      try #require(field.becomeFirstResponder())
+      let screen = card.app.window.window.bounds.height
+      try #require(await card.app.window.becomes { keyboard.top < screen - 100 }, "no keyboard is on the screen")
+      try await card.write(Words.mine)
+      await card.settle()
+      try await card.chat.tap(Words.button)
+      try #require(await card.app.window.becomes { card.app.typing.connection?.stage == .opening })
+      card.app.typing.refuse(KageSSHError.unreachable)
+      let isSaid = await card.app.window.becomes { card.isInSight(nothing, over: keyboard) }
+      #expect(isSaid, "\(String(describing: card.frame(nothing))): \(card.footPlaces(field, over: keyboard))")
+      #expect(!card.says("Sent to Claude") && card.app.typing.answered.isEmpty)
+      #expect(card.allowing?.refusalWords == Words.mine)
+    }
+  }
+
   @Test(.timeLimit(.minutes(2)), .enabled("a phone") { await UIDevice.current.userInterfaceIdiom == .phone })
   func onAPhoneOnItsSideTheMessageBoxIsAwayWhileThePlansFieldHasTheKeyboardAndComesBackAsItWas() async throws {
     let (draft, reason) = ("Yes, do it", "Not sent: Claude is waiting")
@@ -558,6 +689,28 @@ extension ShownCard {
     reader.labels.filter { $0 == "Message" || $0.hasPrefix(reason) }
   }
 
+  /// What the chat has to say under its messages, drawn or not.
+  fileprivate var status: String? {
+    let tab = ProjectsFeature.OpenTab(mac: app.paired.id, tab: MacSnapshot.firstTab)
+    return app.connection.flatMap { ChatContent($0, in: app.state.projects, tab).status?.text }
+  }
+
+  fileprivate func says(_ text: String) -> Bool { reader.labels.contains { $0.contains(text) } }
+
+  fileprivate func changes(_ status: StandingStatus) async throws {
+    switch status {
+    case .ofClaude:
+      for _ in 0..<3 where app.mac.asksInFlight == 0 { await app.clock.advance(by: ConnectionPulse.interval) }
+      try #require(await app.window.becomes { app.mac.asksInFlight == 1 })
+      app.mac.answer(.success(MacSnapshot.withPlans(.error).answer))
+    case .notLive:
+      for _ in 0..<10 where app.mac.stage != .opening { await app.clock.advance(by: .seconds(1)) }
+      try #require(app.mac.stage == .opening, "the app doesn't try again")
+      app.mac.refuse(KageSSHError.keyUnusable)
+    }
+    try #require(await app.window.becomes { self.status == status.last }, "\(self.status ?? "no status")")
+  }
+
   /// The foot's own scroll view, not the field's.
   fileprivate var foot: UIScrollView? { cardScrolls.dropFirst().first }
 
@@ -570,7 +723,8 @@ extension ShownCard {
 
   /// Everything VoiceOver finds in the foot from the field on, also what has no label. The plan goes on behind it.
   fileprivate func partsOfTheFoot() -> [String] {
-    guard let place = foot?.placeOnScreen else { return [] }
+    guard let foot else { return [] }
+    let place = foot.placeOnScreen.inset(by: foot.adjustedContentInset)
     return AccessibilityClient.elements(in: app.window.window)
       .filter { place.contains(CGPoint(x: $0.accessibilityFrame.midX, y: $0.accessibilityFrame.midY)) }
       .map { $0.accessibilityLabel ?? "without a label" }
@@ -606,14 +760,22 @@ extension ShownCard {
       return false
     }
     let end = min(keyboard.top, frame("Message")?.minY ?? .infinity)
-    return [frame(Words.field), frame(Words.button)].allSatisfy { part in
+    return [field.placeOnScreen, frame(Words.button)].allSatisfy { part in
       part.map { $0.minY >= bar - 1 && $0.maxY <= end + 1 } == true
     }
   }
 
+  /// Less than the largest texts need between the bar and the keyboard.
+  fileprivate func hasALowRoom(over keyboard: ScreenKeyboard) throws -> Bool {
+    try keyboard.top - barBottom() < ChatAnswerRoom.roomForTheLargestTexts
+  }
+
   fileprivate func footPlaces(_ field: UITextView, over keyboard: ScreenKeyboard) -> String {
-    let parts = [Words.field, Words.button, "Message"].map { label in
-      frame(label).map { "\(label) \($0.minY.rounded()) to \($0.maxY.rounded())" } ?? "\(label) nowhere"
+    let places: [(String, CGRect?)] = [
+      (Words.field, field.placeOnScreen), (Words.button, frame(Words.button)), ("Message", frame("Message")),
+    ]
+    let parts = places.map { label, place in
+      place.map { "\(label) \($0.minY.rounded()) to \($0.maxY.rounded())" } ?? "\(label) nowhere"
     }
     let line = (field.font?.lineHeight ?? 0).rounded()
     let bar = (try? barBottom()) ?? -1

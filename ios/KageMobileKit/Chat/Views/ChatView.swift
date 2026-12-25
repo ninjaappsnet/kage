@@ -19,8 +19,10 @@ struct ChatView: View {
           projects: projects, tab: tab, tellsOfWaiting: !content.tellsOfStart,
           saysPlanAnswer: content.planLine == .bar, onOpenTerminal: openTerminal)
       }
+      .tellsWhetherItsRoomIsLow()
       if let status = content.status {
         ChatStatusBar(status: status, isLast: !projects.state.hasMessageBox(in: tab), onOpenTerminal: openTerminal)
+          .away(isMessageBoxAway)
       }
       if projects.state.hasMessageBox(in: tab) {
         ChatSendBar(

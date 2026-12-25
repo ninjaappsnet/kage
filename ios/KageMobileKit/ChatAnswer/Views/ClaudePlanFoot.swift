@@ -12,6 +12,7 @@ struct ClaudePlanFoot: View {
 
   @Environment(\.dynamicTypeSize) private var size
   @Environment(\.verticalSizeClass) private var height
+  @Environment(\.hasALowRoom) private var hasALowRoom
   @FocusState private var isTyping: Bool
 
   var body: some View {
@@ -20,7 +21,7 @@ struct ClaudePlanFoot: View {
         AsTallAsItsContent {
           ScrollViewReader { scroll in
             ScrollView {
-              VStack(alignment: .leading, spacing: 10) { answering }
+              VStack(alignment: .leading, spacing: isOneLineHigh ? 6 : 10) { answering }
                 .chatWidth()
                 .padding(.vertical, isOneLineHigh ? 8 : 12)
             }
@@ -66,6 +67,7 @@ struct ClaudePlanFoot: View {
         .takesTheMessageBoxesRoom(whileTyping: isTyping)
       button
     }
+    .dynamicTypeSize(...largestText)
     .id(Self.typedLine)
     if let objection = PlanCardWords.objection(to: card) {
       Text(objection)
@@ -116,6 +118,8 @@ struct ClaudePlanFoot: View {
 
   /// Over a keyboard on a phone on its side there is room for one line of the largest texts, beside the button.
   private var isOneLineHigh: Bool { isOnItsSide && size.isAccessibilitySize }
+
+  private var largestText: DynamicTypeSize { isOneLineHigh && hasALowRoom ? .accessibility3 : .accessibility5 }
 
   private var mostLines: Int { isOneLineHigh ? 1 : hasLittleRoom ? 2 : 4 }
 

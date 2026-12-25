@@ -128,6 +128,12 @@ final class ChatPlanUITests: XCTestCase {
     XCTAssertTrue(sendBack.isHittable && field.isHittable, "the foot is out of sight over the keyboard")
     XCTAssertTrue(message.isHittable, "the message box isn't back")
     picture("10-typing")
+    tap(app.keyboards.buttons["Return"].firstMatch)
+    field.typeText("Then test it.")
+    let words = "\(mine)\nThen test it."
+    XCTAssertTrue(waitUntil(10) { self.field.value as? String == words }, "Return made no line: \(field.value ?? "")")
+    sleep(3)
+    XCTAssertTrue(field.value as? String == words && sendBack.isEnabled, "Return sent the words")
   }
 
   func testWordsTooLargeForTheMac() throws {

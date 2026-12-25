@@ -10,8 +10,9 @@ struct ShownChat {
   let app: AppWithMac
   let reader: AccessibilityClient
 
+  /// Without a page the conversation is still on its way.
   init(
-    showing page: DeviceChatPage = ChatPages.talk(2).page(1...2), answering snapshot: MacSnapshot = .withClaude()
+    showing page: DeviceChatPage? = ChatPages.talk(2).page(1...2), answering snapshot: MacSnapshot = .withClaude()
   ) async throws {
     app = try AppWithMac()
     reader = AccessibilityClient(app.window)
@@ -20,7 +21,7 @@ struct ShownChat {
     app.open(MacSnapshot.firstTab)
     let hasOpened = await app.window.becomes { [app] in !app.mac.chats.isEmpty }
     try #require(hasOpened, "no chat was opened")
-    app.mac.sendChat(.opened(page))
+    if let page { app.mac.sendChat(.opened(page)) }
   }
 
   var window: ShownWindow { app.window }
