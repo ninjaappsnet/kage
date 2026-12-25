@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// A shell command Claude asks permission for, with everything Kage's hook was handed about it. Nothing is cut or
-/// scrolled by itself, so whoever sees the last line has had every line before it on the screen.
+/// scrolled by itself.
 struct ClaudeCommandView: View {
   let command: ClaudeCommand
 
@@ -63,6 +63,7 @@ struct ClaudeDecisionButtons: View {
   let send: @MainActor (ChatAnswerAction) -> Void
 
   @Environment(\.dynamicTypeSize) private var size
+  @Environment(\.cardLines) private var lines
 
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
@@ -88,12 +89,18 @@ struct ClaudeDecisionButtons: View {
         Button(ChatAllowWords.button(.allow)) { send(.allowTapped) }
           .buttonStyle(.bordered)
           .disabled(!mayAllow)
-          .help(ChatAllowWords.help(.allow, about: card.request))
-          .background { ChatAnswerSight(part: .lastButton, id: card.request.id, send: send) }
+          .help(isHeldForUnshownLines ? ChatAllowWords.unshown : ChatAllowWords.help(.allow, about: card.request))
+          .waitsForEveryLine(in: lines)
+          .background {
+            ChatAnswerSight(part: .lastButton, waitsForEveryLine: true, id: card.request.id, send: send)
+          }
       }
       .frame(maxWidth: .infinity, alignment: .trailing)
+      UnshownWords(isTheOnlyReason: !card.hasRefusalWords)
     }
   }
+
+  private var isHeldForUnshownLines: Bool { lines?.unshown.isTold == true && !card.hasRefusalWords }
 
   private var layout: AnyLayout {
     size.isAccessibilitySize

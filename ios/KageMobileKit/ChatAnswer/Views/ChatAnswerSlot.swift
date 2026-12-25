@@ -169,14 +169,7 @@ private struct ChatAnswerCard: View {
 
   @ViewBuilder private var buttons: some View {
     if let mayGoAgain {
-      Button("Send Again") { send(.sendAgainTapped(mayGoAgain.id)) }
-        .buttonStyle(.bordered)
-        .disabled(!card.takesItsLastButton)
-        .help("Send the same answer again")
-        .background {
-          if card.request.isDecided { ChatAnswerSight(part: .lastButton, id: card.request.id, send: send) }
-        }
-        .frame(maxWidth: .infinity, alignment: .trailing)
+      SendAgainButton(card: card, tap: mayGoAgain, send: send)
     } else if tap.map(\.says.allowsAnotherTap) ?? true, card.request.isDecided {
       ClaudeDecisionButtons(card: card, mayDeny: mayDeny, mayAllow: mayAllow, send: send)
     } else if tap.map(\.says.allowsAnotherTap) ?? true {
@@ -197,6 +190,36 @@ private struct ChatAnswerCard: View {
     }
     .accessibilityElement(children: .combine)
   }
+}
+
+/// Sends a tap once more. An allowance waits for every line of the card, as Allow Once does; a refusal never.
+private struct SendAgainButton: View {
+  let card: ChatAnswerState.Card
+  let tap: ChatAnswerState.Tap
+  let send: @MainActor (ChatAnswerAction) -> Void
+
+  @Environment(\.cardLines) private var lines
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 12) {
+      Button("Send Again") { send(.sendAgainTapped(tap.id)) }
+        .buttonStyle(.bordered)
+        .disabled(!card.takesItsLastButton)
+        .help(isHeldForUnshownLines ? ChatAllowWords.unshown : "Send the same answer again")
+        .waitsForEveryLine(in: isAnAllowance ? lines : nil)
+        .background {
+          if card.request.isDecided {
+            ChatAnswerSight(part: .lastButton, waitsForEveryLine: isAnAllowance, id: card.request.id, send: send)
+          }
+        }
+        .frame(maxWidth: .infinity, alignment: .trailing)
+      if isAnAllowance { UnshownWords(isTheOnlyReason: true) }
+    }
+  }
+
+  private var isAnAllowance: Bool { tap.answer.decision == .allow }
+
+  private var isHeldForUnshownLines: Bool { isAnAllowance && lines?.unshown.isTold == true }
 }
 
 private struct QuestionView: View {

@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// A file change Claude asks permission for, with every line that goes or comes. Nothing is cut, folded or scrolled by
-/// itself, so whoever sees the last line has had every line before it on the screen.
+/// itself.
 struct ClaudeChangeView: View {
   let change: ClaudeChange
 
@@ -18,6 +18,7 @@ struct ClaudeChangeView: View {
         ForEach(Array(drawn.sentences.enumerated()), id: \.offset) { _, sentence in
           Text(sentence)
             .font(.subheadline)
+            .isARowOfTheCard()
         }
       }
       if !drawn.parts.isEmpty {
@@ -29,6 +30,7 @@ struct ClaudeChangeView: View {
               Text(sentence)
                 .font(.caption)
                 .foregroundStyle(.secondary)
+                .isARowOfTheCard()
                 .padding(.vertical, 6)
             }
           }
@@ -56,6 +58,7 @@ private struct ChangedLine: View {
           .foregroundStyle(.secondary)
           .frame(minWidth: digit * CGFloat(digits), alignment: .trailing)
       }
+      .isARowOfTheCard()
       VisibleText(line.drawn, .line)
     }
     .padding(.vertical, 2)
