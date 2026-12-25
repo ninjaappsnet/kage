@@ -90,11 +90,12 @@ struct SessionListChoicesTests {
     let place = ProjectPlace(mac: phone.studio.id, project: "/garden")
     for action in [
       SessionListAction.foldChanged(phone.studio.id, isFolded: true), .workspaceChosen("Home"),
-      .pagesChanged([.project(place)]),
+      .pagesChanged([.chooseProject, .project(place)]),
     ] {
       await phone.send(.projects(.sessionList(action)))
     }
-    let chosen = SessionListState(pages: [.project(place)], folded: [phone.studio.id], workspace: "Home")
+    let chosen = SessionListState(
+      pages: [.chooseProject, .project(place)], folded: [phone.studio.id], workspace: "Home")
     #expect(phone.state.projects.sessionList == chosen)
     await phone.send(.scenePhaseChanged(.background))
     #expect(phone.state.root == .locked)
@@ -147,8 +148,9 @@ struct SessionListChoicesTests {
     await store.send(.sessionList(.foldChanged(studio, isFolded: false))) { $0.sessionList.folded = [] }
     await store.send(.sessionList(.workspaceChosen("Work"))) { $0.sessionList.workspace = "Work" }
     await store.send(.sessionList(.workspaceChosen(nil))) { $0.sessionList.workspace = nil }
-    await store.send(.sessionList(.pagesChanged([.project(place)]))) { $0.sessionList.pages = [.project(place)] }
-    await store.send(.sessionList(.pagesChanged([]))) { $0.sessionList.pages = [] }
+    for pages: [SessionListPage] in [[.project(place)], [.chooseProject], [.chooseProject, .project(place)], []] {
+      await store.send(.sessionList(.pagesChanged(pages))) { $0.sessionList.pages = pages }
+    }
     await store.finish()
   }
 

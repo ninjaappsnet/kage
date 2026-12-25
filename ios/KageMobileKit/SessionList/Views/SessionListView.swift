@@ -12,9 +12,12 @@ struct SessionListView: View {
       List(selection: $store.openTab.sending(\.tabOpened)) {
         UnreadProblemRow(store: store)
         needsYou(content)
-        if content.macs.count > 1, let quiet = content.quiet { Section { QuietNote(text: quiet) } }
+        if content.macs.count > 1, let quiet = content.quiet {
+          Section { QuietNote(text: quiet, onStart: chooseProject) }
+        }
         ForEach(content.macs) { mac in
-          MacSection(store: store, mac: mac, quiet: content.macs.count == 1 ? content.quiet : nil)
+          MacSection(
+            store: store, mac: mac, quiet: content.macs.count == 1 ? content.quiet : nil, onStart: chooseProject)
           ForEach(mac.shownProjects) { project in
             Section {
               ForEach(project.others, content: row)
@@ -43,10 +46,12 @@ struct SessionListView: View {
       .toolbar {
         if !content.workspaces.isEmpty { WorkspaceMenu(store: store, content: content) }
         UnreadButton(store: store)
+        if content.offersNewConversation { NewConversationButton(onTap: chooseProject) }
       }
       .navigationDestination(for: SessionListPage.self) { page in
         switch page {
         case .allProjects: AllProjectsPage(content: content) { open(.project($0)) }
+        case .chooseProject: ChooseProjectPage(content: content) { open(.project($0)) }
         case .project(let place): ProjectPage(store: store, place: place).tabCommands(store)
         }
       }
@@ -90,6 +95,8 @@ struct SessionListView: View {
       }
   }
 
+  private func chooseProject() { store.send(.sessionList(.pagesChanged([.chooseProject]))) }
+
   private func open(_ page: SessionListPage) {
     store.send(.sessionList(.pagesChanged(store.sessionList.pages + [page])))
   }
@@ -112,6 +119,7 @@ private struct ProjectHeading: View {
 
 struct QuietNote: View {
   let text: String
+  let onStart: () -> Void
 
   var body: some View {
     VStack(spacing: 8) {
@@ -120,6 +128,9 @@ struct QuietNote: View {
       Text(text)
         .font(.subheadline)
         .foregroundStyle(.secondary)
+      Button("New Conversation", action: onStart)
+        .buttonStyle(.bordered)
+        .help("Choose a project for a new conversation")
     }
     .multilineTextAlignment(.center)
     .frame(maxWidth: .infinity)

@@ -7,6 +7,11 @@ struct SessionListState: Equatable {
   var folded: Set<PairedMac.ID> = []
   /// Nil for all workspaces.
   var workspace: String?
+
+  /// The project's page was opened to start a conversation there.
+  func isChosen(_ place: ProjectPlace) -> Bool {
+    zip(pages, pages.dropFirst()).contains { $0 == .chooseProject && $1 == .project(place) }
+  }
 }
 
 @CasePathable
@@ -18,6 +23,8 @@ public enum SessionListAction: Equatable, Sendable {
 
 public enum SessionListPage: Hashable, Sendable {
   case allProjects
+  /// "New Conversation": the projects one can start in.
+  case chooseProject
   case project(ProjectPlace)
 }
 

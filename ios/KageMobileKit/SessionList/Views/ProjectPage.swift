@@ -16,13 +16,24 @@ struct ProjectPage: View {
         }
       }
       .task(id: store.unread.worktree) {
-        if let marked = store.unread.worktree { list.scrollTo(marked, anchor: .center) }
+        if store.sessionList.isChosen(place) {
+          if let first = content?.worktrees.first { list.scrollTo(first.actionsID) }
+        } else if let marked = store.unread.worktree {
+          list.scrollTo(marked, anchor: .center)
+        }
       }
     }
     .listPage()
     .navigationTitle(content?.name ?? "")
     .navigationSubtitle(content?.mac ?? "")
     .navigationBarTitleDisplayMode(.inline)
+  }
+}
+
+extension WorktreeContent {
+  /// The row with New Conversation. Without tabs and a pull request it is the worktree's first.
+  fileprivate var actionsID: AnyHashable {
+    tabs.isEmpty ? AnyHashable(place) : AnyHashable("actions of \(id)")
   }
 }
 
@@ -48,7 +59,7 @@ private struct WorktreeSection: View {
             .listRowBackground(mark(isFirst: worktree.tabs.isEmpty))
         }
         WorktreeActions(worktree: worktree)
-          .id(worktree.tabs.isEmpty ? AnyHashable(worktree.place) : AnyHashable("actions of \(worktree.id)"))
+          .id(worktree.actionsID)
           .listRowBackground(mark(isFirst: worktree.tabs.isEmpty && worktree.pullRequest == nil, isLast: true))
       }
     } header: {
