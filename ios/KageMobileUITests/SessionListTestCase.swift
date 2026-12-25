@@ -155,10 +155,16 @@ extension XCUIApplication {
   }
 
   func tapInList(_ row: XCUIElement) {
-    for _ in 0..<12 where !(row.waitForExistence(timeout: 8) && row.isHittable) {
-      collectionViews.firstMatch.swipeUp()
-    }
-    XCTAssertTrue(row.isHittable, "\(row) can't be reached")
+    XCTAssertTrue(scrolls(to: row), "\(row) can't be reached")
     row.tap()
+  }
+
+  /// A row below the screen isn't in the list's accessibility tree until the list is scrolled to it.
+  func scrolls(to row: XCUIElement, _ velocity: XCUIGestureVelocity = .default) -> Bool {
+    for _ in 0..<12 {
+      if row.waitForExistence(timeout: 8), row.isHittable { return true }
+      collectionViews.firstMatch.swipeUp(velocity: velocity)
+    }
+    return row.exists && row.isHittable
   }
 }

@@ -120,7 +120,9 @@ final class TabsUITests: XCTestCase {
     app.launch()
     app.openPage(of: "app")
     let menu = app.buttons["New Tab in main"]
-    XCTAssertTrue(exists(menu, within: 20, missing: "new-tab-largest-type-missing"))
+    let isInSight = app.scrolls(to: menu, .slow)
+    if !isInSight { picture("new-tab-largest-type-missing") }
+    XCTAssertTrue(isInSight, "New Tab can't be reached")
     sleep(2)
     picture("new-tab-largest-type")
     XCTAssertLessThanOrEqual(menu.frame.maxX, app.collectionViews.firstMatch.frame.maxX, "it leaves the sidebar")
