@@ -160,6 +160,50 @@ struct Stored: Equatable {
       files: Set(files), defaults: (domain ?? [:]) as NSDictionary,
       keychain: try Traces.keychain.map(\.name).sorted())
   }
+
+  /// What was added, changed or taken away since then, by name and never by content.
+  func differences(since then: Stored) -> [String] {
+    let newFiles = files.subtracting(then.files).map { "new file \($0)" }
+    let goneFiles = then.files.subtracting(files).map { "gone file \($0)" }
+    let changedDefaults = keys.union(then.keys).filter { !isSame($0, as: then) }.map { "default \($0)" }
+    var items: [String] = []
+    for change in keychain.difference(from: then.keychain) {
+      switch change {
+      case .insert(_, let name, _): items.append("new Keychain item \(name)")
+      case .remove(_, let name, _): items.append("gone Keychain item \(name)")
+      }
+    }
+    return newFiles.sorted() + goneFiles.sorted() + changedDefaults.sorted() + items
+  }
+
+  /// Without what iOS leaves beside the app's preferences file for a moment, up to seconds after a default changed: a
+  /// file named like it with seven more letters or digits.
+  @MainActor
+  var exceptPreferencesBeingSaved: Stored {
+    var rest = self
+    rest.files = files.filter { !Self.isPreferencesBeingSaved($0) }
+    return rest
+  }
+
+  @MainActor
+  private static func isPreferencesBeingSaved(_ path: String) -> Bool {
+    let file = URL(filePath: path)
+    let preferences = Traces.home.appending(path: "Library/Preferences").resolvingSymlinksInPath()
+    guard file.deletingLastPathComponent().resolvingSymlinksInPath().path == preferences.path else { return false }
+    let own = "\(Bundle.main.bundleIdentifier ?? "").plist.".utf8
+    let name = file.lastPathComponent.utf8
+    let ending = name.dropFirst(own.count)
+    return name.starts(with: own) && ending.count == 7
+      && ending.allSatisfy { (0x30...0x39).contains($0) || (0x41...0x5A).contains($0) || (0x61...0x7A).contains($0) }
+  }
+
+  private var keys: Set<String> { Set(defaults.allKeys.compactMap { $0 as? String }) }
+
+  private func isSame(_ key: String, as then: Stored) -> Bool {
+    let now = defaults[key] as? NSObject
+    let before = then.defaults[key] as? NSObject
+    return now == before
+  }
 }
 
 extension Data {

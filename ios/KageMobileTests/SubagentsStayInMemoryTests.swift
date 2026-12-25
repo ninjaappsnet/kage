@@ -13,6 +13,7 @@ struct SubagentsStayInMemoryTests {
   /// After it started, a Simulator can take minutes to answer the first question about notifications.
   @Test(.timeLimit(.minutes(10)))
   func aWalkWithTwoMacsLeavesNoNameAndNoOpenRowAnywhere() async throws {
+    #expect(!Self.hasPlanted, "a default another test changed can still be saved during the walk")
     let name = Self.word("kagename")
     let app = try await NamingApp()
     var traces = Traces(app.macs)
@@ -50,9 +51,8 @@ struct SubagentsStayInMemoryTests {
     let found = try await traces.places(holding: name, app.tab)
     #expect(found == [])
     UNUserNotificationCenter.current().removeAllPendingNotificationRequests()
-    #expect(after.files.subtracting(before?.files ?? []) == [])
-    #expect(after.defaults == before?.defaults)
-    #expect(after.keychain == before?.keychain)
+    let left = after.differences(since: try #require(before))
+    #expect(left == [])
 
     app.studio.answers(app.snapshot(nil).answer.output)
     let anew = app.launchedAnew()
@@ -64,6 +64,7 @@ struct SubagentsStayInMemoryTests {
 
   @Test(.timeLimit(.minutes(10)), arguments: Traces.Place.allCases)
   func theSearchFindsAWordPlantedInEachPlace(place: Traces.Place) async throws {
+    Self.hasPlanted = true
     let mac = try await StandInMac("Studio")
     var traces = Traces([mac])
     for planted in Plant.all.filter({ $0.place == place }) {
@@ -77,14 +78,44 @@ struct SubagentsStayInMemoryTests {
 
   @Test
   func aNewFileAChangedDefaultAndANewKeychainItemAreNoticed() async throws {
+    Self.hasPlanted = true
     let before = try Stored.now()
     let word = Self.word("kagestored")
     for planted in Plant.all.filter({ [.file, .userDefault, .keychain].contains($0.place) }) {
       try await planted.plant(word, nil)
-      #expect(try Stored.now() != before, "\(planted.name)")
+      let added = try Stored.now().differences(since: before)
+      let difference = try #require(planted.difference?(word))
+      #expect(added.contains(difference), "\(planted.name) isn't noticed: \(added)")
       try await planted.remove(word)
-      #expect(try Stored.now() == before, "\(planted.name) stays")
+      let left = try Self.stays(since: before)
+      #expect(left == [], "\(planted.name) stays")
     }
+  }
+
+  @Test(arguments: [
+    (file: "Library/Preferences/\(app).plist.V4juksA", counts: false),
+    ("Library/Preferences/\(app).plist.V4juks", true),
+    ("Library/Preferences/\(app).plist.V4juksAb", true),
+    ("Library/Preferences/\(app).plist.V4juk-A", true),
+    ("Library/Preferences/\(app).plist.V4juksé", true),
+    ("Library/Preferences/\(app).other.plist.V4juksA", true),
+    ("Documents/\(app).plist.V4juksA", true),
+    ("Library/Preferences/below/\(app).plist.V4juksA", true),
+  ])
+  func onlyIOSsOwnCopyOfThePreferencesDoesNotCountAsStaying(file: String, counts: Bool) async throws {
+    Self.hasPlanted = true
+    let before = try Stored.now()
+    let word = Self.word("kagesaved")
+    let planted = Traces.home.appending(path: file)
+    let below = Traces.home.appending(path: "Library/Preferences/below")
+    try FileManager.default.createDirectory(at: below, withIntermediateDirectories: true)
+    defer { for made in [planted, below] { try? FileManager.default.removeItem(at: made) } }
+    try Data("x \(word)".utf8).write(to: planted)
+    let left = try Self.stays(since: before).filter { !$0.hasSuffix("/Library/Preferences/below") }
+    #expect(left == (counts ? ["new file \(planted.path)"] : []))
+    let compared = try Stored.now().differences(since: before)
+    #expect(compared.contains("new file \(planted.path)"), "the walk doesn't notice it: \(compared)")
+    #expect(try await Traces([]).isHeld([word], in: .file), "its content isn't searched")
   }
 
   @Test
@@ -101,6 +132,14 @@ struct SubagentsStayInMemoryTests {
     #expect(sources["DeviceSubagents.swift"] != nil && sources["NotificationService.swift"] != nil)
     let logs = /import (os|OSLog)\b|\b(os_log|NSLog|Logger|print|debugPrint|dump)\(/
     #expect(sources.filter { $0.value.contains(logs) }.keys.sorted() == ["SupaLogger.swift"])
+  }
+
+  private nonisolated static let app = Bundle.main.bundleIdentifier ?? ""
+
+  private static var hasPlanted = false
+
+  private static func stays(since before: Stored) throws -> [String] {
+    try Stored.now().exceptPreferencesBeingSaved.differences(since: before.exceptPreferencesBeingSaved)
   }
 
   /// ASCII letters and digits, another one in each run.
@@ -198,6 +237,8 @@ private struct Plant {
   let name: String
   let plant: (String, StandInMac?) async throws -> Void
   var remove: (String) async throws -> Void = { _ in }
+  /// How `Stored` names it.
+  var difference: ((String) -> String)?
 
   static var all: [Plant] { files + defaults + keychain + logs + [notification, mac] }
 
@@ -209,13 +250,15 @@ private struct Plant {
         return Plant(
           place: .file, name: "\(encoding) in \(folder)",
           plant: { word, _ in try "x \(word) y".data(using: encoding)?.write(to: file) },
-          remove: { _ in try FileManager.default.removeItem(at: file) })
+          remove: { _ in try FileManager.default.removeItem(at: file) },
+          difference: { _ in "new file \(file.path)" })
       }
     }
     let named = Plant(
       place: .file, name: "a file's name",
       plant: { word, _ in try Data().write(to: Traces.home.appending(path: "tmp/x-\(word)")) },
-      remove: { try FileManager.default.removeItem(at: Traces.home.appending(path: "tmp/x-\($0)")) })
+      remove: { try FileManager.default.removeItem(at: Traces.home.appending(path: "tmp/x-\($0)")) },
+      difference: { "new file \(Traces.home.appending(path: "tmp/x-\($0)").path)" })
     return contents + [named]
   }
 
@@ -229,7 +272,7 @@ private struct Plant {
       Plant(
         place: .userDefault, name: name,
         plant: { word, _ in UserDefaults.standard.set(value(word), forKey: key) },
-        remove: { _ in UserDefaults.standard.removeObject(forKey: key) })
+        remove: { _ in UserDefaults.standard.removeObject(forKey: key) }, difference: { _ in "default \(key)" })
     }
   }
 
@@ -245,7 +288,8 @@ private struct Plant {
           let status = SecItemAdd(item.merging([kSecValueData: Data("x \(word)".utf8)]) { $1 } as CFDictionary, nil)
           #expect(status == errSecSuccess, "\(group)")
         },
-        remove: { _ in #expect(SecItemDelete(item as CFDictionary) == errSecSuccess) })
+        remove: { _ in #expect(SecItemDelete(item as CFDictionary) == errSecSuccess) },
+        difference: { _ in "new Keychain item \(group) planted-by-a-test  " })
     }
   }
 
