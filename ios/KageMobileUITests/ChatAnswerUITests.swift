@@ -25,7 +25,10 @@ final class ChatAnswerUITests: XCTestCase {
     tap(app.buttons["Send to Claude"])
     XCTAssertTrue(text("Sent to Claude").waitForExistence(timeout: 60), "the Mac's word never came")
     sleep(2)
-    XCTAssertTrue(waitUntil(30) { self.app.buttons["Done"].isHittable }, "Done isn't in sight")
+    let done = app.buttons["Done"]
+    let box = app.textViews["Message"].firstMatch
+    XCTAssertTrue(waitUntil(30) { done.isHittable && box.exists }, "Done isn't in sight")
+    XCTAssertLessThanOrEqual(done.frame.maxY, box.frame.minY, "Done is cut by the message box")
     sleep(1)
     picture("3-sent")
 
