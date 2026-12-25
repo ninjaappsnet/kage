@@ -47,7 +47,8 @@ struct SubagentsStayInMemoryTests {
     }
     let after = try Stored.now()
     try await Traces.leaveNotification(traces.marksInNotifications[1])
-    #expect(try await traces.places(holding: name, app.tab) == [])
+    let found = try await traces.places(holding: name, app.tab)
+    #expect(found == [])
     UNUserNotificationCenter.current().removeAllPendingNotificationRequests()
     #expect(after.files.subtracting(before?.files ?? []) == [])
     #expect(after.defaults == before?.defaults)
