@@ -97,6 +97,38 @@ struct SessionListNewConversationTests {
     #expect(isInSight == isChosen, "\(reader.labels)")
   }
 
+  @Test(
+    .timeLimit(.minutes(3)), arguments: [402.0, 834, 1210],
+    [UIContentSizeCategory.large, .extraExtraExtraLarge, .accessibilityMedium, .accessibilityExtraExtraExtraLarge])
+  func theTitleStandsOnceAndWholeBesideThreeButtons(width: Double, category: UIContentSizeCategory) async throws {
+    let app = try AppWithMac(size: CGSize(width: width, height: 834))
+    app.window.window.traitOverrides.horizontalSizeClass = width < 600 ? .compact : .regular
+    app.window.window.traitOverrides.preferredContentSizeCategory = category
+    #expect(await app.connects(answering: Self.studio()))
+    await app.clock.advance(by: .seconds(10))
+    #expect(await app.window.becomes { app.mac.asksInFlight > 0 })
+    let news = ["/tree/main": MacNews.unread([MacNews.notification(UUID(), tab: nil)])]
+    app.mac.answer(.success(Self.studio().answer(news)))
+    let reader = AccessibilityClient(app.window)
+    for button in ["Workspace", "1 unread notification", "New Conversation"] {
+      try #require(await reader.finds(button) != nil, "no \(button) in \(reader.labels)")
+    }
+    let isCut = await app.window.becomes(within: 1) {
+      app.titles.contains { $0.bounds.width + 0.5 < $0.intrinsicContentSize.width }
+    }
+    #expect(!isCut, "\(app.titles.map { "\($0.frameInWindow) of \($0.intrinsicContentSize)" })")
+    let size = min(category, .extraExtraExtraLarge)
+    let font = UIFont.preferredFont(
+      forTextStyle: .headline, compatibleWith: UITraitCollection(preferredContentSizeCategory: size))
+    let whole = ("Sessions" as NSString).size(withAttributes: [.font: font]).width
+    var titles: [CGRect] = []
+    let standsOnce = await app.window.becomes {
+      titles = Array(Set(reader.all("Sessions").map(\.accessibilityFrame)))
+      return titles.count == 1 && titles[0].width >= whole * 0.8
+    }
+    #expect(standsOnce, "\(titles) of \(whole)")
+  }
+
   @Test(.timeLimit(.minutes(1)))
   func theScreenWithNoSessionOffersItAsAButton() async throws {
     let app = try AppWithMac()
@@ -146,6 +178,14 @@ extension SessionListContent {
 }
 
 extension AppWithMac {
+  /// The first screen's title where a bar draws it.
+  fileprivate var titles: [UILabel] {
+    window.window.all(UINavigationBar.self).flatMap { $0.all(UILabel.self) }.filter { label in
+      label.text == "Sessions" && !label.bounds.isEmpty
+        && sequence(first: label as UIView, next: \.superview).allSatisfy { !$0.isHidden && $0.alpha > 0.01 }
+    }
+  }
+
   /// A button in a bar answers only to a tap.
   fileprivate func tapPlus() async throws {
     let reader = AccessibilityClient(window)

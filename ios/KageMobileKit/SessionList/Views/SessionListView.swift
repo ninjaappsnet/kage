@@ -4,6 +4,7 @@ import SwiftUI
 /// The first screen, and the pages that open from it.
 struct SessionListView: View {
   @Bindable var store: StoreOf<ProjectsFeature>
+  let isBesideASession: Bool
   @Environment(\.dynamicTypeSize) private var textSize
   @State private var search = ListSearch()
 
@@ -31,9 +32,8 @@ struct SessionListView: View {
       .navigationSubtitle(content.workspace ?? "")
       .navigationBarTitleDisplayMode(textSize.isAccessibilitySize ? .inline : .automatic)
       .toolbar {
-        if !content.workspaces.isEmpty { WorkspaceMenu(store: store, content: content) }
-        UnreadButton(store: store)
-        if content.offersNewConversation { NewConversationButton(onTap: chooseProject) }
+        if isBesideASession { ColumnTitle() }
+        ToolbarItemGroup { buttons(content) }
       }
       .navigationDestination(for: SessionListPage.self) { page in
         switch page {
@@ -50,6 +50,12 @@ struct SessionListView: View {
     .modifier(WorktreeNews(store: store))
     .pushSettings(store)
     .navigationSplitViewColumnWidth(360)
+  }
+
+  @ViewBuilder private func buttons(_ content: SessionListContent) -> some View {
+    if !content.workspaces.isEmpty { WorkspaceMenu(store: store, content: content) }
+    UnreadButton(store: store)
+    if content.offersNewConversation { NewConversationButton(onTap: chooseProject) }
   }
 
   @ViewBuilder private func sessions(_ content: SessionListContent) -> some View {
@@ -194,5 +200,20 @@ private struct WorkspaceMenu: View {
     }
     .accessibilityValue(content.workspace ?? "All")
     .help("Show the sessions of one workspace")
+  }
+}
+
+/// The title in the iPad's column. Beside three buttons the bar would cut its own title at larger text sizes, and
+/// iPadOS draws no large one there, so this one gets a little smaller instead.
+private struct ColumnTitle: ToolbarContent {
+  var body: some ToolbarContent {
+    ToolbarItem(placement: .title) {
+      Text("Sessions")
+        .font(.headline)
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .accessibilityAddTraits(.isHeader)
+    }
   }
 }
