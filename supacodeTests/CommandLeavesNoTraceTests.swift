@@ -112,20 +112,6 @@ struct CommandLeavesNoTraceTests {
     #expect(try await Self.logged(since: start).contains { $0.contains("planted-in-the-log") })
   }
 
-  /// The first list that says the word, and all that the gates before it said, which Kage was too slow for.
-  static func openList(
-    _ command: String, on host: DeviceGateHost, as device: PairedDevice, until word: String
-  ) async throws -> (list: DeviceGateStream, before: [String]) {
-    let kageWasTooSlow: Int32 = 69
-    var before: [String] = []
-    while true {
-      let list = try host.openGate(command, as: device, .view)
-      if await list.waits(for: word) { return (list, before) }
-      guard await list.exitStatus() == kageWasTooSlow else { return (list, before) }
-      before += [list.errorText, String(bytes: list.bytes, encoding: .utf8) ?? "\(Array(list.bytes))"]
-    }
-  }
-
   @Test(.timeLimit(.minutes(2)), arguments: [true, false])
   func aCommandLeavesNoTrace(_ isAllowed: Bool) async throws {
     let host = try DeviceGateHost()
@@ -140,21 +126,16 @@ struct CommandLeavesNoTraceTests {
     let written = try await StandardOutput.written {
       let (hook, request) = try await Self.ask(try secret.input(), on: host, requests)
       defer { hook.stop() }
-      let (list, before) = try await Self.openList(
-        "kage1 requests \(Self.session) commands", on: host, as: device, until: secret.command)
+      let (list, before) = try await host.openList(
+        "kage1 requests \(Self.session) commands", as: device, until: secret.command)
       defer { list.stop() }
       #expect(list.holds(secret.command) && list.holds(secret.description))
       let decision = isAllowed ? ClaudeDecision.allow : .deny(words: secret.words)
       let line = try DeviceClaudeRequestsWire.line(
         ClaudeRequestAnswer(request: request.id, tap: UUID(), decision: decision))
-      let answering = try host.openGate("kage1 answer \(Self.session)", as: device, .typing)
-      defer { answering.stop() }
-      try answering.send(line)
-      try answering.closeInput()
-      #expect(await answering.waits(for: "\n"))
-      #expect(try DeviceClaudeRequestsWire.reply(answering.bytes) == .sent)
-      _ = await answering.exit()
-      errors = before + [answering.errorText]
+      let answered = try await host.answerClaude(line, as: device)
+      #expect(try DeviceClaudeRequestsWire.reply(Data(answered.output.utf8)) == .sent)
+      errors = before + [answered.error]
       #expect(await hook.waits(for: isAllowed ? #""behavior":"allow""# : secret.words))
       #expect(await hook.exitStatus() == 0)
       try list.closeInput()

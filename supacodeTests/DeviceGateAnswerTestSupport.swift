@@ -1,6 +1,7 @@
 import ConcurrencyExtras
 import Darwin
 import Foundation
+import Testing
 
 @testable import supacode
 
@@ -90,12 +91,24 @@ nonisolated enum TestKageSocket {
   /// Returns once Kage heard everything sent to it before: its server takes one query after the other.
   static func hasHeardAll(at path: String) async -> Bool { await reply(lastWord, at: path)?.isEmpty == false }
 
+  /// Asks on the caller's own thread and holds it, for 10 seconds at most. A test on the main actor that gets a reply
+  /// knows that Kage didn't need the main actor for it.
+  static func replyMeanwhileHeld(_ message: [String: String], at path: String) -> Data? {
+    send(message, to: path, giveUpAfter: 10)
+  }
+
   private static func send(_ query: String, _ params: [String: String], to path: String) -> Data? {
+    send(params.merging(["query": query]) { $1 }, to: path)
+  }
+
+  private static func send(_ message: [String: String], to path: String, giveUpAfter seconds: Int = 0) -> Data? {
     let descriptor = socket(AF_UNIX, SOCK_STREAM, 0)
     guard descriptor >= 0 else { return nil }
     defer { close(descriptor) }
     var noSignal: Int32 = 1
     setsockopt(descriptor, SOL_SOCKET, SO_NOSIGPIPE, &noSignal, socklen_t(MemoryLayout<Int32>.size))
+    var silence = timeval(tv_sec: seconds, tv_usec: 0)
+    setsockopt(descriptor, SOL_SOCKET, SO_RCVTIMEO, &silence, socklen_t(MemoryLayout<timeval>.size))
     var address = sockaddr_un()
     address.sun_family = sa_family_t(AF_UNIX)
     let bytes = Array(path.utf8CString)
@@ -105,9 +118,7 @@ nonisolated enum TestKageSocket {
     let connected = withUnsafePointer(to: &address) {
       $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(descriptor, $0, length) }
     }
-    guard connected == 0,
-      let question = try? JSONSerialization.data(withJSONObject: params.merging(["query": query]) { $1 })
-    else { return nil }
+    guard connected == 0, let question = try? JSONSerialization.data(withJSONObject: message) else { return nil }
     let sent = question.withUnsafeBytes { write(descriptor, $0.baseAddress, $0.count) }
     guard sent == question.count else { return nil }
     shutdown(descriptor, SHUT_WR)
@@ -128,4 +139,52 @@ nonisolated final class FakeWaitingClaude: WaitingClaude, Sendable {
 
   var isRunning: Bool { running.value }
   var stateSays: ClaudeWaiting.Kind? { says.value }
+}
+
+/// Claude's requests are kept on the main actor, in tests too, and the gate waits 5 seconds for each answer about them.
+/// Tests beside this one can hold the main actor for longer. Then a gate is opened again, as the app does.
+extension DeviceGateHost {
+  private static let mostGates = 8
+
+  /// The list of Claude's requests that says `word`, or the last one, and all that the gates before it said.
+  func openList(
+    _ command: String, as device: PairedDevice, until word: String = "\n"
+  ) async throws -> (list: DeviceGateStream, before: [String]) {
+    var before: [String] = []
+    while true {
+      let list = try openGate(command, as: device, .view)
+      if await list.waits(for: word) { return (list, before) }
+      let kageDidNotAnswer = await list.exitStatus() == 69
+      guard kageDidNotAnswer, before.count / 2 < Self.mostGates - 1 else { return (list, before) }
+      before += [list.errorText, String(bytes: list.bytes, encoding: .utf8) ?? "\(Array(list.bytes))"]
+    }
+  }
+
+  /// The first line of that list.
+  func firstList(_ command: String, as device: PairedDevice) async throws -> Data {
+    let (list, before) = try await openList(command, as: device)
+    defer { list.stop() }
+    return Data(try #require(list.bytes.split(separator: UInt8(ascii: "\n")).first, "\(before) \(list.errorText)"))
+  }
+
+  /// Answers a request of Claude's, and with the same tap again when Kage's reply didn't come. That is safe: Kage hands
+  /// a request over once and tells the same tap the same again. `error` holds what every gate said.
+  func answerClaude(_ line: Data, as device: PairedDevice) async throws -> DeviceGateRun {
+    var errors = ""
+    var gates = 0
+    while true {
+      let gate = try openGate("kage1 answer \(DeviceGateHost.session)", as: device, .typing)
+      defer { gate.stop() }
+      try gate.send(line)
+      try gate.closeInput()
+      _ = await gate.waits { false }
+      let status = try #require(await gate.exitStatus())
+      let error = gate.errorText
+      (errors, gates) = (errors + error, gates + 1)
+      let kageDidNotReply = status == 77 && error == DeviceGateRefusal.failed.message + "\n"
+      guard kageDidNotReply, gates < Self.mostGates else {
+        return DeviceGateRun(status: status, output: String(bytes: gate.bytes, encoding: .utf8) ?? "", error: errors)
+      }
+    }
+  }
 }

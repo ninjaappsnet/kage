@@ -51,16 +51,6 @@ extension DeviceGateChangeTests {
     return host
   }
 
-  private static func line(_ host: DeviceGateHost, _ command: String, as device: PairedDevice) async throws -> String {
-    let kageWasTooSlow: Int32 = 69
-    var stream = try host.openGate(command, as: device, .view)
-    defer { stream.stop() }
-    while await !stream.waits(for: "\n"), await stream.exitStatus() == kageWasTooSlow {
-      stream = try host.openGate(command, as: device, .view)
-    }
-    return try VersionTwoSeven.sorted(try #require(stream.bytes.split(separator: UInt8(ascii: "\n")).first))
-  }
-
   @Test func theWordForReasonsComesOnlyAfterTheTwoOthers() throws {
     let request = try DeviceGateRequest.parse(Self.asksForReasons).get()
     let session = DeviceGateHost.session
@@ -81,7 +71,7 @@ extension DeviceGateChangeTests {
     let device = try host.addDevice()
     try await host.startSession()
     #expect(
-      try await Self.line(host, Self.asksForReasons, as: device)
+      try VersionTwoSeven.sorted(await host.firstList(Self.asksForReasons, as: device))
         == #"{"requests":[],"waiting":{"kind":"permission","reason":"changeTooLong","words":"approve Write: a.txt"}}"#)
   }
 
@@ -93,7 +83,7 @@ extension DeviceGateChangeTests {
     try await host.startSession()
     let before = try VersionTwoSeven.sorted(Data(VersionTwoSeven.waitingForAWrite.utf8))
     let (command, params) = VersionTwoSeven.asks[index]
-    #expect(try await Self.line(host, command, as: device) == before, "\(command)")
+    #expect(try VersionTwoSeven.sorted(await host.firstList(command, as: device)) == before, "\(command)")
     let asked = host.queries.value.filter { $0["resource"] == "claude-requests" }
     #expect(!asked.isEmpty)
     let expected = params.merging(["resource": "claude-requests", "surfaceID": Self.tab.uuidString]) { $1 }
