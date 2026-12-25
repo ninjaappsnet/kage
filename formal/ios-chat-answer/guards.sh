@@ -67,15 +67,16 @@ aListForTheWord Size INVARIANT TheWordGoesAgain
 silentEnd Size INVARIANT NothingWithoutATap
 theWordComes Size INVARIANT NoWordEver
 byView Sight PROPERTY SettlesInTheEnd
-startsAtTheTop Sight INVARIANT TappedOnlyWhenWhole
-belowTheLastLine Sight INVARIANT TappedOnlyWhenWhole
+startsAtTheTop Sight PROPERTY PassesNoUnshownPart
 settlesItself Sight INVARIANT NoStrayTap
 settlesAfterWords Sight INVARIANT NoStrayTap
-keepsTheLine Sight INVARIANT TappedOnlyWhenWhole
+keepsTheLine Sight PROPERTY PassesNoUnshownPart
 settlesAfterLayout Sight INVARIANT NoStrayTap
-followsOnlyFromTheEnd Sight INVARIANT TappedOnlyWhenWhole
+followsOnlyFromTheEnd Sight PROPERTY PassesNoUnshownPart
 looksBeforeATap Sight INVARIANT NoStrayTap
-keysSkipNothing Sight INVARIANT TappedOnlyWhenWhole
+keysSkipNothing Sight PROPERTY PassesNoUnshownPart
+allowsOnlyWhatWasShown Sight INVARIANT TappedOnlyWhenWhole
+staysWhenTheKeyboardComes Sight PROPERTY PassesNoUnshownPart
 '
 
 [[ $# -gt 0 && "$1" != -* ]] || { usage; exit 2; }
@@ -91,7 +92,7 @@ while read -r guard model kind property; do
   [[ $# -eq 0 || " $* " == *" $guard "* ]] || continue
   name="without-$guard.$model.$property"
   cfg="$logs/$name.cfg"
-  sed -e "/Guards = /s/\"$guard\"//" -e '/Guards = /s/, ,/,/' -e '/Guards = /s/{, /{/' -e '/Guards = /s/, }/}/' \
+  sed -e "/Guards = /s/\"$guard\"//" -e '/Guards = /s/, ,/,/g' -e '/Guards = /s/{, /{/' -e '/Guards = /s/, }/}/' \
     -e '/^INVARIANTS/,$d' "$here/$model.cfg" > "$cfg"
   printf '%s %s\nCHECK_DEADLOCK FALSE\n' "$kind" "$property" >> "$cfg"
   spec=Answer; [[ "$model" != Sight ]] || spec=Sight
