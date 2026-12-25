@@ -489,6 +489,9 @@ extension MacSnapshot {
             fields["agents"] = tab.agents.map { ["kind": $0.kind, "activity": $0.activity.name] }
             fields["zmxSession"] = tab.session
             fields["isSessionRunning"] = tab.isSessionRunning
+            fields["subagents"] = tab.subagents.map {
+              ["count": $0.count, "descriptions": $0.descriptions] as [String: Any]
+            }
             return fields
           },
         ]
@@ -497,9 +500,14 @@ extension MacSnapshot {
     var fields: [String: Any] = [
       "machineName": machineName,
       "repositories": zip(repositories, worktrees).map { project, worktrees in
-        ["id": project.id, "name": project.name, "worktrees": worktrees] as [String: Any]
+        [
+          "id": project.id, "name": project.name, "worktrees": worktrees,
+          "workspaceID": project.workspaceID ?? NSNull(),
+        ]
+          as [String: Any]
       },
     ]
+    fields["workspaces"] = workspaces?.map { ["id": $0.id, "name": $0.name] }
     fields["listsClaudesCommands"] = listsClaudesCommands
     fields["listsClaudesChanges"] = listsClaudesChanges
     fields["tellsClaudesReasons"] = tellsClaudesReasons

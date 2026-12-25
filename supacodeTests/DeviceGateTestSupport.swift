@@ -42,10 +42,18 @@ final class DeviceGateHost {
   nonisolated let breaksOff = LockIsolated<Set<String>>([])
   /// The account a new tab of each worktree gets, as the snapshot of a Kage that can start Claude for a device says it.
   nonisolated let newTabAccounts = LockIsolated<[String: String]>([:])
-  private let server: AgentHookSocketServer
+  /// Queries whose next answer gets lost: this Kage does what they ask, and whoever asked hears nothing of it.
+  nonisolated let losesNextAnswer = LockIsolated<Set<String>>([])
+  private let server: TestKageServer
   private(set) var sessionGuards: [SessionGuard] = []
-  /// Answers what is asked about Claude's requests, in place of ``replies``.
-  var claudeRequests: ClaudeRequests?
+  /// Answers what is asked about Claude's requests, in place of ``replies``, on the main actor, where they are kept.
+  var claudeRequests: ClaudeRequests? {
+    didSet {
+      let keepsThem = claudeRequests != nil
+      keepsClaudeRequests.setValue(keepsThem)
+    }
+  }
+  nonisolated private let keepsClaudeRequests = LockIsolated(false)
   var claudeChange: ClaudeChangeSample?
   var claudeWaits: ClaudeWaits?
 
@@ -58,49 +66,12 @@ final class DeviceGateHost {
       try FileManager.default.createDirectory(at: root.appending(path: name), withIntermediateDirectories: true)
     }
     let socket = root.appending(path: socketName).path(percentEncoded: false)
-    server = AgentHookSocketServer(socketPathOverride: socket)
-    try #require(server.socketPath == socket)
+    server = try TestKageServer(path: socket)
     let project = projectPath ?? root.appending(path: projectFolder).path(percentEncoded: false)
     listed = LockIsolated(Self.snapshot(project: project))
-    server.onQuery = {
-      [
-        weak self, queries, snapshotQuestions, answersSnapshot, beforeSnapshot, listed, replies, refusals, breaksOff,
-        newTabAccounts,
-      ]
-      resource, params, client in
-      if resource == "host-snapshot" {
-        snapshotQuestions.withValue { $0.append(params) }
-        let json = Self.json(listed.value, newTabAccounts: newTabAccounts.value)
-        let reply: @Sendable () -> Void = {
-          AgentHookSocketServer.sendQueryResponse(clientFD: client, data: answersSnapshot.value ? [["json": json]] : [])
-        }
-        guard let before = beforeSnapshot.value else { return reply() }
-        Task {
-          await before()
-          reply()
-        }
-        return
-      }
-      queries.withValue { $0.append(params.merging(["resource": resource]) { _, new in new }) }
-      if let requests = self?.claudeRequests, let query = ClaudeRequestQuery(rawValue: resource) {
-        return ClaudeRequestRuntime.respond(
-          query, params: params, clientFD: client, requests: requests, waits: self?.claudeWaits ?? .shared,
-          changes: self?.claudeChange?.read ?? ClaudeChangeAccess.live, ownsTab: { _ in true },
-          project: { _ in self?.claudeChange?.made.project })
-      }
-      if breaksOff.value.contains(resource) {
-        close(client)
-        return
-      }
-      if let refusal = refusals.value[resource] {
-        return AgentHookSocketServer.sendCommandResponse(clientFD: client, ok: false, error: refusal)
-      }
-      AgentHookSocketServer.sendQueryResponse(clientFD: client, data: replies.value[resource].map { [$0] } ?? [])
-    }
-    server.onCommand = { [commands, acceptsCommands] url, client in
-      commands.withValue { $0.append(url) }
-      AgentHookSocketServer.sendCommandResponse(
-        clientFD: client, ok: acceptsCommands.value, error: acceptsCommands.value ? nil : "Refused by the test.")
+    server.start { [weak self] message in
+      guard let self else { return Self.hangUp(on: message) }
+      take(message)
     }
   }
 
@@ -111,8 +82,62 @@ final class DeviceGateHost {
     for process in sessionProcesses.value where process.isRunning {
       kill(process.pid, SIGKILL)
     }
-    server.shutdown()
+    server.stop()
     try? FileManager.default.removeItem(at: root)
+  }
+
+  nonisolated private static func hangUp(on message: AgentHookSocketServer.Message) {
+    switch message {
+    case .command(_, let client), .query(_, _, let client): close(client)
+    }
+  }
+
+  nonisolated private func take(_ message: AgentHookSocketServer.Message) {
+    switch message {
+    case .command(let url, let client):
+      commands.withValue { $0.append(url) }
+      let accepts = acceptsCommands.value
+      AgentHookSocketServer.sendCommandResponse(
+        clientFD: client, ok: accepts, error: accepts ? nil : "Refused by the test.")
+    case .query("host-snapshot", let params, let client):
+      snapshotQuestions.withValue { $0.append(params) }
+      guard let before = beforeSnapshot.value else { return sendSnapshot(to: client) }
+      Task {
+        await before()
+        sendSnapshot(to: client)
+      }
+    case .query(let resource, let params, let client):
+      queries.withValue { $0.append(params.merging(["resource": resource]) { _, new in new }) }
+      if losesNextAnswer.withValue({ $0.remove(resource) }) != nil { Darwin.shutdown(client, SHUT_WR) }
+      guard keepsClaudeRequests.value else { return reply(to: resource, client) }
+      Task { @MainActor in answer(resource, params, client) }
+    }
+  }
+
+  nonisolated private func sendSnapshot(to client: Int32) {
+    let json = Self.json(listed.value, newTabAccounts: newTabAccounts.value)
+    AgentHookSocketServer.sendQueryResponse(clientFD: client, data: answersSnapshot.value ? [["json": json]] : [])
+  }
+
+  private func answer(_ resource: String, _ params: [String: String], _ client: Int32) {
+    guard let requests = claudeRequests, let query = ClaudeRequestQuery(rawValue: resource) else {
+      return reply(to: resource, client)
+    }
+    ClaudeRequestRuntime.respond(
+      query, params: params, clientFD: client, requests: requests, waits: claudeWaits ?? .shared,
+      changes: claudeChange?.read ?? ClaudeChangeAccess.live, ownsTab: { _ in true },
+      project: { [weak self] _ in self?.claudeChange?.made.project })
+  }
+
+  nonisolated private func reply(to resource: String, _ client: Int32) {
+    if breaksOff.value.contains(resource) {
+      close(client)
+      return
+    }
+    if let refusal = refusals.value[resource] {
+      return AgentHookSocketServer.sendCommandResponse(clientFD: client, ok: false, error: refusal)
+    }
+    AgentHookSocketServer.sendQueryResponse(clientFD: client, data: replies.value[resource].map { [$0] } ?? [])
   }
 
   nonisolated var paths: DevicePaths { DevicePaths(home: root.appending(path: "h", directoryHint: .isDirectory)) }

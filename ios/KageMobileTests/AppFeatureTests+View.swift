@@ -24,6 +24,7 @@ extension AppFeatureTests {
   @Test(.timeLimit(.minutes(1)))
   func aTabWhoseAgentWaitsForTheUserIsMarkedInTheList() async throws {
     var snapshot = MacSnapshot.studio()
+    snapshot.repositories[0].worktrees[0].tabs[0].agents = [.init(kind: "claude", activity: .busy)]
     snapshot.repositories[0].worktrees[0].tabs[1].agents = [.init(kind: "codex", activity: .awaitingInput)]
     let app = try AppWithMac()
     let reader = AccessibilityClient(app.window)
@@ -32,13 +33,14 @@ extension AppFeatureTests {
     let waiting = try #require(reader.element("zsh"))
     let other = try #require(reader.element("claude"))
     #expect(reader.labels.filter { $0 == "Waiting for you" }.count == 1)
-    #expect(mark.accessibilityFrame.midY > other.accessibilityFrame.maxY)
-    #expect(mark.accessibilityFrame.minX > waiting.accessibilityFrame.maxX)
+    #expect(waiting.accessibilityFrame.maxY < other.accessibilityFrame.minY)
+    #expect(mark.accessibilityFrame.maxX < waiting.accessibilityFrame.minX)
+    #expect(mark.accessibilityFrame.maxY < other.accessibilityFrame.minY)
     #expect(mark.accessibilityFrame.height > 8)
   }
 
   @Test(.timeLimit(.minutes(1)))
-  func aTabSaysWhatItsAgentsDo() async throws {
+  func aSessionNamesItsAgentsUnlessItIsClaudeAlone() async throws {
     var snapshot = MacSnapshot.studio()
     snapshot.repositories[0].worktrees[0].tabs[0].agents = [
       .init(kind: "claude", activity: .busy), .init(kind: "codex", activity: .idle),
@@ -46,11 +48,11 @@ extension AppFeatureTests {
     let app = try AppWithMac()
     let reader = AccessibilityClient(app.window)
     #expect(await app.connects(answering: snapshot))
-    let agents = try #require(await reader.finds("Claude Code: working, Codex: idle"))
+    let agents = try #require(await reader.finds("Claude Code, Codex"), "\(reader.labels)")
     let title = try #require(reader.element("claude"))
-    let next = try #require(reader.element("zsh"))
+    #expect(reader.element("Working") != nil, "\(reader.labels)")
+    #expect(reader.element("zsh") == nil, "a tab without an agent is listed")
     #expect(agents.accessibilityFrame.minY >= title.accessibilityFrame.maxY)
-    #expect(agents.accessibilityFrame.maxY <= next.accessibilityFrame.minY)
     #expect(agents.accessibilityFrame.height > 8)
   }
 
