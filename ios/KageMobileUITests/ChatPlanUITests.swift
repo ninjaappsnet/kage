@@ -123,7 +123,8 @@ final class ChatPlanUITests: XCTestCase {
       XCTAssertLessThanOrEqual(part.frame.maxY, end, "\(part) is cut")
       XCTAssertTrue(part.isHittable && part.isEnabled, "\(part) takes no tap")
     }
-    XCTAssertFalse(message.exists && message.isHittable, "the message box is still there")
+    let isPad = UIDevice.current.userInterfaceIdiom == .pad
+    XCTAssertEqual(message.exists && message.isHittable, isPad, "the message box goes on a phone and stays on an iPad")
     turn(to: .portrait)
     XCTAssertTrue(sendBack.isHittable && field.isHittable, "the foot is out of sight over the keyboard")
     XCTAssertTrue(message.isHittable, "the message box isn't back")
