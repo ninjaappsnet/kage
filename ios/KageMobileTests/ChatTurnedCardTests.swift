@@ -191,9 +191,16 @@ struct ChatTurnedCardTests {
   }
 
   /// Shift-Tab takes the keyboard from the message box into the field while the card stands at its first line.
-  @Test(.timeLimit(.minutes(2)), .enabled("a phone") { await isPhone() }, arguments: [LongCard.command, .change])
-  func aFieldThatGetsTheKeyboardOutOfSightLeavesTheCardAtItsLine(_ kind: LongCard) async throws {
+  @Test(
+    .timeLimit(.minutes(2)), .enabled("a phone") { await isPhone() }, arguments: [LongCard.command, .change],
+    [false, true])
+  func aFieldThatGetsTheKeyboardOutOfSightLeavesTheCardAtItsLine(_ kind: LongCard, _ wasRead: Bool) async throws {
     let card = try await ShownCard.long(kind)
+    if wasRead {
+      try await card.readsDown()
+      try card.scrollToTheTop()
+      await card.rests()
+    }
     let box = try await card.chat.box()
     let keyboard = try await card.takesTheKeyboard(box, .away)
     defer { withExtendedLifetime(keyboard) {} }

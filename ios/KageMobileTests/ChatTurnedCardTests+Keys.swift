@@ -106,9 +106,12 @@ extension ChatTurnedCardTests {
     }
   }
 
-  /// SwiftUI moves the frames of the lines a pass after the scroll, so the line is found at that place beforehand.
-  @Test(.timeLimit(.minutes(2)), arguments: LongCard.allCases)
-  func aCardScrolledAndLaidOutAnewInTheSamePassKeepsTheLineItWasScrolledTo(_ kind: LongCard) async throws {
+  /// SwiftUI moves the frames of the lines a pass after the scroll, so the line is found at that place beforehand. The
+  /// room a card has is worked out anew at every look, and its last digits differ.
+  @Test(.timeLimit(.minutes(2)), arguments: LongCard.allCases, [0, 0.005] as [CGFloat])
+  func aCardScrolledAndLaidOutAnewInTheSamePassKeepsTheLineItWasScrolledTo(
+    _ kind: LongCard, _ digits: CGFloat
+  ) async throws {
     let card = try await ShownCard.long(kind)
     let window = card.app.window.window
     let whole = window.frame
@@ -118,8 +121,10 @@ extension ChatTurnedCardTests {
       let line = try card.linesInSight().first
       try card.scroll(toPart: start)
       await card.rests()
+      try #require(card.scrolling).contentInset.bottom += digits
       try card.scroll(toPart: end)
       window.frame.size.width = (whole.width * 0.7).rounded()
+      window.layoutIfNeeded()
       await card.rests()
       let after = try card.linesInSight().first
       #expect(after == line || after == line - 1, "from \(start) scrolled to line \(line), then \(after) is first")
