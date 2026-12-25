@@ -60,7 +60,8 @@ final class ChatStartUITests: XCTestCase {
     tap(app.buttons["Show Chat"])
     ask("claude-is-ready")
     XCTAssertTrue(text("Nothing was sent. Tap Send to send it.").waitForExistence(timeout: 30), "it says nothing new")
-    XCTAssertFalse(app.buttons["Open Terminal"].exists, "it still sends the person to the terminal")
+    XCTAssertTrue(
+      app.buttons["Open Terminal"].waitForNonExistence(timeout: 3), "it still sends the person to the terminal")
     XCTAssertEqual(box.value as? String, message)
     XCTAssertTrue(app.buttons["Send"].isEnabled)
     sleep(1)

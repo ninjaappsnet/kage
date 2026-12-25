@@ -96,19 +96,19 @@ extension SessionListTestCase {
   }
 
   func reach(_ element: XCUIElement) -> Bool {
-    let isClear = {
-      element.exists && element.isHittable && element.frame.minY > (self.isPad ? 76 : 120)
-        && element.frame.maxY < self.app.frame.height - 60
-    }
-    for _ in 0..<40 where !isClear() {
-      let isAbove = element.exists && !element.frame.isEmpty && element.frame.minY <= (isPad ? 76 : 120)
-      let side = isPad ? 0.15 : 0.5
+    let top: CGFloat = isPad ? 76 : 120
+    let bottom = app.frame.height - 60
+    let side = isPad ? 0.15 : 0.5
+    for _ in 0..<40 {
+      let frame = (try? element.snapshot())?.frame ?? .zero
+      if !frame.isEmpty, frame.minY > top, frame.maxY < bottom, element.isHittable { return true }
+      let isAbove = !frame.isEmpty && frame.minY <= top
       app.coordinate(withNormalizedOffset: CGVector(dx: side, dy: isAbove ? 0.45 : 0.6))
         .press(
           forDuration: 0.05,
           thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: side, dy: isAbove ? 0.6 : 0.4)))
     }
-    return isClear()
+    return false
   }
 
   func tap(_ element: XCUIElement) {
@@ -140,6 +140,12 @@ extension SessionListTestCase {
 }
 
 extension XCUIApplication {
+  /// The first heading of the list below a Mac's name. It is there once the Mac has answered, at every text size.
+  var firstHeading: XCUIElement {
+    descendants(matching: .any).matching(NSPredicate(format: "label == 'Needs You' OR label CONTAINS ', show '"))
+      .firstMatch
+  }
+
   /// The way to a tab without an agent, which the first screen doesn't list.
   func openPage(of project: String) {
     XCTAssertTrue(collectionViews.firstMatch.waitForExistence(timeout: 90), "the list never came")
@@ -149,10 +155,16 @@ extension XCUIApplication {
   }
 
   func tapInList(_ row: XCUIElement) {
-    for _ in 0..<12 where !(row.waitForExistence(timeout: 8) && row.isHittable) {
-      collectionViews.firstMatch.swipeUp()
-    }
-    XCTAssertTrue(row.isHittable, "\(row) can't be reached")
+    XCTAssertTrue(scrolls(to: row), "\(row) can't be reached")
     row.tap()
+  }
+
+  /// A row below the screen isn't in the list's accessibility tree until the list is scrolled to it.
+  func scrolls(to row: XCUIElement, _ velocity: XCUIGestureVelocity = .default) -> Bool {
+    for _ in 0..<12 {
+      if row.waitForExistence(timeout: 8), row.isHittable { return true }
+      collectionViews.firstMatch.swipeUp(velocity: velocity)
+    }
+    return row.exists && row.isHittable
   }
 }

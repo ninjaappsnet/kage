@@ -136,7 +136,8 @@ nonisolated enum HostSnapshotBuilder {
       homePath: inputs.homePath,
       listsClaudesCommands: true,
       listsClaudesChanges: true,
-      tellsClaudesReasons: true
+      tellsClaudesReasons: true,
+      listsClaudesPlans: true
     )
   }
 

@@ -74,6 +74,7 @@ struct SessionPlace: View {
           ForEach(others.dropLast(), id: \.self) { Text($0) }
           if let last = others.last { Text(last).followed(by: count) { words(last, before: $0) } }
         }
+        .fixedSize(horizontal: false, vertical: true)
       }
     }
   }

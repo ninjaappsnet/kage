@@ -59,6 +59,8 @@ enum ClaudeRequestRuntime {
         logger.warning("A command stays in the terminal: \(problem.words)")
         return false
       }
+    case ClaudePlan.toolName:
+      return requests.ask(id: id, tab: tab, plan: ClaudePlan(text: params["plan"] ?? ""), from: hook)
     default: return false
     }
   }
@@ -88,7 +90,9 @@ enum ClaudeRequestRuntime {
     let kinds = ClaudeRequestKind.allCases.filter(requests.mayAnswer)
     guard !kinds.isEmpty, ownsTab(tab) else { return nil }
     var says = Dictionary(uniqueKeysWithValues: kinds.map { ($0.mayAnswer, "1") })
-    if kinds.contains(.change) { says[ClaudeRequestQuery.wait] = waits.openWait(tab: tab)?.uuidString }
+    if kinds.contains(.change) || kinds.contains(.plan) {
+      says[ClaudeRequestQuery.wait] = waits.openWait(tab: tab)?.uuidString
+    }
     return says
   }
 
@@ -96,10 +100,11 @@ enum ClaudeRequestRuntime {
     _ tab: UUID, _ params: [String: String], _ requests: ClaudeRequests, _ waits: ClaudeWaits,
     ownsTab: (UUID) -> Bool
   ) {
-    guard requests.mayAnswer(.change), ownsTab(tab), let tool = params["tool"],
+    guard ownsTab(tab), let tool = params["tool"],
       let wait = params[ClaudeRequestQuery.wait].flatMap(UUID.init(uuidString:))
     else { return }
-    waits.note(.changeTooLong, tab: tab, wait: wait, tool: tool)
+    let reason: ClaudeWaiting.Reason = tool == ClaudePlan.toolName ? .planTooLong : .changeTooLong
+    if requests.mayAnswer(reason.kind) { waits.note(reason, tab: tab, wait: wait, tool: tool) }
   }
 
   static func list(
@@ -108,16 +113,23 @@ enum ClaudeRequestRuntime {
   ) -> ClaudeRequestList {
     let withCommands = params[ClaudeRequestQuery.withCommands] == "1"
     let withChanges = params[ClaudeRequestQuery.withChanges] == "1"
-    let open = requests.list(tab: tab, withCommands: withCommands, withChanges: withChanges)
-    let mayList = withCommands && requests.mayAnswer(.command) || withChanges && requests.mayAnswer(.change)
+    let withPlans = params[ClaudeRequestQuery.withPlans] == "1"
+    let open = requests.list(
+      tab: tab, withCommands: withCommands, withChanges: withChanges, withPlans: withPlans)
+    let mayList =
+      withCommands && requests.mayAnswer(.command) || withChanges && requests.mayAnswer(.change)
+      || withPlans && requests.mayAnswer(.plan)
     let permissions: ClaudeWaits.ListedPermissions =
       if open.contains(where: \.isDecided) { .listed } else { mayList ? .missing : .notAsked }
-    let withReason =
-      params[ClaudeRequestQuery.withReasons] == "1" && requests.mayAnswer(.change) && ownsTab(tab)
+    var reasons: Set<ClaudeWaiting.Reason> = []
+    if params[ClaudeRequestQuery.withReasons] == "1", ownsTab(tab) {
+      if requests.mayAnswer(.change) { reasons.insert(.changeTooLong) }
+      if withPlans, requests.mayAnswer(.plan) { reasons.insert(.planTooLong) }
+    }
     return ClaudeRequestList(
       requests: open,
       waiting: waits.waiting(
-        tab: tab, hasRequest: !open.isEmpty, permissions: permissions, withReason: withReason))
+        tab: tab, hasRequest: !open.isEmpty, permissions: permissions, telling: reasons))
   }
 
   static func reply(_ value: some Encodable, to clientFD: Int32) {

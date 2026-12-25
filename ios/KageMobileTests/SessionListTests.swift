@@ -141,6 +141,20 @@ struct SessionListTests {
   }
 
   @Test(.timeLimit(.minutes(1)))
+  func theNameOfAMacIsWholeInARowAtTheLargestTextToo() async throws {
+    let mac = "Mac mini in the Office"
+    let mini = MacSnapshot.made(
+      mac, [.made("storefront-ci-runners", [.made("main", [.made("Runner disk is full again", .awaitingInput)])])])
+    let session = try #require(SessionBench(Self.studio, mini).list.needsYou.last)
+    let texts = DrawnTexts()
+    let list = List { texts.watching(SessionRow(session: session, isOpen: false)) }
+    let window = try ShownWindow(list.environment(\.dynamicTypeSize, .accessibility5))
+    try #require(await window.becomes { texts.all.count == 4 }, "\(texts.all)")
+    #expect(texts.all.last?.characters == mac.count, "\(texts.all)")
+    #expect(!texts.all.contains { $0.isCut }, "\(texts.all)")
+  }
+
+  @Test(.timeLimit(.minutes(1)))
   func theScreenShowsBothPartsAndTellsEachStateToVoiceOver() async throws {
     let app = try AppWithMac()
     #expect(await app.connects(answering: Self.studio))

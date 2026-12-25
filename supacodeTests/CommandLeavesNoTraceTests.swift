@@ -1,3 +1,4 @@
+import ConcurrencyExtras
 import Darwin
 import Foundation
 import OSLog
@@ -31,7 +32,7 @@ struct CommandLeavesNoTraceTests {
     }
   }
 
-  static func startHook(_ input: Data, on host: DeviceGateHost) throws -> DeviceGateStream {
+  static func startHook(_ input: Data, on host: DeviceGateHost, lifetime: Double = 30) throws -> DeviceGateStream {
     let sessions = host.paths.home.appending(path: ".claude/sessions", directoryHint: .isDirectory)
     try FileManager.default.createDirectory(at: sessions, withIntermediateDirectories: true)
     let since = Int64(Date.now.timeIntervalSince1970 * 1000)
@@ -43,7 +44,8 @@ struct CommandLeavesNoTraceTests {
     ])
     let cli = try #require(Bundle.main.resourceURL?.appending(path: "bin/supacode"))
     let hook = try DeviceGateStream(
-      cli, ["host", "claude-request"], environment: environment.filter { $0.key != "CLAUDE_CONFIG_DIR" }, lifetime: 30)
+      cli, ["host", "claude-request"], environment: environment.filter { $0.key != "CLAUDE_CONFIG_DIR" },
+      lifetime: lifetime)
     try hook.send(input)
     try hook.closeInput()
     return hook
@@ -60,6 +62,22 @@ struct CommandLeavesNoTraceTests {
         try await ClaudeHookBench.pause(0.05)
       }
     }
+  }
+
+  /// Runs the hook of something Kage leaves to the Mac, again as long as Kage was too slow to answer its first
+  /// question, and gives back what the hooks wrote.
+  static func runSilentHook(_ input: Data, on host: DeviceGateHost) async throws -> [String] {
+    let socket = host.root.appending(path: host.socketName).path(percentEncoded: false)
+    var errors: [String] = []
+    repeat {
+      let hook = try startHook(input, on: host)
+      defer { hook.stop() }
+      #expect(await !hook.waits { !hook.bytes.isEmpty })
+      #expect(await hook.exitStatus() == 0)
+      errors.append(hook.errorText)
+      try #require(await TestKageSocket.hasHeardAll(at: socket))
+    } while !host.queries.value.contains { $0["resource"] == ClaudeRequestQuery.ask.rawValue }
+    return errors
   }
 
   static func files(below folder: URL, holding secrets: [String]) -> [String] {
@@ -108,24 +126,16 @@ struct CommandLeavesNoTraceTests {
     let written = try await StandardOutput.written {
       let (hook, request) = try await Self.ask(try secret.input(), on: host, requests)
       defer { hook.stop() }
-      let kageWasTooSlow: Int32 = 69
-      var list = try host.openGate("kage1 requests \(Self.session) commands", as: device, .view)
+      let (list, before) = try await host.openList(
+        "kage1 requests \(Self.session) commands", as: device, until: secret.command)
       defer { list.stop() }
-      while await !list.waits(for: secret.command), await list.exitStatus() == kageWasTooSlow {
-        list = try host.openGate("kage1 requests \(Self.session) commands", as: device, .view)
-      }
       #expect(list.holds(secret.command) && list.holds(secret.description))
       let decision = isAllowed ? ClaudeDecision.allow : .deny(words: secret.words)
       let line = try DeviceClaudeRequestsWire.line(
         ClaudeRequestAnswer(request: request.id, tap: UUID(), decision: decision))
-      let answering = try host.openGate("kage1 answer \(Self.session)", as: device, .typing)
-      defer { answering.stop() }
-      try answering.send(line)
-      try answering.closeInput()
-      #expect(await answering.waits(for: "\n"))
-      #expect(try DeviceClaudeRequestsWire.reply(answering.bytes) == .sent)
-      _ = await answering.exit()
-      errors = [answering.errorText]
+      let answered = try await host.answerClaude(line, as: device)
+      #expect(try DeviceClaudeRequestsWire.reply(Data(answered.output.utf8)) == .sent)
+      errors = before + [answered.error]
       #expect(await hook.waits(for: isAllowed ? #""behavior":"allow""# : secret.words))
       #expect(await hook.exitStatus() == 0)
       try list.closeInput()
@@ -151,14 +161,12 @@ struct CommandLeavesNoTraceTests {
     let requests = ClaudeRequests(isOn: { false }, allowsCommands: { true })
     host.claudeRequests = requests
     let secret = Secret()
+    var errors: [String] = []
     let written = try await StandardOutput.written {
-      let hook = try Self.startHook(try secret.input(more: ["shell_kind": secret.words]), on: host)
-      defer { hook.stop() }
-      #expect(await !hook.waits { !hook.bytes.isEmpty })
-      #expect(await hook.exitStatus() == 0)
+      errors = try await Self.runSilentHook(try secret.input(more: ["shell_kind": secret.words]), on: host)
     }
     #expect(written.contains("shell_kind"))
-    #expect(secret.all.allSatisfy { !written.contains($0) })
+    #expect(secret.all.allSatisfy { word in !([written] + errors).contains { $0.contains(word) } })
   }
 }
 

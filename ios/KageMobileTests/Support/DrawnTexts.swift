@@ -16,20 +16,27 @@ final class DrawnTexts {
   }
 
   private(set) var all: [Drawn] = []
+  private var origin = CGPoint.zero
 
   nonisolated deinit {}
 
   func watching(_ view: some View) -> some View {
     view.overlayPreferenceValue(Text.LayoutKey.self) { layouts in
       GeometryReader { proxy in
-        self.noting(layouts.map { Drawn($0.layout, at: proxy[$0.origin]) })
+        self.noting(layouts.map { Drawn($0.layout, at: proxy[$0.origin]) }, from: proxy.frame(in: .global).origin)
       }
       .allowsHitTesting(false)
     }
   }
 
-  private func noting(_ drawn: [Drawn]) -> Color {
+  /// Where the last row of a text is, in the window.
+  func lastRowInWindow(of index: Int) -> CGRect? {
+    all[index].rows.last?.offsetBy(dx: origin.x, dy: origin.y)
+  }
+
+  private func noting(_ drawn: [Drawn], from origin: CGPoint) -> Color {
     all = drawn
+    self.origin = origin
     return .clear
   }
 }
