@@ -24,6 +24,18 @@ struct PushWordsTests {
     #expect(before == .changed(PushNews(kind: .permission, text: words)))
   }
 
+  @Test func aPlanIsToldAsBeforeWithACardAndWithout() throws {
+    let report = ProgramStatusReport(
+      state: .blocked, kind: .permission, app: "claude-code", message: ClaudePlanSamples.words)
+    let tab = ClaudeQuestionSamples.tab
+    var without = PushJudge()
+    #expect(without.judge(report, of: tab) { false } == .changed(PushNews(kind: .permission, text: "plan")))
+    let requests = ClaudeRequests(isOn: { false }, sendsPlansBack: { true })
+    _ = try requests.ask(from: FakeHookConnection())
+    var with = PushJudge()
+    #expect(with.judge(report, of: tab) { false } == .changed(PushNews(kind: .permission, text: "plan")))
+  }
+
   @Test func whatMakesNotificationsKnowsNothingOfRequests() throws {
     let folders = ["supacode/Features/DeviceAccess/Push", "ios/KageNotifications"]
     for folder in folders {
@@ -33,7 +45,9 @@ struct PushWordsTests {
       #expect(!files.isEmpty, "\(folder)")
       for file in files {
         let text = try String(contentsOf: file, encoding: .utf8)
-        for name in ["ClaudeRequest", "ClaudeChange", "ClaudeFileChange", "ClaudeCommand", "ClaudeWaits"] {
+        for name in [
+          "ClaudeRequest", "ClaudeChange", "ClaudeFileChange", "ClaudeCommand", "ClaudePlan", "ClaudeWaits",
+        ] {
           #expect(!text.contains(name), "\(file.lastPathComponent) names \(name)")
         }
       }

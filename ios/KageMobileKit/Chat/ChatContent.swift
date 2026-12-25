@@ -16,6 +16,8 @@ struct ChatContent: Equatable {
     var isOfStart = false
     /// The words of a plan that waits have the button.
     var leavesTerminalToPlan = false
+
+    static let claudeWaits = Status(text: "Claude is waiting for you.", offersTerminal: true)
   }
 
   var title: String
@@ -65,6 +67,8 @@ struct ChatContent: Equatable {
   /// What the chat of the tab shows above its box: what the box says already isn't said twice.
   init(_ mac: MacConnectionFeature.State, in projects: ProjectsFeature.State, _ tab: ProjectsFeature.OpenTab) {
     self.init(mac, hasCard: projects.hasLiveCard(in: tab))
+    let isUnsaid = projects.chatAnswer.keepsWaitingUnsaid(in: tab, snapshotsAnswered: mac.snapshotsAnswered)
+    if status == .claudeWaits, isUnsaid { status = nil }
     sayPlanAnswer(ChatPlanLine.place(after: lines, mac, projects.chatAnswer, in: tab))
     guard let notice = projects.chatSend.notices[tab] else { return }
     if case .starting(let reason?) = place, notice.text.contains(reason) { place = .starting(nil) }
@@ -100,7 +104,7 @@ struct ChatContent: Equatable {
   }
 
   private static func activity(_ activities: [MacSnapshot.Activity]) -> Status? {
-    if activities.contains(.awaitingInput) { return Status(text: "Claude is waiting for you.", offersTerminal: true) }
+    if activities.contains(.awaitingInput) { return .claudeWaits }
     if activities.contains(.error) { return Status(text: "Claude stopped with an error.", offersTerminal: true) }
     if activities.contains(.compacting) { return Status(text: "Compacting the conversation…", isWorking: true) }
     return activities.contains(.busy) ? Status(text: "Claude is working…", isWorking: true) : nil

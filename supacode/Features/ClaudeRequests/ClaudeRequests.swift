@@ -11,12 +11,14 @@ final class ClaudeRequests {
     case questions(ClaudeQuestions)
     case command
     case change(isAsShown: () -> Bool)
+    case plan
 
     var kind: ClaudeRequestKind {
       switch self {
       case .questions: .question
       case .command: .command
       case .change: .change
+      case .plan: .plan
       }
     }
 
@@ -24,6 +26,7 @@ final class ClaudeRequests {
       switch (self, answer) {
       case (.questions(let questions), .choices(let choices)): questions.answered(with: choices) != nil
       case (.command, .decision(let decision)), (.change, .decision(let decision)): decision.isSayable
+      case (.plan, _): ClaudePlan.words(in: answer) != nil
       default: false
       }
     }
@@ -45,17 +48,19 @@ final class ClaudeRequests {
   private let isOn: () -> Bool
   private let allowsCommands: () -> Bool
   private let allowsChanges: () -> Bool
+  private let sendsPlansBack: () -> Bool
   private var open: [Open] = []
   private var answered: [Answered] = []
   private var switchedOff: AnyCancellable?
 
   init(
     isOn: @escaping () -> Bool, allowsCommands: @escaping () -> Bool = { false },
-    allowsChanges: @escaping () -> Bool = { false }
+    allowsChanges: @escaping () -> Bool = { false }, sendsPlansBack: @escaping () -> Bool = { false }
   ) {
     self.isOn = isOn
     self.allowsCommands = allowsCommands
     self.allowsChanges = allowsChanges
+    self.sendsPlansBack = sendsPlansBack
   }
 
   nonisolated deinit {}
@@ -64,11 +69,13 @@ final class ClaudeRequests {
     @Shared(.answersClaudeFromDevices) var isOn
     @Shared(.allowsClaudesCommandsFromDevices) var allowsCommands
     @Shared(.allowsClaudesChangesFromDevices) var allowsChanges
-    let (answers, commands, changes) = ($isOn, $allowsCommands, $allowsChanges)
+    @Shared(.sendsClaudesPlansBackFromDevices) var sendsPlansBack
+    let (answers, commands, changes, plans) = ($isOn, $allowsCommands, $allowsChanges, $sendsPlansBack)
     let requests = ClaudeRequests(
       isOn: { answers.wrappedValue }, allowsCommands: { commands.wrappedValue },
-      allowsChanges: { changes.wrappedValue })
-    requests.switchedOff = $isOn.publisher.merge(with: $allowsCommands.publisher, $allowsChanges.publisher)
+      allowsChanges: { changes.wrappedValue }, sendsPlansBack: { plans.wrappedValue })
+    requests.switchedOff = $isOn.publisher
+      .merge(with: $allowsCommands.publisher, $allowsChanges.publisher, $sendsPlansBack.publisher)
       .filter { !$0 }
       .receive(on: DispatchQueue.main)
       .sink { [weak requests] _ in
@@ -86,6 +93,7 @@ final class ClaudeRequests {
     case .question: isOn()
     case .command: allowsCommands()
     case .change: allowsChanges()
+    case .plan: sendsPlansBack()
     }
   }
 
@@ -104,6 +112,12 @@ final class ClaudeRequests {
     return keep(ClaudeRequest(id: id, change: change.change), .change(isAsShown: change.isAsShown), tab, hook)
   }
 
+  /// The hook looked at the plan before; Kage lists none a card can't show whole all the same.
+  func ask(id: UUID, tab: UUID, plan: ClaudePlan, from hook: ClaudeHookConnection) -> Bool {
+    guard mayAnswer(.plan), !plan.isBlank, !plan.isTooLong else { return false }
+    return keep(ClaudeRequest(id: id, plan: plan), .plan, tab, hook)
+  }
+
   private func keep(
     _ request: ClaudeRequest, _ content: Content, _ tab: UUID, _ hook: ClaudeHookConnection
   ) -> Bool {
@@ -115,8 +129,10 @@ final class ClaudeRequests {
     return true
   }
 
-  /// Commands and changes only for an app that asked for them: one from before can't read a list that holds one.
-  func list(tab: UUID, withCommands: Bool = false, withChanges: Bool = false) -> [ClaudeRequest] {
+  /// Commands, changes and plans only for an app that asked for them: one from before can't read a list that holds one.
+  func list(
+    tab: UUID, withCommands: Bool = false, withChanges: Bool = false, withPlans: Bool = false
+  ) -> [ClaudeRequest] {
     letGoOfWhatIsOver()
     return open.filter { request in
       guard request.tab == tab else { return false }
@@ -124,6 +140,7 @@ final class ClaudeRequests {
       case .question: true
       case .command: withCommands
       case .change: withChanges
+      case .plan: withPlans
       }
     }
     .map(\.request)

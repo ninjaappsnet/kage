@@ -36,6 +36,7 @@ final class ScriptedMac: Sendable {
     var listsCommands: Bool
     var listsChanges: Bool
     var tellsReasons: Bool
+    var listsPlans: Bool
     var lists: AsyncThrowingStream<ClaudeRequestList, any Error>.Continuation
     var isOver = false
   }
@@ -302,7 +303,7 @@ final class ScriptedMac: Sendable {
           return script.arrivals
         }
       },
-      requests: { self.requests($0, $1, $2, $3, on: id) },
+      requests: requests(on: id),
       answer: { _, _ in
         self.script.withLock { $0.problems.append("answers Claude over the view connection") }
         throw KageSSHError.closed
@@ -310,27 +311,29 @@ final class ScriptedMac: Sendable {
   }
 
   private func requests(
-    _ session: String, _ listsCommands: Bool, _ listsChanges: Bool, _ tellsReasons: Bool, on id: Int
-  ) -> AsyncThrowingStream<ClaudeRequestList, any Error> {
-    let (stream, lists) = AsyncThrowingStream.makeStream(of: ClaudeRequestList.self)
-    let index = script.withLock { script in
-      script.calls += 1
-      if script.link != id || script.stage != .open {
-        script.problems.append("lists Claude's requests on a connection that is over")
-      }
-      script.requests.append(
-        Requests(
-          number: script.requests.count + 1, session: session, listsCommands: listsCommands,
-          listsChanges: listsChanges, tellsReasons: tellsReasons, lists: lists))
-      return script.requests.count - 1
-    }
-    lists.onTermination = { _ in
-      self.script.withLock { script in
+    on id: Int
+  ) -> @Sendable (String, Bool, Bool, Bool, Bool) -> AsyncThrowingStream<ClaudeRequestList, any Error> {
+    { session, listsCommands, listsChanges, tellsReasons, listsPlans in
+      let (stream, lists) = AsyncThrowingStream.makeStream(of: ClaudeRequestList.self)
+      let index = self.script.withLock { script in
         script.calls += 1
-        script.requests[index].isOver = true
+        if script.link != id || script.stage != .open {
+          script.problems.append("lists Claude's requests on a connection that is over")
+        }
+        script.requests.append(
+          Requests(
+            number: script.requests.count + 1, session: session, listsCommands: listsCommands,
+            listsChanges: listsChanges, tellsReasons: tellsReasons, listsPlans: listsPlans, lists: lists))
+        return script.requests.count - 1
       }
+      lists.onTermination = { _ in
+        self.script.withLock { script in
+          script.calls += 1
+          script.requests[index].isOver = true
+        }
+      }
+      return stream
     }
-    return stream
   }
 
   private func untilEnded(_ id: Int) async {
@@ -500,6 +503,7 @@ extension MacSnapshot {
     fields["listsClaudesCommands"] = listsClaudesCommands
     fields["listsClaudesChanges"] = listsClaudesChanges
     fields["tellsClaudesReasons"] = tellsClaudesReasons
+    fields["listsClaudesPlans"] = listsClaudesPlans
     if let claudeAccounts {
       fields["claudeAccounts"] = claudeAccounts.map {
         ["id": $0.id, "name": $0.name, "menuTitle": $0.name, "isDefault": $0.isDefault] as [String: Any]

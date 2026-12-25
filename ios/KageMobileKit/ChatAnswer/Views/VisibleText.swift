@@ -4,16 +4,19 @@ import UIKit
 /// The fonts Claude's words stand in on a card.
 struct CardFont: Equatable, Sendable {
   let font: Font
-  var isMonospaced = false
+  /// SwiftUI breaks a long word with a hyphen that Claude's own text doesn't have.
+  var takesHyphens = false
 
-  static let command = Self(font: .callout.monospaced(), isMonospaced: true)
-  static let line = Self(font: .footnote.monospaced(), isMonospaced: true)
-  static let folder = Self(font: .subheadline.monospaced(), isMonospaced: true)
-  static let words = Self(font: .subheadline)
-  static let question = Self(font: .headline)
-  static let heading = Self(font: .caption.weight(.semibold))
-  static let option = Self(font: .body)
-  static let code = Self(font: .caption.monospaced(), isMonospaced: true)
+  static let command = Self(font: .callout.monospaced())
+  static let line = Self(font: .footnote.monospaced())
+  static let folder = Self(font: .subheadline.monospaced())
+  static let words = Self(font: .subheadline, takesHyphens: true)
+  static let question = Self(font: .headline, takesHyphens: true)
+  static let heading = Self(font: .caption.weight(.semibold), takesHyphens: true)
+  static let option = Self(font: .body, takesHyphens: true)
+  static let code = Self(font: .caption.monospaced())
+  static let plan = Self(font: .callout)
+  static let planHeading = Self(font: .callout.bold())
 }
 
 /// Claude's words as the card draws them, in rows one below the other. VoiceOver reads the same value.
@@ -93,7 +96,7 @@ private struct RowOfWords: View {
     let room = InkRoom(row, font, fonts)
     Text(words)
       .font(font.font)
-      .typesettingLanguage(Self.withoutHyphens, isEnabled: font.isMonospaced)
+      .typesettingLanguage(Self.withoutHyphens, isEnabled: !font.takesHyphens)
       .lineSpacing(room.above + room.below)
       .fixedSize(horizontal: false, vertical: true)
       .padding(.top, room.above)

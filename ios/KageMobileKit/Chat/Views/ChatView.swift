@@ -7,6 +7,8 @@ struct ChatView: View {
   @Bindable var projects: StoreOf<ProjectsFeature>
   let tab: ProjectsFeature.OpenTab
 
+  @State private var isMessageBoxAway = false
+
   var body: some View {
     let content = ChatContent(store.state, in: projects.state, tab).with(messages)
     VStack(spacing: 0) {
@@ -17,8 +19,10 @@ struct ChatView: View {
           projects: projects, tab: tab, tellsOfWaiting: !content.tellsOfStart,
           saysPlanAnswer: content.planLine == .bar, onOpenTerminal: openTerminal)
       }
+      .tellsWhetherItsRoomIsLow()
       if let status = content.status {
         ChatStatusBar(status: status, isLast: !projects.state.hasMessageBox(in: tab), onOpenTerminal: openTerminal)
+          .away(isMessageBoxAway)
       }
       if projects.state.hasMessageBox(in: tab) {
         ChatSendBar(
@@ -26,9 +30,11 @@ struct ChatView: View {
           onSend: { projects.send(.chatSend(.sendTapped(tab))) }, onOpenTerminal: openTerminal,
           onCoverChanged: { projects.send(.chatStart(.coverChanged(tab, $0))) }
         )
+        .away(isMessageBoxAway)
         .layoutPriority(projects.chatAnswer.card(in: tab) == nil ? 1 : 0)
       }
     }
+    .onPreferenceChange(CardFieldNeedsTheRoom.self) { isMessageBoxAway = $0 }
     .navigationTitle(content.title)
     .navigationBarTitleDisplayMode(.inline)
     .toolbar {

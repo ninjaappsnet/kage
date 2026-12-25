@@ -327,7 +327,7 @@ struct ClaudeChangeSwitchTests {
       """
     let second = """
       Decided on this Mac or in the terminal, as before: hidden files and files that look like keys, files outside the \
-      tab's project, plans, and every project on another disk or in a folder macOS guards, such as Desktop, Documents, \
+      tab's project, and every project on another disk or in a folder macOS guards, such as Desktop, Documents, \
       Downloads and iCloud Drive; on a Mac whose home folder isn't a plain folder in /Users, every file change. So is \
       everything while Claude isn't asking each time (plan or accept edits mode), and in terminals opened before you \
       turned this on.
@@ -341,8 +341,8 @@ struct ClaudeChangeSwitchTests {
     #expect(
       ClaudeAnswersSettingsSection.explanation.contains(
         """
-        This switch is only about questions: commands and file changes each have their own below, and plans and every \
-        other permission are decided on this Mac or in the terminal.
+        This switch is only about questions: commands, file changes and plans each have their own below, and every \
+        other permission is decided on this Mac or in the terminal.
         """))
   }
 
