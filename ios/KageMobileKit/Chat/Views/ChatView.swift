@@ -60,7 +60,7 @@ struct ChatView: View {
       ChatLines(
         store: store.scope(state: \.chat, action: \.chat), lines: content.lines, hasOlder: content.hasOlder,
         reachesUnder: content.status == nil && !projects.state.hasMessageBox(in: tab) ? .all : [.top, .horizontal],
-        sent: sentActions,
+        isJumpAway: isOverTheKeyboard, sent: sentActions,
         onOpenFile: open, onOpenTerminal: openTerminal)
     case .loading:
       ProgressView("Loading the chat…")

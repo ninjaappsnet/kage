@@ -8,6 +8,7 @@ struct ChatLines: View {
   let hasOlder: Bool
   /// The edges of the screen without anything of the chat's between them and the messages.
   let reachesUnder: Edge.Set
+  var isJumpAway = false
   let sent: SentMessageActions
   let onOpenFile: (ChatLine.ID, ChatFile) -> Void
   let onOpenTerminal: () -> Void
@@ -42,7 +43,7 @@ struct ChatLines: View {
       if message != nil { jumps += 1 }
     }
     .overlay(alignment: .bottomTrailing) {
-      if !isAtEnd { jumpButton }
+      if !isAtEnd { jumpButton.away(isJumpAway) }
     }
   }
 

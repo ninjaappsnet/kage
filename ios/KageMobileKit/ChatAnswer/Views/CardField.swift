@@ -6,8 +6,8 @@ extension View {
     modifier(TakesTheMessageBoxesRoom(isTyping: isTyping))
   }
 
-  /// For the message box: takes no room, no tap and no key, and VoiceOver doesn't find it. It stays in its window, so
-  /// it keeps what it holds and still tells what covers it.
+  /// For what gives way to a field: takes no room, no tap and no key, and VoiceOver doesn't find it. It stays in its
+  /// window, so it keeps what it holds and still tells what covers it.
   func away(_ isAway: Bool) -> some View {
     frame(height: isAway ? 0 : nil, alignment: .top)
       .opacity(isAway ? 0 : 1)

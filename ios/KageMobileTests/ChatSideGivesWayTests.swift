@@ -10,6 +10,23 @@ private enum Reason {
   ]
 }
 
+private enum Arrow {
+  static let label = "Jump to Newest"
+
+  @MainActor
+  static func whereTheReaderIsFurtherUp(_ size: UIContentSizeCategory) async throws -> ShownCard {
+    let card = try await ShownCard(showing: ChatPages.talk(40).page(1...40), answering: .withPlans())
+    try card.fillsTheScreen()
+    card.use(size)
+    _ = try await card.chat.box()
+    await card.app.window.waits(1)
+    let messages = try #require(card.app.window.first(UICollectionView.self))
+    messages.setContentOffset(CGPoint(x: 0, y: messages.contentOffset.y - 1_000), animated: false)
+    try #require(await card.reader.finds(label) != nil, "nothing leads back to the end")
+    return card
+  }
+}
+
 extension WrittenIn {
   /// SwiftUI reads a line's wheel first: "In progress, Claude is working…".
   fileprivate func says(_ words: String) -> NSObject? { element { $0.contains(words) } }
@@ -154,9 +171,9 @@ struct ChatSideGivesWayTests {
     }
   }
 
-  @Test(.timeLimit(.minutes(2)))
-  func whyAMessageCameBackIsShownWholeOverAFile() async throws {
-    try await ShownCard.overAFile(.extraExtraExtraLarge) { card, written in
+  @Test(.timeLimit(.minutes(2)), arguments: [nil, ClaudeWaiting(kind: .permission, words: "Bash")])
+  func whyAMessageCameBackIsShownWholeOverAFile(_ waiting: ClaudeWaiting?) async throws {
+    try await ShownCard.overAFile(.extraExtraExtraLarge, waiting: waiting) { card, written in
       let bar = try written.titleBar()
       await written.write("Shorter, please")
       try await written.comesBack(card)
@@ -193,6 +210,38 @@ struct ChatSideGivesWayTests {
       try #require(written.element("Send")?.accessibilityActivate() == true)
       #expect(await card.app.window.becomes { card.app.typing.said.count == said + 1 })
       #expect(card.app.typing.said.last?.message.text == "Shorter, please\nand friendlier")
+    }
+  }
+
+  @Test(.timeLimit(.minutes(2)), arguments: [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge])
+  func theArrowToTheNewestMessageIsAwayWhileOneWrites(_ size: UIContentSizeCategory) async throws {
+    let card = try await Arrow.whereTheReaderIsFurtherUp(size)
+    try await card.writesOnItsSide { written in
+      await written.write("Shorter, please")
+      #expect(await written.isAway(Arrow.label), "\(written.element(Arrow.label)?.accessibilityFrame ?? .null)")
+      try await written.putsTheKeyboardAway()
+      #expect(await card.app.window.becomes(within: 3) { written.says(Arrow.label) != nil }, "it doesn't come back")
+    }
+  }
+
+  @Test(.timeLimit(.minutes(2)))
+  func inAShortChatAtTheLargestTextNoArrowStandsUnderTheTitleBar() async throws {
+    let card = try await ShownCard.chat(saying: .working, .accessibilityExtraExtraExtraLarge)
+    try await card.writesOnItsSide { written in
+      for draft in ["Shorter, please", "one\ntwo\nthree\nfour"] {
+        await written.write(draft)
+        #expect(await written.isAway(Arrow.label), "\(written.element(Arrow.label)?.accessibilityFrame ?? .null)")
+      }
+    }
+  }
+
+  @Test(.timeLimit(.minutes(2)))
+  func withAHardwareKeyboardTheArrowStays() async throws {
+    let card = try await Arrow.whereTheReaderIsFurtherUp(.large)
+    try await card.writesOnItsSide(.away) { written in
+      await written.write("Shorter, please")
+      await card.app.window.waits(1)
+      #expect(written.says(Arrow.label) != nil)
     }
   }
 
