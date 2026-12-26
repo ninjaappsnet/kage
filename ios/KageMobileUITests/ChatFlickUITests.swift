@@ -64,6 +64,16 @@ final class ChatFlickUITests: XCTestCase {
     low.press(forDuration: 0.02, thenDragTo: high, withVelocity: 6000, thenHoldForDuration: 0)
   }
 
+  /// By places on the screen, because a swipe on the app misses it while the phone is on its side.
+  private func drag(up: Bool) {
+    let list = app.collectionViews.firstMatch.frame
+    let corner = app.coordinate(withNormalizedOffset: .zero)
+    let low = corner.withOffset(CGVector(dx: list.midX, dy: list.minY + list.height * 0.7))
+    let high = corner.withOffset(CGVector(dx: list.midX, dy: list.minY + list.height * 0.4))
+    let (start, end) = up ? (low, high) : (high, low)
+    start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.3)
+  }
+
   private var words: XCUIElement { app.staticTexts[Self.unshown].firstMatch }
 
   private var card: XCUIElement { app.scrollViews.element(boundBy: max(app.scrollViews.count - 1, 0)) }
@@ -71,7 +81,7 @@ final class ChatFlickUITests: XCTestCase {
   private func open(_ title: String) {
     let row = app.staticTexts[title].firstMatch
     for turn in 0..<16 where !(row.waitForExistence(timeout: turn == 0 ? 10 : 2) && row.isHittable) {
-      if turn < 8 { app.swipeUp(velocity: .slow) } else { app.swipeDown(velocity: .slow) }
+      drag(up: turn < 8)
     }
     XCTAssertTrue(waitUntil(60) { row.exists && row.isHittable }, "\(title) never became tappable")
     row.tap()
