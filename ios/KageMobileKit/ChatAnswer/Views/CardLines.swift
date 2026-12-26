@@ -217,6 +217,7 @@ extension CardLines {
   private func follow(_ scroll: UIScrollView) {
     guard scroll !== scrolled else { return }
     scrolled = scroll
+    scroll.allowsKeyboardScrolling = false
     scrolling = scroll.observe(\.contentOffset) { [weak self] _, _ in
       MainActor.assumeIsolated { self?.isScrolled() }
     }
