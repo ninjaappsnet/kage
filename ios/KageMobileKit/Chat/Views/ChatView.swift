@@ -9,6 +9,8 @@ struct ChatView: View {
 
   @State private var isMessageBoxAway = false
   @State private var room = CardRoom()
+  @State private var writingRoom: WritingRoom?
+  @State private var isWriting = false
 
   var body: some View {
     let content = ChatContent(store.state, in: projects.state, tab).with(messages)
@@ -25,18 +27,21 @@ struct ChatView: View {
       .environment(\.cardRoom, room)
       if let status = content.status {
         ChatStatusBar(status: status, isLast: !projects.state.hasMessageBox(in: tab), onOpenTerminal: openTerminal)
-          .away(isMessageBoxAway)
+          .disabled(isResting)
+          .away(isMessageBoxAway || isOverTheKeyboard)
       }
       if projects.state.hasMessageBox(in: tab) {
         ChatSendBar(
           notice: notice, draft: draft, canSend: projects.state.canSendMessage(in: tab),
           onSend: { projects.send(.chatSend(.sendTapped(tab))) }, onOpenTerminal: openTerminal,
-          onCoverChanged: { projects.send(.chatStart(.coverChanged(tab, $0))) }
+          onCoverChanged: { projects.send(.chatStart(.coverChanged(tab, $0))) }, side: side(content),
+          news: { EmptyView() }
         )
         .away(isMessageBoxAway)
-        .layoutPriority(projects.chatAnswer.card(in: tab) == nil ? 1 : 0)
+        .layoutPriority(!hasACard || isOverTheKeyboard && isWriting ? 1 : 0)
       }
     }
+    .tells($writingRoom)
     .onPreferenceChange(CardFieldNeedsTheRoom.self) { isMessageBoxAway = $0 }
     .navigationTitle(content.title)
     .navigationBarTitleDisplayMode(.inline)
@@ -76,6 +81,19 @@ struct ChatView: View {
           .buttonStyle(.borderedProminent)
       }
     }
+  }
+
+  private var hasACard: Bool { projects.chatAnswer.card(in: tab) != nil }
+
+  private var isOverTheKeyboard: Bool { writingRoom?.hasKeyboard == true }
+
+  private var isResting: Bool { projects.restingBox == tab }
+
+  private func side(_ content: ChatContent) -> MessageBoxOnItsSide {
+    MessageBoxOnItsSide(
+      room: writingRoom, isWriting: $isWriting, isResting: isResting, isBesideACard: hasACard,
+      untold: isOverTheKeyboard ? content.status?.text : nil,
+      onKeyboardPutAway: { projects.send(.messageBox(.keyboardPutAway(tab))) })
   }
 
   private var draft: Binding<String> {

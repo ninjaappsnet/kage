@@ -129,17 +129,14 @@ extension ShownCard {
     }
   }
 
-  /// Until the card stands still: nothing about its place changed in twenty frames.
+  /// Until the card stands still, or the message box where there is no card.
   func rests() async {
-    var (last, frames) = ([CGFloat](), 0)
-    _ = await app.window.becomes(within: 5) {
+    await app.window.standsStill {
+      guard let card = scrolling else {
+        return app.window.first(ComposeTextView.self).map(\.frameInWindow).map { [$0.minY, $0.maxY] } ?? []
+      }
       let room = (try? seen()) ?? .zero
-      let now =
-        scrolling.map { [$0.contentOffset.y, $0.contentSize.height, room.minX, room.minY, room.width, room.height] }
-        ?? []
-      frames = now == last ? frames + 1 : 0
-      last = now
-      return frames >= 20
+      return [card.contentOffset.y, card.contentSize.height, room.minX, room.minY, room.width, room.height]
     }
   }
 
@@ -168,32 +165,9 @@ extension ShownCard {
   }
 
   /// Turns the phone on its side, and upright again whatever happens.
-  func onItsSide(_ body: () async throws -> Void) async throws {
-    try await turn(to: .landscapeRight)
-    do {
-      try await body()
-    } catch {
-      try await turn(to: .portrait)
-      throw error
-    }
-    try await turn(to: .portrait)
-  }
+  func onItsSide(_ body: () async throws -> Void) async throws { try await app.window.onItsSide(body) }
 
-  /// UIKit refuses for a moment after another window was shown, so it is asked until the phone turns.
-  func turn(to orientation: UIInterfaceOrientationMask) async throws {
-    let scene = try #require(app.window.window.windowScene)
-    var (hasTurned, problem) = (false, "no reason")
-    for _ in 0..<15 where !hasTurned {
-      scene.requestGeometryUpdate(.iOS(interfaceOrientations: orientation)) { problem = "\($0)" }
-      hasTurned = await app.window.becomes(within: 1) {
-        let screen = scene.effectiveGeometry.coordinateSpace.bounds
-        return (screen.width > screen.height) == (orientation != .portrait)
-      }
-    }
-    try #require(hasTurned, "the phone didn't turn: \(problem)")
-    try fillsTheScreen()
-    await passes()
-  }
+  func turn(to orientation: UIInterfaceOrientationMask) async throws { try await app.window.turn(to: orientation) }
 
   /// On an iPad: the list of tabs beside the chat, as its button in the bar does it.
   func showsTheListOfTabs(_ isShown: Bool) async throws {

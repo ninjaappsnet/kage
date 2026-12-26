@@ -31,7 +31,9 @@ private struct FilePageView: View {
       if let content = current ?? leaving {
         FilePage(
           content: content, showsHidden: store.showsHidden, isOpen: current != nil, onTryAgain: refresh,
-          onBroken: { store.send(.videoStopped(VideoStop(video: $0, reason: .unplayable))) })
+          onBroken: { store.send(.videoStopped(VideoStop(video: $0, reason: .unplayable))) }
+        )
+        .tellsWhereItsTitleEnds()
       }
     }
     .refreshable { await store.send(.refreshed).finish() }

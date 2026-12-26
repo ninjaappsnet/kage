@@ -34,6 +34,8 @@ public struct ProjectsFeature {
     var chatStart = ChatStartState()
     var isAddingMacShown = false
     var sessionList = SessionListState()
+    /// The tab whose message box takes no tap for a moment.
+    var restingBox: OpenTab?
 
     public init() {}
 
@@ -74,6 +76,7 @@ public struct ProjectsFeature {
     case chatAnswer(ChatAnswerAction)
     case chatStart(ChatStartAction)
     case sessionList(SessionListAction)
+    case messageBox(MessageBoxAction)
 
     public enum Alert: Equatable, Sendable {
       case forgetConfirmed(PairedMac.ID)
@@ -160,7 +163,8 @@ public struct ProjectsFeature {
         else { return .none }
         return next.isHeldBack ? .send(.macs(.element(id: next.id, action: .earlierEntryGone))) : .none
 
-      case .tabs, .alertQueue, .unread, .pullRequests, .chatSend, .push, .chatAnswer, .chatStart, .sessionList:
+      case .tabs, .alertQueue, .unread, .pullRequests, .chatSend, .push, .chatAnswer, .chatStart, .sessionList,
+        .messageBox:
         return .none
 
       case .alert, .macs, .filesTapped, .files, .namedFileTapped, .named, .typing:
@@ -177,6 +181,7 @@ public struct ProjectsFeature {
     PushPresenter()
     ChatAnswerPresenter()
     ChatStartPresenter()
+    MessageBoxRest()
     SessionListPresenter()
     Scope(state: \.typing, action: \.typing) { TypingLockFeature() }
     ChatStartWatch()

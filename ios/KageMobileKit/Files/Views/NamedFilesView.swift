@@ -8,22 +8,41 @@ struct NamedFilesView: View {
   @Bindable var projects: StoreOf<ProjectsFeature>
   let tab: ProjectsFeature.OpenTab
   @Environment(\.dismiss) private var dismiss
+  @State private var writingRoom: WritingRoom?
+  @State private var isWriting = false
+  @State private var top: CGFloat = 0
+  @State private var titleEnds: CGFloat = 0
 
   var body: some View {
     VStack(spacing: 0) {
       FilesView(store: files)
+        .environment(\.titleEnds) { titleEnds = $0 }
+        .onGeometryChange(for: CGFloat.self) {
+          $0.frame(in: .global).minY
+        } action: {
+          top = $0
+        }
       if let file = files.namedFile, projects.state.hasMessageBox(in: tab) {
         let content = OverFileContent(projects.state, over: file)
-        OverFileNews(content: content, actions: actions(over: file), onShowChat: { dismiss() })
         ChatSendBar(
           notice: nil, draft: draft, canSend: content.canSend,
           onSend: { projects.send(.chatSend(.sendTapped(tab, over: file))) }, onOpenTerminal: openTerminal,
-          path: files.openPath)
+          path: files.openPath, side: side(content),
+          news: { OverFileNews(content: content, actions: actions(over: file), onShowChat: { dismiss() }) }
+        )
       }
     }
+    .tells($writingRoom, below: titleEnds - top)
     .presentationSizing(.page)
     .presentationBackground(.background)
     .alert($projects.scope(state: \.alertOverNews, action: \.alert))
+  }
+
+  private func side(_ content: OverFileContent) -> MessageBoxOnItsSide {
+    MessageBoxOnItsSide(
+      room: writingRoom, isWriting: $isWriting, isResting: projects.restingBox == tab, reason: content.notice,
+      untold: writingRoom?.hasKeyboard == true ? content.news?.text : nil,
+      onKeyboardPutAway: { projects.send(.messageBox(.keyboardPutAway(tab))) })
   }
 
   private var draft: Binding<String> {
@@ -47,13 +66,14 @@ private struct OverFileNews: View {
   let content: OverFileContent
   let actions: SentMessageActions
   let onShowChat: () -> Void
+  @Environment(\.highestReason) private var highestReason
 
   var body: some View {
     VStack(spacing: 0) {
       if !content.isQuiet {
         ScrollView { lines }
           .scrollBounceBehavior(.basedOnSize)
-          .frame(maxHeight: Self.tallest)
+          .frame(maxHeight: highestReason ?? Self.tallest)
           .fixedSize(horizontal: false, vertical: true)
           .background(.bar)
           .overlay(alignment: .top) { Divider() }

@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Under a chat: the box its messages are written in, and why the last one came back to it.
-struct ChatSendBar: View {
+struct ChatSendBar<News: View>: View {
   let notice: ChatSendState.Notice?
   @Binding var draft: String
   let canSend: Bool
@@ -10,17 +10,41 @@ struct ChatSendBar: View {
   var onCoverChanged: (Bool) -> Void = { _ in }
   /// Of the file that is open over the chat.
   var path: String?
+  let side: MessageBoxOnItsSide
+  /// What a file would hide of its chat, in a bar of its own above this one.
+  @ViewBuilder let news: News
 
   @State private var keyboard = TypingKeyboard()
   @State private var passes: MainLoopPasses?
+  @State private var box: CGFloat = 0
+  @State private var above: CGFloat = 0
+  @State private var isReasonAway = false
+  @Environment(\.dynamicTypeSize) private var text
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 10) {
-      if let notice { ChatSendNotice(notice: notice, onOpenTerminal: onOpenTerminal, scrolls: true) }
+    VStack(spacing: 0) {
+      if path != nil {
+        news
+          .disabled(side.isResting)
+          .standsWhole(standing(side.reason), onNoRoom: putKeyboardAway)
+      }
+      writing
+    }
+  }
+
+  private var writing: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      if let notice {
+        ChatSendNotice(notice: notice, onOpenTerminal: onOpenTerminal, scrolls: true)
+          .padding(.bottom, 10)
+          .disabled(side.isResting)
+          .standsWhole(standing(notice), onNoRoom: putKeyboardAway)
+      }
       HStack(alignment: .bottom, spacing: 8) {
-        if let path { InsertPathButton(path: path, keyboard: keyboard) }
+        if let path { InsertPathButton(path: path, keyboard: keyboard).disabled(side.isResting) }
         ComposeBox(
           text: $draft, prompt: "Message Claude", keyboard: keyboard, startsSentencesLarge: true,
+          highest: side.room?.highestBox(text, under: above), isWriting: side.$isWriting,
           send: mayGo ? { sendUnlessCovered() } : nil)
         Button("Send", systemImage: "arrow.up", action: onSend)
           .labelStyle(.iconOnly)
@@ -28,22 +52,52 @@ struct ChatSendBar: View {
           .buttonStyle(.borderedProminent)
           .buttonBorderShape(.circle)
           .disabled(!mayGo)
-          .help("Send the message to Claude (⌘Return)")
+          .help(help)
+      }
+      .dynamicTypeSize(...(side.room?.largestText ?? .accessibility5))
+      .onGeometryChange(for: CGFloat.self) {
+        $0.size.height
+      } action: {
+        box = $0
       }
       .layoutPriority(1)
     }
     .chatWidth()
-    .padding(.vertical, 8)
+    .padding(.vertical, margin)
     .background(.bar, ignoresSafeAreaEdges: .bottom)
     .overlay(alignment: .top) { Divider() }
     .onAppear {
       keyboard.coverChanged = onCoverChanged
       passes = MainLoopPasses { [keyboard] in keyboard.look() }
     }
-    .onDisappear { passes = nil }
+    .onDisappear {
+      passes = nil
+      side.isWriting = false
+    }
     .onChange(of: notice) { _, notice in
+      if notice == nil { (above, isReasonAway) = (0, false) }
       if let notice { AccessibilityNotification.Announcement(notice.text).post() }
     }
+  }
+
+  private var margin: CGFloat { side.room?.margin(text) ?? WritingRoom.margin }
+
+  private func standing(_ reason: ChatSendState.Notice?) -> StandingAbove {
+    StandingAbove(
+      room: side.room, reason: reason, box: box + 2 * margin, isWriting: side.isWriting,
+      isBesideACard: side.isBesideACard, height: $above, isAway: $isReasonAway)
+  }
+
+  /// What stood where the keys were takes no tap for a moment.
+  private func putKeyboardAway() {
+    side.onKeyboardPutAway()
+    keyboard.putAway()
+  }
+
+  /// Says what is away.
+  private var help: String {
+    let untold = isReasonAway ? (notice ?? side.reason)?.text : nil
+    return [untold ?? side.untold, "Send the message to Claude (⌘Return)"].compactMap(\.self).joined(separator: " ")
   }
 
   private func sendUnlessCovered() {
@@ -51,7 +105,21 @@ struct ChatSendBar: View {
     if keyboard.isCovered != true { onSend() }
   }
 
-  private var mayGo: Bool { canSend && !draft.allSatisfy(\.isWhitespace) }
+  private var mayGo: Bool { canSend && !side.isResting && !draft.allSatisfy(\.isWhitespace) }
+}
+
+/// What a message box knows about the page it is on, for a phone on its side.
+struct MessageBoxOnItsSide {
+  var room: WritingRoom?
+  @Binding var isWriting: Bool
+  /// The app put the keyboard away a moment ago.
+  var isResting = false
+  var isBesideACard = false
+  /// Why a message came back, where the news above the box say it.
+  var reason: ChatSendState.Notice?
+  /// The words that are away while one writes.
+  var untold: String?
+  let onKeyboardPutAway: () -> Void
 }
 
 struct ChatSendNotice: View {
