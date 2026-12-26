@@ -154,6 +154,25 @@ struct DotfilesSyncEngineTests {
     #expect(String(bytes: memory, encoding: .utf8) == "- remembered\n")
   }
 
+  @Test func ofKagesConfigFolderOnlyGhosttysFileIsTaken() async throws {
+    let alice = home("alice")
+    let secret = "kagesetting\(UUID().uuidString.prefix(8))"
+    let names = ["claude-accounts.json", "claude-mcp-servers.json", "claude-mcp-removed.json"]
+    for name in names + names.map({ $0 + ".unreadable-1800000000" }) {
+      try write(#"{"command":"\#(secret)"}"#, ".config/kage/" + name, in: alice)
+    }
+    try write("font-size = 14\n", ".config/kage/config.ghostty", in: alice)
+    #expect(try await engine("alice").sync().pushed)
+    #expect(DotfilesSyncRoot.defaults(kageConfigPath: ".config/kage").last?.files == ["config.ghostty"])
+    let files = try await Self.runGit(["ls-tree", "-r", "--name-only", "main"], in: remote)
+    #expect(
+      String(bytes: files, encoding: .utf8)?.split(separator: "\n").filter { $0.hasPrefix("kage/") } == [
+        "kage/config.ghostty"
+      ])
+    let found = try await Self.runGit(["log", "-p", "--all"], in: remote)
+    #expect(String(bytes: found, encoding: .utf8)?.contains(secret) == false)
+  }
+
   @Test func deletionsPropagateButUnknownProjectsAreNotDeleted() async throws {
     let alice = home("alice")
     let bob = home("bob")

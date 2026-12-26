@@ -4,6 +4,7 @@ import SwiftUI
 struct AppView<Screen: View>: View {
   @Bindable private var store: StoreOf<AppFeature>
   private let screen: (PairedMac.ID) -> Screen
+  @Environment(\.horizontalSizeClass) private var width
 
   init(store: StoreOf<AppFeature>, @ViewBuilder screen: @escaping (PairedMac.ID) -> Screen) {
     self.store = store
@@ -46,7 +47,8 @@ struct AppView<Screen: View>: View {
 
   private var projects: some View {
     NavigationSplitView {
-      SessionListView(store: store.scope(state: \.projects, action: \.projects))
+      SessionListView(
+        store: store.scope(state: \.projects, action: \.projects), isBesideASession: width == .regular)
     } detail: {
       if let tab = store.projects.openTab,
         let connection = store.scope(state: \.projects.macs[id: tab.mac], action: \.projects.macs[id: tab.mac])

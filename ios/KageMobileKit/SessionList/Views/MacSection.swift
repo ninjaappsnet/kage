@@ -6,6 +6,7 @@ struct MacSection: View {
   let store: StoreOf<ProjectsFeature>
   let mac: MacSessions
   let quiet: String?
+  let onStart: () -> Void
   @Environment(\.dynamicTypeSize) private var textSize
 
   var body: some View {
@@ -17,7 +18,7 @@ struct MacSection: View {
       }
       if !mac.reportsNews { OlderMacNotice() }
       if let quiet {
-        QuietNote(text: quiet)
+        QuietNote(text: quiet, onStart: onStart)
       } else if let notice = mac.notice {
         Text(notice)
           .foregroundStyle(.secondary)

@@ -98,6 +98,9 @@ struct ClaudeAccountsSettingsView: View {
             .help("Copy MCP servers added with --scope user to every account now")
           }
         }
+        ForEach(store.mcpReport.lines, id: \.self) { line in
+          ClaudeMCPReportLineView(line: line)
+        }
       } header: {
         Text("Shared Between Accounts")
       } footer: {
@@ -105,8 +108,8 @@ struct ClaudeAccountsSettingsView: View {
           """
           Every account shares ~/.claude: history and resume, memory, settings and hooks, plugins, skills, \
           agents, commands and CLAUDE.md. Personal MCP servers are copied between accounts, so one added in \
-          any account appears in all of them. Each account keeps its own login, claude.ai connectors and \
-          folder-trust answers.
+          any account appears in all of them; one removed in an account stays in the others. Each account keeps \
+          its own login, claude.ai connectors and folder-trust answers.
           """
         )
       }
@@ -304,5 +307,31 @@ private struct ClaudeAddAccountSheet: View {
     }
     .padding(20)
     .frame(width: 420)
+  }
+}
+
+private struct ClaudeMCPReportLineView: View {
+  let line: ClaudeMCPSyncReport.Line
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 4) {
+      ForEach(Array(line.parts.enumerated()), id: \.offset) { _, part in
+        switch part {
+        case .words(let words):
+          Text(words)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+        case .toCopy(let text):
+          ScrollView(.horizontal) {
+            Text(text)
+              .monospaced()
+              .fixedSize()
+          }
+          .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+        }
+      }
+    }
+    .font(.caption)
+    .textSelection(.enabled)
   }
 }

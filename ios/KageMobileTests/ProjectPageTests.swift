@@ -75,14 +75,13 @@ struct ProjectPageTests {
   }
 
   @Test
-  func withNothingRunningTheScreenSaysSoAndPointsToAllProjects() {
+  func withNothingRunningTheScreenSaysSo() {
     let quiet = MacSnapshot.made([.made("app", [.made("main", [.made("zsh")])])])
-    let rest = "Open a project under All Projects to start Claude there."
-    #expect(SessionBench(quiet).list.quiet == "No agent is running on this Mac. \(rest)")
-    #expect(SessionBench(quiet, Self.mini).list.quiet == "No agent is running on your Macs. \(rest)")
+    #expect(SessionBench(quiet).list.quiet == "No agent is running on this Mac.")
+    #expect(SessionBench(quiet, Self.mini).list.quiet == "No agent is running on your Macs.")
     var away = SessionBench(quiet, Self.mini)
     away.state.macs[1].phase = .stopped(.notAccepted)
-    #expect(away.list.quiet == "No agent is running on the Macs that are connected. \(rest)")
+    #expect(away.list.quiet == "No agent is running on the Macs that are connected.")
     #expect(SessionBench(Self.studio, Self.mini).list.quiet == nil)
     #expect(SessionBench(.made([])).list.quiet == nil)
     #expect(SessionBench(.made([])).list.macs.map(\.notice) == ["No projects on this Mac yet."])

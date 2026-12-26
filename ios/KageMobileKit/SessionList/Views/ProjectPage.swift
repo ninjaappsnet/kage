@@ -15,14 +15,31 @@ struct ProjectPage: View {
           WorktreeSection(worktree: worktree, page: place, openTab: store.openTab)
         }
       }
-      .task(id: store.unread.worktree) {
-        if let marked = store.unread.worktree { list.scrollTo(marked, anchor: .center) }
+      .task(id: [store.unread.worktree, store.sessionList.shownWorktree]) {
+        guard let goal = goal(in: content) else { return }
+        list.scrollTo(goal, anchor: .center)
+        // The list only guesses the heights of rows it has never drawn, so the first scroll ends beside its goal.
+        await Task.yield()
+        list.scrollTo(goal, anchor: .center)
       }
     }
     .listPage()
     .navigationTitle(content?.name ?? "")
     .navigationSubtitle(content?.mac ?? "")
     .navigationBarTitleDisplayMode(.inline)
+  }
+
+  /// The row the page opens at.
+  private func goal(in content: ProjectPageContent?) -> AnyHashable? {
+    if store.sessionList.isChosen(place) { return content?.worktrees.first?.actionsID }
+    return (store.sessionList.shownWorktree ?? store.unread.worktree).map(AnyHashable.init)
+  }
+}
+
+extension WorktreeContent {
+  /// The row with New Conversation. Without tabs and a pull request it is the worktree's first.
+  fileprivate var actionsID: AnyHashable {
+    tabs.isEmpty ? AnyHashable(place) : AnyHashable("actions of \(id)")
   }
 }
 
@@ -49,7 +66,7 @@ private struct WorktreeSection: View {
             .listRowBackground(mark(isFirst: worktree.tabs.isEmpty))
         }
         WorktreeActions(worktree: worktree)
-          .id(worktree.tabs.isEmpty ? AnyHashable(worktree.place) : AnyHashable("actions of \(worktree.id)"))
+          .id(worktree.actionsID)
           .listRowBackground(mark(isFirst: worktree.tabs.isEmpty && worktree.pullRequest == nil, isLast: true))
       }
     } header: {
