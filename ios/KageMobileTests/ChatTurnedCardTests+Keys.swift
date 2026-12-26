@@ -28,6 +28,23 @@ extension ChatTurnedCardTests {
     }
   }
 
+  /// The system scrolls a scroll view by keys beside the app, and whoever is later wins.
+  @Test(.timeLimit(.minutes(2)), arguments: LongCard.allCases)
+  func onlyTheAppScrollsACardByKeys(_ kind: LongCard) async throws {
+    try await HardwareKeyboard.with(true) {
+      let card = try await ShownCard.long(kind)
+      #expect(try #require(card.scrolling).allowsKeyboardScrolling == false, "the system scrolls the new card by keys")
+      if let field = card.fields.last {
+        let keyboard = try await card.takesTheKeyboard(field, .away)
+        defer { withExtendedLifetime(keyboard) {} }
+        #expect(try #require(card.scrolling).allowsKeyboardScrolling == false, "it does once a field has the keyboard")
+      }
+      card.use(.accessibilityLarge)
+      await card.rests()
+      #expect(try #require(card.scrolling).allowsKeyboardScrolling == false, "it does once the card is laid out anew")
+    }
+  }
+
   /// With the field's edge in sight while the card was still on its way, the app went on to the line being typed.
   @Test(.timeLimit(.minutes(2)), .enabled("a phone") { await isPhone() }, arguments: 34...49, [false, true])
   func onAPhoneOnItsSideEndPassesNoLineAndStandsStillNowhere(_ count: Int, _ hasWords: Bool) async throws {
