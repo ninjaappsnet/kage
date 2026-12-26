@@ -71,3 +71,8 @@ ios/KageMobileKit/ChatAnswer/Views/CardRoom.swift	^struct CardRoomView	4e71ef5e2
 ios/KageMobileKit/ChatAnswer/Views/CardRoom.swift	^extension ChatAnswerAction	c38d640e6867ce2945321e17513d71ca311863b744b060584fcb2be0bd7887e0
 ios/KageMobileKit/ChatAnswer/Views/VisibleText.swift	^private struct RowOfWords	77974173169ac8667134b2ec4ae03fe9ac61727197c556a423f8c98ea5e992b0
 ios/KageMobileKit/Chat/Views/ChatView.swift	^      \.background \{ CardRoomView	7f557b626779e208dc468d7cc4755ba3cd8c3603ef1244c551372b4beb33d0d3
+ios/KageMobileKit/ChatSend/Views/WritingRoom.swift	^struct WritingRoom	6423961ab1e92b6de704f2a862599df28559ed95a9ac67888a2efdf100d01ace
+ios/KageMobileKit/ChatSend/Views/WritingRoom.swift	^private struct TellsTheWritingRoom	88ab65e6ec978681dfe463ca9f60a84344d5f1a02f58bba55a70bc539074ce81
+ios/KageMobileKit/ChatSend/Views/WritingRoom.swift	^private struct StandsWholeOrIsAway	7085fbdce3d2f70ee9c8216cfa24397d09404e17a70aac4101a6ddaa2a922b26
+ios/KageMobileKit/ChatAnswer/Views/CardField.swift	^  func away\(	a00c8001908225830b15609f8d31389c81b3e3758d33b10936402649cefafa80
+ios/KageMobileKit/Chat/Views/ChatView.swift	^      if let status = content.status	9ebedb21ff45d6c056dde091ca1442c035866f594243fc8ee3ac4593ccf8d671

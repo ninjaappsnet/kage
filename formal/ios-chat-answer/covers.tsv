@@ -71,3 +71,8 @@ ios/KageMobileKit/ChatAnswer/Views/CardRoom.swift	^struct CardRoomView	^}$
 ios/KageMobileKit/ChatAnswer/Views/CardRoom.swift	^extension ChatAnswerAction	^}$
 ios/KageMobileKit/ChatAnswer/Views/VisibleText.swift	^private struct RowOfWords	^}$
 ios/KageMobileKit/Chat/Views/ChatView.swift	^      \.background \{ CardRoomView	^      \.environment\(
+ios/KageMobileKit/ChatSend/Views/WritingRoom.swift	^struct WritingRoom	^}$
+ios/KageMobileKit/ChatSend/Views/WritingRoom.swift	^private struct TellsTheWritingRoom	^}$
+ios/KageMobileKit/ChatSend/Views/WritingRoom.swift	^private struct StandsWholeOrIsAway	^}$
+ios/KageMobileKit/ChatAnswer/Views/CardField.swift	^  func away\(	^  }$
+ios/KageMobileKit/Chat/Views/ChatView.swift	^      if let status = content.status	^    \.onPreferenceChange
