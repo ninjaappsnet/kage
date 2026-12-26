@@ -421,27 +421,59 @@ struct ChatShownLinesTests {
   @Test(
     .timeLimit(.minutes(2)), arguments: ShortCard.allCases, [UIContentSizeCategory.large, .accessibilityLarge])
   func everythingFromClaudeOrTheFileIsARowOfTheSet(_ kind: ShortCard, _ size: UIContentSizeCategory) async throws {
-    let card = try await ShownCard(answering: .withPlans())
-    try card.fillsTheScreen()
-    card.use(size)
-    try await card.list([kind.request])
-    try #require(await card.app.window.becomes { card.allowing != nil })
-    let drawn = try await card.watched()
-    card.app.window.window.rootViewController?.view.setNeedsLayout()
-    await card.rests()
+    let outside = try await ShownCard.textsOutsideTheRows(of: kind.request, size)
+    #expect(outside.count == kind.namesOfKage, "\(outside) stand outside the rows")
+  }
+
+  /// Which lines stay, and which differ only in spaces or tabs.
+  @Test(.timeLimit(.minutes(2)), arguments: [UIContentSizeCategory.large, .accessibilityLarge])
+  func theSentencesBetweenTheLinesOfAChangeAreRowsOfTheSet(_ size: UIContentSizeCategory) async throws {
+    for change in [ChangeSamples.renumbered, ChangeSamples.realMarks] {
+      let sentences = DrawnChange(change).parts.filter { if case .sentence = $0 { true } else { false } }
+      try #require(!sentences.isEmpty)
+      let outside = try await ShownCard.textsOutsideTheRows(of: ChangeSamples.request(1, change), size)
+      #expect(outside.count == ShortCard.change.namesOfKage, "\(outside) stand outside the rows, \(sentences)")
+    }
+  }
+
+  /// A finger rests on a card that jumped to its end, and the card didn't stand still for its tenth of a second yet.
+  @Test(.timeLimit(.minutes(2)), arguments: decided)
+  func theWordsWaitUntilTheCardStoodStillAlsoUnderAFinger(_ kind: LongCard) async throws {
+    let card = try await ShownCard.long(kind)
+    let lines = try #require(card.lines)
+    let (clock, now) = (lines.clock, lines.clock())
+    lines.clock = { now }
+    try card.scrollToTheEnd()
+    try await card.withAFinger {
+      await card.frames(8)
+      #expect(card.isAtItsEnd && !card.says(unshown), "the words come before the card stood still")
+    }
+    lines.clock = clock
+    #expect(await card.app.window.becomes { card.says(unshown) }, "\(card.reader.labels.suffix(6))")
+  }
+
+  /// At the smallest text the whole row is lower than the half that was shown at the largest.
+  @Test(.timeLimit(.minutes(2)))
+  func aRowShownInPartBeginsAgainWhenItsHeightChanges() async throws {
+    let card = try await ShownCard.long(.command, .accessibilityExtraExtraExtraLarge)
     let content = try #require(card.app.window.first(CardLinesView.Content.self))
-    let rows = try #require(content.lines).rows.map(\.span)
-    let field = try #require(card.app.window.window.all(UITextView.self).first { !($0 is ComposeTextView) })
-    let end = field.convert(field.bounds, to: content).minY
-    let texts = drawn.all.compactMap { text -> CGRect? in
-      guard let first = text.rows.first else { return nil }
-      let whole = text.rows.dropFirst().reduce(first) { $0.union($1) }
-      return content.convert(drawn.inWindow(whole), from: nil)
+    let rows = try #require(content.lines).rows
+    let (row, large) = rows[rows.count * 2 / 3]
+    func bringsIntoSight(upTo place: CGFloat) async throws {
+      try card.scroll(by: content.convert(CGPoint(x: 0, y: place), to: nil).y - card.seen().maxY)
+      await card.rests()
     }
-    let outside = texts.filter { text in
-      text.maxY < end && !rows.contains { $0.top <= text.midY && $0.bottom >= text.midY }
-    }
-    #expect(outside.count == kind.namesOfKage, "\(outside) stand outside \(rows.count) rows")
+    let half = (large.bottom - large.top) / 2
+    try await bringsIntoSight(upTo: large.top + half)
+    try card.scrollToTheTop()
+    card.use(.extraSmall)
+    await card.rests()
+    let small = try #require(row.span)
+    try #require(half > small.bottom - small.top && !row.isShown, "\(large), then \(small)")
+    try await bringsIntoSight(upTo: small.top + 6)
+    #expect(!row.isShown, "6 points of \(small) are enough")
+    try await bringsIntoSight(upTo: small.bottom)
+    #expect(row.isShown, "\(small) is in sight, \(card.places)")
   }
 }
 
@@ -466,6 +498,32 @@ nonisolated enum ShortCard: CaseIterable {
 }
 
 extension ShownCard {
+  /// The texts above the field for own words that stand in no row of the card.
+  fileprivate static func textsOutsideTheRows(
+    of request: ClaudeRequest, _ size: UIContentSizeCategory
+  ) async throws -> [CGRect] {
+    let card = try await ShownCard(answering: .withPlans())
+    try card.fillsTheScreen()
+    card.use(size)
+    try await card.list([request])
+    try #require(await card.app.window.becomes { card.allowing != nil })
+    let drawn = try await card.watched()
+    card.app.window.window.rootViewController?.view.setNeedsLayout()
+    await card.rests()
+    let content = try #require(card.app.window.first(CardLinesView.Content.self))
+    let rows = try #require(content.lines).rows.map(\.span)
+    let field = try #require(card.fields.first)
+    let end = field.convert(field.bounds, to: content).minY
+    let texts = drawn.all.compactMap { text -> CGRect? in
+      guard let first = text.rows.first else { return nil }
+      let whole = text.rows.dropFirst().reduce(first) { $0.union($1) }
+      return content.convert(drawn.inWindow(whole), from: nil)
+    }
+    return texts.filter { text in
+      text.maxY < end && !rows.contains { $0.top <= text.midY && $0.bottom >= text.midY }
+    }
+  }
+
   fileprivate func says(_ words: String) -> Bool { reader.labels.contains(words) }
 
   /// What the least the words need would add to the card's own edge of 12 points.
