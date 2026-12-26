@@ -12,6 +12,10 @@ nonisolated extension SharedKey where Self == AppStorageKey<Bool>.Default {
   static var allowsClaudesChangesFromDevices: Self {
     Self[.appStorage("allowsClaudesChangesFromDevices"), default: false]
   }
+
+  static var sendsClaudesPlansBackFromDevices: Self {
+    Self[.appStorage("sendsClaudesPlansBackFromDevices"), default: false]
+  }
 }
 
 nonisolated enum ClaudeAnswersPlugin {
@@ -26,8 +30,9 @@ nonisolated enum ClaudeAnswersPlugin {
     @Shared(.answersClaudeFromDevices) var isOn
     @Shared(.allowsClaudesCommandsFromDevices) var allowsCommands
     @Shared(.allowsClaudesChangesFromDevices) var allowsChanges
+    @Shared(.sendsClaudesPlansBackFromDevices) var sendsPlansBack
     return variables(
-      isOn: isOn || allowsCommands || allowsChanges, isLocal: isLocal, folder: folder,
+      isOn: isOn || allowsCommands || allowsChanges || sendsPlansBack, isLocal: isLocal, folder: folder,
       alreadySet: environment[variable] ?? ProcessInfo.processInfo.environment[variable])
   }
 

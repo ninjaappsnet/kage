@@ -21,6 +21,7 @@ struct LayoutSurfaceConduit {
     // Counters must exist from provision, not first wake, or unseen
     // notifications on a fresh surface never increment.
     host.registerSurfaceState(for: surfaceID)
+    host.onProgramStatusInterrupted?(surfaceID)
     wireTopologyCallbacks(view, contentID: contentID, surfaceID: surfaceID)
     wireLifecycleCallbacks(view, contentID: contentID, surfaceID: surfaceID)
   }

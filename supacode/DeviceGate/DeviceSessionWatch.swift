@@ -4,6 +4,7 @@ import Foundation
 nonisolated struct DeviceSessionWatch {
   var now: () -> ContinuousClock.Instant = { .now }
   var terminalSize = DeviceTerminalSize.reader()
+  var silence = DeviceConnectionSilence.never
 
   private let server: Int32
   private let input: Int32
@@ -28,7 +29,8 @@ nonisolated struct DeviceSessionWatch {
     var polled = [
       pollfd(fd: input, events: Int16(POLLIN), revents: 0), pollfd(fd: server, events: Int16(POLLIN), revents: 0),
     ]
-    let ready = poll(&polled, 2, Self.pollTimeout(until: follower.deadline, from: now()))
+    let wait = Self.pollTimeout(until: follower.deadline, from: now())
+    guard let ready = silence.poll(&polled, device: 0, upTo: wait) else { return false }
     if ready < 0 { return errno == EINTR }
     if polled[0].revents != 0, Self.read(input)?.isEmpty != false { return false }
     if polled[1].revents != 0 {

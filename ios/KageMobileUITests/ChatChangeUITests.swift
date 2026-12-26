@@ -11,7 +11,7 @@ final class ChatChangeUITests: XCTestCase {
     continueAfterFailure = false
     for _ in 0..<3 {
       app.launch()
-      if app.staticTexts["main"].firstMatch.waitForExistence(timeout: 45) { return }
+      if app.firstHeading.waitForExistence(timeout: 45) { return }
     }
     picture("no-projects")
     XCTFail("no projects came")

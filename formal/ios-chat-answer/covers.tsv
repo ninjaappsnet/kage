@@ -1,6 +1,7 @@
 supacode/Features/ClaudeRequests/ClaudeRequests.swift	^final class ClaudeRequests	^}$
 supacode/Features/ClaudeRequests/ClaudeHookConnection.swift	^extension ClaudeHookConnection	^}$
 supacode/Features/ClaudeRequests/ClaudeRequestRuntime.swift	^enum ClaudeRequestRuntime	^}$
+supacode/ClaudeSession/ClaudePlan.swift	^nonisolated extension ClaudePlan \{	^}$
 supacode/ClaudeSession/ClaudeCommand.swift	^  static func read\(	^  }$
 supacode/ClaudeSession/ClaudeRequestWire.swift	^nonisolated extension ClaudeRequestAnswer: Codable	^}$
 supacode-cli/Commands/HostClaudeRequestCommand.swift	^  private nonisolated enum Asked	^  }$
@@ -25,12 +26,12 @@ ios/KageMobileKit/ChatAnswer/Views/ChatAllowCard.swift	^struct ClaudeDecisionBut
 ios/KageMobileKit/ChatAnswer/ChatAllowWords.swift	^  static func pieces\(	^  }$
 ios/KageMobileKit/Typing/Views/Presentations.swift	^enum Presentations \{	^}$
 ios/KageMobileKit/ChatAnswer/ChatAnswerWords.swift	^extension ChatAnswerState.Says	^}$
-ios/KageMobileKit/Connection/MacLinkLive.swift	^      requests: \{ session, listsCommands, listsChanges in	^      \}\)$
+ios/KageMobileKit/Connection/MacLinkLive.swift	^      requests: \{ session, listsCommands, listsChanges, tellsReasons, listsPlans in	^      \}\)$
 ios/KageMobileKit/Typing/TypingLockFeature+Connection.swift	^  private static func carryOut	^  }$
 ios/KageMobileKit/ChatAnswer/ChatAnswerPresenter.swift	^extension ProjectsFeature.State \{	^}$
-supacode/DeviceGate/DeviceGatePolicy.swift	^        \.claudeRequests\($	listsChanges\)$
+supacode/DeviceGate/DeviceGatePolicy.swift	^        \.claudeRequests\($	listsPlans\)$
 supacode/DeviceGate/DeviceGateRequest.swift	^  private static func requests\(	^  }$
-supacode/DeviceGate/DeviceGateWire.swift	^    case \.requests\(let session, _, listsChanges: true\)	^    case \.chat
+supacode/DeviceGate/DeviceGateWire.swift	^    case \.requests\(let session, _, _, _, listsPlans: true\)	^    case \.chat
 supacode/ClaudeSession/ClaudeRequestWire.swift	^nonisolated enum ClaudeRequestKind	^}$
 supacode/ClaudeSession/ClaudeChange.swift	^nonisolated extension ClaudeChange: Equatable	^}$
 supacode/ClaudeSession/ClaudeChange.swift	^nonisolated extension ClaudeChange.Row: Equatable	^}$
@@ -40,7 +41,33 @@ supacode/Features/DeviceAccess/ClaudeChangeAccess.swift	^nonisolated struct Clau
 supacode/Features/ClaudeRequests/AppFeature+ClaudeRequests.swift	^  func projectFolder\(	^  }$
 ios/KageMobileKit/ChatAnswer/Views/ChatAnswerSlot.swift	^struct ChatAnswerSlot: View	^}$
 ios/KageMobileKit/ChatAnswer/Views/ChatAnswerSlot.swift	^private struct ChatAnswerCard: View	^}$
+ios/KageMobileKit/ChatAnswer/Views/ChatAnswerSlot.swift	^private struct SendAgainButton: View	^}$
 ios/KageMobileKit/ChatAnswer/Views/ChatChangeCard.swift	^struct ClaudeChangeView	^}$
 ios/KageMobileKit/ChatAnswer/ChatChangeWords.swift	^struct DrawnChange	^}$
 ios/KageMobileKit/ChatAnswer/ChatAnswerWords.swift	^  static func status\(	^  }$
 ios/KageMobileKit/ChatAnswer/ChatAnswerWords.swift	^  static func ending\(	^  }$
+supacode-cli/Commands/HostClaudeRequestCommand.swift	^  private var isOfTheOpenPrompt	^  }$
+supacode-cli/Commands/HostClaudeRequestCommand.swift	^  private func sayTooLong\(	^  }$
+supacode-cli/Commands/HostClaudeRequestCommand.swift	^nonisolated enum ClaudeRequestSocket	^}$
+supacode/DeviceGate/ClaudeState.swift	^  func began\(before	^  }$
+supacode/ClaudeSession/ClaudeRequestWire.swift	^nonisolated struct ClaudeWaiting	^}$
+supacode/ClaudeSession/ClaudeRequestWire.swift	^nonisolated enum ClaudeRequestQuery	^}$
+ios/KageMobileKit/ChatAnswer/Views/ChatAnswerSlot.swift	^private struct ChatAnswerWaiting: View	^}$
+ios/KageMobileKit/ChatAnswer/PlanCardWords.swift	^enum PlanCardWords	^}$
+ios/KageMobileKit/ChatAnswer/DrawnPlan.swift	^struct DrawnPlan	^}$
+ios/KageMobileKit/ChatAnswer/Views/ClaudePlanFoot.swift	^struct ClaudePlanFoot	^}$
+ios/KageMobileKit/ChatAnswer/Views/ClaudePlanView.swift	^struct ClaudePlanView	^}$
+ios/KageMobileKit/Chat/ChatPlanLine.swift	^enum ChatPlanLine	^}$
+ios/KageMobileKit/ChatAnswer/Views/CardLines.swift	^final class CardLines	^}$
+ios/KageMobileKit/ChatAnswer/Views/CardLines.swift	^extension CardLines \{	^  private static let border
+ios/KageMobileKit/ChatAnswer/Views/CardLines.swift	^struct CardScroll	^}$
+ios/KageMobileKit/ChatAnswer/Views/CardLines.swift	^struct CardLinesView	^}$
+ios/KageMobileKit/ChatAnswer/Views/CardLines.swift	^final class UnshownLines	^}$
+ios/KageMobileKit/ChatAnswer/Views/CardLines.swift	^extension View \{	^}$
+ios/KageMobileKit/ChatAnswer/Views/CardLines.swift	^struct UnshownWords	^}$
+ios/KageMobileKit/ChatAnswer/Views/CardLines.swift	^private struct CardRow	^}$
+ios/KageMobileKit/ChatAnswer/Views/CardRoom.swift	^final class CardRoom	^}$
+ios/KageMobileKit/ChatAnswer/Views/CardRoom.swift	^struct CardRoomView	^}$
+ios/KageMobileKit/ChatAnswer/Views/CardRoom.swift	^extension ChatAnswerAction	^}$
+ios/KageMobileKit/ChatAnswer/Views/VisibleText.swift	^private struct RowOfWords	^}$
+ios/KageMobileKit/Chat/Views/ChatView.swift	^      \.background \{ CardRoomView	^      \.environment\(

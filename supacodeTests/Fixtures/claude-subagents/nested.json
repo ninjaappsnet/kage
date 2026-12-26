@@ -1,0 +1,15 @@
+[
+  "state=idle:app=claude-code",
+  "state=working:app=claude-code",
+  "state=working:app=claude-code:msg=bWFkZS11cCB0YXNrIGE=",
+  "state=working:app=claude-code:id=a190ddd5f9559f3f1:title=bWFkZS11cCB0YXNrIGE=",
+  "state=working:app=claude-code",
+  "state=working:app=claude-code:id=a2d6d340c847c9621:title=bWFkZS11cCB0YXNrIGI=",
+  "state=clear:id=a190ddd5f9559f3f1",
+  "state=done:app=claude-code",
+  "state=clear:id=a2d6d340c847c9621",
+  "state=working:app=claude-code",
+  "state=working:app=claude-code:id=a190ddd5f9559f3f1:title=bWFkZS11cCB0YXNrIGE=",
+  "state=clear:id=a190ddd5f9559f3f1",
+  "state=done:app=claude-code"
+]

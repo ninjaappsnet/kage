@@ -8,5 +8,8 @@ struct ReconnectSchedule: Equatable, Sendable {
     return Self.delays[step]
   }
 
+  /// Two attempts or connections in a row didn't last.
+  var hasFailedAgain: Bool { step > 1 }
+
   mutating func startAgain() { step = 0 }
 }

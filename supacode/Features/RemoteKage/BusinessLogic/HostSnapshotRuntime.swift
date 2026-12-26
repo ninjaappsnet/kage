@@ -89,9 +89,14 @@ enum HostSnapshotRuntime {
 
   /// Answers the `host-snapshot` query: one row holding the snapshot JSON.
   @MainActor
-  static func respond(clientFD: Int32, store: StoreOf<AppFeature>) {
+  static func respond(params: [String: String], clientFD: Int32, store: StoreOf<AppFeature>) {
     do {
-      let snapshot = HostSnapshotBuilder.build(inputs(state: store.withState { $0 }))
+      let state = store.withState { $0 }
+      var inputs = inputs(state: state)
+      if DeviceSubagents.isAsked(for: params) {
+        inputs.subagentsBySurface = state.agentPresence.subagentsBySurface.mapValues(DeviceSubagents.init)
+      }
+      let snapshot = HostSnapshotBuilder.build(inputs)
       AgentHookSocketServer.sendQueryResponse(clientFD: clientFD, data: try HostSnapshotBuilder.queryRows(snapshot))
     } catch {
       logger.warning("host-snapshot failed: \(error)")

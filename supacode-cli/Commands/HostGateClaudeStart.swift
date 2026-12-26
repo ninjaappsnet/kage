@@ -49,6 +49,7 @@ nonisolated extension DeviceGate {
       refused: {
         try log.refused(DeviceGateRefusal.unknownTarget.rawValue, action: DeviceGateAction.chat.rawValue)
       })
+    chat.silence = silence
     switch try chat.wait(for: &search) ?? chat.run() {
     case .left, .ended: return 0
     case .malformed: throw DeviceGateRefusal.malformed

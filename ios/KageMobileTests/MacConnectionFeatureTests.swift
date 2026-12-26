@@ -247,7 +247,7 @@ struct MacConnectionFeatureTests {
     let phone = PhoneWithMacs([kept, forgotten], list: list)
     await phone.send(.onScreenChanged(true))
     await phone.theMac(forgotten) { $0.refuse(KageSSHError.hostIdentityChanged) }
-    #expect(ProjectsContent(phone.state.shownMacs).macs.map { $0.status?.isStopped } == [false, true])
+    #expect(SessionListContent(phone.state).macs.map { $0.status?.isStopped } == [false, true])
 
     await phone.send(.forgetTapped(forgotten.id))
     #expect(try list.macs() == [kept, forgotten])

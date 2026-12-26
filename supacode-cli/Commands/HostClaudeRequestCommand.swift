@@ -4,9 +4,9 @@ import Dispatch
 import Foundation
 
 extension HostCommand {
-  /// Claude Code runs this when it asks a question or for permission to run a command or change a file
-  /// (`ClaudeAnswersFolder`). It waits for an answer from a paired device and prints it. In every other case it leaves
-  /// with status 0 and without a word, which is the only end that leaves Claude Code's own prompt as it was.
+  /// Claude Code runs this when it asks a question or for permission to run a command or change a file, or waits with
+  /// a plan (`ClaudeAnswersFolder`). It waits for an answer from a paired device and prints it. In every other case it
+  /// leaves with status 0 and without a word, which is the only end that leaves Claude Code's own prompt as it was.
   struct ClaudeRequest: ParsableCommand {
     static let configuration = CommandConfiguration(
       commandName: "claude-request",
@@ -58,13 +58,30 @@ nonisolated struct ClaudeRequestHook {
     case command(folder: String)
     /// Kage reads the file and refuses a change it can't show whole, so it gets Claude Code's message as it came.
     case change(tool: String, message: String)
+    /// Of Claude Code's message only the text goes to Kage.
+    case plan(ClaudePlan)
 
     var kind: ClaudeRequestKind {
       switch self {
       case .questions: .question
       case .command: .command
       case .change: .change
+      case .plan: .plan
       }
+    }
+
+    /// The tool Kage may call too long.
+    var toolWithAWord: String? {
+      switch self {
+      case .questions, .command: nil
+      case .change(let tool, _): tool
+      case .plan: ClaudePlan.toolName
+      }
+    }
+
+    /// Known here before Kage is asked, so that the text isn't sent.
+    var isTooLong: Bool {
+      if case .plan(let plan) = self { plan.isTooLong } else { false }
     }
 
     init?(_ event: Event, mode: String?, input: Data, message: Data) {
@@ -82,6 +99,9 @@ nonisolated struct ClaudeRequestHook {
           return nil
         }
         self = .change(tool: tool, message: message)
+      case ClaudePlan.toolName:
+        guard mode == ClaudePlan.mode, let plan = ClaudePlan(input: input) else { return nil }
+        self = .plan(plan)
       default: return nil
       }
     }
@@ -89,7 +109,7 @@ nonisolated struct ClaudeRequestHook {
     func isWaiting(_ state: ClaudeState) -> Bool {
       switch self {
       case .questions: state.waiting == .question
-      case .command, .change: state.waiting == .permission
+      case .command, .change, .plan: state.waiting == .permission
       }
     }
 
@@ -101,6 +121,7 @@ nonisolated struct ClaudeRequestHook {
       case (.command, .decision(.allow)), (.change, .decision(.allow)): ["behavior": "allow"]
       case (.command, .decision(.deny(let words))), (.change, .decision(.deny(let words))):
         ["behavior": "deny"].merging(words.map { ["message": $0] } ?? [:]) { $1 }
+      case (.plan, _): ClaudePlan.words(in: answer).map { ["behavior": "deny", "message": $0] }
       default: nil
       }
     }
@@ -110,8 +131,15 @@ nonisolated struct ClaudeRequestHook {
       case .questions: ["input": input]
       case .command(let folder): ["input": input, "tool": ClaudeCommand.toolName, "folder": folder]
       case .change(let tool, let message): ["tool": tool, "message": message]
+      case .plan(let plan): ["tool": ClaudePlan.toolName, "plan": plan.text]
       }
     }
+  }
+
+  private nonisolated struct Kage {
+    var socket: String
+    /// Kage's name for what the tab's Claude waits for just now, when that is the prompt of this hook.
+    var wait: String?
   }
 
   private let id = UUID()
@@ -174,51 +202,89 @@ nonisolated struct ClaudeRequestHook {
     return ClaudeState.of(claude, in: folder).map { !$0.isWaiting } ?? false
   }
 
-  private func kageOfThisTerminal() -> String? {
-    let given = environment[KageSocketChoice.socketPathVariable].flatMap { $0.isEmpty ? nil : $0 }
-    let others = KageSocketChoice.isPathOnly(environment) ? [] : (try? SocketDiscovery.listAll()) ?? []
-    let mine = ([given].compactMap(\.self) + others.filter { $0 != given }).filter { socket in
-      let params = ["surfaceID": tab.uuidString]
-      let says = ClaudeRequestSocket.ask(.owner, at: socket, params, timeoutSeconds: Self.timeForAKage)
-      return says?[asked.kind.mayAnswer] == "1"
-    }
-    return mine.count == 1 ? mine.first : nil
+  /// Asked after Kage named its wait: the hook of an earlier prompt can still run when the next one is open.
+  private var isOfTheOpenPrompt: Bool {
+    guard let state = ClaudeState.of(claude, in: folder), asked.isWaiting(state),
+      let own = ProcessIdentity.of(getpid())
+    else { return false }
+    return state.began(before: own)
   }
 
-  private func reply(of kage: String) -> ClaudeRequestAnswer? {
+  private func kageOfThisTerminal() -> Kage? {
+    let given = environment[KageSocketChoice.socketPathVariable].flatMap { $0.isEmpty ? nil : $0 }
+    let others = KageSocketChoice.isPathOnly(environment) ? [] : (try? SocketDiscovery.listAll()) ?? []
+    let mine = ([given].compactMap(\.self) + others.filter { $0 != given }).compactMap { socket -> Kage? in
+      let params = ["surfaceID": tab.uuidString]
+      let says = ClaudeRequestSocket.ask(.owner, at: socket, params, timeoutSeconds: Self.timeForAKage)
+      guard let says, says[asked.kind.mayAnswer] == "1" else { return nil }
+      return Kage(socket: socket, wait: says[ClaudeRequestQuery.wait])
+    }
+    guard mine.count == 1, var kage = mine.first else { return nil }
+    if kage.wait != nil, !isOfTheOpenPrompt { kage.wait = nil }
+    return kage
+  }
+
+  private func sayTooLong(to kage: Kage) {
+    guard let tool = asked.toolWithAWord, let wait = kage.wait else { return }
+    let params = ["surfaceID": tab.uuidString, "tool": tool, ClaudeRequestQuery.wait: wait]
+    _ = ClaudeRequestSocket.ask(.tooLong, at: kage.socket, params, timeoutSeconds: Self.timeForAKage)
+  }
+
+  private func reply(of kage: Kage) -> ClaudeRequestAnswer? {
     let replies = DispatchSemaphore(value: 0)
-    let reply = ReplyBox()
+    let box = ReplyBox()
     let params = ["surfaceID": tab.uuidString, "id": id.uuidString].merging(asked.params(input: input)) { $1 }
+    guard let question = ClaudeRequestSocket.question(.ask, params) else { return nil }
+    guard !asked.isTooLong, question.count <= ClaudeRequestQuery.mostBytes else {
+      sayTooLong(to: kage)
+      return nil
+    }
     Thread.detachNewThread {
-      reply.fill(ClaudeRequestSocket.ask(.ask, at: kage, params, timeoutSeconds: 0)?["json"])
+      box.fill(ClaudeRequestSocket.send(question, to: kage.socket, timeoutSeconds: 0))
       replies.signal()
     }
     let end = DispatchTime.now() + longest
     while replies.wait(timeout: min(end, .now() + Self.look)) == .timedOut {
       if isOver || DispatchTime.now() >= end { return nil }
     }
-    return reply.json.flatMap { try? JSONDecoder().decode(ClaudeRequestAnswer.self, from: Data($0.utf8)) }
+    let reply = box.reply
+    if reply?.refusal == ClaudeWaiting.Reason.changeTooLong.rawValue { sayTooLong(to: kage) }
+    return reply?.data?["json"].flatMap { try? JSONDecoder().decode(ClaudeRequestAnswer.self, from: Data($0.utf8)) }
   }
 }
 
 nonisolated enum ClaudeRequestSocket {
+  nonisolated struct Reply: Sendable {
+    var data: [String: String]?
+    var refusal: String?
+  }
+
   static func ask(
     _ query: ClaudeRequestQuery, at socket: String, _ params: [String: String], timeoutSeconds: Int
   ) -> [String: String]? {
-    guard let question = try? JSONSerialization.data(withJSONObject: params.merging(["query": query.rawValue]) { $1 }),
+    question(query, params).flatMap { send($0, to: socket, timeoutSeconds: timeoutSeconds) }?.data
+  }
+
+  static func question(_ query: ClaudeRequestQuery, _ params: [String: String]) -> Data? {
+    try? JSONSerialization.data(withJSONObject: params.merging(["query": query.rawValue]) { $1 })
+  }
+
+  static func send(_ question: Data, to socket: String, timeoutSeconds: Int) -> Reply? {
+    guard
       let answer = try? SocketClient.sendAndReceiveData(
         to: socket, data: question, readTimeoutSeconds: timeoutSeconds),
-      let json = (try? JSONSerialization.jsonObject(with: answer)) as? [String: Any], json["ok"] as? Bool == true
+      let json = (try? JSONSerialization.jsonObject(with: answer)) as? [String: Any]
     else { return nil }
-    return (json["data"] as? [[String: String]])?.first
+    guard json["ok"] as? Bool == true else { return Reply(refusal: json["error"] as? String) }
+    return Reply(data: (json["data"] as? [[String: String]])?.first)
   }
 }
 
 private nonisolated final class ReplyBox: @unchecked Sendable {
   private let lock = NSLock()
-  private var value: String?
+  private var value: ClaudeRequestSocket.Reply?
 
-  var json: String? { lock.withLock { value } }
+  var reply: ClaudeRequestSocket.Reply? { lock.withLock { value } }
 
-  func fill(_ json: String?) { lock.withLock { value = json } }
+  func fill(_ reply: ClaudeRequestSocket.Reply?) { lock.withLock { value = reply } }
 }

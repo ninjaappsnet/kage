@@ -29,7 +29,7 @@ struct HostedNewsPhone {
 
   func tap(_ label: String) async throws {
     let button = try #require(await reader.finds(label), "\(label) isn't shown: \(reader.labels)")
-    try #require(button.accessibilityActivate(), "\(label) can't be tapped")
+    try #require(reader.activate(button), "\(label) can't be tapped")
   }
 
   func tap(where isWanted: (String) -> Bool) async throws {
@@ -64,22 +64,31 @@ extension UnreadListTests {
   ) async throws {
     let news = MacNews.unread([MacNews.notification(UUID(), tab: nil, body: "Finished")])
     let app = try await HostedNewsPhone(news, above: 1, style: style)
-    func brightness(of row: String) throws -> Int {
+    func color(of row: String, at column: CGFloat) throws -> [Int] {
       let frame = try #require(app.reader.element(row)).accessibilityFrame
-      return try Int(#require(app.window.pixel(at: CGPoint(x: 26, y: frame.midY)).first))
+      return try app.window.pixel(at: CGPoint(x: column, y: frame.midY)).prefix(3).map(Int.init)
     }
-    try #require(await app.reader.finds("other 0") != nil)
-    #expect(try brightness(of: "main") == brightness(of: "other 0"))
+    func edgeStandsOutBy() throws -> Int {
+      try zip(color(of: own, at: edge), color(of: plain, at: edge)).map { abs($0 - $1) }.max() ?? 0
+    }
+    let (own, plain) = ("New Conversation in main", "New Conversation in other 0")
+    let (edge, inside): (CGFloat, CGFloat) = (17, 26)
+    try await app.openPage()
+    try #require(await app.reader.finds(own) != nil)
+    #expect(await app.window.becomes { (try? edgeStandsOutBy()) == 0 })
+    try await app.leavePage()
     try await app.tap("1 unread notification")
     try await app.tap { $0.contains("Finished") }
     _ = await app.window.becomes { app.window.window.rootViewController?.presentedViewController == nil }
+    try #require(await app.reader.finds(own) != nil, "\(app.reader.labels)")
     for shown in [style, style == .dark ? .light : .dark] {
       app.window.window.overrideUserInterfaceStyle = shown
       let backgrounds = shown == .dark ? 0..<64 : 192..<256
-      _ = await app.window.becomes { (try? brightness(of: "other 0")).map(backgrounds.contains) == true }
-      let (marked, other) = try (brightness(of: "main"), brightness(of: "other 0"))
-      #expect(backgrounds.contains(other) && backgrounds.contains(marked), "\(marked) beside \(other)")
-      #expect(shown == .dark ? marked > other + 16 : marked < other - 16, "\(marked) beside \(other)")
+      _ = await app.window.becomes { (try? color(of: plain, at: inside))?.allSatisfy(backgrounds.contains) == true }
+      let (marked, other) = try (color(of: own, at: inside), color(of: plain, at: inside))
+      #expect(other.allSatisfy(backgrounds.contains) && marked == other, "\(marked) beside \(other)")
+      let difference = try edgeStandsOutBy()
+      #expect(difference > 100, "the edge stands out by \(difference) of 255")
     }
   }
 
@@ -106,8 +115,8 @@ extension UnreadListTests {
           MacNews.notification(gone, tab: nil, title: "codex", body: "Finished"),
         ], count: 4))
     let entry = try #require(await app.reader.finds("4 unread notifications"), "\(app.reader.labels)")
-    let project = try #require(app.reader.element("app"))
-    #expect(entry.accessibilityFrame.maxY <= project.accessibilityFrame.minY)
+    let mac = try #require(app.reader.element("Options for Studio"))
+    #expect(entry.accessibilityFrame.maxY <= mac.accessibilityFrame.minY)
 
     try await app.tap("4 unread notifications")
     let first = try #require(await app.reader.finds { $0.contains("Shall I go on?") }, "\(app.reader.labels)")
@@ -125,6 +134,7 @@ extension UnreadListTests {
         app.reader.all("main").contains { $0.accessibilityTraits.contains(.selected) }
       }, "its worktree isn't marked")
 
+    try await app.leavePage()
     try await app.tap("4 unread notifications")
     try await app.tap { $0.contains("Shall I go on?") }
     #expect(await app.window.becomes { app.phone.projects.openTab == app.phone.phone.tab(.second) })

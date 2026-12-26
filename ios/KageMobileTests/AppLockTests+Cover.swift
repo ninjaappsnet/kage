@@ -11,6 +11,7 @@ extension AppLockTests {
     case sheet
     case alert
     case files
+    case subagents
 
     var text: String {
       switch self {
@@ -18,7 +19,18 @@ extension AppLockTests {
       case .sheet: "Pair with a Mac"
       case .alert: "Forget Studio?"
       case .files: "notes.txt, 1 byte"
+      case .subagents: "Check the menu at every width"
       }
+    }
+
+    /// What is there again after leaving the app, which closes the names of subagents.
+    var remains: String { self == .subagents ? "1 subagent" : text }
+
+    var snapshot: MacSnapshot {
+      guard self == .subagents else { return .studio() }
+      var tab = MacSnapshot.Tab.made("menu", .busy)
+      tab.subagents = .init([text])
+      return .made([.made("app", [.made("main", [tab])])])
     }
   }
 
@@ -29,7 +41,7 @@ extension AppLockTests {
     #expect(await app.isCovered(), "the app starts uncovered")
     #expect(await app.window.becomes { biometrics.isAsking })
     biometrics.succeed()
-    #expect(await app.connects())
+    #expect(await app.connects(answering: open.snapshot))
     #expect(await app.window.becomes { app.cover?.isHidden == true })
     let reader = AccessibilityClient(app.window)
     try await app.opens(open, reader)
@@ -62,7 +74,8 @@ extension AppLockTests {
     biometrics.succeed()
     #expect(await app.window.becomes { app.cover?.isHidden == true })
     #expect(await app.window.becomes { app.mac.attempts == 2 })
-    #expect(await reader.finds(open.text) != nil, "\(open) isn't there any more")
+    #expect(await reader.finds(open.remains) != nil, "\(open) isn't there any more")
+    #expect(open != .subagents || reader.element(open.text) == nil, "the names are still open")
   }
 
   @Test(.timeLimit(.minutes(1)))
@@ -114,6 +127,7 @@ extension AppWithMac {
       browseFiles()
       try #require(await window.becomes { self.mac.files.asks.count == 1 })
       mac.files.list(0, "notes.txt")
+    case .subagents: try #require(await reader.act("Show Subagents"))
     }
     try #require(await reader.finds(open.text) != nil, "\(reader.labels)")
   }

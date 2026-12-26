@@ -63,9 +63,8 @@ final class AccessibilityClient {
   }
 
   func barMenuItem(_ title: String, inMenuOf label: String) async -> UIAction? {
-    guard let control = window.window.all(UIControl.self).first(where: { $0.accessibilityLabel == label }) else {
-      return nil
-    }
+    _ = await window.becomes { self.barControl(label) != nil }
+    guard let control = barControl(label) else { return nil }
     Self.presentMenu(of: control)
     var item: UIAction?
     _ = await window.becomes {
@@ -73,6 +72,28 @@ final class AccessibilityClient {
       return item != nil
     }
     return item
+  }
+
+  private func barControl(_ label: String) -> UIControl? {
+    window.window.all(UIControl.self).first { $0.accessibilityLabel == label }
+  }
+
+  /// Activates what has the label. A button in a bar answers only to a tap.
+  func activate(_ element: NSObject) -> Bool {
+    if element.accessibilityActivate() { return true }
+    guard let control = element as? UIControl, control.isEnabled else { return false }
+    control.sendActions(for: .touchUpInside)
+    return true
+  }
+
+  /// What the elements offer besides being activated.
+  var actions: [String] { elements.flatMap { $0.accessibilityCustomActions ?? [] }.map(\.name) }
+
+  /// Performs the first action of that name, whichever element offers it.
+  func act(_ name: String) async -> Bool {
+    guard await window.becomes({ self.actions.contains(name) }) else { return false }
+    let action = elements.flatMap { $0.accessibilityCustomActions ?? [] }.first { $0.name == name }
+    return action.flatMap { $0.actionHandler?($0) } ?? false
   }
 
   func customActions(of label: String) async -> [String] {

@@ -113,7 +113,8 @@ nonisolated struct DeviceGate {
     let kage: RunningKage
     let snapshot: DeviceGateSnapshot
     do {
-      guard let running = try runningKage() else { return try unavailable(.kageNotRunning, log, action) }
+      let more = request.action == .snapshot ? DeviceSubagents.question : [:]
+      guard let running = try runningKage(asking: more) else { return try unavailable(.kageNotRunning, log, action) }
       kage = running
       snapshot = try DeviceGateSnapshot.decode(running.snapshot)
     } catch {
@@ -199,6 +200,7 @@ nonisolated struct DeviceGate {
     case .watch(let session):
       var watch = try DeviceSessionWatch(
         socketPath: sessionPath(session), input: STDIN_FILENO, output: STDOUT_FILENO)
+      watch.silence = silence
       watch.run()
       return 0
     case .chat(let session, let processID, let lastRow, reportsStart: false):
@@ -211,6 +213,7 @@ nonisolated struct DeviceGate {
     case .type(let session):
       var typing = try DeviceSessionTyping(
         socketPath: sessionPath(session), input: STDIN_FILENO, output: STDOUT_FILENO)
+      typing.silence = silence
       typing.run()
       return 0
     case .fit(let session, let size):
@@ -218,9 +221,11 @@ nonisolated struct DeviceGate {
       try fit.run()
       return 0
     case .say(let session, let processID): return try say(session, processID)
-    case .claudeRequests(let session, let processID, let listsCommands, let listsChanges):
+    case .claudeRequests(
+      let session, let processID, let listsCommands, let listsChanges, let tellsReasons, let listsPlans):
       var requests = claudeRequests(session, processID: processID, kage: kage)
       (requests.listsCommands, requests.listsChanges) = (listsCommands, listsChanges)
+      (requests.tellsReasons, requests.listsPlans) = (tellsReasons, listsPlans)
       return try list(requests, log)
     case .answerClaude(let session): return try answerClaude(session, kage, log)
     case .saveImage(let format):
@@ -232,9 +237,9 @@ nonisolated struct DeviceGate {
     }
   }
 
-  func runningKage() throws -> RunningKage? {
+  func runningKage(asking more: [String: String] = [:]) throws -> RunningKage? {
     guard let socket = try kageSocket() else { return nil }
-    let request = try JSONSerialization.data(withJSONObject: ["query": "host-snapshot"])
+    let request = try JSONSerialization.data(withJSONObject: more.merging(["query": "host-snapshot"]) { _, new in new })
     let response: Data
     do {
       response = try SocketClient.sendAndReceiveData(
@@ -267,6 +272,7 @@ nonisolated struct DeviceGate {
       isRunning: { claude.identity.isRunning }, lookup: ClaudeConversationLookup(claude), home: homePath,
       lastRow: lastRow, input: STDIN_FILENO, output: STDOUT_FILENO,
       refused: { try log.refused(DeviceGateRefusal.unknownTarget.rawValue, action: action) })
+    chat.silence = silence
     switch try chat.run() {
     case .left, .ended: return 0
     case .malformed: throw DeviceGateRefusal.malformed
@@ -278,6 +284,7 @@ nonisolated struct DeviceGate {
       socketPath: sessionPath(session),
       findClaude: { claude(in: session, reported: processID) },
       turn: DeviceSayTurn(session, in: paths.folder), input: STDIN_FILENO, output: STDOUT_FILENO)
+    say.silence = silence
     switch try say.run() {
     case .left, .ended: return 0
     case .malformed: throw DeviceGateRefusal.malformed
@@ -302,7 +309,7 @@ nonisolated struct DeviceGate {
   private func claudeRequests(_ session: String, processID: pid_t?, kage: RunningKage) -> HostGateClaudeRequests {
     HostGateClaudeRequests(
       session: session, kage: { ClaudeRequestSocket.ask($0, at: kage.socket, $1, timeoutSeconds: 5) },
-      claude: ClaudeStateWatch { claude(in: session, reported: processID) })
+      claude: ClaudeStateWatch { claude(in: session, reported: processID) }, silence: silence)
   }
 
   func claude(in session: String, reported processID: pid_t?) -> ClaudeProcess? {
@@ -315,8 +322,10 @@ nonisolated struct DeviceGate {
       homes: [paths.home.path(percentEncoded: false)] + [NSHomeDirectoryForUser(NSUserName())].compactMap { $0 },
       handler: RemoteFileRequestHandler(kageVersion: nil)
     )
-    while let line = readLine(strippingNewline: true) {
-      guard let request = try? RemoteFileWire.decode(RemoteFileRequest.self, from: Data(line.utf8)) else {
+    var lines = DeviceRequestLines(
+      input: STDIN_FILENO, longest: DeviceNamedFilesRequest.longestLine, silence: silence)
+    while let line = try lines.next() {
+      guard let request = try? RemoteFileWire.decode(RemoteFileRequest.self, from: line) else {
         try log.refused(DeviceGateRefusal.malformed.rawValue, action: DeviceGateAction.files.rawValue)
         return Exit.refused
       }
@@ -331,6 +340,9 @@ nonisolated struct DeviceGate {
     }
     return 0
   }
+
+  /// What a gate that waits asks whether its device is still there.
+  var silence: DeviceConnectionSilence { DeviceConnectionSilence(environment: environment) }
 
   private func attach(_ session: String) throws -> Int32 {
     let zmx = try kageResource("zmx/zmx")

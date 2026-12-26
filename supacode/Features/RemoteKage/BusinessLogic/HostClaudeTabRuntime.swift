@@ -109,7 +109,7 @@ enum HostQueryRuntime {
         ownsTab: { surfaceID in store.withState { $0.ownsSurface(surfaceID) } },
         project: { surfaceID in store.withState { $0.projectFolder(ofSurface: surfaceID) } })
     } else {
-      HostSnapshotRuntime.respond(clientFD: clientFD, store: store)
+      HostSnapshotRuntime.respond(params: params, clientFD: clientFD, store: store)
     }
   }
 }

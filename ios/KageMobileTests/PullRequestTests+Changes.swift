@@ -228,6 +228,7 @@ extension PullRequestTests {
     let checks = Self.failing + (0..<6).map { ["name": "more \($0)", "status": "IN_PROGRESS"] as [String: Any] }
     let app = try await HostedNewsPhone(.pullRequest(["checks": checks]))
     await app.phone.phone.type(.lockTapped)
+    try await app.openPage()
     try await app.tap("Pull request #12 of main: Open")
     _ = await app.reader.finds("tests, Failed")
     let rows = ["tests, Failed", "build, In progress", "docs, Skipped", "more 5, In progress", "lint, Successful"]
@@ -250,6 +251,7 @@ extension PullRequestTests {
         "title": "title \(link)", "authorLogin": "author \(link)", "headRefName": "head \(link)",
         "checks": [["name": "check \(link)", "status": "COMPLETED", "conclusion": "SUCCESS"]],
       ]))
+    try await app.openPage()
     try await app.tap("Pull request #12 of main: Open")
     for field in ["title", "author", "head", "check"] {
       let shown = try #require(
@@ -261,6 +263,7 @@ extension PullRequestTests {
   @Test(.timeLimit(.minutes(2)))
   func aLinkSetIntoTheAppsOwnWordsStaysText() async throws {
     let app = try await HostedNewsPhone(.pullRequest(["state": "[here](https://example.invalid)"]))
+    try await app.openPage()
     try await app.tap { $0.hasPrefix("Pull request #12 of main") }
     let shown = try #require(await app.reader.finds { $0.hasPrefix("#12 · ") }, "\(app.reader.labels)")
     #expect(shown.accessibilityLabel == "#12 · [Here](Https://Example.Invalid)")
@@ -270,6 +273,7 @@ extension PullRequestTests {
   @Test(.timeLimit(.minutes(2)))
   func whatIsSaidWhileThePullRequestClosesStillGetsOnScreen() async throws {
     let app = try await HostedNewsPhone(.pullRequest())
+    try await app.openPage()
     try await app.tap("Pull request #12 of main: Open")
     _ = await app.reader.finds("Merge Pull Request")
     let root = try #require(app.window.window.rootViewController)

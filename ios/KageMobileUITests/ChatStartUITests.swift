@@ -16,11 +16,11 @@ final class ChatStartUITests: XCTestCase {
 
   func testStartingAConversationInAnEmptyFolder() throws {
     picture("1-projects")
-    tapInList(newTab)
-    XCTAssertTrue(app.buttons["New Conversation"].waitForExistence(timeout: 10), "the menu doesn't offer it")
+    app.openPage(of: "notes")
+    XCTAssertTrue(newConversation.waitForExistence(timeout: 10), "the project's page doesn't offer it")
     sleep(1)
-    picture("2-menu")
-    tap(app.buttons["New Conversation"])
+    picture("2-page")
+    tap(newConversation)
     XCTAssertTrue(box.waitForExistence(timeout: 10), "there is nowhere to write")
     sleep(1)
     picture("3-box")
@@ -44,8 +44,8 @@ final class ChatStartUITests: XCTestCase {
   }
 
   func testTheTextStaysAndTheTerminalIsOneTapAwayWhenClaudeIsNotReadyWithinAMinute() throws {
-    tapInList(newTab)
-    tap(app.buttons["New Conversation"])
+    app.openPage(of: "notes")
+    tap(newConversation)
     XCTAssertTrue(box.waitForExistence(timeout: 10), "there is nowhere to write")
     write(message)
     tap(app.buttons["Send"])
@@ -60,7 +60,8 @@ final class ChatStartUITests: XCTestCase {
     tap(app.buttons["Show Chat"])
     ask("claude-is-ready")
     XCTAssertTrue(text("Nothing was sent. Tap Send to send it.").waitForExistence(timeout: 30), "it says nothing new")
-    XCTAssertFalse(app.buttons["Open Terminal"].exists, "it still sends the person to the terminal")
+    XCTAssertTrue(
+      app.buttons["Open Terminal"].waitForNonExistence(timeout: 3), "it still sends the person to the terminal")
     XCTAssertEqual(box.value as? String, message)
     XCTAssertTrue(app.buttons["Send"].isEnabled)
     sleep(1)
@@ -71,8 +72,8 @@ final class ChatStartUITests: XCTestCase {
   func testTheReasonInTheBoxFollowsTheChat() throws {
     try XCTSkipUnless(environment["KAGE_UI_BUSY_SHELL"] != nil, "this bench can't keep the shell busy")
     ask("shell-is-busy")
-    tapInList(newTab)
-    tap(app.buttons["New Conversation"])
+    app.openPage(of: "notes")
+    tap(newConversation)
     XCTAssertTrue(box.waitForExistence(timeout: 10), "there is nowhere to write")
     write(message)
     tap(app.buttons["Send"])
@@ -106,8 +107,8 @@ final class ChatStartUITests: XCTestCase {
 
   func testALongReasonLeavesTheBoxInSightOverTheKeyboard() throws {
     try XCTSkipUnless(environment["KAGE_UI_BUSY_SHELL"] != nil, "this bench can't ask at length")
-    tapInList(newTab)
-    tap(app.buttons["New Conversation"])
+    app.openPage(of: "notes")
+    tap(newConversation)
     XCTAssertTrue(box.waitForExistence(timeout: 10), "there is nowhere to write")
     write(message)
     tap(app.buttons["Send"])
@@ -126,7 +127,7 @@ final class ChatStartUITests: XCTestCase {
   }
 
   func testATabOpenedByHandWhoseClaudeAsksFirstSaysWhyWithoutAPlaceToWrite() throws {
-    tapInList(asksFirst)
+    app.tapInList(asksFirst)
     XCTAssertTrue(text("Claude asks something first").waitForExistence(timeout: 60), "the question isn't told")
     XCTAssertTrue(app.buttons["Open Terminal"].firstMatch.waitForExistence(timeout: 10))
     XCTAssertEqual(app.buttons.matching(identifier: "Open Terminal").count, 1)
@@ -139,7 +140,7 @@ final class ChatStartUITests: XCTestCase {
     if (testRun?.totalFailureCount ?? 0) > 0 { picture("failed") }
   }
 
-  private var newTab: XCUIElement { app.buttons["New Tab in notes"].firstMatch }
+  private var newConversation: XCUIElement { app.buttons["New Conversation in notes"].firstMatch }
   private var asksFirst: XCUIElement { app.staticTexts["asks first"].firstMatch }
   private var box: XCUIElement { app.textViews["Message"].firstMatch }
 
@@ -171,11 +172,6 @@ final class ChatStartUITests: XCTestCase {
   private func write(_ text: String) {
     tap(box)
     box.typeText(text)
-  }
-
-  private func tapInList(_ row: XCUIElement) {
-    for _ in 0..<6 where !(row.waitForExistence(timeout: 5) && row.isHittable) { app.swipeUp() }
-    tap(row)
   }
 
   private func tap(_ element: XCUIElement) {

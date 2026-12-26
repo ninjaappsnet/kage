@@ -35,7 +35,7 @@ extension ShownCard {
 }
 
 /// The keyboard on the screen, not only the bar a hardware keyboard has. A simulator that has seen a hardware keyboard
-/// keeps the one on the screen away until it is told not to.
+/// keeps the one on the screen away until it is told not to, so a test says which of the two it is about.
 @MainActor
 final class ScreenKeyboard {
   private static let staysAway = "automaticMinimizationEnabled"
@@ -46,12 +46,12 @@ final class ScreenKeyboard {
   private let system: NSObject
   private let stayedAway: Any?
 
-  init() throws {
+  init(staysAway: Bool = false) throws {
     let keyboards = try #require(NSClassFromString("UIKeyboardImpl") as? NSObject.Type)
     let shared = keyboards.perform(NSSelectorFromString("sharedInstance"))?.takeUnretainedValue()
     system = try #require(shared as? NSObject)
     stayedAway = system.value(forKey: Self.staysAway)
-    system.setValue(false, forKey: Self.staysAway)
+    system.setValue(staysAway, forKey: Self.staysAway)
     let center = NotificationCenter.default
     changes = [
       center.publisher(for: UIResponder.keyboardDidShowNotification).sink { [weak self] shown in
@@ -97,7 +97,7 @@ extension ChatAnswerCardTests {
     try #require(field.becomeFirstResponder())
     try #require(await card.app.window.becomes { keyboard.isUp }, "no keyboard is on the screen")
     if card.isBesideTheList {
-      try #require(await card.reader.finds("New Tab in main") != nil, "no list of tabs: \(card.reader.labels)")
+      try #require(await card.reader.finds("Add Mac") != nil, "no list of sessions: \(card.reader.labels)")
     }
     field.insertText("Teal")
     #expect(await card.shows("Which colour? Teal"), "\(card.reader.labels)")

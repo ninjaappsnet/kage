@@ -53,18 +53,6 @@ struct DeviceGateChangeTests {
     return (host, requests)
   }
 
-  private static func firstLine(_ host: DeviceGateHost, _ command: String, as device: PairedDevice) async throws
-    -> Data
-  {
-    let kageWasTooSlow: Int32 = 69
-    var stream = try host.openGate(command, as: device, .view)
-    defer { stream.stop() }
-    while await !stream.waits(for: "\n"), await stream.exitStatus() == kageWasTooSlow {
-      stream = try host.openGate(command, as: device, .view)
-    }
-    return Data(try #require(stream.bytes.split(separator: UInt8(ascii: "\n")).first))
-  }
-
   @Test func theWordForChangesComesOnlyAfterTheOneForCommands() throws {
     let request = try DeviceGateRequest.parse(Self.asksForChanges).get()
     #expect(request == .requests(session: Self.session, listsCommands: true, listsChanges: true))
@@ -89,10 +77,10 @@ struct DeviceGateChangeTests {
     try await host.startSession()
     let hook = FakeHookConnection()
     let id = try requests.ask(sample, from: hook)
-    let asking = try await Self.firstLine(host, Self.asksForChanges, as: device)
+    let asking = try await host.firstList(Self.asksForChanges, as: device)
     #expect(try DeviceClaudeRequestsWire.list(asking).requests == [ClaudeRequest(id: id, change: sample.change)])
     for command in [Self.asksForQuestions, Self.asksForCommands] {
-      #expect(try Published.sorted(try await Self.firstLine(host, command, as: device)) == Published.empty)
+      #expect(try Published.sorted(try await host.firstList(command, as: device)) == Published.empty)
     }
     #expect(!hook.wasClosed)
   }
@@ -109,10 +97,10 @@ struct DeviceGateChangeTests {
     let input = Samples.input(Samples.colour)
     #expect(requests.ask(id: Published.request, tab: Samples.tab, input: input, from: hook.connection))
     for command in [Self.asksForQuestions, Self.asksForCommands] {
-      #expect(try Published.sorted(try await Self.firstLine(host, command, as: device)) == Published.question)
+      #expect(try Published.sorted(try await host.firstList(command, as: device)) == Published.question)
     }
     let answer = Data((Published.red + "\n").utf8)
-    let sent = try await host.gate("kage1 answer \(Self.session)", as: device, .typing, input: answer)
+    let sent = try await host.answerClaude(answer, as: device)
     #expect(try Published.sorted(Data(sent.output.utf8)) == #"{"reply":"sent"}"#)
     #expect(hook.answers.map(\.choices) == [[ClaudeChoice(labels: ["Red"])]])
   }
@@ -129,9 +117,9 @@ struct DeviceGateChangeTests {
     let command = ClaudeCommandSamples.command
     #expect(requests.ask(id: Published.request, tab: Samples.tab, command: command, from: hook.connection))
     #expect(
-      try Published.sorted(try await Self.firstLine(host, Self.asksForCommands, as: device)) == Published.command)
+      try Published.sorted(try await host.firstList(Self.asksForCommands, as: device)) == Published.command)
     let answer = Data((Published.allow + "\n").utf8)
-    let sent = try await host.gate("kage1 answer \(Self.session)", as: device, .typing, input: answer)
+    let sent = try await host.answerClaude(answer, as: device)
     #expect(try Published.sorted(Data(sent.output.utf8)) == #"{"reply":"sent"}"#)
     #expect(hook.answers.map(\.decision) == [.allow])
   }
@@ -167,7 +155,7 @@ struct DeviceGateChangeTests {
     try sample.put("else")
     let line = try DeviceClaudeRequestsWire.line(ClaudeRequestAnswer(request: id, tap: UUID(), decision: .allow))
     for _ in 0..<2 {
-      let run = try await host.gate("kage1 answer \(Self.session)", as: device, .typing, input: line)
+      let run = try await host.answerClaude(line, as: device)
       #expect(run.status == 0, "\(run)")
       #expect(try Published.sorted(Data(run.output.utf8)) == #"{"reply":"changed"}"#)
     }

@@ -194,3 +194,12 @@ extension ClaudeWaiting.Kind {
     }
   }
 }
+
+extension ClaudeWaiting.Reason {
+  var words: String {
+    switch self {
+    case .changeTooLong: "This change is too long to show here. Kage's Settings on the Mac name the limits."
+    case .planTooLong: "This plan is too long to show here. Kage's Settings on the Mac name the limits."
+    }
+  }
+}

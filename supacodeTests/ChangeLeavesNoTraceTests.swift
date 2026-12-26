@@ -29,7 +29,7 @@ nonisolated struct ChangeLeavesNoTraceTests {
       "stat", "lstat", "readlink", "look", "target", "tool", "isFolder",
       "getpwuid_r", "getuid", "passwd", "home", "withUnsafeMutableBufferPointer", "DevicePlace", "DeviceGateFiles",
       "DeviceOpenFile",
-      "RemoteFileRequestHandler", "hasSecondName", "isAtOrBelow", "isFileOrFolder", "isInsideProject",
+      "RemoteFileRequestHandler", "hasSecondName", "head", "isAtOrBelow", "isFileOrFolder", "isInsideProject",
       "isNamedLikeOne", "read", "realPlace", "startsLikeOne",
       "abs", "allSatisfy", "append", "compactMap", "contains", "count", "dropFirst", "dropLast", "elementsEqual",
       "enumerated",

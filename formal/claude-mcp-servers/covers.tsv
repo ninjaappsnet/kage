@@ -1,0 +1,7 @@
+supacode/Features/ClaudeAccounts/MCPServers/ClaudeMCPSync.swift	^import 	^#never-matches#$
+supacode/Features/ClaudeAccounts/MCPServers/ClaudeMCPSyncRecord.swift	^import 	^#never-matches#$
+supacode/Features/ClaudeAccounts/BusinessLogic/ClaudeMCPServerSync.swift	^import 	^#never-matches#$
+supacode/Features/ClaudeAccounts/Reducer/ClaudeAccountsFeature.swift	case \.syncMCPServersButtonTapped:	case \.newTabRequested\(
+supacode/Features/ClaudeAccounts/Clients/ClaudeAccountsClient.swift	^      readMCPServers: \{ account in	^      usage: \{ account in
+supacode/Features/ClaudeAccounts/MCPServers/ClaudeMCPTrial.swift	^import 	^#never-matches#$
+supacode/Features/ClaudeAccounts/Clients/ClaudeAccountsClient.swift	^  func addMCPServer\(	^  }$

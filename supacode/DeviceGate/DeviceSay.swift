@@ -8,6 +8,8 @@ nonisolated final class DeviceSay {
     case malformed
   }
 
+  var silence = DeviceConnectionSilence.never
+
   private let findClaude: () -> ClaudeProcess?
   private let turn: DeviceSayTurn
   private var keyboard: SessionKeyboard
@@ -105,8 +107,8 @@ nonisolated final class DeviceSay {
   }
 
   private func hearDevice() {
-    var polled = pollfd(fd: input, events: Int16(POLLIN), revents: 0)
-    if poll(&polled, 1, 0) > 0 { readDevice() }
+    var polled = [pollfd(fd: input, events: Int16(POLLIN), revents: 0)]
+    if let ready = silence.poll(&polled, device: 0, upTo: 0), ready > 0 { readDevice() }
   }
 
   private func wait(until deadline: ContinuousClock.Instant?, alsoForDevice: Bool = false) {
@@ -114,7 +116,12 @@ nonisolated final class DeviceSay {
       pollfd(fd: keyboard.server, events: Int16(POLLIN), revents: 0),
       pollfd(fd: alsoForDevice ? input : -1, events: Int16(POLLIN), revents: 0),
     ]
-    guard poll(&polled, 2, DeviceSessionWatch.pollTimeout(until: deadline, from: .now)) > 0 else { return }
+    let wait = DeviceSessionWatch.pollTimeout(until: deadline, from: .now)
+    guard let ready = silence.poll(&polled, device: 1, upTo: wait) else {
+      hasLeft = true
+      return
+    }
+    guard ready > 0 else { return }
     if polled[0].revents != 0 { readSession() }
     if polled[1].revents != 0 { readDevice() }
   }

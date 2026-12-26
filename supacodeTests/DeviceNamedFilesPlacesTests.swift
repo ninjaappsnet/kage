@@ -141,6 +141,16 @@ nonisolated struct DeviceNamedFilesPlacesTests {
   }
 
   @Test(arguments: [
+    "claude-accounts.json", "claude-mcp-servers.json", "claude-mcp-removed.json",
+    "claude-mcp-servers.json.unreadable-1800000000", "claude-mcp-removed.json.unreadable-1800000000",
+    ".claude-mcp-servers.json.6D0F0C5E", "Claude-MCP-Removed.json",
+  ])
+  func kagesFilesWithServerSettingsNeverOpenWhereverTheConfigFolderIs(_ name: String) {
+    #expect(DeviceKeyFiles.isNamedLikeOne("/Volumes/Work/config/kage/" + name))
+    #expect(!Self.places.isOpen("/Users/ada/.config/kage/" + name))
+  }
+
+  @Test(arguments: [
     ".git/config", ".git", ".ssh/config", ".ssh", ".gnupg/a/b", ".aws/config", ".kube/cache/x", ".GIT/HEAD",
   ])
   func aFolderThatHoldsKeysHoldsThemAnywhere(_ name: String) {

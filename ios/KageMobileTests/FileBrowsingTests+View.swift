@@ -78,18 +78,24 @@ extension FileBrowsingTests {
       }, "\(reader.labels.suffix(5))")
   }
 
-  @Test(.timeLimit(.minutes(1)), arguments: ["main", "Files of main", "New Tab in main"])
-  func theNameAndButtonsOfAWorktreeKeepOneLineEachAtTheLargestText(label: String) async throws {
+  @Test(
+    .timeLimit(.minutes(1)),
+    arguments: zip(["main", "Files of main", "New Tab in main", "New Conversation in main"], [1.0, 1, 1, 2]))
+  func theNameAndButtonsOfAWorktreeAreBrokenOnlyBetweenWordsAtTheLargestText(
+    label: String, lines: Double
+  ) async throws {
     let app = try AppWithMac()
     app.window.window.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge
     var snapshot = MacSnapshot.studio()
     snapshot.repositories[0].worktrees[0].path = "/app"
     #expect(await app.connects(answering: snapshot))
     let reader = AccessibilityClient(app.window)
+    try await app.openPage()
     let shown = try #require(await reader.finds(label), "\(reader.labels)")
     let largest = UITraitCollection(preferredContentSizeCategory: .accessibilityExtraExtraExtraLarge)
     let line = UIFont.preferredFont(forTextStyle: .body, compatibleWith: largest).lineHeight
-    #expect(shown.accessibilityFrame.height < 1.6 * line, "\(shown.accessibilityFrame), a line is \(line) high")
+    #expect(
+      shown.accessibilityFrame.height < (lines + 0.6) * line, "\(shown.accessibilityFrame), a line is \(line) high")
   }
 
   @Test(.timeLimit(.minutes(2)), arguments: [CGSize(width: 375, height: 2400), CGSize(width: 744, height: 2400)])

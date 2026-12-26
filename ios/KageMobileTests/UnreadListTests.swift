@@ -12,10 +12,16 @@ struct UnreadListTests {
     try MacSnapshot.decode(Data(#"{"machineName": "Studio", "repositories": \#(worktrees)}"#.utf8))
   }
 
-  private static func unread(_ snapshot: MacSnapshot) -> UnreadContent {
+  private static func projects(_ snapshot: MacSnapshot?) -> ProjectsFeature.State {
     var projects = ProjectsFeature.State()
     projects.macs.append(MacConnectionFeature.State(mac: .studio(), snapshot: snapshot))
-    return UnreadContent(projects)
+    return projects
+  }
+
+  private static func unread(_ snapshot: MacSnapshot) -> UnreadContent { UnreadContent(projects(snapshot)) }
+
+  private static func sessions(_ snapshot: MacSnapshot?) -> MacSessions? {
+    SessionListContent(projects(snapshot)).macs.first
   }
 
   @Test
@@ -76,8 +82,8 @@ struct UnreadListTests {
   func aMacTooOldToReportUnreadNotificationsIsToBeUpdatedAndNotTakenForOneWithNothingUnread() async throws {
     let snapshot = try MacSnapshot.decode(MacSnapshot.studio().answer.output)
     #expect(Self.unread(snapshot).olderMacs == ["Studio"])
-    #expect(MacContent(MacConnectionFeature.State(mac: .studio(), snapshot: snapshot)).reportsNews == false)
-    #expect(MacContent(MacConnectionFeature.State(mac: .studio())).reportsNews, "nothing is known of this Mac yet")
+    #expect(Self.sessions(snapshot)?.reportsNews == false)
+    #expect(Self.sessions(nil)?.reportsNews == true, "nothing is known of this Mac yet")
 
     let app = try AppWithMac()
     let reader = AccessibilityClient(app.window)

@@ -60,6 +60,8 @@ extension HostedTyping {
       guard window.window.traitCollection.horizontalSizeClass == .regular else {
         try Test.cancel("The list of tabs is not beside the session on this device.")
       }
+      let page = SessionListPage.project(ProjectPlace(mac: phone.studio.id, project: "/app"))
+      await phone.send(.projects(.sessionList(.pagesChanged([page]))))
       try #require(await AccessibilityClient(window).finds("New Tab in main")?.accessibilityActivate() == true)
     case .sessionMenu:
       let reader = AccessibilityClient(window)

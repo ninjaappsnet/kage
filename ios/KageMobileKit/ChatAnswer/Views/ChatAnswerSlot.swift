@@ -1,14 +1,18 @@
 import ComposableArchitecture
 import SwiftUI
 
-/// What Claude asks in the chat on screen: a card with its questions, its command or its file change, or what it waits
-/// for in the terminal.
+/// What Claude asks in the chat on screen: a card with its questions, its command, its file change or its plan, or what
+/// it waits for in the terminal.
 struct ChatAnswerSlot: View {
   @Bindable var projects: StoreOf<ProjectsFeature>
   let tab: ProjectsFeature.OpenTab
   /// False while the chat itself tells what Claude waits for.
   var tellsOfWaiting = true
+  /// A plan waits, and the bar says where it is answered.
+  var saysPlanAnswer = false
   let onOpenTerminal: () -> Void
+
+  @Environment(\.cardRoom) private var room
 
   var body: some View {
     let answers = projects.chatAnswer
@@ -19,18 +23,25 @@ struct ChatAnswerSlot: View {
       let mayDeny = answers.mayDecide(card.refusal, on: card)
       let mayAllow = answers.mayDecide(.allow, on: card)
       VStack(spacing: 0) {
-        ScrollViewReader { scroll in
-          ScrollView {
+        CardScroll {
+          if card.request.plan != nil {
+            ClaudePlanView(card: card, onOpenTerminal: onOpenTerminal)
+          } else {
             ChatAnswerCard(
               card: card, tap: tap, mayChoose: mayChoose, mayAnswer: mayAnswer, mayDeny: mayDeny, mayAllow: mayAllow,
-              send: { projects.send(.chatAnswer($0)) },
-              onTypedLine: { scroll.scrollTo(TypedLine(question: $0)) })
+              send: send)
           }
-          .id(card.request.id)
         }
+        .id(card.request.id)
         .scrollBounceBehavior(.basedOnSize)
         .scrollIndicatorsFlash(trigger: card.view)
-        if !card.isLive {
+        if card.request.plan != nil {
+          ClaudePlanFoot(
+            card: card, tap: tap, mayWrite: mayChoose, maySendBack: mayDeny, send: send, onOpenTerminal: onOpenTerminal
+          )
+          .id(card.request.id)
+          .layoutPriority(1)
+        } else if !card.isLive {
           ClosedCardFoot(ending: ChatAnswerWords.ending(after: tap, on: card.request)) {
             projects.send(.chatAnswer(.putAwayTapped))
           }
@@ -43,11 +54,15 @@ struct ChatAnswerSlot: View {
         ChatAnswerSight(id: card.request.id) { projects.send(.chatAnswer($0)) }
       }
     } else if tellsOfWaiting, let waiting = answers.waiting(in: tab) {
-      ScrollView { ChatAnswerWaiting(waiting: waiting, onOpenTerminal: onOpenTerminal) }
-        .scrollBounceBehavior(.basedOnSize)
+      ChatAnswerWaiting(waiting: waiting, saysPlanAnswer: saysPlanAnswer, onOpenTerminal: onOpenTerminal)
         .background(.bar)
         .overlay(alignment: .top) { Divider() }
     }
+  }
+
+  private func send(_ action: ChatAnswerAction) {
+    if action.isATapOnAButton, room?.isTheOneCountedFor == false { return }
+    projects.send(.chatAnswer(action))
   }
 }
 
@@ -92,11 +107,6 @@ private struct ClosedCardFoot: View {
   }
 }
 
-/// Where the last line of a question's own words ends.
-struct TypedLine: Hashable {
-  let question: Int
-}
-
 private struct ChatAnswerCard: View {
   let card: ChatAnswerState.Card
   let tap: ChatAnswerState.Tap?
@@ -105,8 +115,6 @@ private struct ChatAnswerCard: View {
   let mayDeny: Bool
   let mayAllow: Bool
   let send: @MainActor (ChatAnswerAction) -> Void
-  /// The own words of this question got a line more or less.
-  let onTypedLine: (Int) -> Void
 
   var body: some View {
     VStack(alignment: .leading, spacing: 16) {
@@ -116,8 +124,7 @@ private struct ChatAnswerCard: View {
         QuestionView(
           question: question, choice: card.picks[index], isEnabled: mayChoose,
           onPick: { send(.optionTapped(question: index, label: $0)) },
-          onOwnWords: { send(.ownWordsChanged(question: index, $0)) }, onTypedLine: { onTypedLine(index) },
-          typedLine: TypedLine(question: index))
+          onOwnWords: { send(.ownWordsChanged(question: index, $0)) })
       }
       if card.isLive, let tap { status(tap.says) }
       if card.picks.contains(where: { !$0.labels.isEmpty || $0.own != nil }) { told }
@@ -162,16 +169,9 @@ private struct ChatAnswerCard: View {
 
   @ViewBuilder private var buttons: some View {
     if let mayGoAgain {
-      Button("Send Again") { send(.sendAgainTapped(mayGoAgain.id)) }
-        .buttonStyle(.bordered)
-        .help("Send the same answer again")
-        .background {
-          if card.request.isDecided { ChatAnswerSight(part: .lastButton, id: card.request.id, send: send) }
-        }
-        .frame(maxWidth: .infinity, alignment: .trailing)
+      SendAgainButton(card: card, tap: mayGoAgain, send: send)
     } else if tap.map(\.says.allowsAnotherTap) ?? true, card.request.isDecided {
-      ClaudeDecisionButtons(
-        card: card, mayDeny: mayDeny, mayAllow: mayAllow, send: send, onTypedLine: { onTypedLine(0) })
+      ClaudeDecisionButtons(card: card, mayDeny: mayDeny, mayAllow: mayAllow, send: send)
     } else if tap.map(\.says.allowsAnotherTap) ?? true {
       Button("Send to Claude") { send(.sendTapped) }
         .buttonStyle(.borderedProminent)
@@ -192,16 +192,42 @@ private struct ChatAnswerCard: View {
   }
 }
 
+/// Sends a tap once more. An allowance waits for every line of the card, as Allow Once does; a refusal never.
+private struct SendAgainButton: View {
+  let card: ChatAnswerState.Card
+  let tap: ChatAnswerState.Tap
+  let send: @MainActor (ChatAnswerAction) -> Void
+
+  @Environment(\.cardLines) private var lines
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 12) {
+      Button("Send Again") { send(.sendAgainTapped(tap.id)) }
+        .buttonStyle(.bordered)
+        .disabled(!card.takesItsLastButton)
+        .help(isHeldForUnshownLines ? ChatAllowWords.unshown : "Send the same answer again")
+        .waitsForEveryLine(in: isAnAllowance ? lines : nil)
+        .background {
+          if card.request.isDecided {
+            ChatAnswerSight(part: .lastButton, waitsForEveryLine: isAnAllowance, id: card.request.id, send: send)
+          }
+        }
+        .frame(maxWidth: .infinity, alignment: .trailing)
+      if isAnAllowance { UnshownWords(isTheOnlyReason: true) }
+    }
+  }
+
+  private var isAnAllowance: Bool { tap.answer.decision == .allow }
+
+  private var isHeldForUnshownLines: Bool { isAnAllowance && lines?.unshown.isTold == true }
+}
+
 private struct QuestionView: View {
   let question: ClaudeQuestion
   let choice: ClaudeChoice
   let isEnabled: Bool
   let onPick: (String) -> Void
   let onOwnWords: (String) -> Void
-  let onTypedLine: () -> Void
-  let typedLine: TypedLine
-
-  @FocusState private var isTyping: Bool
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
@@ -239,11 +265,6 @@ private struct QuestionView: View {
         .textFieldStyle(.roundedBorder)
         .disabled(!isEnabled)
         .accessibilityLabel("Your own words")
-        .focused($isTyping)
-        .onGeometryChange(for: CGFloat.self, of: \.size.height) { _ in
-          if isTyping { onTypedLine() }
-        }
-        .overlay(alignment: .bottom) { Color.clear.frame(height: 44).id(typedLine) }
     }
   }
 
@@ -256,26 +277,56 @@ private struct QuestionView: View {
   }
 }
 
-/// Claude asks something only its terminal can answer: what it is, Claude's own short words, and the terminal.
+/// Claude asks something only its terminal can answer: what it is, Claude's own short words, and the terminal, which
+/// stands below what scrolls.
 private struct ChatAnswerWaiting: View {
   let waiting: ClaudeWaiting
+  let saysPlanAnswer: Bool
   let onOpenTerminal: () -> Void
+
+  private struct Seen: Equatable {
+    var waiting: ClaudeWaiting
+    var view: UUID?
+  }
+
+  @State private var id = UUID()
+  @State private var view: UUID?
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
+      ScrollView { words }
+        .scrollBounceBehavior(.basedOnSize)
+        .scrollIndicatorsFlash(trigger: Seen(waiting: waiting, view: view))
+      OpenTerminalButton(action: onOpenTerminal)
+        .buttonStyle(.borderedProminent)
+        .layoutPriority(1)
+        .chatWidth()
+    }
+    .padding(.vertical, 12)
+    .background {
+      ChatAnswerSight(id: id) { sight in
+        if case .cardShown(_, let view) = sight { self.view = view } else { view = nil }
+      }
+    }
+  }
+
+  private var words: some View {
+    VStack(alignment: .leading, spacing: 8) {
       Text(waiting.kind.words)
         .font(.subheadline.weight(.semibold))
+      if saysPlanAnswer { ChatPlanWords() }
+      if let reason = waiting.reason {
+        Text(reason.words)
+          .font(.subheadline)
+      }
       if let words = waiting.words {
         Text("Claude's words, shortened")
           .font(.caption)
           .foregroundStyle(.secondary)
         VisibleText(words, .folder)
       }
-      OpenTerminalButton(action: onOpenTerminal)
-        .buttonStyle(.borderedProminent)
     }
     .frame(maxWidth: .infinity, alignment: .leading)
     .chatWidth()
-    .padding(.vertical, 12)
   }
 }

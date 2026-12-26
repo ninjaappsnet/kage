@@ -23,11 +23,12 @@ struct MacLink: Sendable {
   var traffic: @Sendable () -> Int
   /// The whole lists of what the session's Claude asks through Kage's hook, each time it changed. With `listsCommands`
   /// also the shell commands it asks permission for, with `listsChanges` the file changes too, which only a newer Kage
-  /// understands.
+  /// understands. With `tellsReasons` also why there is no card, where the Mac may tell, and with `listsPlans` the
+  /// plans that wait for an answer.
   var requests:
-    @Sendable (_ session: String, _ listsCommands: Bool, _ listsChanges: Bool) -> AsyncThrowingStream<
-      ClaudeRequestList, any Error
-    > = { _, _, _ in
+    @Sendable (
+      _ session: String, _ listsCommands: Bool, _ listsChanges: Bool, _ tellsReasons: Bool, _ listsPlans: Bool
+    ) -> AsyncThrowingStream<ClaudeRequestList, any Error> = { _, _, _, _, _ in
       AsyncThrowingStream { $0.finish(throwing: KageSSHError.closed) }
     }
   /// Sends one answer with `kage1 answer` and returns what the Mac wrote back, or its refusal.

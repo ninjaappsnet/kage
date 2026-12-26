@@ -128,11 +128,12 @@ final class WorktreeTerminalManager {
   /// Compact identity for a backpressure-drop log. Strips the payload-heavy
   /// cases (projections / notification bodies) to their key ids so a drop storm
   /// can't flood the log; the rest carry small payloads and describe themselves.
-  private static func label(for event: TerminalClient.Event) -> String {
+  static func label(for event: TerminalClient.Event) -> String {
     switch event {
     case .worktreeProjectionChanged(let worktreeID, _): "worktreeProjectionChanged(\(worktreeID))"
     case .notificationReceived(let worktreeID, let surfaceID, _, _, _):
       "notificationReceived(\(worktreeID), surface: \(surfaceID))"
+    case .programStatusReceived(let surfaceID, _): "programStatusReceived(surface: \(surfaceID))"
     default: String(describing: event)
     }
   }
@@ -802,6 +803,9 @@ final class WorktreeTerminalManager {
     host.onProgramStatusPromptReturned = { [weak self] surfaceID in
       self?.emit(.programStatusPromptReturned(surfaceID: surfaceID))
       ClaudeWaits.shared.promptReturned(tab: surfaceID)
+    }
+    host.onProgramStatusInterrupted = { [weak self] surfaceID in
+      self?.emit(.programStatusInterrupted(surfaceID: surfaceID))
     }
     host.onNotificationReceived = { [weak self] surfaceID, title, body, isViewed in
       self?.emit(

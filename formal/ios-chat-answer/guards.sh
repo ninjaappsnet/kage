@@ -7,7 +7,8 @@ usage: guards.sh <folder for the logs> [<guard>...]
 Leaves out one guard of the design at a time and expects TLC to find the harm it is there
 to prevent. Exit 0: every one of them was found.
 afterTheLook is no guard: it shows that what nobody claims, a file nobody touches between
-Kage's last look and Claude's writing, really doesn't hold.
+Kage's last look and Claude's writing, really doesn't hold. theWordComes is none either: it
+shows that "too long" does reach the app in Size.cfg. SizeTap.cfg has the same guards.
 EOF
 }
 
@@ -46,11 +47,36 @@ remembersTheDrop Change INVARIANT TheSameTapHearsTheSame
 dropIsNoAnswer Change INVARIANT SaysOnlyWhatIsKnown
 dropIsFinal Change PROPERTY NoTapAfterADrop
 afterTheLook Change PROPERTY UntouchedUntilWritten
+plansAreOnlySentBack Plan INVARIANT NoPlanIsApproved
+byId Plan INVARIANT OnlyWhatWasMeant
+boundAtTheTap Plan INVARIANT OnlyWhatWasMeant
+onceOnly Plan INVARIANT AtMostOnce
+onlyToThoseWhoAsk Plan INVARIANT OnlyToThoseWhoAsk
+itsOwnSwitch Plan PROPERTY NothingAfterTheSwitch
+goesWithTheReport Size INVARIANT TheWordIsOfItsPrompt
+boundToTheWait Size INVARIANT TheWordIsOfItsPrompt
+itsOwnPrompt Size INVARIANT TheWordIsOfItsPrompt
+sameTool Size INVARIANT TheWordIsOfItsPrompt
+onAtTheNote Size PROPERTY NothingAfterTheSwitch
+onAtTheList Size INVARIANT TheWordFollowsItsSwitch
+itsTabAtTheList Size INVARIANT TheWordIsOfItsTab
+reasonOnlyIfAsked Size INVARIANT TheWordGoesOnlyToThoseWhoAsk
+sizeOnly Size INVARIANT TheWordIsAboutSize
+plansWordOnlyIfAsked Size INVARIANT TheWordGoesOnlyToThoseWhoAsk
+aListForTheWord Size INVARIANT TheWordGoesAgain
+silentEnd Size INVARIANT NothingWithoutATap
+theWordComes Size INVARIANT NoWordEver
 byView Sight PROPERTY SettlesInTheEnd
-startsAtTheTop Sight INVARIANT TappedOnlyWhenWhole
-belowTheLastLine Sight INVARIANT TappedOnlyWhenWhole
+startsAtTheTop Sight PROPERTY PassesNoUnshownPart
 settlesItself Sight INVARIANT NoStrayTap
 settlesAfterWords Sight INVARIANT NoStrayTap
+keepsTheLine Sight PROPERTY PassesNoUnshownPart
+settlesAfterLayout Sight INVARIANT NoStrayTap
+followsOnlyFromTheEnd Sight PROPERTY PassesNoUnshownPart
+looksBeforeATap Sight INVARIANT NoStrayTap
+keysSkipNothing Sight PROPERTY PassesNoUnshownPart
+allowsOnlyWhatWasShown Sight INVARIANT TappedOnlyWhenWhole
+staysWhenTheKeyboardComes Sight PROPERTY PassesNoUnshownPart
 '
 
 [[ $# -gt 0 && "$1" != -* ]] || { usage; exit 2; }
@@ -58,12 +84,15 @@ here="$(cd "$(dirname "$0")" && pwd)"
 mkdir -p "$1"
 logs="$(cd "$1" && pwd)"; shift
 failed=0
+for name; do
+  grep -q "^$name " <<< "$expected" || { printf '%s\tno such guard\n' "$name"; exit 2; }
+done
 while read -r guard model kind property; do
   [[ -n "$guard" ]] || continue
   [[ $# -eq 0 || " $* " == *" $guard "* ]] || continue
-  name="without-$guard.$property"
+  name="without-$guard.$model.$property"
   cfg="$logs/$name.cfg"
-  sed -e "/Guards = /s/\"$guard\"//" -e '/Guards = /s/, ,/,/' -e '/Guards = /s/{, /{/' -e '/Guards = /s/, }/}/' \
+  sed -e "/Guards = /s/\"$guard\"//" -e '/Guards = /s/, ,/,/g' -e '/Guards = /s/{, /{/' -e '/Guards = /s/, }/}/' \
     -e '/^INVARIANTS/,$d' "$here/$model.cfg" > "$cfg"
   printf '%s %s\nCHECK_DEADLOCK FALSE\n' "$kind" "$property" >> "$cfg"
   spec=Answer; [[ "$model" != Sight ]] || spec=Sight

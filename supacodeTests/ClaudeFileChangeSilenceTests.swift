@@ -322,6 +322,23 @@ nonisolated struct ClaudeFileChangeSilenceTests {
     }
   }
 
+  @Test func aKeyIsAKeyHoweverLargeItIs() throws {
+    try inAProject { project in
+      let most = 1_048_576
+      let head = "-----BEGIN OPENSSH PRIVATE KEY-----\n"
+      let rest = String(repeating: "y\n", count: most / 2 - 2)
+      let path = try project.put("a.txt", head + "one\n" + rest)
+      #expect(try project.edit(path, "one", "two").problem == .keyFile)
+      #expect(try project.write(path, "two\n").problem == .keyFile)
+      try project.put("a.txt", "one\n" + rest)
+      #expect(try project.edit(path, "one", "two").problem == nil)
+      #expect(try project.edit(path, "one\n", head).problem == .keyFile)
+      #expect(try project.edit(path, "y\n", head, all: true).problem == .keyFile)
+      #expect(try project.edit(path, "y\n", "yes\n", all: true).problem == .tooLarge)
+      #expect(try project.write(project.project + "/new.txt", head + "one\n" + rest).problem == .keyFile)
+    }
+  }
+
   @Test func anOldTextThatIsNotThere() throws {
     try inAProject { project in
       let path = try project.put("a.txt", "said \u{201C}yes\u{201D} caf\u{E9}\n")

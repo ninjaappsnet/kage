@@ -254,7 +254,7 @@ extension NamedFilesTests {
       ChatLines(
         store: store, lines: lines, hasOlder: false, reachesUnder: .all,
         sent: SentMessageActions(sendAgain: { _ in }, remove: { _ in }, openTerminal: {}),
-        onOpenFile: { opened.files.append(($0, $1)) }))
+        onOpenFile: { opened.files.append(($0, $1)) }, onOpenTerminal: {}))
     return (window, AccessibilityClient(window))
   }
 

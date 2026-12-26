@@ -2,7 +2,7 @@ supacode/DeviceGate/DeviceEscapeTracker.swift	^nonisolated struct DeviceEscapeTr
 supacode/DeviceGate/DeviceScreenFollower.swift	^nonisolated struct DeviceScreenParts	a5a1af1274bb02eeff9e38819674cd0476056652392e71f6edfac24aa59e9370
 supacode/DeviceGate/DeviceScreenFollower.swift	^nonisolated struct DeviceScreenFollower	b3c42cb8213cda203917622de131007053e755a3bb50ea4ba00b5407228f37ea
 supacode/DeviceGate/DeviceSessionWatch.swift	^  mutating func run\(	706d633b04733e3469a8600383eb98e9eb494b95a5135df23b2e1a7f4097e131
-supacode/DeviceGate/DeviceSessionWatch.swift	^  private mutating func step\(	a9d6830f67c375c26779e5072dc3e58a1b13874f05fce83aac27c78a912dad43
+supacode/DeviceGate/DeviceSessionWatch.swift	^  private mutating func step\(	a7b41d9ba61f89a5dec85bb77d6f584d9c135a16efda8c7d4dc67fbe07190573
 supacode/DeviceGate/DeviceSessionWatch.swift	^  static func pollTimeout\(	213b382ebae9b1951a2ec6026132cac465e1b6f13993d5ed44e65ae90fd76465
 supacode/DeviceGate/DeviceSessionWatch.swift	^  private func perform\(	663c90f34d967bcbc8bd9e727947eef8d553cabee5fd989c8f41aab2228c83c1
 supacode/DeviceGate/DeviceSessionWatch.swift	^  static func reader\(	12d06bc21ebae66a896f5d03fec0655293652cc24f70489407238166939f4f8f

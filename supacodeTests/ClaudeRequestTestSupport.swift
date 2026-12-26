@@ -50,19 +50,27 @@ final class ClaudeHookBench {
   nonisolated let received = LockIsolated<[String]>([])
   nonisolated let queries = LockIsolated<[[String: String]]>([])
   var afterTheOwner: (() -> Void)?
+  var afterTheAsk: (() -> Void)?
+  nonisolated let now = LockIsolated(ContinuousClock.now)
+  let waits: ClaudeWaits
   let requests: ClaudeRequests
   var ownsTheTab = true
   var answersTheOwner = true
   var sample: ClaudeChangeSample?
+  /// Stands for what Kage reads of a change, in place of the sample's own files.
+  var reads: ClaudeChangeAccess.Read?
+  private(set) var askedForProjects = 0
   private var server: AgentHookSocketServer?
 
   init(
     isOn: Bool = true, allowsCommands: @escaping () -> Bool = { false },
-    allowsChanges: @escaping () -> Bool = { false },
+    allowsChanges: @escaping () -> Bool = { false }, sendsPlansBack: @escaping () -> Bool = { false },
     runsKage: Bool = true
   ) throws {
     folder = try KageSocketFolder()
-    requests = ClaudeRequests(isOn: { isOn }, allowsCommands: allowsCommands, allowsChanges: allowsChanges)
+    waits = ClaudeWaits(now: { [now] in now.value })
+    requests = ClaudeRequests(
+      isOn: { isOn }, allowsCommands: allowsCommands, allowsChanges: allowsChanges, sendsPlansBack: sendsPlansBack)
     if runsKage { try startKage(at: folder.socketOfThisProcess) }
   }
 
@@ -73,13 +81,21 @@ final class ClaudeHookBench {
     try #require(server.socketPath == socket)
     server.onQuery = { [weak self] resource, params, client in
       guard let self else { return AgentHookSocketServer.sendCommandResponse(clientFD: client, ok: false) }
+      if resource == TestKageSocket.lastWord {
+        return AgentHookSocketServer.sendCommandResponse(clientFD: client, ok: true)
+      }
       received.withValue { $0.append(resource) }
       queries.withValue { $0.append(params.merging(["query": resource]) { $1 }) }
       guard answersTheOwner, let query = ClaudeRequestQuery(rawValue: resource) else { return }
       ClaudeRequestRuntime.respond(
-        query, params: params, clientFD: client, requests: requests, changes: sample?.read ?? ClaudeChangeAccess.live,
-        ownsTab: { _ in self.ownsTheTab }, project: { _ in self.sample?.made.project })
+        query, params: params, clientFD: client, requests: requests, waits: waits,
+        changes: reads ?? sample?.read ?? ClaudeChangeAccess.live, ownsTab: { _ in self.ownsTheTab },
+        project: { _ in
+          self.askedForProjects += 1
+          return self.sample?.made.project
+        })
       if query == .owner { afterTheOwner?() }
+      if query == .ask { afterTheAsk?() }
     }
     self.server = server
   }
@@ -97,11 +113,24 @@ final class ClaudeHookBench {
 
   nonisolated var state: URL { URL(filePath: folder.home).appending(path: ".claude/sessions/\(getpid()).json") }
 
-  nonisolated func claude(is status: String, for waitingFor: String? = nil) throws {
+  nonisolated func claude(is status: String, for waitingFor: String? = nil, since: Any? = nil) throws {
     try FileManager.default.createDirectory(at: state.deletingLastPathComponent(), withIntermediateDirectories: true)
     var json: [String: Any] = ["pid": Int(getpid()), "sessionId": "made-up", "status": status]
     json["waitingFor"] = waitingFor
+    json["statusUpdatedAt"] = (since as? Date).map { Int64($0.timeIntervalSince1970 * 1000) } ?? since
     try JSONSerialization.data(withJSONObject: json).write(to: state, options: .atomic)
+  }
+
+  /// What Claude Code reports of its prompt to its terminal, which hands it to Kage.
+  func reports(_ words: String) {
+    waits.report(
+      ProgramStatusReport(state: .blocked, kind: .permission, app: "claude-code", message: words),
+      tab: ClaudeQuestionSamples.tab)
+  }
+
+  func claudeAsksToWrite(_ words: String, since: Any? = Date.now) throws {
+    try claude(is: "waiting", for: "permission prompt", since: since)
+    reports(words)
   }
 
   nonisolated func claudeAsks() throws { try claude(is: "waiting", for: "input needed") }
@@ -143,7 +172,7 @@ final class ClaudeHookBench {
     return hook
   }
 
-  private nonisolated static let shortestPatienceOfAHook: Duration = .seconds(1)
+  nonisolated static let shortestPatienceOfAHook: Duration = .seconds(1)
 
   func request(
     alsoAsking others: [ClaudeHookBench] = [], askedBy start: () async throws -> DeviceGateStream
@@ -160,7 +189,8 @@ final class ClaudeHookBench {
 
   private func request(of hook: DeviceGateStream) async throws -> ClaudeRequest? {
     while hook.isRunning {
-      let open = requests.list(tab: ClaudeQuestionSamples.tab, withCommands: true, withChanges: true)
+      let open = requests.list(
+        tab: ClaudeQuestionSamples.tab, withCommands: true, withChanges: true, withPlans: true)
       if let request = open.last { return request }
       try await pause(0.05)
     }
