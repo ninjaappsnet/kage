@@ -24,15 +24,23 @@ struct ChatAnswerSight: UIViewRepresentable {
   }
 
   var part = Part.card
+  /// The button is off until every line of the card was shown.
+  var waitsForEveryLine = false
   let id: UUID
   let send: @MainActor (ChatAnswerAction) -> Void
 
-  func makeCoordinator() -> Sight { Sight(part) }
+  func makeCoordinator() -> Sight { Sight(part, waitsForEveryLine: waitsForEveryLine) }
+
+  @Environment(\.cardRoom) private var room
+  @Environment(\.cardLines) private var lines
+
+  /// A keyboard in large text can press the card to a strip too low for a button.
+  static let lowestRoom: CGFloat = 44
 
   func makeUIView(context: Context) -> UIView {
     let view = UIView()
     view.isUserInteractionEnabled = false
-    context.coordinator.watch(view)
+    context.coordinator.watch(view, in: room, lines)
     return view
   }
 
@@ -45,18 +53,24 @@ struct ChatAnswerSight: UIViewRepresentable {
   final class Sight {
     private let name = UUID()
     private let part: Part
+    private let waitsForEveryLine: Bool
     private weak var view: UIView?
     private var passes: MainLoopPasses?
     private var id: UUID?
     private var isSeen = false
+    private weak var room: CardRoom?
+    private weak var lines: CardLines?
+    private var seenIn: CardRoom.Offer?
     private var send: @MainActor (ChatAnswerAction) -> Void = { _ in }
 
-    init(_ part: Part) { self.part = part }
+    init(_ part: Part, waitsForEveryLine: Bool) {
+      (self.part, self.waitsForEveryLine) = (part, waitsForEveryLine)
+    }
 
     nonisolated deinit {}
 
-    func watch(_ view: UIView) {
-      self.view = view
+    func watch(_ view: UIView, in room: CardRoom?, _ lines: CardLines?) {
+      (self.view, self.room, self.lines) = (view, room, lines)
       passes = MainLoopPasses { [weak self] in self?.look() }
     }
 
@@ -77,16 +91,21 @@ struct ChatAnswerSight: UIViewRepresentable {
 
     private func look() {
       guard let id, let view else { return }
-      let isSeen = !Presentations.cover(view) && (part == .card ? Self.hasRoom(view) : Self.isWhollyInSight(view))
-      guard isSeen != self.isSeen else { return }
-      self.isSeen = isSeen
+      let isSeen = !Presentations.cover(view) && (part == .card ? Self.hasRoom(view) : isReady(view))
+      let offer = room?.offer
+      guard isSeen != self.isSeen || (isSeen && offer != seenIn) else { return }
+      (self.isSeen, seenIn) = (isSeen, offer)
+      if part == .card, isSeen { room?.counts(for: offer) }
       send(isSeen ? part.shown(id, by: name) : part.hidden(id, by: name))
     }
 
-    /// A keyboard in large text can press the card to a strip too low for a button.
+    private func isReady(_ button: UIView) -> Bool {
+      Self.isWhollyInSight(button) && (!waitsForEveryLine || lines?.isAllShown == true)
+    }
+
     private static func hasRoom(_ view: UIView) -> Bool {
       guard let window = view.window else { return false }
-      return view.convert(view.bounds, to: window).intersection(window.bounds).height >= 44
+      return view.convert(view.bounds, to: window).intersection(window.bounds).height >= ChatAnswerSight.lowestRoom
     }
 
     private static func isWhollyInSight(_ view: UIView) -> Bool {

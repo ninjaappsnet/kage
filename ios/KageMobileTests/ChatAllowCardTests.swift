@@ -7,9 +7,9 @@ import UIKit
 extension ShownCard {
   var allowing: ChatAnswerState.Card? { app.state.projects.chatAnswer.card }
 
-  /// The card and its last line have been on the screen long enough.
+  /// Every line of the card was on the screen, and its last button long enough.
   func settleWhole() async throws {
-    try scrollToTheEnd()
+    try await readsDown()
     try #require(await app.window.becomes { allowing?.view != nil && allowing?.button != nil }, "\(allowPlaces)")
     for _ in 0..<5 {
       await settle()
@@ -148,7 +148,7 @@ struct ChatAllowCardTests {
     try #require(await card.app.window.becomes { card.allowing?.view != nil })
     await card.settle()
     try #require(await card.app.window.becomes { card.allowing?.isSettled == true })
-    try card.scrollToTheEnd()
+    try await card.readsDown()
     try #require(await card.app.window.becomes { card.allowing?.button != nil }, "\(card.allowPlaces)")
     await card.app.clock.advance(by: ChatAnswerPresenter.settling - .milliseconds(1))
     await card.passes()
@@ -205,11 +205,16 @@ struct ChatAllowCardTests {
     let card = try await shown(Samples.short)
     try await card.settleWhole()
     let field = try await card.ownWords()
+    let keyboard = try ScreenKeyboard()
     try #require(field.becomeFirstResponder())
+    try #require(await card.app.window.becomes { keyboard.isUp }, "no keyboard is on the screen")
     field.insertText("Use make instead.")
     #expect(await card.shows("Your words go with Don't Allow."), "\(card.reader.labels)")
     #expect(!card.isOn("Allow Once"))
     field.resignFirstResponder()
+    try #require(await card.app.window.becomes { !keyboard.isUp }, "the keyboard stays")
+    await card.passes()
+    await card.settle()
     try await card.chat.tap("Don't Allow")
     #expect(await card.chat.goesOut())
     #expect(card.app.typing.answered.map(\.answer.decision) == [.deny(words: "Use make instead.")])

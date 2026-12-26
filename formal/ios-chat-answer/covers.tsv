@@ -41,6 +41,7 @@ supacode/Features/DeviceAccess/ClaudeChangeAccess.swift	^nonisolated struct Clau
 supacode/Features/ClaudeRequests/AppFeature+ClaudeRequests.swift	^  func projectFolder\(	^  }$
 ios/KageMobileKit/ChatAnswer/Views/ChatAnswerSlot.swift	^struct ChatAnswerSlot: View	^}$
 ios/KageMobileKit/ChatAnswer/Views/ChatAnswerSlot.swift	^private struct ChatAnswerCard: View	^}$
+ios/KageMobileKit/ChatAnswer/Views/ChatAnswerSlot.swift	^private struct SendAgainButton: View	^}$
 ios/KageMobileKit/ChatAnswer/Views/ChatChangeCard.swift	^struct ClaudeChangeView	^}$
 ios/KageMobileKit/ChatAnswer/ChatChangeWords.swift	^struct DrawnChange	^}$
 ios/KageMobileKit/ChatAnswer/ChatAnswerWords.swift	^  static func status\(	^  }$
@@ -57,3 +58,16 @@ ios/KageMobileKit/ChatAnswer/DrawnPlan.swift	^struct DrawnPlan	^}$
 ios/KageMobileKit/ChatAnswer/Views/ClaudePlanFoot.swift	^struct ClaudePlanFoot	^}$
 ios/KageMobileKit/ChatAnswer/Views/ClaudePlanView.swift	^struct ClaudePlanView	^}$
 ios/KageMobileKit/Chat/ChatPlanLine.swift	^enum ChatPlanLine	^}$
+ios/KageMobileKit/ChatAnswer/Views/CardLines.swift	^final class CardLines	^}$
+ios/KageMobileKit/ChatAnswer/Views/CardLines.swift	^extension CardLines \{	^  private static let border
+ios/KageMobileKit/ChatAnswer/Views/CardLines.swift	^struct CardScroll	^}$
+ios/KageMobileKit/ChatAnswer/Views/CardLines.swift	^struct CardLinesView	^}$
+ios/KageMobileKit/ChatAnswer/Views/CardLines.swift	^final class UnshownLines	^}$
+ios/KageMobileKit/ChatAnswer/Views/CardLines.swift	^extension View \{	^}$
+ios/KageMobileKit/ChatAnswer/Views/CardLines.swift	^struct UnshownWords	^}$
+ios/KageMobileKit/ChatAnswer/Views/CardLines.swift	^private struct CardRow	^}$
+ios/KageMobileKit/ChatAnswer/Views/CardRoom.swift	^final class CardRoom	^}$
+ios/KageMobileKit/ChatAnswer/Views/CardRoom.swift	^struct CardRoomView	^}$
+ios/KageMobileKit/ChatAnswer/Views/CardRoom.swift	^extension ChatAnswerAction	^}$
+ios/KageMobileKit/ChatAnswer/Views/VisibleText.swift	^private struct RowOfWords	^}$
+ios/KageMobileKit/Chat/Views/ChatView.swift	^      \.background \{ CardRoomView	^      \.environment\(

@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// A shell command Claude asks permission for, with everything Kage's hook was handed about it. Nothing is cut or
-/// scrolled by itself, so whoever sees the last line has had every line before it on the screen.
+/// scrolled by itself.
 struct ClaudeCommandView: View {
   let command: ClaudeCommand
 
@@ -61,10 +61,9 @@ struct ClaudeDecisionButtons: View {
   let mayDeny: Bool
   let mayAllow: Bool
   let send: @MainActor (ChatAnswerAction) -> Void
-  let onTypedLine: () -> Void
 
   @Environment(\.dynamicTypeSize) private var size
-  @FocusState private var isTyping: Bool
+  @Environment(\.cardLines) private var lines
 
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
@@ -76,11 +75,6 @@ struct ClaudeDecisionButtons: View {
         TextField("", text: words, axis: .vertical)
           .textFieldStyle(.roundedBorder)
           .accessibilityLabel(ChatAllowWords.wordsForClaude)
-          .focused($isTyping)
-          .onGeometryChange(for: CGFloat.self, of: \.size.height) { _ in
-            if isTyping { onTypedLine() }
-          }
-          .overlay(alignment: .bottom) { Color.clear.frame(height: 44).id(TypedLine(question: 0)) }
       }
       if card.hasRefusalWords {
         Text(ChatAllowWords.wordsStand(for: card.request))
@@ -95,12 +89,18 @@ struct ClaudeDecisionButtons: View {
         Button(ChatAllowWords.button(.allow)) { send(.allowTapped) }
           .buttonStyle(.bordered)
           .disabled(!mayAllow)
-          .help(ChatAllowWords.help(.allow, about: card.request))
-          .background { ChatAnswerSight(part: .lastButton, id: card.request.id, send: send) }
+          .help(isHeldForUnshownLines ? ChatAllowWords.unshown : ChatAllowWords.help(.allow, about: card.request))
+          .waitsForEveryLine(in: lines)
+          .background {
+            ChatAnswerSight(part: .lastButton, waitsForEveryLine: true, id: card.request.id, send: send)
+          }
       }
       .frame(maxWidth: .infinity, alignment: .trailing)
+      UnshownWords(isTheOnlyReason: !card.hasRefusalWords)
     }
   }
+
+  private var isHeldForUnshownLines: Bool { lines?.unshown.isTold == true && !card.hasRefusalWords }
 
   private var layout: AnyLayout {
     size.isAccessibilitySize

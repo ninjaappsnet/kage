@@ -8,6 +8,7 @@ struct ChatView: View {
   let tab: ProjectsFeature.OpenTab
 
   @State private var isMessageBoxAway = false
+  @State private var room = CardRoom()
 
   var body: some View {
     let content = ChatContent(store.state, in: projects.state, tab).with(messages)
@@ -20,6 +21,8 @@ struct ChatView: View {
           saysPlanAnswer: content.planLine == .bar, onOpenTerminal: openTerminal)
       }
       .tellsWhetherItsRoomIsLow()
+      .background { CardRoomView(room: room) }
+      .environment(\.cardRoom, room)
       if let status = content.status {
         ChatStatusBar(status: status, isLast: !projects.state.hasMessageBox(in: tab), onOpenTerminal: openTerminal)
           .away(isMessageBoxAway)

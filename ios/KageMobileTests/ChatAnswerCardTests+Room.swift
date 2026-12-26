@@ -217,7 +217,8 @@ extension ChatAnswerCardTests {
     arguments: [UIContentSizeCategory.large, .accessibilityLarge, .accessibilityExtraExtraExtraLarge])
   func ownWordsThatGrowKeepTheirLastLineInSight(_ text: UIContentSizeCategory) async throws {
     let card = try await longCard(text)
-    let field = try await card.ownWords()
+    try await card.readsDown()
+    let field = try #require(card.fields.last)
     let keyboard = try ScreenKeyboard()
     try #require(field.becomeFirstResponder())
     try #require(await card.app.window.becomes { keyboard.isUp }, "no keyboard is on the screen")
