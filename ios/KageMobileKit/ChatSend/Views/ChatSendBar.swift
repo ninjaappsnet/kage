@@ -122,6 +122,19 @@ struct MessageBoxOnItsSide {
   let onKeyboardPutAway: () -> Void
 }
 
+struct ChatSendNoticeText: View {
+  let notice: ChatSendState.Notice
+
+  var body: some View {
+    Label {
+      Text(notice.text)
+    } icon: {
+      Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+    }
+    .font(.subheadline)
+  }
+}
+
 struct ChatSendNotice: View {
   let notice: ChatSendState.Notice
   /// Nil where there is no terminal to open.
@@ -159,14 +172,7 @@ struct ChatSendNotice: View {
     }
   }
 
-  private var text: some View {
-    Label {
-      Text(notice.text)
-    } icon: {
-      Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-    }
-    .font(.subheadline)
-  }
+  private var text: some View { ChatSendNoticeText(notice: notice) }
 
   @ViewBuilder private var button: some View {
     if notice.offersTerminal, let onOpenTerminal {

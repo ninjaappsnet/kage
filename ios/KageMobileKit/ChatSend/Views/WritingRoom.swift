@@ -41,7 +41,7 @@ struct WritingRoom: Equatable {
 }
 
 extension EnvironmentValues {
-  /// How high what stands above the message box may be there, when it says why a message came back.
+  /// How high what stands above the message box may be there.
   @Entry var highestReason: CGFloat?
   /// Told where a page's title ends on the screen.
   @Entry var titleEnds: @MainActor (CGFloat) -> Void = { _ in }
@@ -142,7 +142,7 @@ private struct StandsWholeOrIsAway: ViewModifier {
       .environment(\.highestReason, highest)
       .frame(maxHeight: highest)
       .fixedSize(horizontal: false, vertical: highest != nil)
-      .dynamicTypeSize(...(highest == nil ? .accessibility5 : .accessibility3))
+      .dynamicTypeSize(...(highest == nil || standing.reason == nil ? .accessibility5 : .accessibility3))
       .onGeometryChange(for: Whole.self) { [reason = standing.reason] in
         Whole(reason: reason, height: $0.size.height)
       } action: {
@@ -160,10 +160,10 @@ private struct StandsWholeOrIsAway: ViewModifier {
 
   private var isOverTheKeyboard: Bool { standing.room?.hasKeyboard == true }
 
-  /// Nil where a reason stands as it does upright.
+  /// Nil where it stands as it does upright.
   private var highest: CGFloat? {
-    guard let room = standing.room, standing.reason != nil else { return nil }
-    if room.hasKeyboard { return standing.isWriting ? .infinity : nil }
+    guard let room = standing.room else { return nil }
+    if room.hasKeyboard { return standing.isWriting && standing.reason != nil ? .infinity : nil }
     return standing.isBesideACard ? nil : room.highestReason(text)
   }
 

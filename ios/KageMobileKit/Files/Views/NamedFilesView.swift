@@ -58,9 +58,10 @@ struct NamedFilesView: View {
   private func openTerminal() { mac.send(.faceChosen(.terminal)) }
 }
 
-/// What the chat under a file would show: that Claude asks, why nothing can be sent, and the messages on their way.
+/// What the chat under a file would show: that Claude asks, why nothing can be sent, and the messages on their way. On a
+/// phone on its side why a message came back is first, and its button stays in sight where the words scroll.
 private struct OverFileNews: View {
-  /// What is longer scrolls, so that the file keeps its room.
+  /// Upright what is longer scrolls, so that the file keeps its room.
   private static let tallest = 140.0
 
   let content: OverFileContent
@@ -71,10 +72,7 @@ private struct OverFileNews: View {
   var body: some View {
     VStack(spacing: 0) {
       if !content.isQuiet {
-        ScrollView { lines }
-          .scrollBounceBehavior(.basedOnSize)
-          .frame(maxHeight: highestReason ?? Self.tallest)
-          .fixedSize(horizontal: false, vertical: true)
+        told
           .background(.bar)
           .overlay(alignment: .top) { Divider() }
       }
@@ -84,23 +82,79 @@ private struct OverFileNews: View {
     }
   }
 
-  private var lines: some View {
-    VStack(alignment: .leading, spacing: 10) {
-      if let news = content.news { row(news) }
-      if let notice = content.notice { ChatSendNotice(notice: notice, onOpenTerminal: actions.openTerminal) }
-      ForEach(content.messages) { message in
-        VStack(alignment: .leading, spacing: 4) {
-          Text(DeviceSayText(message.text).words)
-            .font(.subheadline)
-            .lineLimit(1)
-          SentMessageStatus(message: message, mayGoAgain: content.canSend, actions: actions)
+  @ViewBuilder private var told: some View {
+    if highestReason != nil {
+      reasonFirst
+        .chatWidth()
+        .padding(.vertical, 10)
+    } else {
+      ScrollView {
+        VStack(alignment: .leading, spacing: 10) {
+          if let news = content.news { row(news) }
+          if let notice = content.notice { reason(notice) }
+          messages
+        }
+        .chatWidth()
+        .padding(.vertical, 10)
+      }
+      .scrollBounceBehavior(.basedOnSize)
+      .frame(maxHeight: Self.tallest)
+      .fixedSize(horizontal: false, vertical: true)
+    }
+  }
+
+  @ViewBuilder private var reasonFirst: some View {
+    if let notice = content.notice {
+      ViewThatFits(in: .vertical) {
+        VStack(alignment: .leading, spacing: 10) {
+          reason(notice)
+          others
+        }
+        VStack(alignment: .leading, spacing: 8) {
+          MarkedScroll {
+            VStack(alignment: .leading, spacing: 10) {
+              ChatSendNoticeText(notice: notice).fixedSize(horizontal: false, vertical: true)
+              others
+            }
+          }
+          if notice.offersTerminal {
+            openTerminal.layoutPriority(1)
+          }
         }
       }
-      if content.isSent { note("Sent", systemImage: "checkmark") }
-      if let obstacle = content.pathObstacle { note(obstacle, systemImage: "info.circle") }
+    } else {
+      MarkedScroll {
+        VStack(alignment: .leading, spacing: 10) { others }
+      }
     }
-    .chatWidth()
-    .padding(.vertical, 10)
+  }
+
+  private func reason(_ notice: ChatSendState.Notice) -> some View {
+    ChatSendNotice(notice: notice, onOpenTerminal: actions.openTerminal)
+  }
+
+  private var openTerminal: some View {
+    OpenTerminalButton(action: actions.openTerminal)
+      .buttonStyle(.bordered)
+      .controlSize(.small)
+  }
+
+  @ViewBuilder private var others: some View {
+    if let news = content.news { row(news) }
+    messages
+  }
+
+  @ViewBuilder private var messages: some View {
+    ForEach(content.messages) { message in
+      VStack(alignment: .leading, spacing: 4) {
+        Text(DeviceSayText(message.text).words)
+          .font(.subheadline)
+          .lineLimit(1)
+        SentMessageStatus(message: message, mayGoAgain: content.canSend, actions: actions)
+      }
+    }
+    if content.isSent { note("Sent", systemImage: "checkmark") }
+    if let obstacle = content.pathObstacle { note(obstacle, systemImage: "info.circle") }
   }
 
   private func note(_ text: String, systemImage: String) -> some View {
@@ -132,10 +186,7 @@ private struct OverFileNews: View {
 
   @ViewBuilder private func button(_ news: OverFileContent.News) -> some View {
     switch news {
-    case .status:
-      OpenTerminalButton(action: actions.openTerminal)
-        .buttonStyle(.bordered)
-        .controlSize(.small)
+    case .status: openTerminal
     case .asks, .otherConversation:
       Button("Show Chat", action: onShowChat)
         .buttonStyle(.bordered)
