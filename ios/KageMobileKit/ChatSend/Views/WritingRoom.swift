@@ -107,11 +107,13 @@ private struct TellsWhereItsTitleEnds: ViewModifier {
   @Environment(\.titleEnds) private var titleEnds
 
   func body(content: Content) -> some View {
-    content.onGeometryChange(for: CGFloat.self) {
-      $0.frame(in: .global).minY
-    } action: {
-      titleEnds($0)
-    }
+    content
+      .frame(minHeight: 0, maxHeight: .infinity)
+      .onGeometryChange(for: CGFloat.self) {
+        $0.frame(in: .global).minY
+      } action: {
+        titleEnds($0)
+      }
   }
 }
 

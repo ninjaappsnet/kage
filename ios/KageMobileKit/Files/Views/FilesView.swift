@@ -99,7 +99,7 @@ struct FilePage: View {
         ContentUnavailableView(
           FileContent.Reason.title(size: size), systemImage: "doc.questionmark", description: Text(reason.message))
       case nil:
-        if let notice = content.notice { FilesNotice(notice: notice, onTryAgain: onTryAgain) }
+        if let notice = content.notice { NoticeAlone(notice: notice, onTryAgain: onTryAgain) }
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -110,6 +110,20 @@ struct FilePage: View {
           .frame(maxWidth: .infinity)
           .background(.bar)
       }
+    }
+  }
+}
+
+/// Scrolls where a message box and its keyboard leave the page less room than it needs.
+private struct NoticeAlone: View {
+  let notice: FilePageContent.Notice
+  let onTryAgain: () -> Void
+
+  var body: some View {
+    let words = FilesNotice(notice: notice, onTryAgain: onTryAgain)
+    ViewThatFits(in: .vertical) {
+      words
+      ScrollView { words.frame(maxWidth: .infinity) }
     }
   }
 }
