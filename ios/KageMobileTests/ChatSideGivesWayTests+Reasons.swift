@@ -12,8 +12,8 @@ nonisolated enum ToldAt: CaseIterable {
 private enum Expected {
   /// Why a message came back is drawn no larger on a phone on its side.
   static let largestLetters = UIContentSizeCategory.accessibilityExtraLarge
-  /// The mark for more words stands in the last points of what scrolls.
-  static let mark: CGFloat = 24
+  /// Between why a message came back and its button.
+  static let gap: CGFloat = 8
   static let permission = ClaudeWaiting(kind: .permission, words: "Bash")
   static let asks = "Claude asks you something."
   static let waits = "Claude asks for permission in the terminal."
@@ -24,31 +24,71 @@ private enum Expected {
       forTextStyle: style, compatibleWith: UITraitCollection(preferredContentSizeCategory: size)
     ).lineHeight
   }
+
+  /// The mark for more words as it is drawn beside words of this size, in the last points of what scrolls.
+  static func mark(_ size: UIContentSizeCategory) -> CGSize {
+    let text = UITraitCollection(preferredContentSizeCategory: min(size, largestLetters))
+    let points = UIFont.preferredFont(forTextStyle: .footnote, compatibleWith: text).pointSize
+    let bold = UIImage.SymbolConfiguration(pointSize: points, weight: .bold)
+    return UIImage(systemName: "chevron.down", withConfiguration: bold)?.size ?? .zero
+  }
 }
 
 extension WrittenIn {
-  /// Something is drawn at the end of what scrolls, in its upper or its lower half.
-  private func hasAMark(_ scroll: UIScrollView, below: Bool) -> Bool {
-    let shown = scroll.frameInWindow
-    let half = CGRect(
-      x: shown.maxX - Expected.mark, y: below ? shown.midY : shown.minY, width: Expected.mark, height: shown.height / 2)
+  private var size: UIContentSizeCategory { window.window.traitCollection.preferredContentSizeCategory }
+
+  /// Where in the last points of the upper and of the lower half of what scrolls something is drawn.
+  private func marks(_ scroll: UIScrollView) -> (above: CGRect?, below: CGRect?) {
+    let (shown, width) = (scroll.frameInWindow, Expected.mark(size).width.rounded(.up))
+    let area = CGRect(x: shown.maxX - width, y: shown.minY, width: width, height: shown.height)
     let window = window.window
     let scale = window.traitCollection.displayScale
-    let image = PixelImage(size: window.bounds.size, scale: scale) { context in
+    let image = PixelImage(size: area.size, scale: scale) { context in
       UIGraphicsPushContext(context)
-      window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+      window.drawHierarchy(in: window.bounds.offsetBy(dx: -area.minX, dy: -area.minY), afterScreenUpdates: true)
       UIGraphicsPopContext()
     }
-    let area = CGRect(
-      x: half.minX * scale, y: half.minY * scale, width: half.width * scale, height: half.height * scale)
-    let tones = (image?.pixels(in: area) ?? []).compactMap { $0.max() }
-    guard let lightest = tones.max(), let darkest = tones.min() else { return false }
-    return lightest - darkest > 60
+    let (columns, rows) = (Int(width * scale), Int(shown.height * scale))
+    let whole = CGRect(x: 0, y: 0, width: columns, height: rows)
+    let tones = (image?.pixels(in: whole) ?? []).compactMap { $0.max() }.map { Int($0) }
+    guard let ground = tones.sorted().dropFirst(tones.count / 2).first else { return (nil, nil) }
+    let drawn = tones.indices.filter { abs(tones[$0] - ground) > 60 }.map { ($0 % columns, $0 / columns) }
+    let ink = { (pixels: [(Int, Int)]) -> CGRect? in
+      let (across, down) = (pixels.map(\.0), pixels.map(\.1))
+      guard let left = across.min(), let right = across.max(), let top = down.min(), let end = down.max() else {
+        return nil
+      }
+      return CGRect(
+        x: CGFloat(left) / scale, y: CGFloat(top) / scale, width: CGFloat(right - left + 1) / scale,
+        height: CGFloat(end - top + 1) / scale)
+    }
+    return (ink(drawn.filter { $0.1 < rows / 2 }), ink(drawn.filter { $0.1 >= rows / 2 }))
+  }
+
+  /// Under the reason, or beside it where both have room in one line.
+  private func expectsItsButtonToFollow(_ reason: CGRect, _ name: String) throws {
+    let button = try #require(element("Open Terminal")).accessibilityFrame
+    let isBeside = button.minX >= reason.maxX && button.midY > reason.minY && button.midY < reason.maxY
+    let isUnder = (0...2 * Expected.gap).contains(button.minY - reason.maxY)
+    #expect(isBeside || isUnder, "\(name): the reason is at \(reason), its button at \(button)")
+  }
+
+  /// A mark stands where words or a button around this one are out of sight, and nowhere else.
+  private func expectsAMarkOnlyOverSomething(around element: NSObject, _ name: String) {
+    guard let scroll = element.scrollViewsAround.first else { return }
+    let held = AccessibilityClient.elements(in: scroll).filter { $0.accessibilityLabel?.isEmpty == false }
+    let shown = scroll.frameInWindow
+    let isMoreBelow = held.contains { $0.accessibilityFrame.maxY > shown.maxY + 1 }
+    let isMoreAbove = held.contains { $0.accessibilityFrame.minY < shown.minY - 1 }
+    let about = "\(name): it holds \(scroll.contentSize.height) points and shows \(scroll.bounds.height)"
+    let marks = marks(scroll)
+    #expect((marks.below != nil) == isMoreBelow, "\(about), more lies below: \(isMoreBelow)")
+    #expect((marks.above != nil) == isMoreAbove, "\(about), more lies above: \(isMoreAbove)")
   }
 
   fileprivate func scrolls(_ scroll: UIScrollView, to offset: CGFloat) async {
     scroll.setContentOffset(CGPoint(x: 0, y: offset), animated: false)
-    await window.standsStill { [scroll.contentOffset.y] }
+    await window.standsStill(for: framesAtRest) { [scroll.contentOffset.y] }
   }
 
   /// The reason begins in sight and is whole, or takes all the room there is and says that more of it lies below.
@@ -66,7 +106,11 @@ extension WrittenIn {
     for label in ["Send"] + (hasTerminal ? ["Open Terminal"] : []) {
       #expect(try isWhole(element(label)), "\(name): \(label) is cut")
     }
-    if try isWhole(words) { return }
+    if try isWhole(words) {
+      if hasTerminal { try expectsItsButtonToFollow(place, name) }
+      expectsAMarkOnlyOverSomething(around: words, name)
+      return
+    }
 
     let line = Expected.line(.subheadline, size)
     #expect(seen.height >= 2 * line - 1, "\(name): \(seen.height) points of a line of \(line)")
@@ -81,7 +125,9 @@ extension WrittenIn {
     await rests()
     let told = try #require(says(words))
     let place = told.accessibilityFrame
-    if try isWhole(told), try isWhole(element(button)) { return }
+    if try isWhole(told), try isWhole(element(button)) {
+      return expectsAMarkOnlyOverSomething(around: told, "\(words), \(size.rawValue)")
+    }
     let line = UIFont.preferredFont(
       forTextStyle: .subheadline, compatibleWith: UITraitCollection(preferredContentSizeCategory: size)
     ).lineHeight
@@ -91,28 +137,46 @@ extension WrittenIn {
     await expectsTheMarks(scroll, from: place.minY - scroll.frameInWindow.minY, line, "\(words), \(size.rawValue)")
   }
 
+  private func endOfTheMessages() throws -> CGFloat {
+    try #require(window.window.first(UICollectionView.self)).frameInWindow.maxY
+  }
+
+  /// Between the title bar and what stands over the message box.
+  fileprivate func roomAboveWhatIsTold() throws -> CGFloat { try endOfTheMessages() - titleBar().maxY }
+
+  /// Without a reason: from the messages to the message box and the space around it.
+  fileprivate func heightOfWhatIsTold() throws -> CGFloat {
+    try box.frameInWindow.minY - WritingRoom.margin - endOfTheMessages()
+  }
+
   func expectsTheMarkToStay(_ reason: String) async throws {
     let words = try #require(says(reason))
     let scroll = try #require(scroll(cutting: words), "no finger can scroll it")
     await window.waits(2)
-    #expect(hasAMark(scroll, below: true), "the mark goes by itself")
+    #expect(marks(scroll).below != nil, "the mark goes by itself")
   }
 
   private func expectsTheMarks(_ scroll: UIScrollView, from top: CGFloat, _ line: CGFloat, _ name: String) async {
-    #expect(hasAMark(scroll, below: true), "\(name): nothing says that more lies below")
-    #expect(!hasAMark(scroll, below: false), "\(name): it says that something lies above")
+    let first = marks(scroll)
+    #expect(first.below != nil, "\(name): nothing says that more lies below")
+    #expect(first.above == nil, "\(name): it says that something lies above")
+    let (drawn, expected) = (first.below ?? .zero, Expected.mark(size))
+    #expect(
+      drawn.width >= expected.width * 0.7, "\(name): the mark is \(drawn.size) beside words that want \(expected)")
 
     let end = scroll.contentSize.height - scroll.bounds.height
     let shown = ((scroll.bounds.height - top) / line).rounded(.down)
     let betweenLines = (1...3).map { top + (shown + CGFloat($0)) * line - scroll.bounds.height }.first { $0 < end - 1 }
     if let betweenLines, betweenLines > 1 {
       await scrolls(scroll, to: betweenLines)
-      #expect(hasAMark(scroll, below: true), "\(name): cut between two lines, nothing says that more lies below")
-      #expect(hasAMark(scroll, below: false), "\(name): nothing says that more lies above")
+      let between = marks(scroll)
+      #expect(between.below != nil, "\(name): cut between two lines, nothing says that more lies below")
+      #expect(between.above != nil, "\(name): nothing says that more lies above")
     }
     await scrolls(scroll, to: end)
-    #expect(!hasAMark(scroll, below: true), "\(name): at its end it says that more lies below")
-    #expect(hasAMark(scroll, below: false), "\(name): at its end nothing says that more lies above")
+    let last = marks(scroll)
+    #expect(last.below == nil, "\(name): at its end it says that more lies below")
+    #expect(last.above != nil, "\(name): at its end nothing says that more lies above")
     await scrolls(scroll, to: 0)
   }
 }
@@ -317,6 +381,7 @@ extension ChatSideGivesWayTests {
           let notice = try #require(card.notice)
           try await written.expectsTheReason(notice.text, hasTerminal: notice.offersTerminal, size, name)
           let stands = told.filter { written.says($0) != nil }
+          let left = try written.roomAboveWhatIsTold()
           #expect(stands.isEmpty || stands == told, "\(name): only \(stands)")
           if size == .large, case .said = answer {
             #expect(stands == told, "\(name): it is away at the ordinary size")
@@ -334,6 +399,11 @@ extension ChatSideGivesWayTests {
             let isBack = await card.app.window.becomes(within: 3) { written.says(words) != nil }
             #expect(isBack, "\(name): \(words) stays away")
           }
+          await written.rests()
+          let needed = try written.heightOfWhatIsTold()
+          #expect(
+            stands == told || left < needed + 1,
+            "\(name): \(left) points are left for \(needed), and only \(stands) stands")
         }
       }
     }
