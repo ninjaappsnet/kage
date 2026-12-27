@@ -14,38 +14,41 @@ struct MarkedScroll<Content: View>: View {
   var body: some View {
     ViewThatFits(in: .vertical) {
       content
-      ScrollView {
-        content
-          .frame(maxWidth: .infinity, alignment: .leading)
-          .padding(.trailing, MoreLinesMark.width)
-      }
-      .scrollIndicators(.hidden)
-      .onScrollGeometryChange(for: OutOfSight.self) {
-        OutOfSight(above: $0.visibleRect.minY > 1, below: $0.visibleRect.maxY < $0.contentSize.height - 1)
-      } action: {
-        outOfSight = $1
-      }
-      .overlay(alignment: .topTrailing) {
-        if outOfSight.above { MoreLinesMark(symbol: "chevron.up") }
-      }
-      .overlay(alignment: .bottomTrailing) {
-        if outOfSight.below { MoreLinesMark(symbol: "chevron.down") }
-      }
+      ScrollView { content.besideAMark() }
+        .scrollIndicators(.hidden)
+        .onScrollGeometryChange(for: OutOfSight.self) {
+          OutOfSight(above: $0.visibleRect.minY > 1, below: $0.visibleRect.maxY < $0.contentSize.height - 1)
+        } action: {
+          outOfSight = $1
+        }
+        .overlay(alignment: .topTrailing) {
+          if outOfSight.above { MoreLinesMark(symbol: "chevron.up") }
+        }
+        .overlay(alignment: .bottomTrailing) {
+          if outOfSight.below { MoreLinesMark(symbol: "chevron.down") }
+        }
     }
   }
 }
 
-private struct MoreLinesMark: View {
-  static let width: CGFloat = 24
+extension View {
+  fileprivate func besideAMark() -> some View {
+    HStack(alignment: .top, spacing: 8) {
+      frame(maxWidth: .infinity, alignment: .leading)
+      MoreLinesMark(symbol: "chevron.down").hidden()
+    }
+  }
+}
 
+/// As large as the words beside it, which are why a message came back.
+private struct MoreLinesMark: View {
   let symbol: String
 
   var body: some View {
     Image(systemName: symbol)
       .font(.footnote.weight(.bold))
-      .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+      .dynamicTypeSize(...DynamicTypeSize.accessibility3)
       .foregroundStyle(.secondary)
-      .frame(width: Self.width)
       .allowsHitTesting(false)
       .accessibilityHidden(true)
   }
