@@ -20,7 +20,8 @@ struct ChatView: View {
           .frame(maxWidth: .infinity, maxHeight: .infinity)
         ChatAnswerSlot(
           projects: projects, tab: tab, tellsOfWaiting: !content.tellsOfStart,
-          saysPlanAnswer: content.planLine == .bar, onOpenTerminal: openTerminal)
+          saysPlanAnswer: content.planLine == .bar, isWaitingAway: isMessageBoxAway || isOverTheKeyboard,
+          onOpenTerminal: openTerminal)
       }
       .tellsWhetherItsRoomIsLow()
       .background { CardRoomView(room: room) }
@@ -92,8 +93,16 @@ struct ChatView: View {
   private func side(_ content: ChatContent) -> MessageBoxOnItsSide {
     MessageBoxOnItsSide(
       room: writingRoom, isWriting: $isWriting, isResting: isResting, isBesideACard: hasACard,
-      untold: isOverTheKeyboard ? content.status?.text : nil,
+      untold: isOverTheKeyboard ? toldAboveTheBox(content) : nil,
       onKeyboardPutAway: { projects.send(.messageBox(.keyboardPutAway(tab))) })
+  }
+
+  /// What the status line and the bar of what Claude waits for say, in the app's words.
+  private func toldAboveTheBox(_ content: ChatContent) -> String? {
+    let waiting = content.tellsOfStart ? nil : projects.chatAnswer.waiting(in: tab)
+    let waits = waiting?.told(withPlanAnswer: content.planLine == .bar) ?? []
+    let words = [content.status?.text].compactMap(\.self) + waits
+    return words.isEmpty ? nil : words.joined(separator: " ")
   }
 
   private var draft: Binding<String> {

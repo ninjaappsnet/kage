@@ -195,6 +195,13 @@ extension ClaudeWaiting.Kind {
   }
 }
 
+extension ClaudeWaiting {
+  /// What the bar for it says in the app's words, in the bar's order. Claude's own are never in it.
+  func told(withPlanAnswer saysPlanAnswer: Bool) -> [String] {
+    [kind.words, saysPlanAnswer ? ChatPlanLine.words : nil, reason?.words].compactMap(\.self)
+  }
+}
+
 extension ClaudeWaiting.Reason {
   var words: String {
     switch self {
