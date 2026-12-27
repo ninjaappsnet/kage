@@ -17,8 +17,6 @@ struct ChatSendBar<News: View>: View {
   @State private var keyboard = TypingKeyboard()
   @State private var passes: MainLoopPasses?
   @State private var box: CGFloat = 0
-  @State private var above: CGFloat = 0
-  @State private var isReasonAway = false
   @Environment(\.dynamicTypeSize) private var text
 
   var body: some View {
@@ -75,27 +73,24 @@ struct ChatSendBar<News: View>: View {
       side.isWriting = false
     }
     .onChange(of: notice) { _, notice in
-      if notice == nil { (above, isReasonAway) = (0, false) }
+      if notice == nil { side.whole = nil }
       if let notice { AccessibilityNotification.Announcement(notice.text).post() }
     }
-    .onChange(of: leavesTheOthersNoRoom, initial: true) { side.isReasonAlone = $1 }
-  }
-
-  /// The status line and what Claude waits for don't stand whole beside the reason together.
-  private var leavesTheOthersNoRoom: Bool {
-    guard let room = side.room, notice != nil, !side.isBesideACard else { return false }
-    return above > 0 && above + side.others > room.highestReason(text)
   }
 
   /// What it takes of the message box's room.
-  private var under: CGFloat { above > 0 && !leavesTheOthersNoRoom ? above + side.others : above }
+  private var under: CGFloat {
+    guard let room = side.room, !side.isBesideACard else { return 0 }
+    let above = room.taken(by: side.whole, saying: notice ?? side.reason)
+    return above > 0 && !side.isReasonAlone ? above + side.others : above
+  }
 
   private var margin: CGFloat { side.room?.margin(text) ?? WritingRoom.margin }
 
   private func standing(_ reason: ChatSendState.Notice?) -> StandingAbove {
     StandingAbove(
       room: side.room, reason: reason, box: box + 2 * margin, isWriting: side.isWriting,
-      isBesideACard: side.isBesideACard, height: $above, isAway: $isReasonAway)
+      isBesideACard: side.isBesideACard, whole: side.$whole)
   }
 
   /// What stood where the keys were takes no tap for a moment.
@@ -106,8 +101,10 @@ struct ChatSendBar<News: View>: View {
 
   /// Says what is away.
   private var help: String {
-    let reason = isReasonAway ? (notice ?? side.reason)?.text : nil
-    return [reason, side.untold, "Send the message to Claude (⌘Return)"].compactMap(\.self).joined(separator: " ")
+    let reason = notice ?? side.reason
+    let isAway = standing(reason).isAway
+    return [isAway ? reason?.text : nil, side.untold, "Send the message to Claude (⌘Return)"].compactMap(\.self).joined(
+      separator: " ")
   }
 
   private func sendUnlessCovered() {
@@ -131,7 +128,9 @@ struct MessageBoxOnItsSide {
   var untold: String?
   /// How high the status line and what Claude waits for are together.
   var others: CGFloat = 0
-  @Binding var isReasonAlone: Bool
+  /// The status line and what Claude waits for don't stand whole beside the reason together.
+  var isReasonAlone = false
+  @Binding var whole: StandingAbove.Whole?
   let onKeyboardPutAway: () -> Void
 }
 

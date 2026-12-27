@@ -10,6 +10,7 @@ struct NamedFilesView: View {
   @Environment(\.dismiss) private var dismiss
   @State private var writingRoom: WritingRoom?
   @State private var isWriting = false
+  @State private var whole: StandingAbove.Whole?
   @State private var top: CGFloat = 0
   @State private var titleEnds: CGFloat = 0
 
@@ -42,7 +43,7 @@ struct NamedFilesView: View {
     MessageBoxOnItsSide(
       room: writingRoom, isWriting: $isWriting, isResting: projects.restingBox == tab, reason: content.notice,
       untold: writingRoom?.hasKeyboard == true ? content.news?.text : nil,
-      isReasonAlone: .constant(false),
+      whole: $whole,
       onKeyboardPutAway: { projects.send(.messageBox(.keyboardPutAway(tab))) })
   }
 
