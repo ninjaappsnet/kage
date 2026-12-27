@@ -44,7 +44,7 @@ struct ChatSendBar<News: View>: View {
         if let path { InsertPathButton(path: path, keyboard: keyboard).disabled(side.isResting) }
         ComposeBox(
           text: $draft, prompt: "Message Claude", keyboard: keyboard, startsSentencesLarge: true,
-          highest: side.room?.highestBox(text, under: above), isWriting: side.$isWriting,
+          highest: side.room?.highestBox(text, under: under), isWriting: side.$isWriting,
           send: mayGo ? { sendUnlessCovered() } : nil)
         Button("Send", systemImage: "arrow.up", action: onSend)
           .labelStyle(.iconOnly)
@@ -78,7 +78,17 @@ struct ChatSendBar<News: View>: View {
       if notice == nil { (above, isReasonAway) = (0, false) }
       if let notice { AccessibilityNotification.Announcement(notice.text).post() }
     }
+    .onChange(of: leavesTheOthersNoRoom, initial: true) { side.isReasonAlone = $1 }
   }
+
+  /// The status line and what Claude waits for don't stand whole beside the reason together.
+  private var leavesTheOthersNoRoom: Bool {
+    guard let room = side.room, notice != nil, !side.isBesideACard else { return false }
+    return above > 0 && above + side.others > room.highestReason(text)
+  }
+
+  /// What it takes of the message box's room.
+  private var under: CGFloat { above > 0 && !leavesTheOthersNoRoom ? above + side.others : above }
 
   private var margin: CGFloat { side.room?.margin(text) ?? WritingRoom.margin }
 
@@ -117,8 +127,11 @@ struct MessageBoxOnItsSide {
   var isBesideACard = false
   /// Why a message came back, where the news above the box say it.
   var reason: ChatSendState.Notice?
-  /// The words that are away while one writes.
+  /// The words that are away.
   var untold: String?
+  /// How high the status line and what Claude waits for are together.
+  var others: CGFloat = 0
+  @Binding var isReasonAlone: Bool
   let onKeyboardPutAway: () -> Void
 }
 

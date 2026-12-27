@@ -42,6 +42,7 @@ struct NamedFilesView: View {
     MessageBoxOnItsSide(
       room: writingRoom, isWriting: $isWriting, isResting: projects.restingBox == tab, reason: content.notice,
       untold: writingRoom?.hasKeyboard == true ? content.news?.text : nil,
+      isReasonAlone: .constant(false),
       onKeyboardPutAway: { projects.send(.messageBox(.keyboardPutAway(tab))) })
   }
 
@@ -58,8 +59,8 @@ struct NamedFilesView: View {
   private func openTerminal() { mac.send(.faceChosen(.terminal)) }
 }
 
-/// What the chat under a file would show: that Claude asks, why nothing can be sent, and the messages on their way. On a
-/// phone on its side why a message came back is first, and its button stays in sight where the words scroll.
+/// What the chat under a file would show: that Claude asks, why nothing can be sent, and the messages on their way. On
+/// a phone on its side why a message came back is first, and its button stays in sight where the words scroll.
 private struct OverFileNews: View {
   /// Upright what is longer scrolls, so that the file keeps its room.
   private static let tallest = 140.0

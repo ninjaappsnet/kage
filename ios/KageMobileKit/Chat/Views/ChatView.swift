@@ -11,6 +11,9 @@ struct ChatView: View {
   @State private var room = CardRoom()
   @State private var writingRoom: WritingRoom?
   @State private var isWriting = false
+  @State private var statusHeight: CGFloat = 0
+  @State private var waitingHeight: CGFloat = 0
+  @State private var isReasonAlone = false
 
   var body: some View {
     let content = ChatContent(store.state, in: projects.state, tab).with(messages)
@@ -20,7 +23,7 @@ struct ChatView: View {
           .frame(maxWidth: .infinity, maxHeight: .infinity)
         ChatAnswerSlot(
           projects: projects, tab: tab, tellsOfWaiting: !content.tellsOfStart,
-          saysPlanAnswer: content.planLine == .bar, isWaitingAway: isMessageBoxAway || isOverTheKeyboard,
+          saysPlanAnswer: content.planLine == .bar, waitingGives: way($waitingHeight),
           onOpenTerminal: openTerminal)
       }
       .tellsWhetherItsRoomIsLow()
@@ -29,7 +32,7 @@ struct ChatView: View {
       if let status = content.status {
         ChatStatusBar(status: status, isLast: !projects.state.hasMessageBox(in: tab), onOpenTerminal: openTerminal)
           .disabled(isResting)
-          .away(isMessageBoxAway || isOverTheKeyboard)
+          .gives(way($statusHeight))
       }
       if projects.state.hasMessageBox(in: tab) {
         ChatSendBar(
@@ -90,10 +93,17 @@ struct ChatView: View {
 
   private var isResting: Bool { projects.restingBox == tab }
 
+  private func way(_ height: Binding<CGFloat>) -> GivingWay {
+    GivingWay(
+      isAway: isMessageBoxAway || isOverTheKeyboard || isReasonAlone,
+      isBesideAReason: writingRoom != nil && notice != nil && !hasACard, height: height)
+  }
+
   private func side(_ content: ChatContent) -> MessageBoxOnItsSide {
     MessageBoxOnItsSide(
       room: writingRoom, isWriting: $isWriting, isResting: isResting, isBesideACard: hasACard,
-      untold: isOverTheKeyboard ? toldAboveTheBox(content) : nil,
+      untold: isOverTheKeyboard || isReasonAlone ? toldAboveTheBox(content) : nil,
+      others: statusHeight + waitingHeight, isReasonAlone: $isReasonAlone,
       onKeyboardPutAway: { projects.send(.messageBox(.keyboardPutAway(tab))) })
   }
 

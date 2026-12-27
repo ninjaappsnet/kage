@@ -61,6 +61,28 @@ extension View {
   func standsWhole(_ standing: StandingAbove, onNoRoom: @escaping () -> Void) -> some View {
     modifier(StandsWholeOrIsAway(standing: standing, onNoRoom: onNoRoom))
   }
+
+  func gives(_ way: GivingWay) -> some View {
+    fixedSize(horizontal: false, vertical: way.isBesideAReason)
+      .onGeometryChange(for: CGFloat.self) {
+        $0.size.height
+      } action: {
+        way.height = $0
+      }
+      .onDisappear { way.height = 0 }
+      .away(way.isAway)
+  }
+}
+
+/// For the status line and the bar of what Claude waits for: away over the keyboard on the screen of a phone on its
+/// side, and where they don't stand whole beside why a message came back.
+struct GivingWay {
+  let isAway: Bool
+  /// Measured as high as it is whole, whatever room it gets.
+  let isBesideAReason: Bool
+  @Binding var height: CGFloat
+
+  static let not = Self(isAway: false, isBesideAReason: false, height: .constant(0))
 }
 
 struct StandingAbove {
