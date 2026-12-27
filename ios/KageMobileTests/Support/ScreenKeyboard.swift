@@ -1,0 +1,104 @@
+import Combine
+import GameController
+import Testing
+import UIKit
+
+/// The keyboard on the screen, not only the bar a hardware keyboard has. A simulator that has seen a hardware keyboard
+/// keeps the one on the screen away until it is told not to, so a test says which of the two it is about.
+@MainActor
+final class ScreenKeyboard {
+  private static let staysAway = "automaticMinimizationEnabled"
+
+  private(set) var isUp = false
+  private(set) var top = CGFloat.infinity
+  /// It was told to come or go and isn't there yet.
+  private(set) var isMoving = false
+  private(set) var told: [String] = []
+  private var changes: [AnyCancellable] = []
+  private let system: NSObject
+  private let stayedAway: Any?
+
+  init(staysAway: Bool = false) throws {
+    let keyboards = try #require(NSClassFromString("UIKeyboardImpl") as? NSObject.Type)
+    let shared = keyboards.perform(NSSelectorFromString("sharedInstance"))?.takeUnretainedValue()
+    system = try #require(shared as? NSObject)
+    stayedAway = system.value(forKey: Self.staysAway)
+    system.setValue(staysAway, forKey: Self.staysAway)
+    let center = NotificationCenter.default
+    changes = [
+      center.publisher(for: UIResponder.keyboardDidShowNotification).sink { [weak self] shown in
+        let announced = shown.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect
+        MainActor.assumeIsolated {
+          let frame = announced?.height == 0 ? Self.onTheScreen() : announced
+          self?.isMoving = false
+          self?.isUp = (frame?.height ?? 0) > 200
+          self?.top = frame?.minY ?? .infinity
+        }
+      },
+      center.publisher(for: UIResponder.keyboardDidHideNotification).sink { [weak self] _ in
+        MainActor.assumeIsolated {
+          self?.isMoving = false
+          self?.isUp = false
+        }
+      },
+      center.publisher(for: UIResponder.keyboardWillShowNotification)
+        .merge(with: center.publisher(for: UIResponder.keyboardWillHideNotification))
+        .sink { [weak self] _ in MainActor.assumeIsolated { self?.isMoving = true } },
+    ]
+    changes += [
+      UIResponder.keyboardWillShowNotification, UIResponder.keyboardDidShowNotification,
+      UIResponder.keyboardWillHideNotification, UIResponder.keyboardDidHideNotification,
+      UIResponder.keyboardWillChangeFrameNotification, UIResponder.keyboardDidChangeFrameNotification,
+    ].map { name in
+      center.publisher(for: name).sink { [weak self] change in
+        let from = change.userInfo?[UIResponder.keyboardFrameBeginUserInfoKey] as? CGRect
+        let end = change.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect
+        MainActor.assumeIsolated { self?.writesDown(name, from: from, end: end) }
+      }
+    }
+  }
+
+  /// Where the keyboard is, whatever was announced.
+  private static func onTheScreen() -> CGRect? {
+    let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+    var shown = scenes.compactMap(\.keyWindow).first?.rootViewController
+    while let above = shown?.presentedViewController { shown = above }
+    return shown?.view.map { $0.convert($0.keyboardLayoutGuide.layoutFrame, to: nil) }
+  }
+
+  private let began = ContinuousClock.now
+
+  private func writesDown(_ name: Notification.Name, from: CGRect?, end: CGRect?) {
+    let short = name.rawValue.replacing("UIKeyboard", with: "").replacing("Notification", with: "")
+    told.append("\(began.duration(to: .now)) \(short) \(from ?? .null) to \(end ?? .null)")
+  }
+
+  /// What a test that waited for it in vain says.
+  func whyItIsAway(in window: UIWindow) -> String {
+    let first = window.windowScene?.windows.compactMap { $0.all(UIView.self).first(where: \.isFirstResponder) }
+    let settings = ["HardwareKeyboardLastSeen", "AutomaticMinimizationEnabled"].map { name in
+      let value = CFPreferencesCopyAppValue(name as CFString, "com.apple.keyboard.preferences" as CFString)
+      return "\(name) \(value.map { "\($0)" } ?? "not set")"
+    }
+    return """
+      top \(top), moving \(isMoving), first responder \(first?.map { "\(type(of: $0))" } ?? []), \
+      key window \(window.isKeyWindow), screen \(window.bounds.size), \
+      a keyboard of the Mac \(GCKeyboard.coalesced != nil), \
+      stays away \(system.value(forKey: Self.staysAway) ?? "unknown"), before \(stayedAway ?? "unknown"), \(settings), \
+      told \(told.isEmpty ? "nothing" : told.joined(separator: "; "))
+      """
+  }
+
+  nonisolated deinit { MainActor.assumeIsolated { system.setValue(stayedAway, forKey: Self.staysAway) } }
+}
+
+extension ScreenKeyboard {
+  /// About once in a thousand times iOS shows the keyboard and announces it without a height.
+  static func isAnnouncedWithoutAHeight(in window: UIWindow) {
+    let edge = CGRect(x: 0, y: window.bounds.height, width: window.bounds.width, height: 0)
+    let info = [UIResponder.keyboardFrameBeginUserInfoKey: edge, UIResponder.keyboardFrameEndUserInfoKey: edge]
+    for name in [UIResponder.keyboardWillShowNotification, UIResponder.keyboardDidShowNotification] {
+      NotificationCenter.default.post(name: name, object: window.windowScene?.screen, userInfo: info)
+    }
+  }
+}

@@ -1,4 +1,3 @@
-import Combine
 import ComposableArchitecture
 import SwiftUI
 import Testing
@@ -34,52 +33,6 @@ extension ShownCard {
   }
 }
 
-/// The keyboard on the screen, not only the bar a hardware keyboard has. A simulator that has seen a hardware keyboard
-/// keeps the one on the screen away until it is told not to, so a test says which of the two it is about.
-@MainActor
-final class ScreenKeyboard {
-  private static let staysAway = "automaticMinimizationEnabled"
-
-  private(set) var isUp = false
-  private(set) var top = CGFloat.infinity
-  /// It was told to come or go and isn't there yet.
-  private(set) var isMoving = false
-  var whereItIs: String { "top \(top), moving \(isMoving)" }
-  private var changes: [AnyCancellable] = []
-  private let system: NSObject
-  private let stayedAway: Any?
-
-  init(staysAway: Bool = false) throws {
-    let keyboards = try #require(NSClassFromString("UIKeyboardImpl") as? NSObject.Type)
-    let shared = keyboards.perform(NSSelectorFromString("sharedInstance"))?.takeUnretainedValue()
-    system = try #require(shared as? NSObject)
-    stayedAway = system.value(forKey: Self.staysAway)
-    system.setValue(staysAway, forKey: Self.staysAway)
-    let center = NotificationCenter.default
-    changes = [
-      center.publisher(for: UIResponder.keyboardDidShowNotification).sink { [weak self] shown in
-        let frame = shown.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect
-        MainActor.assumeIsolated {
-          self?.isMoving = false
-          self?.isUp = (frame?.height ?? 0) > 200
-          self?.top = frame?.minY ?? .infinity
-        }
-      },
-      center.publisher(for: UIResponder.keyboardDidHideNotification).sink { [weak self] _ in
-        MainActor.assumeIsolated {
-          self?.isMoving = false
-          self?.isUp = false
-        }
-      },
-      center.publisher(for: UIResponder.keyboardWillShowNotification)
-        .merge(with: center.publisher(for: UIResponder.keyboardWillHideNotification))
-        .sink { [weak self] _ in MainActor.assumeIsolated { self?.isMoving = true } },
-    ]
-  }
-
-  nonisolated deinit { MainActor.assumeIsolated { system.setValue(stayedAway, forKey: Self.staysAway) } }
-}
-
 /// The card's slot, which SwiftUI builds anew each time the count grows.
 private struct RebuiltSlot: View {
   @MainActor @Observable
@@ -97,6 +50,25 @@ private struct RebuiltSlot: View {
 }
 
 extension ChatAnswerCardTests {
+  @Test(.timeLimit(.minutes(1)))
+  func aKeyboardAnnouncedWithoutAHeightIsStillOnTheScreen() async throws {
+    let card = try await ShownCard()
+    try card.fillsTheScreen()
+    let (box, window) = (try await card.chat.box(), card.app.window)
+    let keyboard = try ScreenKeyboard()
+    try #require(box.becomeFirstResponder())
+    try #require(await window.becomes { keyboard.isUp }, "\(keyboard.whyItIsAway(in: window.window))")
+    let (top, place) = (keyboard.top, box.frameInWindow)
+    ScreenKeyboard.isAnnouncedWithoutAHeight(in: window.window)
+    #expect(keyboard.isUp && keyboard.top == top, "\(keyboard.whyItIsAway(in: window.window))")
+    await window.waits(0.5)
+    #expect(box.frameInWindow == place, "the box follows what was announced, not the keyboard")
+    box.resignFirstResponder()
+    #expect(await window.becomes { !keyboard.isUp })
+    ScreenKeyboard.isAnnouncedWithoutAHeight(in: window.window)
+    #expect(!keyboard.isUp, "it takes an announcement for a keyboard")
+  }
+
   @Test(.timeLimit(.minutes(1)))
   func ownWordsTypedWithTheKeyboardUpAreSentAfterTheSettlingTime() async throws {
     let card = try await ShownCard()

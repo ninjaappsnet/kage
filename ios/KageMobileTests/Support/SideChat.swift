@@ -109,8 +109,21 @@ struct WrittenIn {
   func takesTheKeyboard() async throws {
     if !box.isFirstResponder { try #require(box.becomeFirstResponder()) }
     let isUp = await window.becomes { keyboard.isUp }
-    try #require(isUp, "no keyboard is on the screen, the box has it: \(box.isFirstResponder), \(keyboard.whereItIs)")
+    if !isUp {
+      let why = await whyNoKeyboardCame()
+      try #require(isUp, "no keyboard is on the screen: \(why)")
+    }
     await rests()
+  }
+
+  private func whyNoKeyboardCame() async -> String {
+    let isOn = box.isEditable && box.isUserInteractionEnabled
+    let found = "the box is on \(isOn), \(places), \(keyboard.whyItIsAway(in: window.window))"
+    box.resignFirstResponder()
+    await window.waits(1)
+    box.becomeFirstResponder()
+    let comesNow = await window.becomes(within: 5) { keyboard.isUp }
+    return "\(found); a second tap brings it: \(comesNow), then \(keyboard.whyItIsAway(in: window.window))"
   }
 
   func seesTheKeyboardGo() async -> Bool { await window.becomes(within: 3) { !keyboard.isUp } }
