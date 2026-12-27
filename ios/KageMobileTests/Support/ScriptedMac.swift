@@ -2,6 +2,7 @@ import ComposableArchitecture
 import Foundation
 import NIOSSH
 import Synchronization
+import Testing
 
 @testable import KageMobileKit
 
@@ -543,7 +544,10 @@ enum Settled {
     var last = calls()
     var quiet = 0
     while quiet < quietTurns {
-      uncheckedUseMainSerialExecutor = true
+      guard uncheckedUseMainSerialExecutor else {
+        Issue.record("Settled.after needs the main serial executor: give the suite the trait .onMainSerialExecutor")
+        return
+      }
       await Task.yield()
       let now = calls()
       quiet = now == last ? quiet + 1 : 0

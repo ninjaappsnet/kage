@@ -39,7 +39,7 @@ nonisolated private enum Sizes {
 
 /// What isn't about writing in the chat on a phone on its side stands where it stood before.
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .onMainSerialExecutor)
 struct ChatSideAsBeforeTests {
   private nonisolated static func isPhone() async -> Bool { await UIDevice.current.userInterfaceIdiom == .phone }
 
