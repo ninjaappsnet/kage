@@ -256,6 +256,23 @@ struct ChatTurnedCardTimesTests {
 
   @Test(.timeLimit(.minutes(2)), arguments: TimedButton.allCases)
   func aTapInTheSamePassAsTheMessageBoxComesDoesNothing(_ button: TimedButton) async throws {
+    let (card, tries) = try await tapsAsTheMessageBoxComes(button)
+    await card.passes()
+    #expect(card.tap?.tries == tries && card.tap?.says != .sending, "the tap counted: \(String(describing: card.tap))")
+    #expect(card.app.typing.runsInFlight == 0)
+  }
+
+  /// UIKit may lay the message box out and make another pass of the main run loop before the test goes on. The app has
+  /// looked then and the moment is over, so the card is made anew.
+  private func tapsAsTheMessageBoxComes(_ button: TimedButton) async throws -> (card: ShownCard, tries: Int?) {
+    for _ in 0..<2 {
+      if let tapped = try await tapsBeforeTheLook(button) { return tapped }
+    }
+    return try #require(await tapsBeforeTheLook(button), "the app has looked already, three times")
+  }
+
+  /// Nil when the app has looked already. Nothing is awaited between that question and the tap.
+  private func tapsBeforeTheLook(_ button: TimedButton) async throws -> (card: ShownCard, tries: Int?)? {
     let card = try await ShownCard.timed(button, showing: nil)
     let (tries, tab) = (card.tap?.tries, try #require(card.app.state.projects.openTab))
     let element = try #require(card.reader.element(button.rawValue))
@@ -264,10 +281,8 @@ struct ChatTurnedCardTimesTests {
     try #require(card.app.state.projects.hasMessageBox(in: tab))
     card.app.window.window.layoutIfNeeded()
     try #require(card.app.window.first(ComposeTextView.self) != nil, "the message box isn't laid out yet")
-    try #require(card.allowing?.isSettled == true, "the app has looked already")
+    guard card.allowing?.isSettled == true else { return nil }
     element.accessibilityActivate()
-    await card.passes()
-    #expect(card.tap?.tries == tries && card.tap?.says != .sending, "the tap counted: \(String(describing: card.tap))")
-    #expect(card.app.typing.runsInFlight == 0)
+    return (card, tries)
   }
 }
