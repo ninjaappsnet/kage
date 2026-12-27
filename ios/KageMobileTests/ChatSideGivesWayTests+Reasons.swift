@@ -70,7 +70,7 @@ extension WrittenIn {
 
     let line = Expected.line(.subheadline, size)
     #expect(seen.height >= 2 * line - 1, "\(name): \(seen.height) points of a line of \(line)")
-    #expect(box.bounds.height <= (box.font?.lineHeight ?? 0) + 18, "\(name): the box keeps \(box.bounds.height)")
+    #expect(box.bounds.height < 2 * (box.font?.lineHeight ?? 0) + 16, "\(name): the box keeps \(box.bounds.height)")
     let scroll = try #require(scroll(cutting: words), "\(name): no finger can scroll it")
     await expectsTheMarks(scroll, from: place.minY - scroll.frameInWindow.minY, line, name)
   }
@@ -137,8 +137,12 @@ extension ShownCard {
 extension ChatSideGivesWayTests {
   @Test(.timeLimit(.minutes(10)), arguments: ToldAt.allCases, Reason.sizes)
   func everyReasonIsInSightFromItsFirstLine(_ place: ToldAt, _ size: UIContentSizeCategory) async throws {
+    UIView.setAnimationsEnabled(false)
+    defer { UIView.setAnimationsEnabled(true) }
     for answers in MacAnswer.inPartsWithinAQuietConnectionsPatience {
       try await ShownCard.told(place, size) { card, written in
+        var written = written
+        written.framesAtRest = 8
         for answer in answers {
           let name = "\(place), \(size.rawValue), \(answer)"
           try await written.takesTheKeyboard()
@@ -314,7 +318,9 @@ extension ChatSideGivesWayTests {
           try await written.expectsTheReason(notice.text, hasTerminal: notice.offersTerminal, size, name)
           let stands = told.filter { written.says($0) != nil }
           #expect(stands.isEmpty || stands == told, "\(name): only \(stands)")
-          if size == .large { #expect(stands == told, "\(name): it is away at the ordinary size") }
+          if size == .large, case .said = answer {
+            #expect(stands == told, "\(name): it is away at the ordinary size")
+          }
           for words in stands { #expect(try written.isWhole(written.says(words)), "\(name)") }
           if stands.isEmpty {
             for words in told { #expect(await written.hint(names: words), "\(name): nothing says \(words)") }

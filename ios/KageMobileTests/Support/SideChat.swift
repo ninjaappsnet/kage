@@ -43,6 +43,7 @@ struct WrittenIn {
   /// What lies on top: the window, or the file's sheet in it.
   let page: UIView
   let keyboard: ScreenKeyboard
+  var framesAtRest = 20
 
   func element(_ label: String) -> NSObject? { element { $0 == label } }
 
@@ -100,12 +101,15 @@ struct WrittenIn {
 
   func rests() async {
     _ = await window.becomes(within: 3) { !keyboard.isMoving }
-    await window.standsStill { [box.frameInWindow.minY, box.frameInWindow.maxY, box.contentOffset.y] }
+    await window.standsStill(for: framesAtRest) {
+      [box.frameInWindow.minY, box.frameInWindow.maxY, box.contentOffset.y]
+    }
   }
 
   func takesTheKeyboard() async throws {
     if !box.isFirstResponder { try #require(box.becomeFirstResponder()) }
-    try #require(await window.becomes { keyboard.isUp }, "no keyboard is on the screen")
+    let isUp = await window.becomes { keyboard.isUp }
+    try #require(isUp, "no keyboard is on the screen, the box has it: \(box.isFirstResponder), \(keyboard.whereItIs)")
     await rests()
   }
 

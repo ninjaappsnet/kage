@@ -44,6 +44,7 @@ final class ScreenKeyboard {
   private(set) var top = CGFloat.infinity
   /// It was told to come or go and isn't there yet.
   private(set) var isMoving = false
+  var whereItIs: String { "top \(top), moving \(isMoving)" }
   private var changes: [AnyCancellable] = []
   private let system: NSObject
   private let stayedAway: Any?

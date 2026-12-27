@@ -6,14 +6,14 @@ import UIKit
 extension ShownWindow {
   func waits(_ seconds: Double) async { _ = await becomes(within: seconds) { false } }
 
-  /// Until none of these places changed in twenty frames.
-  func standsStill(_ places: () -> [CGFloat]) async {
+  /// Until none of these places changed in so many frames.
+  func standsStill(for wanted: Int = 20, _ places: () -> [CGFloat]) async {
     var (last, frames) = ([CGFloat](), 0)
     _ = await becomes(within: 5) {
       let now = places()
       frames = now == last ? frames + 1 : 0
       last = now
-      return frames >= 20
+      return frames >= wanted
     }
   }
 
