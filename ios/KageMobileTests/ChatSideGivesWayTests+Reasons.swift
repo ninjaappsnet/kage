@@ -206,15 +206,16 @@ extension ChatSideGivesWayTests {
     for answers in MacAnswer.inPartsWithinAQuietConnectionsPatience {
       try await ShownCard.told(place, size) { card, written in
         var written = written
-        written.framesAtRest = 8
         for answer in answers {
           let name = "\(place), \(size.rawValue), \(answer)"
+          written.framesAtRest = 1
           try await written.takesTheKeyboard()
           await written.write("Shorter, please")
           #expect(await card.app.window.becomes(within: 3) { card.notice == nil }, "\(name): the last reason stays")
           try await written.comesBack(card, because: answer)
           try #require(await card.app.window.becomes { card.notice != nil }, "\(name): no reason came")
           let notice = try #require(card.notice)
+          written.framesAtRest = 8
           try await written.expectsTheReason(notice.text, hasTerminal: notice.offersTerminal, size, name)
           #expect(written.box.text == "Shorter, please", "\(name)")
           await card.app.clock.advance(by: .milliseconds(700))

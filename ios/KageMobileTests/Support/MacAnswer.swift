@@ -18,7 +18,7 @@ nonisolated enum MacAnswer {
   /// Every reason, a few at a time: each one takes 0.7 s of the app's clock, on which a silent Mac is soon given up.
   static var inPartsWithinAQuietConnectionsPatience: [[Self]] {
     let answers = all + [.long]
-    return stride(from: 0, to: answers.count, by: 8).map { Array(answers[$0..<min($0 + 8, answers.count)]) }
+    return stride(from: 0, to: answers.count, by: 12).map { Array(answers[$0..<min($0 + 12, answers.count)]) }
   }
 
   private static func after(_ obstacle: DeviceSayObstacle) -> DeviceSayObstacle? {
