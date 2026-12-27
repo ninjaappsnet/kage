@@ -11,7 +11,7 @@ struct NamedFilesView: View {
   @State private var page: WritingRoom?
   @Environment(\.verticalSizeClass) private var height
   @State private var isWriting = false
-  @State private var whole: StandingAbove.Whole?
+  @State private var judgement = ReasonJudgement()
   @State private var top: CGFloat = 0
   @State private var titleEnds: CGFloat = 0
 
@@ -46,7 +46,7 @@ struct NamedFilesView: View {
     MessageBoxOnItsSide(
       room: writingRoom, isWriting: $isWriting, isResting: projects.restingBox == tab, reason: content.notice,
       untold: writingRoom?.hasKeyboard == true ? content.news?.text : nil,
-      whole: $whole,
+      judgement: $judgement,
       onKeyboardPutAway: { projects.send(.messageBox(.keyboardPutAway(tab))) })
   }
 

@@ -16,7 +16,7 @@ struct ChatSendBar<News: View>: View {
 
   @State private var keyboard = TypingKeyboard()
   @State private var passes: MainLoopPasses?
-  @State private var box: CGFloat = 0
+  @State private var box = ReasonJudgement.Box(height: 0)
   @Environment(\.dynamicTypeSize) private var text
 
   var body: some View {
@@ -24,7 +24,7 @@ struct ChatSendBar<News: View>: View {
       if path != nil {
         news
           .disabled(side.isResting)
-          .standsWhole(standing(side.reason), onNoRoom: putKeyboardAway)
+          .standsWhole(standing, onNoRoom: putKeyboardAway)
       }
       writing
     }
@@ -36,7 +36,7 @@ struct ChatSendBar<News: View>: View {
         ChatSendNotice(notice: notice, onOpenTerminal: onOpenTerminal, scrolls: true)
           .padding(.bottom, 10)
           .disabled(side.isResting)
-          .standsWhole(standing(notice), onNoRoom: putKeyboardAway)
+          .standsWhole(standing, onNoRoom: putKeyboardAway)
       }
       HStack(alignment: .bottom, spacing: 8) {
         if let path { InsertPathButton(path: path, keyboard: keyboard).disabled(side.isResting) }
@@ -56,7 +56,7 @@ struct ChatSendBar<News: View>: View {
       .onGeometryChange(for: CGFloat.self) {
         $0.size.height
       } action: {
-        box = $0
+        box = ReasonJudgement.Box(height: $0)
       }
       .layoutPriority(1)
     }
@@ -73,24 +73,28 @@ struct ChatSendBar<News: View>: View {
       side.isWriting = false
     }
     .onChange(of: notice) { _, notice in
-      if notice == nil { side.whole = nil }
+      if notice == nil { side.judgement.forgetsTheReason() }
       if let notice { AccessibilityNotification.Announcement(notice.text).post() }
     }
   }
 
+  /// Why a message came back, whether this bar says it or the news above it.
+  private var reason: ChatSendState.Notice? { notice ?? side.reason }
+
   /// What it takes of the message box's room.
   private var under: CGFloat {
     guard let room = side.room, !side.isBesideACard else { return 0 }
-    let above = room.taken(by: side.whole, saying: notice ?? side.reason)
+    let above = room.taken(by: side.judgement.whole, saying: reason)
     return above > 0 && !side.isReasonAlone ? above + side.others : above
   }
 
   private var margin: CGFloat { side.room?.margin(text) ?? WritingRoom.margin }
 
-  private func standing(_ reason: ChatSendState.Notice?) -> StandingAbove {
+  private var standing: StandingAbove {
     StandingAbove(
-      room: side.room, reason: reason, box: box + 2 * margin, isWriting: side.isWriting,
-      isBesideACard: side.isBesideACard, whole: side.$whole)
+      now: ReasonJudgement.Now(
+        room: side.room, reason: reason, draft: draft, margins: 2 * margin, isWriting: side.isWriting),
+      box: box, isBesideACard: side.isBesideACard, judgement: side.$judgement)
   }
 
   /// What stood where the keys were takes no tap for a moment.
@@ -101,9 +105,7 @@ struct ChatSendBar<News: View>: View {
 
   /// Says what is away.
   private var help: String {
-    let reason = notice ?? side.reason
-    let isAway = standing(reason).isAway
-    return [isAway ? reason?.text : nil, side.untold, "Send the message to Claude (⌘Return)"].compactMap(\.self).joined(
+    [standing.untold?.text, side.untold, "Send the message to Claude (⌘Return)"].compactMap(\.self).joined(
       separator: " ")
   }
 
@@ -130,7 +132,7 @@ struct MessageBoxOnItsSide {
   var others: CGFloat = 0
   /// The status line and what Claude waits for don't stand whole beside the reason together.
   var isReasonAlone = false
-  @Binding var whole: StandingAbove.Whole?
+  @Binding var judgement: ReasonJudgement
   let onKeyboardPutAway: () -> Void
 }
 

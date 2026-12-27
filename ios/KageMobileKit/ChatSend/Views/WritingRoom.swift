@@ -40,7 +40,7 @@ struct WritingRoom: Equatable {
   }
 
   /// What stands above the message box takes this much of its room. None over the keyboard, nor before it is measured.
-  func taken(by whole: StandingAbove.Whole?, saying reason: ChatSendState.Notice?) -> CGFloat {
+  func taken(by whole: ReasonJudgement.Whole?, saying reason: ChatSendState.Notice?) -> CGFloat {
     guard !hasKeyboard, let whole, whole.reason == reason else { return 0 }
     return whole.height
   }
@@ -98,28 +98,21 @@ struct GivingWay {
 }
 
 struct StandingAbove {
-  /// As it was measured, with the reason it said then.
-  struct Whole: Equatable {
-    var reason: ChatSendState.Notice?
-    var height: CGFloat
-  }
-
-  let room: WritingRoom?
-  /// Why a message came back, if this says it.
-  let reason: ChatSendState.Notice?
-  /// The message box and what is around it.
-  let box: CGFloat
-  let isWriting: Bool
+  /// Its reason is why a message came back, if this says it.
+  let now: ReasonJudgement.Now
+  let box: ReasonJudgement.Box
   /// A card has its share of the room, and the reason scrolls.
   let isBesideACard: Bool
-  @Binding var whole: Whole?
+  @Binding var judgement: ReasonJudgement
 
-  var isAway: Bool {
-    guard let room, room.hasKeyboard else { return false }
-    guard reason != nil else { return true }
-    guard isWriting else { return false }
-    guard let whole, whole.reason == reason else { return true }
-    return whole.height + box > room.height
+  var isAway: Bool { judged.isAway(now) }
+  var untold: ChatSendState.Notice? { judged.untold(now) }
+  var outcome: ReasonJudgement.Outcome? { judged.outcome(now) }
+
+  private var judged: ReasonJudgement {
+    var judged = judgement
+    judged.measured(box)
+    return judged
   }
 }
 
@@ -158,13 +151,7 @@ private struct StandsWholeOrIsAway: ViewModifier {
   let standing: StandingAbove
   let onNoRoom: () -> Void
 
-  private struct Outcome: Equatable {
-    var reason: ChatSendState.Notice
-    var isAway: Bool
-  }
-
   @Environment(\.dynamicTypeSize) private var text
-  @State private var told: ChatSendState.Notice?
 
   func body(content: Content) -> some View {
     content
@@ -173,32 +160,22 @@ private struct StandsWholeOrIsAway: ViewModifier {
       .environment(\.highestReason, highest)
       .frame(maxHeight: highest)
       .fixedSize(horizontal: false, vertical: highest != nil)
-      .dynamicTypeSize(...(highest == nil || standing.reason == nil ? .accessibility5 : .accessibility3))
-      .onGeometryChange(for: StandingAbove.Whole.self) { [reason = standing.reason] in
-        StandingAbove.Whole(reason: reason, height: $0.size.height)
+      .dynamicTypeSize(...(highest == nil || standing.now.reason == nil ? .accessibility5 : .accessibility3))
+      .onGeometryChange(for: ReasonJudgement.Whole.self) { [reason = standing.now.reason] in
+        ReasonJudgement.Whole(reason: reason, height: $0.size.height)
       } action: {
-        standing.whole = $0
+        standing.judgement.measured($0)
       }
       .away(standing.isAway)
-      .onChange(of: outcome, initial: true) { _, outcome in
-        guard told != outcome?.reason else { return }
-        told = outcome?.reason
-        if outcome?.isAway == true { onNoRoom() }
+      .onChange(of: standing.outcome, initial: true) { _, outcome in
+        if standing.judgement.tells(outcome) { onNoRoom() }
       }
   }
-
-  private var isOverTheKeyboard: Bool { standing.room?.hasKeyboard == true }
 
   /// Nil where it stands as it does upright.
   private var highest: CGFloat? {
-    guard let room = standing.room else { return nil }
-    if room.hasKeyboard { return standing.isWriting && standing.reason != nil ? .infinity : nil }
+    guard let room = standing.now.room else { return nil }
+    if room.hasKeyboard { return standing.now.isWriting && standing.now.reason != nil ? .infinity : nil }
     return standing.isBesideACard ? nil : room.highestReason(text)
-  }
-
-  /// Nil until it is known how much room the reason needs.
-  private var outcome: Outcome? {
-    guard let reason = standing.reason, !isOverTheKeyboard || standing.whole?.reason == reason else { return nil }
-    return Outcome(reason: reason, isAway: standing.isAway)
   }
 }

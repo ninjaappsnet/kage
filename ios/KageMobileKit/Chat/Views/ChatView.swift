@@ -13,7 +13,7 @@ struct ChatView: View {
   @State private var isWriting = false
   @State private var statusHeight: CGFloat = 0
   @State private var waitingHeight: CGFloat = 0
-  @State private var whole: StandingAbove.Whole?
+  @State private var judgement = ReasonJudgement()
   @Environment(\.dynamicTypeSize) private var text
   @Environment(\.verticalSizeClass) private var height
 
@@ -97,7 +97,7 @@ struct ChatView: View {
 
   private var isReasonAlone: Bool {
     guard let writingRoom, let notice, !hasACard else { return false }
-    let reason = writingRoom.taken(by: whole, saying: notice)
+    let reason = writingRoom.taken(by: judgement.whole, saying: notice)
     return reason > 0 && reason + statusHeight + waitingHeight > writingRoom.highestReason(text)
   }
 
@@ -113,7 +113,7 @@ struct ChatView: View {
     MessageBoxOnItsSide(
       room: writingRoom, isWriting: $isWriting, isResting: isResting, isBesideACard: hasACard,
       untold: isOverTheKeyboard || isReasonAlone ? toldAboveTheBox(content) : nil,
-      others: statusHeight + waitingHeight, isReasonAlone: isReasonAlone, whole: $whole,
+      others: statusHeight + waitingHeight, isReasonAlone: isReasonAlone, judgement: $judgement,
       onKeyboardPutAway: { projects.send(.messageBox(.keyboardPutAway(tab))) })
   }
 
