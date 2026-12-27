@@ -39,7 +39,7 @@ supacode/DeviceGate/ClaudeChangeLastLook.swift	^nonisolated struct ClaudeChangeL
 supacode/DeviceGate/ClaudeFileChangeReader.swift	^nonisolated struct ClaudeFileChangeReader	832aeecc19edbc29e251b88e2cd1ca5f7256a4dfea7344ece4f85d0dc3f6fcf1
 supacode/Features/DeviceAccess/ClaudeChangeAccess.swift	^nonisolated struct ClaudeChangeAccess	6dcdc7a1c8038fac0d873285f02f6913e43db15e30c9a82b4496cf20069d4a6d
 supacode/Features/ClaudeRequests/AppFeature+ClaudeRequests.swift	^  func projectFolder\(	1017602427376c032d65c38161d418efa59a7ae5b11ae5f5e53624952ae39488
-ios/KageMobileKit/ChatAnswer/Views/ChatAnswerSlot.swift	^struct ChatAnswerSlot: View	5335aa00b3619bd53d5acfb71a960ff0a0c42e1d5eff081c5176f0d96af6e14d
+ios/KageMobileKit/ChatAnswer/Views/ChatAnswerSlot.swift	^struct ChatAnswerSlot: View	ec0a955bfe57be5ab5ddf21f40cb01db3dec9ef261468996f45f1b22f8610461
 ios/KageMobileKit/ChatAnswer/Views/ChatAnswerSlot.swift	^private struct ChatAnswerCard: View	4026c1621d2055bbb405547e39338bc2e7749402a552075e7e65bb5429f6dc26
 ios/KageMobileKit/ChatAnswer/Views/ChatAnswerSlot.swift	^private struct SendAgainButton: View	b1bf354bcaffa00197a08b33b141a5a2d19ae1f92c7d7cfd019bff1924c5b5bd
 ios/KageMobileKit/ChatAnswer/Views/ChatChangeCard.swift	^struct ClaudeChangeView	274939477104b670be98d5d7f14106dd5f07681a4e5da62df9a32f2f6d3e916a
@@ -71,8 +71,13 @@ ios/KageMobileKit/ChatAnswer/Views/CardRoom.swift	^struct CardRoomView	4e71ef5e2
 ios/KageMobileKit/ChatAnswer/Views/CardRoom.swift	^extension ChatAnswerAction	c38d640e6867ce2945321e17513d71ca311863b744b060584fcb2be0bd7887e0
 ios/KageMobileKit/ChatAnswer/Views/VisibleText.swift	^private struct RowOfWords	77974173169ac8667134b2ec4ae03fe9ac61727197c556a423f8c98ea5e992b0
 ios/KageMobileKit/Chat/Views/ChatView.swift	^      \.background \{ CardRoomView	7f557b626779e208dc468d7cc4755ba3cd8c3603ef1244c551372b4beb33d0d3
-ios/KageMobileKit/ChatSend/Views/WritingRoom.swift	^struct WritingRoom	6423961ab1e92b6de704f2a862599df28559ed95a9ac67888a2efdf100d01ace
+ios/KageMobileKit/ChatSend/Views/WritingRoom.swift	^struct WritingRoom	514c7d96f7e5d6cb64d825c1bee8d9f8a83378f69bdd408649728694fc198f61
 ios/KageMobileKit/ChatSend/Views/WritingRoom.swift	^private struct TellsTheWritingRoom	88ab65e6ec978681dfe463ca9f60a84344d5f1a02f58bba55a70bc539074ce81
-ios/KageMobileKit/ChatSend/Views/WritingRoom.swift	^private struct StandsWholeOrIsAway	7085fbdce3d2f70ee9c8216cfa24397d09404e17a70aac4101a6ddaa2a922b26
+ios/KageMobileKit/ChatSend/Views/WritingRoom.swift	^private struct StandsWholeOrIsAway	329fd0b51ac7dac7d86368dbc501bb3d8dd40a96d37ae72ef0f7673083b9f3c0
 ios/KageMobileKit/ChatAnswer/Views/CardField.swift	^  func away\(	a00c8001908225830b15609f8d31389c81b3e3758d33b10936402649cefafa80
-ios/KageMobileKit/Chat/Views/ChatView.swift	^      if let status = content.status	9ebedb21ff45d6c056dde091ca1442c035866f594243fc8ee3ac4593ccf8d671
+ios/KageMobileKit/Chat/Views/ChatView.swift	^      if let status = content.status	9a25e0c32f5ffe04a686067dddc688bc71210ad8e7a56465766be4a1c04f2b0e
+ios/KageMobileKit/ChatSend/Views/WritingRoom.swift	^struct StandingAbove	90bb953a4321650b29d082d341e78536da4c92cf5070d760183b56acc9681bfb
+ios/KageMobileKit/ChatSend/Views/WritingRoom.swift	^struct GivingWay	d3c858fb4e38c536f6ff4ff9069418d2c1187dcfb2f115a275007e1a76ad89ff
+ios/KageMobileKit/ChatSend/Views/WritingRoom.swift	^  func gives\(	2ab6192087b18e9c5d4ca4b572bcb96cc8d351ca8b30daa5dbd38fcf64e116fc
+ios/KageMobileKit/Chat/Views/ChatView.swift	^  private var isReasonAlone	5373afa0503d35dcc2bb81bf39e570fb3490104a70f7255d557f18ad210a5155
+ios/KageMobileKit/Chat/Views/ChatView.swift	^  private func way\(	564e5792980f1b46612912a01a913ff902801892290e9b37d5212886f717e32f
