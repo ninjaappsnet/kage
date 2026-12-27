@@ -29,7 +29,9 @@ final class ScreenKeyboard {
       center.publisher(for: UIResponder.keyboardDidShowNotification).sink { [weak self] shown in
         let announced = shown.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect
         MainActor.assumeIsolated {
-          let frame = announced?.height == 0 ? Self.onTheScreen() : announced
+          let isWithoutAHeight = announced?.height == 0
+          let frame = isWithoutAHeight ? Self.onTheScreen() : announced
+          if isWithoutAHeight { self?.saysThatItCameWithoutAHeight(announced, onTheScreen: frame) }
           self?.isMoving = false
           self?.isUp = (frame?.height ?? 0) > 200
           self?.top = frame?.minY ?? .infinity
@@ -64,6 +66,18 @@ final class ScreenKeyboard {
     var shown = scenes.compactMap(\.keyWindow).first?.rootViewController
     while let above = shown?.presentedViewController { shown = above }
     return shown?.view.map { $0.convert($0.keyboardLayoutGuide.layoutFrame, to: nil) }
+  }
+
+  private let test = Test.current?.name ?? "no test"
+
+  /// So that every run counts how often iOS did it.
+  private func saysThatItCameWithoutAHeight(_ announced: CGRect?, onTheScreen frame: CGRect?) {
+    let views = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }
+      .flatMap { $0.all(UIView.self) }
+    let typedIn = views.first(where: \.isFirstResponder)?.frameInWindow
+    print(
+      "KEYBOARD WITHOUT A HEIGHT in \(test): announced \(announced ?? .null), on the screen \(frame ?? .null), "
+        + "typed in \(typedIn ?? .null)")
   }
 
   private let began = ContinuousClock.now

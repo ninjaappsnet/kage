@@ -34,8 +34,11 @@ extension ShownWindow {
     }
     try #require(hasTurned, "the phone didn't turn: \(problem)")
     try fillsTheScreen()
-    await waits(0.3)
+    try #require(await becomes { !isTurning }, "the turn doesn't end")
   }
+
+  /// A keyboard asked for before it is over is announced without a height.
+  private var isTurning: Bool { window.layer.animationKeys()?.isEmpty == false }
 
   /// Turns the phone on its side, and upright again whatever happens.
   func onItsSide(_ body: () async throws -> Void) async throws {
