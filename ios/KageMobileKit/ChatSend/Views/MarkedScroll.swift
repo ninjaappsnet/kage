@@ -32,6 +32,15 @@ struct MarkedScroll<Content: View>: View {
 }
 
 extension View {
+  /// For a ViewThatFits: it fits where `first`, with which its content begins, stands whole.
+  func fits(whereWhole first: some View) -> some View {
+    first
+      .besideAMark()
+      .hidden()
+      .frame(maxHeight: .infinity, alignment: .top)
+      .overlay(alignment: .top) { self }
+  }
+
   fileprivate func besideAMark() -> some View {
     HStack(alignment: .top, spacing: 8) {
       frame(maxWidth: .infinity, alignment: .leading)

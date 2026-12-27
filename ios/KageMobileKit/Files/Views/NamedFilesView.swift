@@ -107,11 +107,14 @@ private struct OverFileNews: View {
 
   @ViewBuilder private var reasonFirst: some View {
     if let notice = content.notice {
+      let first = reason(notice)
+      let whole = VStack(alignment: .leading, spacing: 10) {
+        first
+        others
+      }
       ViewThatFits(in: .vertical) {
-        VStack(alignment: .leading, spacing: 10) {
-          reason(notice)
-          others
-        }
+        whole
+        MarkedScroll { whole }.fits(whereWhole: first)
         VStack(alignment: .leading, spacing: 8) {
           MarkedScroll {
             VStack(alignment: .leading, spacing: 10) {
