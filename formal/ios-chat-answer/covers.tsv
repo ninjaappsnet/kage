@@ -81,3 +81,4 @@ ios/KageMobileKit/ChatSend/Views/WritingRoom.swift	^struct GivingWay	^}$
 ios/KageMobileKit/ChatSend/Views/WritingRoom.swift	^  func gives\(	^  }$
 ios/KageMobileKit/Chat/Views/ChatView.swift	^  private var isReasonAlone	^  }$
 ios/KageMobileKit/Chat/Views/ChatView.swift	^  private func way\(	^  }$
+ios/KageMobileKit/Chat/Views/ChatView.swift	^  private var writingRoom	^$
