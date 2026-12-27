@@ -128,6 +128,7 @@ struct ChatSendNotice: View {
   let onOpenTerminal: (() -> Void)?
   /// Where it gets less room than its words need, as over a keyboard in large text, they scroll above the button.
   var scrolls = false
+  @Environment(\.highestReason) private var highestReason
 
   var body: some View {
     ViewThatFits(in: .horizontal) {
@@ -146,7 +147,9 @@ struct ChatSendNotice: View {
 
   @ViewBuilder private var words: some View {
     let whole = text.fixedSize(horizontal: false, vertical: true)
-    if scrolls {
+    if highestReason != nil {
+      MarkedScroll { whole }
+    } else if scrolls {
       ViewThatFits(in: .vertical) {
         whole
         ScrollView { whole.frame(maxWidth: .infinity, alignment: .leading) }
