@@ -3,7 +3,7 @@ import UIKit
 
 @testable import KageMobileKit
 
-private enum Reason {
+enum Reason {
   static let beginning = "Not sent: Claude is waiting for an answer."
   static let sizes: [UIContentSizeCategory] = [
     .large, .extraExtraExtraLarge, .accessibilityExtraExtraExtraLarge,
@@ -29,36 +29,41 @@ private enum Arrow {
 
 extension WrittenIn {
   /// SwiftUI reads a line's wheel first: "In progress, Claude is working…".
-  fileprivate func says(_ words: String) -> NSObject? { element { $0.contains(words) } }
+  func says(_ words: String) -> NSObject? { element { $0.contains(words) } }
 
-  fileprivate func hint(names words: String) async -> Bool {
+  func hint(names words: String) async -> Bool {
     await window.becomes(within: 3) { element("Send")?.accessibilityHint?.contains(words) == true }
   }
 
-  fileprivate func isAway(_ words: String) async -> Bool {
+  func isAway(_ words: String) async -> Bool {
     await window.becomes(within: 3) { says(words) == nil }
   }
 
   /// It is there again, whole, once the box stands still.
-  fileprivate func isBack(_ words: String) async throws -> Bool {
+  func isBack(_ words: String) async throws -> Bool {
     _ = await window.becomes(within: 3) { says(words) != nil }
     await rests()
-    return try isWhole(says(words)?.accessibilityFrame)
+    return try isWhole(says(words))
   }
 
-  fileprivate func isOff(_ label: String) -> Bool {
+  func isOff(_ label: String) -> Bool {
     element(label)?.accessibilityTraits.contains(.notEnabled) != false
   }
 
   /// Sends the draft and has the Mac refuse it.
-  fileprivate func comesBack(_ card: ShownCard, _ meanwhile: () throws -> Void = {}) async throws {
+  func comesBack(
+    _ card: ShownCard, because answer: MacAnswer = .said(.notTyped(.waiting)), _ meanwhile: () throws -> Void = {}
+  ) async throws {
     let send = try #require(element("Send"))
     try #require(await window.becomes { !isOff("Send") }, "Send is off")
     try #require(send.accessibilityActivate())
     try #require(await card.chat.goesOut())
     try #require(await window.becomes { box.text.isEmpty })
     try meanwhile()
-    try card.chat.answer(.notTyped(.waiting))
+    switch answer {
+    case .said(let outcome): try card.chat.answer(outcome)
+    case .failed(let problem): card.app.typing.answerRun(.failure(problem))
+    }
   }
 }
 
@@ -125,8 +130,7 @@ struct ChatSideGivesWayTests {
       #expect(barNow == bar, "the title bar went from \(bar) to \(barNow), \(room)")
       try #require(await card.app.window.becomes { written.element("notes.txt") != nil })
       try await written.putsTheKeyboardAway()
-      #expect(try await written.isBack(asks), "\(written.places)")
-      #expect(try written.isWhole(written.element("Show Chat")?.accessibilityFrame))
+      try await written.expectsWhatIsTold(asks, before: "Show Chat", size)
       #expect(try written.titleBar() == bar)
     }
   }
@@ -138,15 +142,15 @@ struct ChatSideGivesWayTests {
       await written.write(draft)
       try await written.comesBack(card)
       let isShown = await card.app.window.becomes(within: 3) {
-        (try? written.isWhole(written.says(Reason.beginning)?.accessibilityFrame)) == true
+        (try? written.isWhole(written.says(Reason.beginning))) == true
       }
       #expect(isShown, "\(written.says(Reason.beginning)?.accessibilityFrame ?? .null), \(written.places)")
       await written.rests()
       #expect(written.box.text == draft)
       for label in ["Send", "Open Terminal"] {
-        #expect(try written.isWhole(written.element(label)?.accessibilityFrame), "\(label): \(written.places)")
+        #expect(try written.isWhole(written.element(label)), "\(label): \(written.places)")
       }
-      #expect(try written.isWhole(written.box.frameInWindow), "\(written.places)")
+      #expect(try written.isBetweenTitleAndKeyboard(written.box.frameInWindow), "\(written.places)")
       #expect(written.box.isFirstResponder == written.keyboard.isUp)
 
       if !written.keyboard.isUp { try await written.takesTheKeyboard() }
@@ -156,7 +160,7 @@ struct ChatSideGivesWayTests {
       #expect(written.isTypedLineInSight, "\(written.places)")
       if let reason = written.says(Reason.beginning) {
         #expect(
-          try written.isWhole(reason.accessibilityFrame),
+          try written.isWhole(reason),
           "the reason is cut: \(reason.accessibilityFrame), \(written.places)")
       } else {
         #expect(await written.hint(names: Reason.beginning), "\(written.element("Send")?.accessibilityHint ?? "none")")
@@ -171,15 +175,17 @@ struct ChatSideGivesWayTests {
     }
   }
 
-  @Test(.timeLimit(.minutes(2)), arguments: [nil, ClaudeWaiting(kind: .permission, words: "Bash")])
-  func whyAMessageCameBackIsShownWholeOverAFile(_ waiting: ClaudeWaiting?) async throws {
-    try await ShownCard.overAFile(.extraExtraExtraLarge, waiting: waiting) { card, written in
+  @Test(
+    .timeLimit(.minutes(2)), arguments: [nil, ClaudeWaiting(kind: .permission, words: "Bash")],
+    [UIContentSizeCategory.extraExtraExtraLarge, .accessibilityExtraExtraExtraLarge])
+  func whyAMessageCameBackIsShownWholeOverAFile(_ waiting: ClaudeWaiting?, _ size: UIContentSizeCategory) async throws {
+    try await ShownCard.overAFile(size, waiting: waiting) { card, written in
       let bar = try written.titleBar()
       await written.write("Shorter, please")
       try await written.comesBack(card)
       #expect(try await written.isBack(Reason.beginning), "\(written.places)")
       #expect(!written.keyboard.isUp && !written.box.isFirstResponder, "the keyboard stays over it")
-      #expect(try written.isWhole(written.element("Send")?.accessibilityFrame), "\(written.places)")
+      #expect(try written.isWhole(written.element("Send")), "\(written.places)")
       #expect(try written.titleBar() == bar)
       try await written.takesTheKeyboard()
       #expect(await written.isAway(Reason.beginning))

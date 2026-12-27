@@ -58,9 +58,26 @@ struct WrittenIn {
     return try titleBar().maxY...bottom
   }
 
-  func isWhole(_ place: CGRect?) throws -> Bool {
+  /// It is between the title bar and the keyboard, and no scroll view cuts anything of it.
+  func isWhole(_ element: NSObject?) throws -> Bool {
+    guard let element else { return false }
+    let place = element.accessibilityFrame
+    return try isBetweenTitleAndKeyboard(place) && inSight(element).height >= place.height - 1
+  }
+
+  func isBetweenTitleAndKeyboard(_ place: CGRect) throws -> Bool {
     let room = try room()
-    return place.map { $0.height > 0 && $0.minY >= room.lowerBound - 1 && $0.maxY <= room.upperBound + 1 } == true
+    return place.height > 0 && place.minY >= room.lowerBound - 1 && place.maxY <= room.upperBound + 1
+  }
+
+  /// What the scroll views around it leave of it.
+  func inSight(_ element: NSObject) -> CGRect {
+    element.scrollViewsAround.reduce(element.accessibilityFrame) { $0.intersection($1.frameInWindow) }
+  }
+
+  /// The scroll view that holds more than it shows of what the element lies in.
+  func scroll(cutting element: NSObject) -> UIScrollView? {
+    element.scrollViewsAround.first { $0.contentSize.height > $0.bounds.height + 1 }
   }
 
   /// The line with the cursor, where it is on the screen.
@@ -69,7 +86,7 @@ struct WrittenIn {
   }
 
   var isTypedLineInSight: Bool {
-    guard let line = typedLine, (try? isWhole(line)) == true else { return false }
+    guard let line = typedLine, (try? isBetweenTitleAndKeyboard(line)) == true else { return false }
     let shown = box.frameInWindow
     return line.minY >= shown.minY - 1 && line.maxY <= shown.maxY + 1
   }
@@ -82,6 +99,7 @@ struct WrittenIn {
   }
 
   func rests() async {
+    _ = await window.becomes(within: 3) { !keyboard.isMoving }
     await window.standsStill { [box.frameInWindow.minY, box.frameInWindow.maxY, box.contentOffset.y] }
   }
 
@@ -142,23 +160,19 @@ extension ShownCard {
 
   /// A file Claude named lies over the chat, and its message box has the keyboard.
   static func overAFile(
-    _ size: UIContentSizeCategory = .large, waiting: ClaudeWaiting? = nil,
+    _ size: UIContentSizeCategory = .large, holding page: NamedPage = .text, waiting: ClaudeWaiting? = nil,
     _ body: (ShownCard, WrittenIn) async throws -> Void
   ) async throws {
     var talk = ChatPages.talk(2)
-    talk.names = [2: ["/tmp/notes.txt"]]
+    talk.names = [2: [page.path]]
     let card = try await ShownCard(showing: talk.page(1...2), answering: .withPlans())
     try card.fillsTheScreen()
     card.use(size)
     let (app, window) = (card.app, card.app.window)
-    app.send(.projects(.namedFileTapped(.scripted("/tmp/notes.txt", on: app.paired.id, entry: ChatPages.id(row: 2)))))
+    app.send(.projects(.namedFileTapped(.scripted(page.path, on: app.paired.id, entry: ChatPages.id(row: 2)))))
     let sheet = { window.window.rootViewController?.presentedViewController }
     try #require(await window.becomes { sheet()?.view.window != nil && sheet()?.isBeingPresented == false })
-    let files = app.mac.namedFiles
-    try #require(await window.becomes { files.asks.count == 1 })
-    files.answer(0, .success(.info(RemoteFileStatResult(kind: .file, size: 5, mtime: 0))))
-    try #require(await window.becomes { files.asks.count == 2 })
-    files.answer(1, .success(.contents(Data("notes".utf8))))
+    try await page.comes(from: app, to: card.reader)
     if let waiting { try await card.list([], waiting: waiting) }
     try #require(await window.becomes { sheet()?.view.first(ComposeTextView.self) != nil })
     try await card.onItsSide {

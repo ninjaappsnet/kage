@@ -42,6 +42,8 @@ final class ScreenKeyboard {
 
   private(set) var isUp = false
   private(set) var top = CGFloat.infinity
+  /// It was told to come or go and isn't there yet.
+  private(set) var isMoving = false
   private var changes: [AnyCancellable] = []
   private let system: NSObject
   private let stayedAway: Any?
@@ -57,13 +59,20 @@ final class ScreenKeyboard {
       center.publisher(for: UIResponder.keyboardDidShowNotification).sink { [weak self] shown in
         let frame = shown.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect
         MainActor.assumeIsolated {
+          self?.isMoving = false
           self?.isUp = (frame?.height ?? 0) > 200
           self?.top = frame?.minY ?? .infinity
         }
       },
       center.publisher(for: UIResponder.keyboardDidHideNotification).sink { [weak self] _ in
-        MainActor.assumeIsolated { self?.isUp = false }
+        MainActor.assumeIsolated {
+          self?.isMoving = false
+          self?.isUp = false
+        }
       },
+      center.publisher(for: UIResponder.keyboardWillShowNotification)
+        .merge(with: center.publisher(for: UIResponder.keyboardWillHideNotification))
+        .sink { [weak self] _ in MainActor.assumeIsolated { self?.isMoving = true } },
     ]
   }
 

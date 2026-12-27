@@ -169,6 +169,18 @@ extension UIMenu {
   }
 }
 
+extension NSObject {
+  /// SwiftUI's elements know what contains them, but not under a public type.
+  var scrollViewsAround: [UIScrollView] {
+    let container = Selector(("accessibilityContainer"))
+    let around = sequence(first: self) { here in
+      let next = here.responds(to: container) ? here.perform(container)?.takeUnretainedValue() as? NSObject : nil
+      return next ?? (here as? UIView)?.superview
+    }
+    return around.dropFirst().compactMap { $0 as? UIScrollView }
+  }
+}
+
 extension UIView {
   func all<Found: UIView>(_ kind: Found.Type) -> [Found] {
     [self as? Found].compactMap(\.self) + subviews.flatMap { $0.all(kind) }

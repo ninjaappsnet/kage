@@ -30,11 +30,12 @@ extension WrittenIn {
     return box.bounds.height <= height + 1 && box.bounds.height >= height - 17
   }
 
-  fileprivate func expectsAllInSight(_ name: String, at place: SourceLocation = #_sourceLocation) throws {
+  func expectsAllInSight(_ name: String, at place: SourceLocation = #_sourceLocation) throws {
     #expect(isTypedLineInSight, "\(name): the line is cut: \(places)", sourceLocation: place)
-    #expect(try isWhole(box.frameInWindow), "\(name): the box is cut: \(places)", sourceLocation: place)
     #expect(
-      try isWhole(element("Send")?.accessibilityFrame), "\(name): Send is cut: \(places)", sourceLocation: place)
+      try isBetweenTitleAndKeyboard(box.frameInWindow), "\(name): the box is cut: \(places)", sourceLocation: place)
+    #expect(
+      try isWhole(element("Send")), "\(name): Send is cut: \(places)", sourceLocation: place)
   }
 
   fileprivate func expectsItsTextSize(_ size: UIContentSizeCategory, _ name: String) throws {
@@ -85,7 +86,7 @@ struct ChatSideBoxTests {
           try written.expectsAllInSight(name)
           #expect(try written.isAsHighAsItMay(), "\(name): the box is \(written.box.bounds.height) high")
           try written.expectsItsTextSize(size, name)
-          #expect(try written.isWhole(written.element("Insert Path")?.accessibilityFrame), "\(name): Insert Path")
+          #expect(try written.isWhole(written.element("Insert Path")), "\(name): Insert Path")
         }
       }
     }
