@@ -409,6 +409,26 @@ extension ChatSideGivesWayTests {
       }
     }
   }
+
+  @Test(.timeLimit(.minutes(2)))
+  func aReasonThatGrowsWithTheTextSizeSendsTheStatusAway() async throws {
+    let card = try await ShownCard.chat(saying: .working)
+    let (status, largest) = ("Claude is working…", UIContentSizeCategory.accessibilityExtraExtraExtraLarge)
+    try await card.writesOnItsSide { written in
+      await written.write("Shorter, please")
+      try await written.comesBack(
+        card, because: .failed(.notReached(String(repeating: "It didn't answer. ", count: 6))))
+      try #require(await card.app.window.becomes { card.notice != nil })
+      if written.keyboard.isUp { try await written.putsTheKeyboardAway() }
+      try #require(await card.app.window.becomes(within: 3) { written.says(status) != nil }, "\(written.places)")
+      let notice = try #require(card.notice)
+      card.use(largest)
+      #expect(await card.app.window.becomes(within: 3) { written.says(status) == nil }, "the status line stays")
+      try await written.expectsTheReason(notice.text, hasTerminal: notice.offersTerminal, largest, "grown")
+      card.use(.large)
+      #expect(await card.app.window.becomes(within: 3) { written.says(status) != nil }, "the status line stays away")
+    }
+  }
 }
 
 nonisolated enum BesideAReason: CaseIterable {
