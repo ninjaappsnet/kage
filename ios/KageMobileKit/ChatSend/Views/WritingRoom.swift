@@ -22,6 +22,12 @@ struct WritingRoom: Equatable {
     return min(Self.margin, max((height - lowestBox(text)) / 2, 0).rounded(.down))
   }
 
+  /// What the title leaves of a page's room. None upright and on an iPad.
+  static func of(_ page: Self?, below title: CGFloat = 0, _ height: UserInterfaceSizeClass?) -> Self? {
+    guard height == .compact, let page else { return nil }
+    return Self(height: max(page.height - title, 0), hasKeyboard: page.hasKeyboard)
+  }
+
   /// The highest message box, with `above` of the room taken by what stands above it. Nil where nothing limits it.
   func highestBox(_ text: DynamicTypeSize, under above: CGFloat) -> CGFloat? {
     guard hasKeyboard || above > 0 else { return nil }
@@ -54,9 +60,9 @@ extension EnvironmentValues {
 }
 
 extension View {
-  /// For a page that ends with the message box. `title` is the part of its height that its title takes.
-  func tells(_ room: Binding<WritingRoom?>, below title: CGFloat = 0) -> some View {
-    modifier(TellsTheWritingRoom(room: room, title: title))
+  /// For a page that ends with the message box: its whole room, its title included.
+  func tells(_ page: Binding<WritingRoom?>) -> some View {
+    modifier(TellsTheWritingRoom(page: page))
   }
 
   /// For a page under a title, so that what one writes below it leaves the title its place.
@@ -118,11 +124,7 @@ struct StandingAbove {
 }
 
 private struct TellsTheWritingRoom: ViewModifier {
-  @Binding var room: WritingRoom?
-  let title: CGFloat
-
-  @Environment(\.verticalSizeClass) private var height
-  @State private var measured: WritingRoom?
+  @Binding var page: WritingRoom?
 
   /// The bar iOS shows for a hardware keyboard is lower.
   private static let lowestKeyboard: CGFloat = 100
@@ -133,14 +135,8 @@ private struct TellsTheWritingRoom: ViewModifier {
       .onGeometryChange(for: WritingRoom.self) {
         WritingRoom(height: $0.size.height, hasKeyboard: $0.safeAreaInsets.bottom > Self.lowestKeyboard)
       } action: {
-        measured = $0
+        page = $0
       }
-      .onChange(of: current, initial: true) { room = $1 }
-  }
-
-  private var current: WritingRoom? {
-    guard height == .compact, let measured else { return nil }
-    return WritingRoom(height: max(measured.height - title, 0), hasKeyboard: measured.hasKeyboard)
   }
 }
 

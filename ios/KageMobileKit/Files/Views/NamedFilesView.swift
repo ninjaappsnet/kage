@@ -8,7 +8,8 @@ struct NamedFilesView: View {
   @Bindable var projects: StoreOf<ProjectsFeature>
   let tab: ProjectsFeature.OpenTab
   @Environment(\.dismiss) private var dismiss
-  @State private var writingRoom: WritingRoom?
+  @State private var page: WritingRoom?
+  @Environment(\.verticalSizeClass) private var height
   @State private var isWriting = false
   @State private var whole: StandingAbove.Whole?
   @State private var top: CGFloat = 0
@@ -33,11 +34,13 @@ struct NamedFilesView: View {
         )
       }
     }
-    .tells($writingRoom, below: titleEnds - top)
+    .tells($page)
     .presentationSizing(.page)
     .presentationBackground(.background)
     .alert($projects.scope(state: \.alertOverNews, action: \.alert))
   }
+
+  private var writingRoom: WritingRoom? { .of(page, below: titleEnds - top, height) }
 
   private func side(_ content: OverFileContent) -> MessageBoxOnItsSide {
     MessageBoxOnItsSide(

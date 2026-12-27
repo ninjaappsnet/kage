@@ -9,12 +9,13 @@ struct ChatView: View {
 
   @State private var isMessageBoxAway = false
   @State private var room = CardRoom()
-  @State private var writingRoom: WritingRoom?
+  @State private var page: WritingRoom?
   @State private var isWriting = false
   @State private var statusHeight: CGFloat = 0
   @State private var waitingHeight: CGFloat = 0
   @State private var whole: StandingAbove.Whole?
   @Environment(\.dynamicTypeSize) private var text
+  @Environment(\.verticalSizeClass) private var height
 
   var body: some View {
     let content = ChatContent(store.state, in: projects.state, tab).with(messages)
@@ -46,7 +47,7 @@ struct ChatView: View {
         .layoutPriority(!hasACard || isOverTheKeyboard && isWriting ? 1 : 0)
       }
     }
-    .tells($writingRoom)
+    .tells($page)
     .onPreferenceChange(CardFieldNeedsTheRoom.self) { isMessageBoxAway = $0 }
     .navigationTitle(content.title)
     .navigationBarTitleDisplayMode(.inline)
@@ -89,6 +90,8 @@ struct ChatView: View {
   }
 
   private var hasACard: Bool { projects.chatAnswer.card(in: tab) != nil }
+
+  private var writingRoom: WritingRoom? { .of(page, height) }
 
   private var isOverTheKeyboard: Bool { writingRoom?.hasKeyboard == true }
 
