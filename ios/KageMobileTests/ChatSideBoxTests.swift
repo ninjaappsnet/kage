@@ -137,4 +137,24 @@ struct ChatSideBoxTests {
     }
     try await check("upright again")
   }
+
+  /// iOS announces such a keyboard without a height, and the box follows the one on the screen.
+  @Test(.timeLimit(.minutes(2)), arguments: [false, true])
+  func aKeyboardAskedForDuringTheTurnLeavesTheBoxWholeAboveIt(_ isOverAFile: Bool) async throws {
+    let turns = { (card: ShownCard, written: WrittenIn) async throws in
+      for (name, orientation) in [("upright", UIInterfaceOrientationMask.portrait), ("on its side", .landscapeRight)] {
+        try await written.putsTheKeyboardAway()
+        try await card.app.window.turn(to: orientation, waitsForItsEnd: false)
+        #expect(card.app.window.isTurning, "\(name): the turn is over")
+        try await written.takesTheKeyboard()
+        try written.expectsAllInSight(name)
+      }
+    }
+    if isOverAFile {
+      try await ShownCard.overAFile { try await turns($0, $1) }
+    } else {
+      let card = try await ShownCard.chat(saying: .nothing)
+      try await card.writesOnItsSide { try await turns(card, $0) }
+    }
+  }
 }

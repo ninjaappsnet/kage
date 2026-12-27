@@ -22,7 +22,7 @@ extension ShownWindow {
   }
 
   /// UIKit refuses for a moment after another window was shown, so it is asked until the phone turns.
-  func turn(to orientation: UIInterfaceOrientationMask) async throws {
+  func turn(to orientation: UIInterfaceOrientationMask, waitsForItsEnd: Bool = true) async throws {
     let scene = try #require(window.windowScene)
     var (hasTurned, problem) = (false, "no reason")
     for _ in 0..<15 where !hasTurned {
@@ -34,11 +34,11 @@ extension ShownWindow {
     }
     try #require(hasTurned, "the phone didn't turn: \(problem)")
     try fillsTheScreen()
-    try #require(await becomes { !isTurning }, "the turn doesn't end")
+    if waitsForItsEnd { try #require(await becomes { !isTurning }, "the turn doesn't end") }
   }
 
   /// A keyboard asked for before it is over is announced without a height.
-  private var isTurning: Bool { window.layer.animationKeys()?.isEmpty == false }
+  var isTurning: Bool { window.layer.animationKeys()?.isEmpty == false }
 
   /// Turns the phone on its side, and upright again whatever happens.
   func onItsSide(_ body: () async throws -> Void) async throws {
