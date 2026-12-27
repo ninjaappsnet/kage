@@ -96,8 +96,8 @@ struct ChatSendBar<News: View>: View {
 
   /// Says what is away.
   private var help: String {
-    let untold = isReasonAway ? (notice ?? side.reason)?.text : nil
-    return [untold ?? side.untold, "Send the message to Claude (⌘Return)"].compactMap(\.self).joined(separator: " ")
+    let reason = isReasonAway ? (notice ?? side.reason)?.text : nil
+    return [reason, side.untold, "Send the message to Claude (⌘Return)"].compactMap(\.self).joined(separator: " ")
   }
 
   private func sendUnlessCovered() {
