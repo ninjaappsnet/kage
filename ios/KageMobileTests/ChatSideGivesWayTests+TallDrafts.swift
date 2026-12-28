@@ -1,4 +1,3 @@
-import OSLog
 import SwiftUI
 import Testing
 import UIKit
@@ -17,10 +16,8 @@ nonisolated enum DraftThatComesBack: Int, CaseIterable {
 
 /// SwiftUI drops a change it is told of several times in one frame, and says so in the app's own log.
 private enum DroppedChanges {
-  static func count() throws -> Int {
-    let store = try OSLogStore(scope: .currentProcessIdentifier)
-    let words = NSPredicate(format: "composedMessage CONTAINS %@", "tried to update multiple times per frame")
-    return try store.getEntries(matching: words).reduce(0) { count, _ in count + 1 }
+  static func count() async throws -> Int {
+    try await OwnLog.messages(holding: "tried to update multiple times per frame").count
   }
 
   @MainActor
@@ -55,22 +52,22 @@ private enum DroppedChanges {
 extension ChatSideGivesWayTests {
   @Test(.timeLimit(.minutes(1)))
   func aChangeSwiftUIDropsIsCounted() async throws {
-    let before = try DroppedChanges.count()
+    let before = try await DroppedChanges.count()
     let start = DroppedChanges.Start()
     let window = try ShownWindow(DroppedChanges.Provoked(start: start))
     await window.waits(0.3)
     start.isOver = true
     await window.waits(0.5)
-    #expect(try DroppedChanges.count() > before)
+    #expect(try await DroppedChanges.count() > before)
   }
 
   @Test(.timeLimit(.minutes(15)), arguments: DraftThatComesBack.allCases)
   func atTheOrdinarySizeAReasonIsInSightAgainAndAgain(_ draft: DraftThatComesBack) async throws {
-    let dropped = try DroppedChanges.count()
+    let dropped = try await DroppedChanges.count()
     for chat in 1...4 {
       try await Self.isRefused(8, times: draft, .large, "chat \(chat)")
     }
-    #expect(try DroppedChanges.count() == dropped, "SwiftUI dropped a change")
+    #expect(try await DroppedChanges.count() == dropped, "SwiftUI dropped a change")
   }
 
   @Test(
@@ -79,9 +76,9 @@ extension ChatSideGivesWayTests {
       UIContentSizeCategory.extraLarge, .extraExtraLarge, .extraExtraExtraLarge, .accessibilityExtraExtraExtraLarge,
     ])
   func atEverySizeAReasonIsInSight(_ draft: DraftThatComesBack, _ size: UIContentSizeCategory) async throws {
-    let dropped = try DroppedChanges.count()
+    let dropped = try await DroppedChanges.count()
     try await Self.isRefused(2, times: draft, size, "a chat")
-    #expect(try DroppedChanges.count() == dropped, "SwiftUI dropped a change")
+    #expect(try await DroppedChanges.count() == dropped, "SwiftUI dropped a change")
   }
 
   @Test(.timeLimit(.minutes(2)))

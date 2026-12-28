@@ -44,7 +44,7 @@ struct PlanLeavesNoTraceTests {
   private static func expectNoTrace(
     of secret: Secret, _ host: DeviceGateHost, written: String, errors: [String], since start: Date
   ) async throws {
-    let logged = try await Traces.logged(since: start)
+    let logged = try await OwnLog.messages(since: start)
     for word in secret.all {
       #expect(!written.contains(word), "Kage wrote it out")
       #expect(errors.allSatisfy { !$0.contains(word) }, "a command line tool wrote it out")

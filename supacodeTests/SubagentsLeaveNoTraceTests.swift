@@ -40,7 +40,7 @@ struct SubagentsLeaveNoTraceTests {
     }
     #expect(written.contains("the end"))
     #expect(isFree(written))
-    let logged = try await CommandLeavesNoTraceTests.logged(since: start)
+    let logged = try await OwnLog.messages(since: start)
     #expect(logged.allSatisfy(isFree))
   }
 
