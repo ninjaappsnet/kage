@@ -241,12 +241,12 @@ final class ScriptedMac: Sendable {
       script.calls += 1
       script.attempts += 1
       if script.stage != nil { script.problems.append("connects before the last connection has closed") }
-      script.stage = .key
+      if !holdsKeys { script.stage = .key }
       script.isToldToClose = false
     }
     guard holdsKeys else { return Self.deviceKeys }
     return try await withTaskCancellationHandler {
-      try await withCheckedThrowingContinuation { key in script.withLock { $0.key = key } }
+      try await withCheckedThrowingContinuation { key in script.withLock { ($0.key, $0.stage) = (key, .key) } }
     } onCancel: {
       script.withLock { $0.isToldToClose = true }
     }
@@ -257,11 +257,12 @@ final class ScriptedMac: Sendable {
       script.calls += 1
       if Task.isCancelled { script.problems.append("opens a connection after leaving") }
       if key.publicKey != Self.deviceKeys.view.signingKey.publicKey { script.problems.append("uses another key") }
-      script.stage = .opening
       script.endpoints.append(endpoint)
     }
     return try await withTaskCancellationHandler {
-      try await withCheckedThrowingContinuation { opening in script.withLock { $0.opening = opening } }
+      try await withCheckedThrowingContinuation { opening in
+        script.withLock { ($0.opening, $0.stage) = (opening, .opening) }
+      }
     } onCancel: {
       script.withLock { $0.isToldToClose = true }
     }
