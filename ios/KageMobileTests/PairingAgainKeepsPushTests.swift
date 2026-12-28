@@ -29,15 +29,17 @@ extension PairingFeatureTests {
     var state = PairingFeature.State(deviceName: "Contract iPhone", isAllowed: true)
     state.invite = invite
     state.step = .showingCode("123456")
+    let permit = SendPermit()
+    state.attempt = permit
     let store = TestStore(initialState: state) {
-      PairingFeature()
+      PairingAndStoring(list: list)
     } withDependencies: {
       $0.pairedMacList = list
       $0.date = DateGenerator { Date(timeIntervalSince1970: 1_799_999_900) }
     }
     store.exhaustivity = .off
 
-    await store.send(.macConfirmed(MacSnapshot(machineName: "Studio", repositories: [])))
+    await store.send(.macConfirmed(permit, MacSnapshot(machineName: "Studio", repositories: [])))
     await store.receive(\.delegate)
     let stored = try list.macs()
     #expect(stored.map(\.id) == [other.id, listed.id])

@@ -29,7 +29,7 @@ struct PairingFlowTests {
 
     await store.send(.startOverTapped)
     await store.send(.inviteScanned(inviteText))
-    await store.receive(\.requestAnswered.failure, timeout: .seconds(30))
+    await store.receive(\.pairingFailed, timeout: .seconds(30))
     #expect(!store.state.step.isShowingCode)
     await store.send(.startOverTapped)
   }
@@ -85,7 +85,7 @@ struct PairingFlowTests {
     let pairingKey = try P256.Signing.PrivateKey(rawRepresentation: invite.key).publicKey
     let logBefore = mac.sshdLog.count
     await store.send(.inviteScanned(inviteText))
-    await store.receive(\.requestAnswered.success, timeout: .seconds(30))
+    await store.receive(\.requestAnswered, timeout: .seconds(30))
     let keys = try keyStore.keys()
     let expected = DevicePairingCode.code(
       pairingID: invite.id, view: keys.view.deviceKey, typing: keys.typing.deviceKey)
@@ -117,7 +117,7 @@ struct PairingFlowTests {
     let store = TestStore(
       initialState: PairingFeature.State(deviceName: "Contract iPhone", isAllowed: true)
     ) {
-      PairingFeature()
+      PairingAndStoring(list: list)
     } withDependencies: {
       $0.deviceKeys = DeviceKeysClient(keys: { try keys.keys() }, freshKeys: { try keys.freshKeys() })
       $0.macConnection = .liveValue
@@ -141,7 +141,7 @@ struct PairingFlowTests {
       let other = DevicePairingRequest(
         name: "Other \(index)", view: DeviceKey(publicKey: P256.Signing.PrivateKey().publicKey),
         typing: DeviceKey(publicKey: P256.Signing.PrivateKey().publicKey))
-      let answer = try await KageSSH.run(other.command, on: endpoint, key: pairingKey)
+      let answer = try await KageSSH.run(other.command, on: endpoint, key: pairingKey, permit: SendPermit())
       #expect(answer.exitStatus == 0, "request \(index) was refused")
     }
     let store = TestStore(
@@ -158,7 +158,7 @@ struct PairingFlowTests {
     store.exhaustivity = .off
 
     await store.send(.inviteScanned(inviteText))
-    await store.receive(\.requestAnswered.failure, timeout: .seconds(30))
+    await store.receive(\.pairingFailed, timeout: .seconds(30))
     #expect(!store.state.step.isShowingCode)
     guard case .failed = store.state.step else {
       Issue.record("not failed: \(store.state.step)")
@@ -183,12 +183,12 @@ struct PairingFlowTests {
       $0.deviceKeys = DeviceKeysClient(keys: { keys })
       $0.pairedMacList = PairedMacList(keychain: MemoryMacsKeychain().client, service: "test")
       $0.macConnection = MacConnectionClient(
-        run: { command, _, key in
+        run: { command, _, key, _ in
           sent.withValue { $0.append(command) }
           #expect(key.publicKey == NIOSSHPrivateKey(p256Key: pairing).publicKey)
           return KageSSHOutput(exitStatus: 65, output: Data())
         },
-        authenticate: { _, _ in }
+        authenticate: { _, _, _ in }
       )
       $0.continuousClock = TestClock()
       $0.date = DateGenerator { Date(timeIntervalSince1970: 1_799_999_900) }
@@ -196,7 +196,7 @@ struct PairingFlowTests {
     store.exhaustivity = .off
 
     await store.send(.inviteScanned(invite.text))
-    await store.receive(\.requestAnswered.failure)
+    await store.receive(\.pairingFailed)
     #expect(!store.state.step.isShowingCode)
     #expect(
       sent.value == [

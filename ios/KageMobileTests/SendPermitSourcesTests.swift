@@ -21,12 +21,12 @@ struct SendPermitSourcesTests {
   private static let whileConnected: [String: (count: Int, reason: String)] = [
     "SendPermit.swift": (1, "the value itself"),
     "MacConnectionFeature.swift": (1, "the snapshot over the view connection only reads"),
-    "KageSSH.swift": (1, "pairing sends one request on a connection of its own"),
   ]
 
   /// Where a permit is made, and which step withdraws it.
   private static let makers: [String: (count: Int, reason: String)] = [
-    "TypingLockFeature.swift": (2, "one for every action, withdrawn in cutOff; one for every attach, in leaveAttach")
+    "TypingLockFeature.swift": (2, "one for every action, withdrawn in cutOff; one for every attach, in leaveAttach"),
+    "PairingFeature.swift": (1, "one for every attempt, withdrawn in cutOff"),
   ]
 
   private static let advice = """
