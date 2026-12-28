@@ -136,6 +136,8 @@ nonisolated struct ClaudeRequestAnswer: Equatable, Sendable {
   var request: UUID
   var tap: UUID
   var content: Content
+  /// Only beside an allowance: it approves a plan, and Claude goes on in this mode.
+  private(set) var mode: ClaudeModeAfterPlan?
 
   init(request: UUID, tap: UUID, choices: [ClaudeChoice]) {
     (self.request, self.tap, content) = (request, tap, .choices(choices))
@@ -143,6 +145,10 @@ nonisolated struct ClaudeRequestAnswer: Equatable, Sendable {
 
   init(request: UUID, tap: UUID, decision: ClaudeDecision) {
     (self.request, self.tap, content) = (request, tap, .decision(decision))
+  }
+
+  init(request: UUID, tap: UUID, approvingWith mode: ClaudeModeAfterPlan) {
+    (self.request, self.tap, content, self.mode) = (request, tap, .decision(.allow), mode)
   }
 
   var choices: [ClaudeChoice] {
@@ -161,6 +167,7 @@ nonisolated extension ClaudeRequestAnswer: Codable {
     case choices
     case decision
     case words
+    case mode
   }
 
   private nonisolated enum Decision: String, Codable {
@@ -173,16 +180,25 @@ nonisolated extension ClaudeRequestAnswer: Codable {
     let request = try values.decode(UUID.self, forKey: .request)
     let tap = try values.decode(UUID.self, forKey: .tap)
     guard values.contains(.decision) else {
+      guard !values.contains(.mode) else { throw Self.moreThanADecision(values) }
       self.init(request: request, tap: tap, choices: try values.decode([ClaudeChoice].self, forKey: .choices))
       return
     }
     let decision = try values.decode(Decision.self, forKey: .decision)
     let words = try values.decodeIfPresent(String.self, forKey: .words)
-    guard !values.contains(.choices), decision == .deny || !values.contains(.words) else {
-      throw DecodingError.dataCorruptedError(
-        forKey: .decision, in: values, debugDescription: "More than a decision in one answer")
+    guard !values.contains(.choices), !values.contains(decision == .deny ? .mode : .words) else {
+      throw Self.moreThanADecision(values)
+    }
+    if values.contains(.mode) {
+      self.init(
+        request: request, tap: tap, approvingWith: try values.decode(ClaudeModeAfterPlan.self, forKey: .mode))
+      return
     }
     self.init(request: request, tap: tap, decision: decision == .allow ? .allow : .deny(words: words))
+  }
+
+  private static func moreThanADecision(_ values: KeyedDecodingContainer<CodingKeys>) -> DecodingError {
+    .dataCorruptedError(forKey: .decision, in: values, debugDescription: "More than a decision in one answer")
   }
 
   func encode(to encoder: any Encoder) throws {
@@ -191,7 +207,9 @@ nonisolated extension ClaudeRequestAnswer: Codable {
     try values.encode(tap, forKey: .tap)
     switch content {
     case .choices(let choices): try values.encode(choices, forKey: .choices)
-    case .decision(.allow): try values.encode(Decision.allow, forKey: .decision)
+    case .decision(.allow):
+      try values.encode(Decision.allow, forKey: .decision)
+      try values.encodeIfPresent(mode, forKey: .mode)
     case .decision(.deny(let words)):
       try values.encode(Decision.deny, forKey: .decision)
       try values.encodeIfPresent(words, forKey: .words)
@@ -208,6 +226,9 @@ nonisolated enum ClaudeAnswerReply: String, Codable, Sendable {
   /// The file isn't the one on the card any more, so the allowance was dropped and the prompt left to the Mac. Only an
   /// app that asked for changes can hear it.
   case changed
+  /// The person chose another mode on the Mac than the one the tap named, so nothing was handed over and the plan stays
+  /// open. Only an app that asked for approvals can hear it.
+  case otherMode
 }
 
 nonisolated enum ClaudeRequestQuery: String, CaseIterable, Sendable {
@@ -226,6 +247,10 @@ nonisolated enum ClaudeRequestQuery: String, CaseIterable, Sendable {
   static let withChanges = "changes"
   /// The same for plans.
   static let withPlans = "plans"
+  /// With it a listed plan also says whether it can be approved. Only beside the word for plans.
+  static let withApprovals = "approvals"
+  /// Says to a hook that devices may approve plans, so that it tells Kage where the plan's file is.
+  static let mayApprovePlans = "mayApprovePlans"
   /// With it a list says why there is no card, where Kage may tell.
   static let withReasons = "reasons"
   /// Kage's own name for what the tab's Claude waits for just now, handed to the hook and back.

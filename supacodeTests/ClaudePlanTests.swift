@@ -361,7 +361,7 @@ struct ClaudePlanTests {
     .choices([]), .choices([ClaudeChoice(labels: ["Red"])]), .choices([ClaudeChoice(own: "x")]),
   ]
 
-  private static func answer(_ content: ClaudeRequestAnswer.Content, to id: UUID) -> ClaudeRequestAnswer {
+  static func answer(_ content: ClaudeRequestAnswer.Content, to id: UUID) -> ClaudeRequestAnswer {
     switch content {
     case .choices(let choices): ClaudeRequestAnswer(request: id, tap: UUID(), choices: choices)
     case .decision(let decision): ClaudeRequestAnswer(request: id, tap: UUID(), decision: decision)
