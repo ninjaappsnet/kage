@@ -33,13 +33,21 @@ nonisolated extension ClaudePlan {
 
   private nonisolated struct Input: Decodable {
     var plan: String
+    var file: String?
+    var allowed: [[String: String]] = []
 
     init(from decoder: any Decoder) throws {
       let values = try decoder.container(keyedBy: Field.self)
       plan = try values.decode(String.self, forKey: .plan)
-      if values.contains(.file) { _ = try values.decode(String.self, forKey: .file) }
-      if values.contains(.allowed) { _ = try values.decode([[String: String]].self, forKey: .allowed) }
+      if values.contains(.file) { file = try values.decode(String.self, forKey: .file) }
+      if values.contains(.allowed) { allowed = try values.decode([[String: String]].self, forKey: .allowed) }
     }
+  }
+
+  private nonisolated struct Message: Decodable {
+    var input: Input
+
+    private enum CodingKeys: String, CodingKey { case input = "tool_input" }
   }
 
   /// Nil for a plan without a word, and for an input with a field Kage doesn't know or one of another type.
@@ -50,6 +58,17 @@ nonisolated extension ClaudePlan {
     else { return nil }
     self.init(text: given.plan)
     if isBlank { return nil }
+  }
+
+  /// The place of the plan's file, when an approval that hands `input` back approves the text on the card and nothing
+  /// else: some texts of Claude Code's `message` don't survive being written again.
+  static func fileToApprove(_ input: Data, of message: Data) -> String? {
+    guard let back = try? JSONDecoder().decode(Input.self, from: input), back.allowed.isEmpty,
+      let given = try? JSONDecoder().decode(Message.self, from: message).input,
+      let file = back.file, file.utf8.first == UInt8(ascii: "/"),
+      back.plan.utf8.elementsEqual(given.plan.utf8), file.utf8.elementsEqual((given.file ?? "").utf8)
+    else { return nil }
+    return file
   }
 
   var isBlank: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }

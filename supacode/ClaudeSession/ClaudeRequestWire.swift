@@ -251,6 +251,8 @@ nonisolated enum ClaudeRequestQuery: String, CaseIterable, Sendable {
   static let withApprovals = "approvals"
   /// Says to a hook that devices may approve plans, so that it tells Kage where the plan's file is.
   static let mayApprovePlans = "mayApprovePlans"
+  static let file = "file"
+  static let version = "version"
   /// With it a list says why there is no card, where Kage may tell.
   static let withReasons = "reasons"
   /// Kage's own name for what the tab's Claude waits for just now, handed to the hook and back.

@@ -7,6 +7,8 @@ nonisolated struct ClaudeState: Decodable, Equatable, Sendable {
   var waitingFor: String?
   /// Since when it has this status, in milliseconds since 1970.
   var statusUpdatedAt: Int64?
+  /// The version of this Claude Code, which can be older than the installed one.
+  var version: String?
 
   var isWaiting: Bool { status == "waiting" }
 
@@ -35,6 +37,7 @@ nonisolated extension ClaudeState {
     case status
     case waitingFor
     case statusUpdatedAt
+    case version
   }
 
   init(from decoder: any Decoder) throws {
@@ -42,5 +45,6 @@ nonisolated extension ClaudeState {
     status = try values.decode(String.self, forKey: .status)
     waitingFor = try values.decodeIfPresent(String.self, forKey: .waitingFor)
     statusUpdatedAt = try? values.decode(Int64.self, forKey: .statusUpdatedAt)
+    version = try? values.decode(String.self, forKey: .version)
   }
 }

@@ -15,7 +15,8 @@ enum ClaudeRequestRuntime {
   static func respond(
     _ query: ClaudeRequestQuery, params: [String: String], clientFD: Int32, requests: ClaudeRequests = .shared,
     waits: ClaudeWaits = .shared, changes: @escaping ClaudeChangeAccess.Read = ClaudeChangeAccess.live,
-    ownsTab: (UUID) -> Bool, project: @escaping (UUID) -> String?
+    plans: @escaping ClaudePlanApprovalAccess.Read = ClaudePlanApprovalAccess.live, ownsTab: (UUID) -> Bool,
+    project: @escaping (UUID) -> String?
   ) {
     guard let tab = params["surfaceID"].flatMap(UUID.init(uuidString:)) else { return refuse(clientFD) }
     switch query {
@@ -28,9 +29,12 @@ enum ClaudeRequestRuntime {
         let message = Data((params["message"] ?? "").utf8)
         return keep(AskedChange(id: id, tab: tab, message: message, clientFD: clientFD), requests, changes, project)
       }
-      guard ask(id: id, tab: tab, params, from: ClaudeHookConnection(clientFD: clientFD), requests) else {
-        return refuse(clientFD)
-      }
+      let hook = ClaudeHookConnection(clientFD: clientFD)
+      let isKept =
+        params["tool"] == ClaudePlan.toolName
+        ? askWithAPlan(id: id, tab: tab, params, from: hook, (requests, plans))
+        : ask(id: id, tab: tab, params, from: hook, requests)
+      guard isKept else { return refuse(clientFD) }
     case .list:
       reply(list(tab, params, requests, waits, ownsTab: ownsTab), to: clientFD)
     case .tooLong:
@@ -59,10 +63,19 @@ enum ClaudeRequestRuntime {
         logger.warning("A command stays in the terminal: \(problem.words)")
         return false
       }
-    case ClaudePlan.toolName:
-      return requests.ask(id: id, tab: tab, plan: ClaudePlan(text: params["plan"] ?? ""), from: hook)
     default: return false
     }
+  }
+
+  /// The file is looked at only while devices may approve plans.
+  private static func askWithAPlan(
+    id: UUID, tab: UUID, _ params: [String: String], from hook: ClaudeHookConnection,
+    _ kage: (requests: ClaudeRequests, read: ClaudePlanApprovalAccess.Read)
+  ) -> Bool {
+    let plan = ClaudePlan(text: params["plan"] ?? "")
+    let file = kage.requests.mayApprovePlans ? params[ClaudeRequestQuery.file] : nil
+    let access = file.flatMap { kage.read(plan, $0, params[ClaudeRequestQuery.version]) }
+    return kage.requests.ask(id: id, tab: tab, plan: plan, access: access, from: hook)
   }
 
   /// The file is read beside the main actor, so what may have changed by then is asked again before the change is kept.
@@ -90,6 +103,7 @@ enum ClaudeRequestRuntime {
     let kinds = ClaudeRequestKind.allCases.filter(requests.mayAnswer)
     guard !kinds.isEmpty, ownsTab(tab) else { return nil }
     var says = Dictionary(uniqueKeysWithValues: kinds.map { ($0.mayAnswer, "1") })
+    if requests.mayApprovePlans { says[ClaudeRequestQuery.mayApprovePlans] = "1" }
     if kinds.contains(.change) || kinds.contains(.plan) {
       says[ClaudeRequestQuery.wait] = waits.openWait(tab: tab)?.uuidString
     }
