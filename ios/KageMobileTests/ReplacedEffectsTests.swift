@@ -32,11 +32,6 @@ struct ReplacedEffectsTests {
     Row(
       file: "FilesFeature.swift", id: "state.pages[index].place", standing: .toldApartBy("the request's number")),
     Row(
-      file: "MessageBoxRest.swift", id: "CancelID.rest",
-      standing: .open(
-        harm: "the buttons at the message box may take a tap up to 0.7 s too early",
-        status: "STATUS.md, 2026-12-27 01:00", decided: "ios-late-settle, 2026-12-27, until its own commit mends it")),
-    Row(
       file: "AlertQueue.swift", id: "CancelID.settling",
       standing: .open(
         harm: "the next alert may be set and never drawn, and the queue waits behind it",
@@ -59,9 +54,7 @@ struct ReplacedEffectsTests {
   @Test
   func onlyWhatWasDecidedStaysOpen() {
     #expect(
-      Self.rows.filter { $0.standing?.isOpen == true }.map(\.file) == [
-        "MessageBoxRest.swift", "AlertQueue.swift", "PairingFeature.swift",
-      ])
+      Self.rows.filter { $0.standing?.isOpen == true }.map(\.file) == ["AlertQueue.swift", "PairingFeature.swift"])
   }
 
   @Test(arguments: [
