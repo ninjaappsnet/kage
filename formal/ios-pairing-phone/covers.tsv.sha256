@@ -1,0 +1,15 @@
+ios/KageMobileKit/Pairing/PairingFeature.swift	^public struct PairingFeature \{	919210cd97d5f25fba039cb1544aeeaa91eef070eccf255020835d92eb1c1633
+ios/KageMobileKit/Pairing/PairingClients.swift	^extension DeviceKeysClient: DependencyKey	093f6187d4a8bb7339d21a11e066c497585a4286a687fa0fe59f2b5a90a8a729
+ios/KageMobileKit/Pairing/PairingClients.swift	^extension MacConnectionClient: DependencyKey	53a2352cf08fdbef2cda6de543d0104def7f9ae9124e48a448c9543d47b208c2
+ios/KageMobileKit/Pairing/PairedMacList.swift	^  public func add\(	cc19902200ec10fca1a3cbe8fc38000c0ecd9b322f22c3081b1045083f321927
+ios/KageMobileKit/Pairing/Views/PairingView.swift	^  private func content\(	cb0891e633df377c2dd74c52c37f58ad8148cf1280306a19a014805c52d36da3
+ios/KageMobileKit/Keys/DeviceKeyStore.swift	^  public func freshKeys\(	a77ae6f85b5e7a384d9b1cba5b9c7df2bd19e8e4e0ba7d77b80aa4767486f37b
+ios/KageMobileKit/App/AppFeature.swift	^      case \.scenePhaseChanged\(\.background\):	f80995387730ee1f05ff6287b01ad5ece2e521efa54904f630dc53dfec50649b
+ios/KageMobileKit/App/AppFeature.swift	^      case \.pairAnotherMacTapped	d853533b3511d5ff0ad092e6e7cc3e3ba9e52223cfeff6afd945506079755181
+ios/KageMobileKit/App/AppFeature.swift	^  private func allowWhatTheLockAllows\(	e75563090ed0d6f7653159dc8d85d59064bf3a8e64bb9996ed744f444a67e2f7
+ios/KageMobileKit/App/AppFeature.swift	^  private func newPairing\(	dd458f51cb3c2a7f337a84a426ae83f7224c9c2ce3b88389d0131387b60c9a93
+ios/KageMobileKit/Connection/SendPermit.swift	^public struct SendPermit: 	8f647d7bc67d204ad7570444deed8a287314f19c810f9310f13fa74b592e380a
+ios/KageMobileKit/SSH/KageSSH.swift	^  .*static func run\(	c3d0af3380d50f8c694c77e7b559a1469033bc00a3b2a16d9203b5942035fa69
+ios/KageMobileKit/SSH/KageSSH.swift	^  .*static func authenticate\(	f255ea311305c250d791ce1899981369cb10f199b92e9bac41932522b46b90fa
+ios/KageMobileKit/SSH/KageSSHConnection.swift	^  func run\($	f3f986b8fe1b5369c6d3cb09ebc2fadf8929f6986f8d2c221e2a04bfe1f9a357
+ios/KageMobileKit/SSH/KageSSHConnection.swift	^final class ExecHandler: 	96172e8330c5671d03798c0b39cdafe7f28ef7a5e94ded56aae5568eb0b2d660

@@ -22,3 +22,10 @@ ios/KageMobileKit/Typing/Views/KeyPressWatch.swift	^final class KeyPressWatch: U
 ios/KageMobileKit/Typing/Views/UseWatch.swift	^final class UseWatch: UIGestureRecognizer \{	^}$
 ios/KageMobileKit/Projects/ProjectsFeature.swift	^      case \.draftChanged\(	^$
 ios/KageMobileKit/Tabs/TabsPresenter.swift	^  private func fit\(	^  }$
+ios/KageMobileKit/Connection/SendPermit.swift	^public struct SendPermit: 	^}$
+ios/KageMobileKit/SSH/KageSSHConnection.swift	^  func run\($	^  }$
+ios/KageMobileKit/SSH/KageSSHConnection.swift	^final class ExecHandler: 	^}$
+ios/KageMobileKit/Connection/SessionSaying.swift	^enum SessionSaying 	^}$
+ios/KageMobileKit/Connection/SessionSaying.swift	^private final class SessionSayingHandler: 	^}$
+ios/KageMobileKit/Connection/ImageUpload.swift	^enum ImageUpload 	^}$
+ios/KageMobileKit/Connection/ImageUpload.swift	^private final class ImageUploadHandler: 	^}$
