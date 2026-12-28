@@ -24,6 +24,11 @@ struct SendPermitSourcesTests {
     "KageSSH.swift": (1, "pairing sends one request on a connection of its own"),
   ]
 
+  /// Where a permit is made, and which step withdraws it.
+  private static let makers: [String: (count: Int, reason: String)] = [
+    "TypingLockFeature.swift": (2, "one for every action, withdrawn in cutOff; one for every attach, in leaveAttach")
+  ]
+
   private static let advice = """
     Make a permit in the step that starts it, withdraw it in the step that cuts it off, and look at it right before \
     the bytes go (SendPermit.handOver). Only what may go out for as long as the connection is there gets a row here.
@@ -42,9 +47,16 @@ struct SendPermitSourcesTests {
   }
 
   @Test
+  func everyPermitIsMadeWhereAStepWithdrawsIt() throws {
+    let found = Self.makers(in: try AppSources.all())
+    #expect(found == Self.makers.mapValues(\.count), "\(Self.advice)")
+  }
+
+  @Test
   func aNewPlaceANewUseAndAPlaceThatIsGoneAreNoticed() throws {
     var sources = try AppSources.all()
     let (channels, uses) = (Self.channels(in: sources), Self.usesOfTheLastingPermit(in: sources))
+    let makers = Self.makers(in: sources)
     sources["New.swift"] = """
       connection.value.openChannel { channel in }
       link.connection.openChannel(initializer)
@@ -52,11 +64,13 @@ struct SendPermitSourcesTests {
       func openChannel(_ initializer: Int) {}
       try await link.run(.snapshot, .whileConnected)
       let permit = SendPermit.whileConnected
+      link.run(.snapshot, SendPermit())
       """
     sources["SessionSaying.swift"] = nil
     let changed = Self.channels(in: sources)
     #expect(changed["New.swift"] == 3 && changed["SessionSaying.swift"] == nil && changed.count == channels.count)
     #expect(Self.usesOfTheLastingPermit(in: sources) == uses.merging(["New.swift": 2]) { $1 })
+    #expect(Self.makers(in: sources) == makers.merging(["New.swift": 1]) { $1 })
   }
 
   private static func channels(in sources: [String: String]) -> [String: Int] {
@@ -67,6 +81,10 @@ struct SendPermitSourcesTests {
 
   private static func usesOfTheLastingPermit(in sources: [String: String]) -> [String: Int] {
     counts(in: sources) { $0.matches(of: /whileConnected/).count }
+  }
+
+  private static func makers(in sources: [String: String]) -> [String: Int] {
+    counts(in: sources) { $0.matches(of: /SendPermit\(\)/).count }
   }
 
   private static func counts(in sources: [String: String], _ count: (String) -> Int) -> [String: Int] {
