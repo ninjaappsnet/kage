@@ -68,8 +68,8 @@ final class ScriptedFiles: Sendable {
     return files
   }
 
-  /// From now on the Mac answers by itself with this video.
-  func serve(_ video: ServedVideo) { script.withLock { $0.video = video } }
+  /// From now on the Mac answers by itself with this video, or waits again to be answered for.
+  func serve(_ video: ServedVideo?) { script.withLock { $0.video = video } }
 
   func answer(_ number: Int, _ reply: Result<Reply, any Error>) {
     let waiting = script.withLock { script in

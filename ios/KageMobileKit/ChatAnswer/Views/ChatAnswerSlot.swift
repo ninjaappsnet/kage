@@ -10,6 +10,9 @@ struct ChatAnswerSlot: View {
   var tellsOfWaiting = true
   /// A plan waits, and the bar says where it is answered.
   var saysPlanAnswer = false
+  var waitingGives = GivingWay.not
+  /// A card keeps its own times.
+  var waitingRests = false
   let onOpenTerminal: () -> Void
 
   @Environment(\.cardRoom) private var room
@@ -57,6 +60,8 @@ struct ChatAnswerSlot: View {
       ChatAnswerWaiting(waiting: waiting, saysPlanAnswer: saysPlanAnswer, onOpenTerminal: onOpenTerminal)
         .background(.bar)
         .overlay(alignment: .top) { Divider() }
+        .environment(\.isResting, waitingRests)
+        .gives(waitingGives)
     }
   }
 

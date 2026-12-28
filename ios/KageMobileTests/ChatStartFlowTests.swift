@@ -6,7 +6,7 @@ import Testing
 /// The whole way of a first message: the app, sshd, the real gate, a made-up Kage that opens the tab, a real zmx
 /// session, and a made-up Claude in its terminal.
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .onMainSerialExecutor)
 struct ChatStartFlowTests {
   private func phone(mayType: Bool = true) async throws -> LivePhone {
     let paired = try await PairedPhone.paired()

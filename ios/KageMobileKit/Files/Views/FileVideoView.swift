@@ -22,16 +22,20 @@ struct FileVideoView: View {
       .background(.black)
       .accessibilityLabel(video.name.fileNameOnOneLine)
       .overlay {
-        if isWaiting {
-          ProgressView()
-            .controlSize(.large)
-            .accessibilityLabel("Loading video")
-            .padding()
-            .background(.regularMaterial, in: .circle)
-            .environment(\.colorScheme, .dark)
-            .allowsHitTesting(false)
-            .transition(.opacity)
-        }
+        Color.clear
+          .overlay {
+            if isWaiting {
+              ProgressView()
+                .controlSize(.large)
+                .accessibilityLabel("Loading video")
+                .padding()
+                .background(.regularMaterial, in: .circle)
+                .environment(\.colorScheme, .dark)
+                .transition(.opacity)
+            }
+          }
+          .clipped()
+          .allowsHitTesting(false)
       }
       .onReceive(playback.waits) { waits in
         withAnimation(waits ? .default.delay(0.3) : nil) { isWaiting = waits }

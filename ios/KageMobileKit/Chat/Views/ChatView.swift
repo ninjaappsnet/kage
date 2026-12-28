@@ -9,6 +9,13 @@ struct ChatView: View {
 
   @State private var isMessageBoxAway = false
   @State private var room = CardRoom()
+  @State private var page: WritingRoom?
+  @State private var isWriting = false
+  @State private var statusHeight: CGFloat = 0
+  @State private var waitingHeight: CGFloat = 0
+  @State private var judgement = ReasonJudgement()
+  @Environment(\.dynamicTypeSize) private var text
+  @Environment(\.verticalSizeClass) private var height
 
   var body: some View {
     let content = ChatContent(store.state, in: projects.state, tab).with(messages)
@@ -16,27 +23,32 @@ struct ChatView: View {
       ChatAnswerRoom {
         place(content)
           .frame(maxWidth: .infinity, maxHeight: .infinity)
+          .environment(\.isResting, isResting)
         ChatAnswerSlot(
           projects: projects, tab: tab, tellsOfWaiting: !content.tellsOfStart,
-          saysPlanAnswer: content.planLine == .bar, onOpenTerminal: openTerminal)
+          saysPlanAnswer: content.planLine == .bar, waitingGives: way($waitingHeight), waitingRests: isResting,
+          onOpenTerminal: openTerminal)
       }
       .tellsWhetherItsRoomIsLow()
       .background { CardRoomView(room: room) }
       .environment(\.cardRoom, room)
       if let status = content.status {
         ChatStatusBar(status: status, isLast: !projects.state.hasMessageBox(in: tab), onOpenTerminal: openTerminal)
-          .away(isMessageBoxAway)
+          .environment(\.isResting, isResting)
+          .gives(way($statusHeight))
       }
       if projects.state.hasMessageBox(in: tab) {
         ChatSendBar(
           notice: notice, draft: draft, canSend: projects.state.canSendMessage(in: tab),
           onSend: { projects.send(.chatSend(.sendTapped(tab))) }, onOpenTerminal: openTerminal,
-          onCoverChanged: { projects.send(.chatStart(.coverChanged(tab, $0))) }
+          onCoverChanged: { projects.send(.chatStart(.coverChanged(tab, $0))) }, side: side(content),
+          news: { EmptyView() }
         )
         .away(isMessageBoxAway)
-        .layoutPriority(projects.chatAnswer.card(in: tab) == nil ? 1 : 0)
+        .layoutPriority(!hasACard || isOverTheKeyboard && isWriting ? 1 : 0)
       }
     }
+    .tells($page)
     .onPreferenceChange(CardFieldNeedsTheRoom.self) { isMessageBoxAway = $0 }
     .navigationTitle(content.title)
     .navigationBarTitleDisplayMode(.inline)
@@ -55,7 +67,7 @@ struct ChatView: View {
       ChatLines(
         store: store.scope(state: \.chat, action: \.chat), lines: content.lines, hasOlder: content.hasOlder,
         reachesUnder: content.status == nil && !projects.state.hasMessageBox(in: tab) ? .all : [.top, .horizontal],
-        sent: sentActions,
+        isJumpAway: isOverTheKeyboard, isResting: { projects.restingBox == tab }, sent: sentActions,
         onOpenFile: open, onOpenTerminal: openTerminal)
     case .loading:
       ProgressView("Loading the chat…")
@@ -76,6 +88,42 @@ struct ChatView: View {
           .buttonStyle(.borderedProminent)
       }
     }
+  }
+
+  private var hasACard: Bool { projects.chatAnswer.card(in: tab) != nil }
+
+  private var writingRoom: WritingRoom? { .of(page, height) }
+
+  private var isOverTheKeyboard: Bool { writingRoom?.hasKeyboard == true }
+
+  private var isReasonAlone: Bool {
+    guard let writingRoom, let notice, !hasACard else { return false }
+    let reason = writingRoom.taken(by: judgement.whole, saying: notice)
+    return reason > 0 && reason + statusHeight + waitingHeight > writingRoom.highestReason(text)
+  }
+
+  private var isResting: Bool { projects.restingBox == tab }
+
+  private func way(_ height: Binding<CGFloat>) -> GivingWay {
+    GivingWay(
+      isAway: isMessageBoxAway || isOverTheKeyboard || isReasonAlone,
+      isBesideAReason: writingRoom != nil && notice != nil && !hasACard, height: height)
+  }
+
+  private func side(_ content: ChatContent) -> MessageBoxOnItsSide {
+    MessageBoxOnItsSide(
+      room: writingRoom, isWriting: $isWriting, isResting: isResting, isBesideACard: hasACard,
+      untold: isOverTheKeyboard || isReasonAlone ? toldAboveTheBox(content) : nil,
+      others: statusHeight + waitingHeight, isReasonAlone: isReasonAlone, judgement: $judgement,
+      onKeyboardPutAway: { projects.send(.messageBox(.keyboardPutAway(tab))) })
+  }
+
+  /// What the status line and the bar of what Claude waits for say, in the app's words.
+  private func toldAboveTheBox(_ content: ChatContent) -> String? {
+    let waiting = content.tellsOfStart ? nil : projects.chatAnswer.waiting(in: tab)
+    let waits = waiting?.told(withPlanAnswer: content.planLine == .bar) ?? []
+    let words = [content.status?.text].compactMap(\.self) + waits
+    return words.isEmpty ? nil : words.joined(separator: " ")
   }
 
   private var draft: Binding<String> {
@@ -127,6 +175,7 @@ struct OpenTerminalButton: View {
 
   var body: some View {
     Button("Open Terminal", action: action)
+      .restsWithTheBox()
       .help("Show the terminal this chat runs in")
   }
 }

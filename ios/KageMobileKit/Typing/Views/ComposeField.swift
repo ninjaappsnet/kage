@@ -5,9 +5,15 @@ import UIKit
 struct ComposeField: UIViewRepresentable {
   static func mostLines(_ textSize: UIContentSizeCategory) -> CGFloat { textSize.isAccessibilityCategory ? 3 : 6 }
 
+  private static let insets = UIEdgeInsets(top: 8, left: 4, bottom: 8, right: 4)
+
+  static func height(ofLines lines: CGFloat) -> CGFloat { lines + insets.top + insets.bottom }
+
   @Binding var text: String
   let keyboard: TypingKeyboard
   var startsSentencesLarge = false
+  var highest: CGFloat?
+  var isWriting: Binding<Bool>?
   /// What Command-Return does; nil while nothing can be sent.
   let send: (() -> Void)?
 
@@ -19,7 +25,7 @@ struct ComposeField: UIViewRepresentable {
     view.font = .preferredFont(forTextStyle: .body)
     view.adjustsFontForContentSizeCategory = true
     view.backgroundColor = .clear
-    view.textContainerInset = UIEdgeInsets(top: 8, left: 4, bottom: 8, right: 4)
+    view.textContainerInset = Self.insets
     view.smartQuotesType = .no
     view.smartDashesType = .no
     view.smartInsertDeleteType = .no
@@ -31,6 +37,8 @@ struct ComposeField: UIViewRepresentable {
 
   func updateUIView(_ view: ComposeTextView, context: Context) {
     context.coordinator.written = { text = $0 }
+    context.coordinator.isWriting = { isWriting?.wrappedValue = $0 }
+    view.keepsItsCursorInSight = isWriting != nil
     keyboard.composeBar = view
     view.send = send
     if view.text != text { view.text = text }
@@ -38,26 +46,59 @@ struct ComposeField: UIViewRepresentable {
 
   func sizeThatFits(_ proposal: ProposedViewSize, uiView: ComposeTextView, context: Context) -> CGSize? {
     guard let width = proposal.width, width.isFinite, width > 0 else { return nil }
-    let insets = uiView.textContainerInset
     let lines = Self.mostLines(uiView.traitCollection.preferredContentSizeCategory)
-    let largest = lines * (uiView.font?.lineHeight ?? 0) + insets.top + insets.bottom
+    let largest = min(Self.height(ofLines: lines * (uiView.font?.lineHeight ?? 0)), highest ?? .infinity)
     let height = uiView.sizeThatFits(CGSize(width: width, height: .infinity)).height
     return CGSize(width: width, height: min(height, largest).rounded(.up))
   }
 
   final class Coordinator: NSObject, UITextViewDelegate {
     var written: (String) -> Void = { _ in }
+    var isWriting: (Bool) -> Void = { _ in }
 
     nonisolated deinit {}
 
     func textViewDidChange(_ textView: UITextView) { written(textView.text) }
+
+    func textViewDidBeginEditing(_ textView: UITextView) { isWriting(true) }
+
+    func textViewDidEndEditing(_ textView: UITextView) { isWriting(false) }
   }
 }
 
 final class ComposeTextView: UITextView {
   var send: (() -> Void)?
+  var keepsItsCursorInSight = false
+  private var written: Written?
+  private var isScrolledAway = false
+
+  private struct Written: Equatable {
+    let size: CGSize
+    let textSize: CGFloat?
+    let cursor: NSRange
+  }
 
   nonisolated deinit {}
+
+  /// UIKit guesses the heights of lines it hasn't laid out, and with them the cursor's place and the content's height,
+  /// past which nothing scrolls.
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    let now = Written(size: bounds.size, textSize: font?.pointSize, cursor: selectedRange)
+    if now != written {
+      (written, isScrolledAway) = (now, false)
+      if keepsItsCursorInSight, let layout = textLayoutManager { layout.ensureLayout(for: layout.documentRange) }
+    } else if isDragging || isDecelerating {
+      isScrolledAway = true
+    }
+    guard keepsItsCursorInSight, isFirstResponder, !isScrolledAway, selectedRange.length == 0,
+      let end = selectedTextRange?.end
+    else { return }
+    let line = caretRect(for: end)
+    guard line.minY < bounds.minY || line.maxY > bounds.maxY else { return }
+    contentSize.height = max(contentSize.height, line.maxY + textContainerInset.bottom)
+    scrollRectToVisible(line, animated: false)
+  }
 
   override var keyCommands: [UIKeyCommand]? {
     let send = UIKeyCommand(title: "Send", action: #selector(sendText), input: "\r", modifierFlags: .command)
