@@ -36,11 +36,6 @@ struct ReplacedEffectsTests {
       standing: .open(
         harm: "the next alert may be set and never drawn, and the queue waits behind it",
         status: "STATUS.md, 2026-12-27 01:00", decided: "advisor-round-4, 2026-12-27")),
-    Row(
-      file: "PairingFeature.swift", id: "CancelID.pairing", places: 3,
-      standing: .open(
-        harm: "after the app locked, an earlier step's answer may replace the new request or store the Mac",
-        status: "STATUS.md, 2026-12-27 01:15", decided: "advisor-round-4, 2026-12-27")),
   ]
 
   private static let made = Row(file: "Made.swift", id: "CancelID.made", standing: .toldApartBy("its number"))
@@ -53,8 +48,7 @@ struct ReplacedEffectsTests {
 
   @Test
   func onlyWhatWasDecidedStaysOpen() {
-    #expect(
-      Self.rows.filter { $0.standing?.isOpen == true }.map(\.file) == ["AlertQueue.swift", "PairingFeature.swift"])
+    #expect(Self.rows.filter { $0.standing?.isOpen == true }.map(\.file) == ["AlertQueue.swift"])
   }
 
   @Test(arguments: [

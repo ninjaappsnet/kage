@@ -33,7 +33,9 @@ final class HoldingMac: Sendable {
     let desk = desk
     server = try await ServerBootstrap(group: MultiThreadedEventLoopGroup.singleton)
       .childChannelInitializer { connection in
-        connection.eventLoop.makeCompletedFuture {
+        desk.state.withLock { $0.connections += 1 }
+        connection.closeFuture.whenComplete { _ in desk.state.withLock { $0.ended += 1 } }
+        return connection.eventLoop.makeCompletedFuture {
           let ssh = NIOSSHHandler(
             role: .server(.init(hostKeys: [key], userAuthDelegate: Welcoming())), allocator: connection.allocator,
             inboundChildChannelInitializer: { channel, _ in
@@ -60,6 +62,10 @@ final class HoldingMac: Sendable {
 
   /// What came over each channel, in the order of their commands.
   var heard: [Heard] { desk.state.withLock { $0.heard } }
+
+  var connections: Int { desk.state.withLock { $0.connections } }
+  /// Everything the app sent over a connection that ended was heard before.
+  var connectionsEnded: Int { desk.state.withLock { $0.ended } }
 
   func hold(_ stage: Stage) { desk.state.withLock { _ = $0.holding.insert(stage) } }
 
@@ -95,6 +101,8 @@ private final class Desk: Sendable {
     var held: [HoldingMac.Stage: [@Sendable () -> Void]] = [:]
     var waiters: [HoldingMac.Stage: [CheckedContinuation<Void, Never>]] = [:]
     var heard: [HoldingMac.Heard] = []
+    var connections = 0
+    var ended = 0
   }
 
   let state = Mutex(State())

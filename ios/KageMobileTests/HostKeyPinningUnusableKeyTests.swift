@@ -78,7 +78,7 @@ extension HostKeyPinningTests {
     let endpoint = MacEndpoint(
       addresses: [LoopbackHost.address], port: mac.port, user: "contract", hostKeys: [mac.hostKey])
     await #expect(throws: KageSSHError.closed) {
-      try await KageSSH.authenticate(on: endpoint, key: NIOSSHPrivateKey(p256Key: .init()))
+      try await KageSSH.authenticate(on: endpoint, key: NIOSSHPrivateKey(p256Key: .init()), permit: SendPermit())
     }
     #expect(mac.logins == ["contract"])
     try await mac.stop()
@@ -90,8 +90,12 @@ extension HostKeyPinningTests {
     let key = try EnclaveKey.unableToSign().signingKey
     let stranger = MacEndpoint(
       addresses: ["127.0.0.1"], port: mac.port, user: mac.user, hostKeys: [Self.otherHostKey])
-    await #expect(throws: KageSSHError.hostIdentityChanged) { try await KageSSH.authenticate(on: stranger, key: key) }
+    await #expect(throws: KageSSHError.hostIdentityChanged) {
+      try await KageSSH.authenticate(on: stranger, key: key, permit: SendPermit())
+    }
     let nobody = MacEndpoint(addresses: ["127.0.0.1"], port: 1, user: mac.user, hostKeys: [try mac.hostKey])
-    await #expect(throws: KageSSHError.unreachable) { try await KageSSH.authenticate(on: nobody, key: key) }
+    await #expect(throws: KageSSHError.unreachable) {
+      try await KageSSH.authenticate(on: nobody, key: key, permit: SendPermit())
+    }
   }
 }

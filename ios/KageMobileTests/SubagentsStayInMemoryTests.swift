@@ -345,7 +345,7 @@ private struct Plant {
       plant: { word, mac in
         let mac = try #require(mac)
         let key = SoftwareDeviceKeys.make().view.signingKey
-        _ = try await KageSSH.run("kage1 \(word)", on: mac.paired.endpoint, key: key)
+        _ = try await KageSSH.run("kage1 \(word)", on: mac.paired.endpoint, key: key, permit: SendPermit())
       })
   }
 }

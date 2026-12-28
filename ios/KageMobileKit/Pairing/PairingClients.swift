@@ -38,14 +38,20 @@ extension DeviceKeychain: DependencyKey {
 @DependencyClient
 public struct MacConnectionClient: Sendable {
   public var run:
-    @Sendable (_ command: String, _ endpoint: MacEndpoint, _ key: NIOSSHPrivateKey) async throws -> KageSSHOutput
-  public var authenticate: @Sendable (_ endpoint: MacEndpoint, _ key: NIOSSHPrivateKey) async throws -> Void
+    @Sendable (_ command: String, _ endpoint: MacEndpoint, _ key: NIOSSHPrivateKey, _ permit: SendPermit)
+      async throws -> KageSSHOutput
+  public var authenticate:
+    @Sendable (_ endpoint: MacEndpoint, _ key: NIOSSHPrivateKey, _ permit: SendPermit) async throws -> Void
 }
 
 extension MacConnectionClient: DependencyKey {
   public static let liveValue = MacConnectionClient(
-    run: { command, endpoint, key in try await KageSSH.run(command, on: endpoint, key: key) },
-    authenticate: { endpoint, key in try await KageSSH.authenticate(on: endpoint, key: key) }
+    run: { command, endpoint, key, permit in
+      try await KageSSH.run(command, on: endpoint, key: key, permit: permit)
+    },
+    authenticate: { endpoint, key, permit in
+      try await KageSSH.authenticate(on: endpoint, key: key, permit: permit)
+    }
   )
 }
 

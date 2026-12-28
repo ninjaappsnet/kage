@@ -205,8 +205,8 @@ private final class App {
       $0.uuid = .incrementing
       $0.terminalScreens = RecordedScreens().client
       $0.macConnection = MacConnectionClient(
-        run: { _, _, _ in KageSSHOutput(exitStatus: 0, output: pairingAnswer.value) },
-        authenticate: { _, _ in throw KageSSHError.notAccepted })
+        run: { _, _, _, _ in KageSSHOutput(exitStatus: 0, output: pairingAnswer.value) },
+        authenticate: { _, _, _ in throw KageSSHError.notAccepted })
       $0.continuousClock = clock
       $0.date = .constant(Date(timeIntervalSince1970: 1_799_999_900))
     }
