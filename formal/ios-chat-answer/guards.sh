@@ -77,6 +77,11 @@ looksBeforeATap Sight INVARIANT NoStrayTap
 keysSkipNothing Sight PROPERTY PassesNoUnshownPart
 allowsOnlyWhatWasShown Sight INVARIANT TappedOnlyWhenWhole
 staysWhenTheKeyboardComes Sight PROPERTY PassesNoUnshownPart
+endsNameTheirTime Sight INVARIANT NoStrayTap
+stopsRetireTheNumber Sight INVARIANT SettledOnlyInSight
+numbersNeverRepeat Sight INVARIANT NoStrayTap
+noTimeEndsAnother Sight PROPERTY SettlesInTheEnd
+noTimeEndsAnother Sight PROPERTY AnOpenCardSettles
 '
 
 [[ $# -gt 0 && "$1" != -* ]] || { usage; exit 2; }
