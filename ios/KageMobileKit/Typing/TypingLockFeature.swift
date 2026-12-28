@@ -77,6 +77,14 @@ public struct TypingLockFeature {
     var open: OpenAttach?
     var photosOnTheirWay = 0
     var endsWithAPhoto = false
+    /// Every photo of this attach goes out under it.
+    let photosPermit = SendPermit()
+  }
+
+  /// An action handed to the connection and not answered yet.
+  struct Sending: Equatable {
+    var action: TypingAction
+    let permit = SendPermit()
   }
 
   @ObservableState
@@ -93,7 +101,7 @@ public struct TypingLockFeature {
     var attachesStarted = 0
     /// Waits for Face ID or for its connection.
     var waiting: TypingAction?
-    var running: [TypingAction] = []
+    var sending: [Sending] = []
     /// The Macs whose typing connection or session ended by itself.
     var resting: [PairedMac.ID: Rest] = [:]
     /// Counts how often typing was locked or unlocked: a key pressed before that is written nowhere.
@@ -106,6 +114,8 @@ public struct TypingLockFeature {
     var inputsWritten = 0
     /// Something is presented over the session, so what is typed is meant for that.
     var isCovered = false
+
+    var running: [TypingAction] { sending.map(\.action) }
 
     /// What is typed now reaches the session on screen.
     var isReady: Bool { lock == .unlocked && attach?.open != nil && surroundings.isLive }

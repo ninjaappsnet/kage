@@ -19,7 +19,7 @@ extension ImageSendTests {
       "sleep 10; cat >/dev/null; echo /tmp/sent", options: "restrict", through: relay, sendBuffer: 1 << 20,
       heartbeat: .seconds(2))
     relay.slowDown()
-    #expect(try await link.upload(.png, Self.image(of: 1_200_000)) == "/tmp/sent")
+    #expect(try await link.upload(.png, Self.image(of: 1_200_000), .whileConnected) == "/tmp/sent")
     await link.close()
   }
 
@@ -31,7 +31,7 @@ extension ImageSendTests {
       "cat >/dev/null; echo /tmp/sent", options: "restrict", through: relay, sendBuffer: 1 << 20,
       heartbeat: .milliseconds(500))
     relay.stall(after: 100_000)
-    let sending = Self.boundedTask { try await link.upload(.png, Self.image(of: 4 << 20)) }
+    let sending = Self.boundedTask { try await link.upload(.png, Self.image(of: 4 << 20), .whileConnected) }
     #expect(await relay.waitUntilStalled())
     await #expect(throws: KageSSHError.closed) { try await sending.value }
     relay.resume()
@@ -47,7 +47,7 @@ extension ImageSendTests {
       cat >/dev/null; echo /tmp/sent
       """, limits: KageSSH.Limits(command: .seconds(2)), through: relay, sendBuffer: 1 << 20)
     relay.slowDown()
-    let sending = Task { try await link.upload(.png, Self.image(of: 1_000_000)) }
+    let sending = Task { try await link.upload(.png, Self.image(of: 1_000_000), .whileConnected) }
     #expect(await FileWatch.until(gate.mac.folder, within: 20) { gate.requests().count == 1 })
     _ = try await link.type(Self.session)
     #expect(try await sending.value == "/tmp/sent")
@@ -61,9 +61,9 @@ extension ImageSendTests {
     let link = try await gate.open(
       Self.takingPhotosAndActions, limits: KageSSH.Limits(command: .seconds(2)), through: relay, sendBuffer: 1 << 20)
     relay.slowDown()
-    let sending = Task { try await link.upload(.png, Self.image(of: 1_000_000)) }
+    let sending = Task { try await link.upload(.png, Self.image(of: 1_000_000), .whileConnected) }
     #expect(await FileWatch.until(gate.mac.folder, within: 20) { gate.requests().count == 1 })
-    #expect(try await link.run(.snapshot).output == Data("done\n".utf8))
+    #expect(try await link.run(.snapshot, .whileConnected).output == Data("done\n".utf8))
     #expect(try await sending.value == "/tmp/sent")
     await link.close()
   }
@@ -76,9 +76,9 @@ extension ImageSendTests {
       Self.takingPhotosAndActions, limits: KageSSH.Limits(command: .seconds(2)), through: relay, sendBuffer: 1 << 20,
       heartbeat: .seconds(60))
     relay.stall(after: 300_000)
-    let sending = Self.boundedTask { try await link.upload(.png, Self.image(of: 4 << 20)) }
+    let sending = Self.boundedTask { try await link.upload(.png, Self.image(of: 4 << 20), .whileConnected) }
     #expect(await relay.waitUntilStalled())
-    let acting = Self.boundedTask { try await link.run(.snapshot) }
+    let acting = Self.boundedTask { try await link.run(.snapshot, .whileConnected) }
     await #expect(throws: KageSSHError.noAnswer) { try await acting.value }
     await #expect(throws: KageSSHError.noAnswer) { try await sending.value }
     relay.resume()
@@ -99,7 +99,7 @@ extension ImageSendTests {
       """, limits: KageSSH.Limits(command: .seconds(2)), through: relay)
     let printing = try await link.type(Self.session)
     relay.slowDownTheMac()
-    #expect(try await link.upload(.png, Self.image(of: 8)) == "/tmp/sent")
+    #expect(try await link.upload(.png, Self.image(of: 8), .whileConnected) == "/tmp/sent")
     _ = try await link.type(Self.another)
     printing.close()
     await link.close()
@@ -119,7 +119,7 @@ extension ImageSendTests {
     let printing = try await link.type(Self.session)
     relay.slowDownTheMac()
     relay.slowDown()
-    #expect(try await link.upload(.png, Self.image(of: 500_000)) == "/tmp/sent")
+    #expect(try await link.upload(.png, Self.image(of: 500_000), .whileConnected) == "/tmp/sent")
     printing.close()
     await link.close()
   }
@@ -135,7 +135,7 @@ extension ImageSendTests {
       exec sleep 60
       """, limits: KageSSH.Limits(command: .seconds(2)))
     let printing = try await link.type(Self.session)
-    let sending = Self.boundedTask { try await link.upload(.png, Self.image(of: 8 << 20)) }
+    let sending = Self.boundedTask { try await link.upload(.png, Self.image(of: 8 << 20), .whileConnected) }
     await #expect(throws: KageSSHError.noAnswer) { try await sending.value }
     printing.close()
     await link.close()
@@ -153,7 +153,7 @@ extension ImageSendTests {
       cat >/dev/null; exec sleep 60
       """, unanswered: .seconds(4))
     let printing = try await link.type(Self.session)
-    let sending = Self.boundedTask { try await link.upload(.png, Self.image(of: 100_000)) }
+    let sending = Self.boundedTask { try await link.upload(.png, Self.image(of: 100_000), .whileConnected) }
     await #expect(throws: KageSSHError.noAnswer) { try await sending.value }
     printing.close()
     await link.close()
@@ -173,7 +173,7 @@ extension ImageSendTests {
       """, through: relay, sendBuffer: nil)
     let attachment = try await link.type(Self.session)
     relay.slowDown()
-    let sending = Task { try await link.upload(.png, Self.image(of: 2 << 20)) }
+    let sending = Task { try await link.upload(.png, Self.image(of: 2 << 20), .whileConnected) }
     #expect(await FileWatch.until(gate.mac.folder, within: 20) { gate.requests().count == 2 })
     for key in "abc".utf8 {
       let before = FileManager.default.contents(atPath: received.path)?.count ?? 0

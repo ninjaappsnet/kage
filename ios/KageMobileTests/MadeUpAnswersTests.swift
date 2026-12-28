@@ -37,16 +37,16 @@ struct MadeUpAnswersTests {
     case .snapshot:
       let mac = ScriptedMac()
       let link = try await opened(mac.client, ScriptedMac.deviceKeys.view, { mac.stage == .opening }, mac.accept)
-      return { _ = try await link.run(.snapshot) }
+      return { _ = try await link.run(.snapshot, .whileConnected) }
     case .attach:
       let link = try await typing()
       return { _ = try await link.type(session) }
     case .request:
       let link = try await typing()
-      return { _ = try await link.run(.snapshot) }
+      return { _ = try await link.run(.snapshot, .whileConnected) }
     case .photo:
       let link = try await typing()
-      return { _ = try await link.upload(.png, Data()) }
+      return { _ = try await link.upload(.png, Data(), .whileConnected) }
     case .faceID:
       let biometrics = ScriptedBiometrics()
       return { _ = try await biometrics.client.unlock("a test") }

@@ -270,7 +270,7 @@ final class ScriptedMac: Sendable {
 
   private func link(_ id: Int) -> MacLink {
     MacLink(
-      run: { request in try await self.run(request, on: id) },
+      run: { request, _ in try await self.run(request, on: id) },
       watch: { session in self.watch(session, on: id) },
       chat: { session, lastRow, reportsStart in self.chat(session, lastRow, reportsStart, on: id) },
       close: {
@@ -290,11 +290,11 @@ final class ScriptedMac: Sendable {
         self.script.withLock { $0.problems.append("attaches over the view connection") }
         throw KageSSHError.closed
       },
-      say: { _, _ in
+      say: { _, _, _ in
         self.script.withLock { $0.problems.append("sends a message over the view connection") }
         throw KageSSHError.closed
       },
-      upload: { _, _ in
+      upload: { _, _, _ in
         self.script.withLock { $0.problems.append("sends an image over the view connection") }
         throw KageSSHError.closed
       },
@@ -306,7 +306,7 @@ final class ScriptedMac: Sendable {
         }
       },
       requests: requests(on: id),
-      answer: { _, _ in
+      answer: { _, _, _ in
         self.script.withLock { $0.problems.append("answers Claude over the view connection") }
         throw KageSSHError.closed
       })

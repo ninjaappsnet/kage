@@ -127,15 +127,15 @@ struct ChatWalk {
       rows: conversations.map { _ in [] }, owners: conversations.map { $0 <= bounds.tabs ? $0 : 0 },
       current: Array(1...bounds.tabs))
     link = MacLink(
-      run: { _ in throw KageSSHError.closed }, watch: { _ in AsyncThrowingStream { $0.finish() } },
+      run: { _, _ in throw KageSSHError.closed }, watch: { _ in AsyncThrowingStream { $0.finish() } },
       chat: { [questions] _, lastRow, _ in
         questions.had.withLock { $0 = lastRow }
         return MacChat(
           frames: AsyncThrowingStream { $0.finish() }, ask: { ask in questions.asked.withLock { $0.append(ask) } })
       },
       close: {}, closed: {}, files: { ScriptedFiles.none }, named: { _, _ in ScriptedFiles.none },
-      type: { _ in throw KageSSHError.closed }, say: { _, _ in throw KageSSHError.closed },
-      upload: { _, _ in throw KageSSHError.closed }, traffic: { 0 })
+      type: { _ in throw KageSSHError.closed }, say: { _, _, _ in throw KageSSHError.closed },
+      upload: { _, _, _ in throw KageSSHError.closed }, traffic: { 0 })
   }
 
   var events: [Event] {

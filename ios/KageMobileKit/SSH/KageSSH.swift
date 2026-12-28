@@ -78,7 +78,7 @@ public enum KageSSH {
   {
     let connection = try await connect(to: endpoint, key: key)
     defer { connection.close() }
-    return try await connection.run(command)
+    return try await connection.run(command, permit: .whileConnected)
   }
 
   public static func authenticate(on endpoint: MacEndpoint, key: NIOSSHPrivateKey) async throws {

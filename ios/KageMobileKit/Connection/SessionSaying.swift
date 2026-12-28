@@ -7,7 +7,8 @@ enum SessionSaying {
   /// Returns the gate's answer, or its refusal when it took no message. Throws TypingActionProblem.notReached as long
   /// as the message was never handed to the connection.
   static func say(
-    _ message: DeviceSayMessage, to session: String, over connection: HeldConnection, unanswered: TimeAmount
+    _ message: DeviceSayMessage, to session: String, over connection: HeldConnection, permit: SendPermit,
+    unanswered: TimeAmount
   ) async throws -> KageSSHOutput {
     let line = try DeviceSayWire.line(message)
     let outcome = FirstAnswer<KageSSHOutput>()
@@ -19,7 +20,7 @@ enum SessionSaying {
       channel.eventLoop.makeCompletedFuture {
         try channel.pipeline.syncOperations.addHandler(
           SessionSayingHandler(
-            command: DeviceGateRequest.say(session: session).command, line: line, outcome: outcome,
+            command: DeviceGateRequest.say(session: session).command, line: line, permit: permit, outcome: outcome,
             willSend: {
               for limit in limits { limit.cancel() }
               answering.moves()
@@ -49,6 +50,7 @@ private final class SessionSayingHandler: ChannelInboundHandler {
 
   private let command: String
   private let line: Data
+  private let permit: SendPermit
   private let outcome: FirstAnswer<KageSSHOutput>
   private let willSend: () -> Void
   private var hasSent = false
@@ -56,9 +58,13 @@ private final class SessionSayingHandler: ChannelInboundHandler {
   private var errors = Data()
   private var exitStatus: Int?
 
-  init(command: String, line: Data, outcome: FirstAnswer<KageSSHOutput>, willSend: @escaping () -> Void) {
+  init(
+    command: String, line: Data, permit: SendPermit, outcome: FirstAnswer<KageSSHOutput>,
+    willSend: @escaping () -> Void
+  ) {
     self.command = command
     self.line = line
+    self.permit = permit
     self.outcome = outcome
     self.willSend = willSend
   }
@@ -74,9 +80,15 @@ private final class SessionSayingHandler: ChannelInboundHandler {
   }
 
   func channelActive(context: ChannelHandlerContext) {
-    context.triggerUserOutboundEvent(
-      SSHChannelRequestEvent.ExecRequest(command: command, wantReply: true), promise: nil)
+    handOver {
+      context.triggerUserOutboundEvent(
+        SSHChannelRequestEvent.ExecRequest(command: command, wantReply: true), promise: nil)
+    }
     context.fireChannelActive()
+  }
+
+  private func handOver(_ write: () -> Void) {
+    do { try permit.handOver(write) } catch { outcome.fail(error) }
   }
 
   func channelRead(context: ChannelHandlerContext, data: NIOAny) {
@@ -98,10 +110,12 @@ private final class SessionSayingHandler: ChannelInboundHandler {
   private func take(_ line: Data, _ context: ChannelHandlerContext) {
     switch try? DeviceSayWire.frame(line) {
     case .opened where !hasSent:
-      hasSent = true
-      willSend()
-      let message = SSHChannelData(type: .channel, data: .byteBuffer(ByteBuffer(bytes: self.line)))
-      context.writeAndFlush(wrapOutboundOut(message), promise: nil)
+      handOver {
+        hasSent = true
+        willSend()
+        let message = SSHChannelData(type: .channel, data: .byteBuffer(ByteBuffer(bytes: self.line)))
+        context.writeAndFlush(wrapOutboundOut(message), promise: nil)
+      }
     case .answered: outcome.succeed(KageSSHOutput(exitStatus: 0, output: line))
     case .opened, nil: break
     }

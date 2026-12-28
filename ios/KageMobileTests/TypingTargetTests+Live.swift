@@ -80,7 +80,7 @@ extension TypingTargetTests {
         group.addTask {
           let send: @Sendable (MacLink) async throws -> Duration = { link in
             let start = ContinuousClock.now
-            _ = try await link.upload(.png, image)
+            _ = try await link.upload(.png, image, .whileConnected)
             return start.duration(to: .now)
           }
           let first = try await open()
@@ -148,7 +148,7 @@ extension PairedPhone {
     let link = try await openLink()
     var isDone = false
     for _ in 0..<200 where !isDone {
-      _ = try await link.run(.snapshot)
+      _ = try await link.run(.snapshot, .whileConnected)
       isDone = try FileManager.default.contentsOfDirectory(atPath: gates.path(percentEncoded: false))
         .allSatisfy { !$0.hasPrefix("gate-") }
     }

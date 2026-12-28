@@ -33,7 +33,7 @@ extension MacLinkTests {
   func anActionTheMacNeverAnswersIsGivenUpHoweverMuchASessionPrints() async throws {
     let link = try await ScriptedTypingGate().open(Self.gate(hanging: "exec sleep 60"), unanswered: Self.unanswered)
     let printing = try await link.type(Self.printing)
-    let acting = ImageSendTests.boundedTask { try await link.run(Self.closingATab) }
+    let acting = ImageSendTests.boundedTask { try await link.run(Self.closingATab, .whileConnected) }
     await #expect(throws: KageSSHError.noAnswer) { _ = try await acting.value }
     printing.close()
     await link.close()
@@ -43,7 +43,7 @@ extension MacLinkTests {
   func anActionThatKeepsAnsweringIsNotGivenUp() async throws {
     let link = try await ScriptedTypingGate().open(
       "for part in 1 2 3 4; do sleep 2; echo $part; done", unanswered: Self.unanswered)
-    #expect(try await link.run(Self.closingATab).output == Data("1\n2\n3\n4\n".utf8))
+    #expect(try await link.run(Self.closingATab, .whileConnected).output == Data("1\n2\n3\n4\n".utf8))
     await link.close()
   }
 
@@ -52,7 +52,7 @@ extension MacLinkTests {
     let link = try await ScriptedTypingGate().open(
       Self.gate(hanging: "sleep 8; echo projects"), unanswered: Self.unanswered)
     let printing = try await link.type(Self.printing)
-    #expect(try await link.run(.snapshot).output == Data("projects\n".utf8))
+    #expect(try await link.run(.snapshot, .whileConnected).output == Data("projects\n".utf8))
     printing.close()
     await link.close()
   }

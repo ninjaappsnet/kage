@@ -182,7 +182,10 @@ final class ScriptedTyping: Sendable {
 
   private func link(_ number: Int) -> MacLink {
     MacLink(
-      run: { try await self.run($0) },
+      run: { request, permit in
+        try permit.check()
+        return try await self.run(request)
+      },
       watch: { _ in
         self.script.withLock { $0.problems.append("watches over the typing connection") }
         return AsyncThrowingStream { $0.finish() }
@@ -208,17 +211,22 @@ final class ScriptedTyping: Sendable {
         return ScriptedFiles.none
       },
       type: { try await self.attach($0) },
-      say: { session, message in
-        try await self.run(.say(session: session)) { $0.said.append(Said(session: session, message: message)) }
+      say: { session, message, permit in
+        try permit.check()
+        return try await self.run(.say(session: session)) { $0.said.append(Said(session: session, message: message)) }
       },
-      upload: { format, _ in try await self.upload(format) },
+      upload: { format, _, permit in
+        try permit.check()
+        return try await self.upload(format)
+      },
       traffic: { 0 },
       requests: { _, _, _, _, _ in
         self.script.withLock { $0.problems.append("lists Claude's requests over the typing connection") }
         return AsyncThrowingStream { $0.finish() }
       },
-      answer: { session, answer in
-        try await self.run(.answer(session: session)) {
+      answer: { session, answer, permit in
+        try permit.check()
+        return try await self.run(.answer(session: session)) {
           $0.answered.append(Answered(session: session, answer: answer))
         }
       })
