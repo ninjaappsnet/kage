@@ -16,8 +16,8 @@ struct ChatSendPhone {
   /// And about plans.
   var listsPlans: Bool?
 
-  init(isHosted: Bool = false) throws {
-    phone = try TypingPhone(isHosted: isHosted)
+  init(isHosted: Bool = false, ends: LateEnds? = nil) throws {
+    phone = try TypingPhone(isHosted: isHosted, ends: ends)
     tab = ProjectsFeature.OpenTab(mac: phone.studio.id, tab: MacSnapshot.firstTab)
   }
 

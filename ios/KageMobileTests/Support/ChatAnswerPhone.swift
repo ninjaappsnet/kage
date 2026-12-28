@@ -35,9 +35,9 @@ struct ChatAnswerPhone {
 
   static func arrived(
     listsCommands: Bool? = true, listsChanges: Bool? = true, tellsReasons: Bool? = true,
-    listsPlans: Bool? = nil
+    listsPlans: Bool? = nil, ends: LateEnds? = nil
   ) async throws -> ChatAnswerPhone {
-    var chat = try ChatSendPhone()
+    var chat = try ChatSendPhone(ends: ends)
     chat.listsCommands = listsCommands
     chat.listsChanges = listsChanges
     chat.tellsReasons = tellsReasons

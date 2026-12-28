@@ -42,7 +42,7 @@ final class TypingPhone {
   /// With `typingOver` the typing connection is that one instead of the scripted one.
   init(
     isHosted: Bool = false, push: PushBench = PushBench(), relaunching earlier: TypingPhone? = nil,
-    typingOver connect: (@Sendable () async throws -> MacLink)? = nil
+    typingOver connect: (@Sendable () async throws -> MacLink)? = nil, ends: LateEnds? = nil
   ) throws {
     let push = earlier?.push ?? push
     self.push = push
@@ -95,7 +95,7 @@ final class TypingPhone {
         }
         return .none
       }
-      AppFeature()
+      AppWithLateEnds(ends: ends)
     } withDependencies: {
       prepare(&$0)
     }
