@@ -71,6 +71,28 @@ struct ChatAnswerState: Equatable {
     }
   }
 
+  struct Times: Equatable, Sendable {
+    enum Part: Hashable, Sendable {
+      case card
+      case lastButton
+    }
+
+    private var begun = 0
+    private var latest: [Part: Int] = [:]
+
+    mutating func begin(_ part: Part) -> Int {
+      begun += 1
+      latest[part] = begun
+      return begun
+    }
+
+    mutating func stop(_ part: Part) { latest[part] = nil }
+
+    mutating func stopAll() { latest = [:] }
+
+    func isLatest(_ time: Int, of part: Part) -> Bool { latest[part] == time }
+  }
+
   /// One tap on Send, Allow Once or Don't Allow, with the request and the choices it was made on.
   struct Tap: Equatable, Identifiable, Sendable {
     var answer: ClaudeRequestAnswer
@@ -132,6 +154,7 @@ struct ChatAnswerState: Equatable {
   /// The latest whole list, for the chat it was listed for.
   var listed: Listed?
   var card: Card?
+  var times = Times()
   /// Plans whose chat isn't on screen, with words that weren't sent. They come back with the same request alone.
   var kept: [Card] = []
   var taps: [Tap] = []
@@ -188,12 +211,12 @@ public enum ChatAnswerAction: Equatable, Sendable {
   case cardShown(UUID, view: UUID)
   /// Something covers the card, or this view of it is gone: it waits the settling time again.
   case cardHidden(UUID, view: UUID)
-  case cardSettled(UUID)
+  case cardSettled(time: Int)
   /// The button below a command's or a change's last line is wholly on the screen with nothing over it, drawn by this
   /// view.
   case buttonShown(UUID, view: UUID)
   case buttonHidden(UUID, view: UUID)
-  case buttonSettled(UUID)
+  case buttonSettled(time: Int)
   case optionTapped(question: Int, label: String)
   case ownWordsChanged(question: Int, String)
   case sendTapped

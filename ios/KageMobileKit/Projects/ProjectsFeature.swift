@@ -36,6 +36,7 @@ public struct ProjectsFeature {
     var sessionList = SessionListState()
     /// The tab whose message box takes no tap for a moment.
     var restingBox: OpenTab?
+    var boxRestsBegun = 0
 
     public init() {}
 

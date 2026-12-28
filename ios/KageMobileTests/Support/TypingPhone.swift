@@ -38,7 +38,10 @@ final class TypingPhone {
 
   /// A hosted phone's store is made by the app, as a view can only show one of those; it counts and answers nothing.
   /// Relaunching an earlier phone keeps what it stored: its paired-Mac list and its push keys.
-  init(isHosted: Bool = false, push: PushBench = PushBench(), relaunching earlier: TypingPhone? = nil) throws {
+  init(
+    isHosted: Bool = false, push: PushBench = PushBench(), relaunching earlier: TypingPhone? = nil,
+    ends: LateEnds? = nil
+  ) throws {
     let push = earlier?.push ?? push
     self.push = push
     let macsKeychain = earlier?.macsKeychain ?? MemoryMacsKeychain()
@@ -89,7 +92,7 @@ final class TypingPhone {
         }
         return .none
       }
-      AppFeature()
+      AppWithLateEnds(ends: ends)
     } withDependencies: {
       prepare(&$0)
     }
