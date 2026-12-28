@@ -21,6 +21,7 @@ final class ScriptedFiles: Sendable {
   private struct Script {
     var asks: [Ask] = []
     var waiting: [Int: CheckedContinuation<Reply, any Error>] = [:]
+    var numbers: [UUID: Int] = [:]
     var answered = 0
     var abandoned: Set<Int> = []
     var video: ServedVideo?
@@ -84,15 +85,25 @@ final class ScriptedFiles: Sendable {
   }
 
   private func ask(_ ask: Ask) async throws -> Reply {
-    let (number, video) = script.withLock { script in
-      script.asks.append(ask)
-      return (script.asks.count - 1, script.video)
+    let video = script.withLock { script in
+      if script.video != nil { script.asks.append(ask) }
+      return script.video
     }
     if let video { return try video.answer(ask) }
+    let call = UUID()
     return try await withTaskCancellationHandler {
-      try await withCheckedThrowingContinuation { waiting in script.withLock { $0.waiting[number] = waiting } }
+      try await withCheckedThrowingContinuation { waiting in
+        script.withLock { script in
+          let number = script.asks.count
+          script.asks.append(ask)
+          (script.waiting[number], script.numbers[call]) = (waiting, number)
+          if Task.isCancelled { script.abandoned.insert(number) }
+        }
+      }
     } onCancel: {
-      script.withLock { script in _ = script.abandoned.insert(number) }
+      script.withLock { script in
+        if let number = script.numbers[call] { script.abandoned.insert(number) }
+      }
     }
   }
 }
