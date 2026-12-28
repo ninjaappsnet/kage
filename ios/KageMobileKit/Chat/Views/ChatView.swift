@@ -26,7 +26,7 @@ struct ChatView: View {
           .environment(\.isResting, isResting)
         ChatAnswerSlot(
           projects: projects, tab: tab, tellsOfWaiting: !content.tellsOfStart,
-          saysPlanAnswer: content.planLine == .bar, waitingGives: way($waitingHeight), waitingRests: isResting,
+          saysPlanAnswer: content.planLine == .bar, waitingGives: way($waitingHeight), isResting: isResting,
           onOpenTerminal: openTerminal)
       }
       .tellsWhetherItsRoomIsLow()
@@ -49,7 +49,10 @@ struct ChatView: View {
       }
     }
     .tells($page)
-    .onPreferenceChange(CardFieldNeedsTheRoom.self) { isMessageBoxAway = $0 }
+    .onPreferenceChange(CardFieldNeedsTheRoom.self) { isAway in
+      if isMessageBoxAway, !isAway { projects.send(.messageBox(.keyboardPutAway(tab))) }
+      isMessageBoxAway = isAway
+    }
     .navigationTitle(content.title)
     .navigationBarTitleDisplayMode(.inline)
     .toolbar {
@@ -102,18 +105,21 @@ struct ChatView: View {
     return reason > 0 && reason + statusHeight + waitingHeight > writingRoom.highestReason(text)
   }
 
+  /// In the largest texts a phone on its side has room for the card, the reason and the message box alone.
+  private var isReasonBesideACard: Bool { writingRoom != nil && notice != nil && hasACard && text.isAccessibilitySize }
+
   private var isResting: Bool { projects.restingBox == tab }
 
   private func way(_ height: Binding<CGFloat>) -> GivingWay {
     GivingWay(
-      isAway: isMessageBoxAway || isOverTheKeyboard || isReasonAlone,
+      isAway: isMessageBoxAway || isOverTheKeyboard || isReasonAlone || isReasonBesideACard,
       isBesideAReason: writingRoom != nil && notice != nil && !hasACard, height: height)
   }
 
   private func side(_ content: ChatContent) -> MessageBoxOnItsSide {
     MessageBoxOnItsSide(
       room: writingRoom, isWriting: $isWriting, isResting: isResting, isBesideACard: hasACard,
-      untold: isOverTheKeyboard || isReasonAlone ? toldAboveTheBox(content) : nil,
+      untold: isOverTheKeyboard || isReasonAlone || isReasonBesideACard ? toldAboveTheBox(content) : nil,
       others: statusHeight + waitingHeight, isReasonAlone: isReasonAlone, judgement: $judgement,
       onKeyboardPutAway: { projects.send(.messageBox(.keyboardPutAway(tab))) })
   }

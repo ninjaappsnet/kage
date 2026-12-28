@@ -20,6 +20,18 @@ extension ChatTurnedCardTests {
     card.lines.moves(by: .end)
     #expect(await card.comesToRest() == end)
   }
+
+  /// iOS says more than once that the keyboard came, and by then a key may be moving the card.
+  @Test(.timeLimit(.minutes(1)))
+  func aKeyboardSaidToHaveComeAgainLeavesAKeyItsWay() async throws {
+    let card = try RowsOnACard()
+    card.hasAFieldWithTheKeyboard()
+    try await card.stands(for: 0.2)
+    card.lines.moves(by: .end)
+    try #require(card.scroll.isScrollAnimating, "the key moves nothing")
+    NotificationCenter.default.post(name: UIResponder.keyboardDidShowNotification, object: nil)
+    #expect(await card.comesToRest() == 400)
+  }
 }
 
 /// A hundred rows of 40 points in a room of 400.
@@ -51,6 +63,13 @@ private final class RowsOnACard {
   }
 
   nonisolated deinit {}
+
+  /// Below what is in sight.
+  func hasAFieldWithTheKeyboard() {
+    let field = UITextView(frame: CGRect(x: 0, y: 3_900, width: 300, height: 40))
+    scroll.subviews.first?.addSubview(field)
+    NotificationCenter.default.post(name: UITextView.textDidBeginEditingNotification, object: field)
+  }
 
   func stands(for seconds: CFTimeInterval) async throws {
     try await isLookedAt()

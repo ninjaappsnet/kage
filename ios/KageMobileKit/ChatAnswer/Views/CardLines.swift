@@ -92,6 +92,8 @@ final class CardLines {
   /// The field was in sight since it got the keyboard. Until then the card stays at its line while words are typed.
   private var follows = false
   private var keepsTheTypedLine = false
+  /// The field's row with the button beside it, on a phone on its side.
+  private weak var typedRow: Row?
   /// Where the row with the cursor stood on the card at the last look.
   private var typedSpan: Span?
   /// The system scrolls to the field with the keyboard each time the keyboard has come, wherever the card stands.
@@ -141,6 +143,12 @@ final class CardLines {
     row.span = span
     isLaidOutAnew = true
     keepsItsLine()
+  }
+
+  fileprivate func types(in row: Row, _ isTyping: Bool) {
+    guard isTyping != (typedRow === row) else { return }
+    typedRow = isTyping ? row : nil
+    isLaidOutAnew = true
   }
 
   /// UIKit lays the card out in the same pass in which SwiftUI gave its lines another place.
@@ -336,11 +344,12 @@ extension CardLines {
     (isScrolledByTheKeyboard, stood) = (true, scroll.contentOffset.y)
   }
 
+  /// A key may be moving the card just then, and goes on to where it was going.
   private func stays(_ scroll: UIScrollView) {
     isScrolledByTheKeyboard = false
     guard scroll.isScrollAnimating else { return }
-    keyTarget = nil
     scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: stood), animated: false)
+    if let keyTarget { move(to: keyTarget, animated: true) }
   }
 
   private func losesTheKeyboard(_ view: UITextView?) {
@@ -353,7 +362,9 @@ extension CardLines {
     guard let field, let content, let end = field.selectedTextRange?.end else { return nil }
     let cursor = field.convert(field.caretRect(for: end), to: content)
     guard cursor.minY.isFinite, cursor.maxY.isFinite else { return nil }
-    return Span(top: cursor.minY - Self.border, bottom: cursor.maxY + Self.border)
+    let line = Span(top: cursor.minY - Self.border, bottom: cursor.maxY + Self.border)
+    guard let row = typedRow?.span, let seen, row.bottom - row.top <= seen.bottom - seen.top + 1 else { return line }
+    return row
   }
 
   private static let border: CGFloat = 7
@@ -445,6 +456,9 @@ extension View {
   /// off until it was shown.
   func isARowOfTheCard() -> some View { modifier(CardRow()) }
 
+  /// The row of a card's own field, with the button beside it: while it is typed in all of it stays in sight.
+  func isTheRowTypedIn(_ isTyping: Bool) -> some View { modifier(TypedRow(isTyping: isTyping)) }
+
   /// The button that is off until every line was shown.
   func waitsForEveryLine(in lines: CardLines?) -> some View {
     onSpan { lines?.unshown.button = $0 }
@@ -487,5 +501,18 @@ private struct CardRow: ViewModifier {
 
   func body(content: Content) -> some View {
     content.onSpan { [lines, row] in lines?.place(row, $0) }
+  }
+}
+
+private struct TypedRow: ViewModifier {
+  let isTyping: Bool
+
+  @Environment(\.cardLines) private var lines
+  @State private var row = CardLines.Row()
+
+  func body(content: Content) -> some View {
+    content
+      .onSpan { [row] in row.span = $0 }
+      .onChange(of: isTyping, initial: true) { lines?.types(in: row, isTyping) }
   }
 }

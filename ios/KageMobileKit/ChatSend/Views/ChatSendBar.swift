@@ -86,8 +86,9 @@ struct ChatSendBar<News: View>: View {
 
   /// What it takes of the message box's room.
   private var under: CGFloat {
-    guard let room = side.room, !side.isBesideACard else { return 0 }
+    guard let room = side.room else { return 0 }
     let above = room.taken(by: side.judgement.whole, saying: reason)
+    if side.isBesideACard { return above > 0 ? above + WritingRoom.leastCard : 0 }
     return above > 0 && !side.isReasonAlone ? above + side.others : above
   }
 
