@@ -6,22 +6,28 @@ import Synchronization
 /// Face ID as the test answers it. Cancelling a prompt takes it away, as iOS does.
 final class ScriptedBiometrics: Sendable {
   private struct Prompt {
-    var number: Int
+    var call: UUID
     var answer: CheckedContinuation<BiometricPass, any Error>
   }
 
   private struct Script {
-    var isGranting: Bool
     var asked = 0
     var reasons: [String] = []
     var prompt: Prompt?
     var passes: [BiometricPass] = []
     var problems: [String] = []
+
+    mutating func isAsked(_ reason: String) {
+      asked += 1
+      reasons.append(reason)
+      if prompt != nil { problems.append("asks while another prompt is on screen") }
+    }
   }
 
-  private let script: Mutex<Script>
+  private let isGranting: Bool
+  private let script = Mutex(Script())
 
-  init(isGranting: Bool = false) { script = Mutex(Script(isGranting: isGranting)) }
+  init(isGranting: Bool = false) { self.isGranting = isGranting }
 
   private static let shared = BiometricPass()
 
@@ -55,24 +61,28 @@ final class ScriptedBiometrics: Sendable {
   }
 
   private func ask(_ reason: String) async throws -> BiometricPass {
-    let (number, isGranting) = script.withLock { script in
-      script.asked += 1
-      script.reasons.append(reason)
-      if script.prompt != nil { script.problems.append("asks while another prompt is on screen") }
-      return (script.asked, script.isGranting)
-    }
     guard !isGranting else {
       let pass = Self.pass()
-      script.withLock { $0.passes.append(pass) }
+      script.withLock { script in
+        script.isAsked(reason)
+        script.passes.append(pass)
+      }
       return pass
     }
+    let call = UUID()
     return try await withTaskCancellationHandler {
       try await withCheckedThrowingContinuation { answer in
-        script.withLock { $0.prompt = Prompt(number: number, answer: answer) }
+        let isOver = script.withLock { script in
+          script.isAsked(reason)
+          guard !Task.isCancelled else { return true }
+          script.prompt = Prompt(call: call, answer: answer)
+          return false
+        }
+        if isOver { answer.resume(throwing: CancellationError()) }
       }
     } onCancel: {
       let prompt = script.withLock { script -> Prompt? in
-        guard script.prompt?.number == number else { return nil }
+        guard script.prompt?.call == call else { return nil }
         defer { script.prompt = nil }
         return script.prompt
       }

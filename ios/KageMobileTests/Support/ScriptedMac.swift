@@ -56,7 +56,7 @@ final class ScriptedMac: Sendable {
     var key: CheckedContinuation<DeviceKeys, any Error>?
     var opening: CheckedContinuation<MacLink, any Error>?
     var closing: [CheckedContinuation<Void, Never>] = []
-    var asks: [Int: CheckedContinuation<KageSSHOutput, any Error>] = [:]
+    var asks: [UUID: CheckedContinuation<KageSSHOutput, any Error>] = [:]
     var asked = 0
     var channels: [Channel] = []
     var channelsOpened = 0
@@ -350,18 +350,25 @@ final class ScriptedMac: Sendable {
   }
 
   private func run(_ request: DeviceGateRequest, on id: Int) async throws -> KageSSHOutput {
-    let number = script.withLock { script in
-      script.calls += 1
-      script.asked += 1
-      if request != .snapshot { script.problems.append("asks for \(request)") }
-      if script.link != id || script.stage != .open { script.problems.append("asks on a connection that is over") }
-      if !script.asks.isEmpty { script.problems.append("asks for a snapshot while one is in flight") }
-      return script.asked
-    }
+    let call = UUID()
     return try await withTaskCancellationHandler {
-      try await withCheckedThrowingContinuation { ask in script.withLock { $0.asks[number] = ask } }
+      try await withCheckedThrowingContinuation { ask in
+        let isOver = script.withLock { script in
+          script.calls += 1
+          script.asked += 1
+          if request != .snapshot { script.problems.append("asks for \(request)") }
+          if script.link != id || script.stage != .open {
+            script.problems.append("asks on a connection that is over")
+          }
+          if !script.asks.isEmpty { script.problems.append("asks for a snapshot while one is in flight") }
+          guard !Task.isCancelled else { return true }
+          script.asks[call] = ask
+          return false
+        }
+        if isOver { ask.resume(throwing: CancellationError()) }
+      }
     } onCancel: {
-      script.withLock { $0.asks.removeValue(forKey: number) }?.resume(throwing: CancellationError())
+      script.withLock { $0.asks.removeValue(forKey: call) }?.resume(throwing: CancellationError())
     }
   }
 

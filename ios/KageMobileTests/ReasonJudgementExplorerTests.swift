@@ -334,7 +334,7 @@ private final class Seen {
   /// False when it was there before.
   func takes(_ packed: Packed) -> Bool {
     if count * 10 > size * 7 { grows() }
-    // No state is without a bit in its first half: an empty place is all zeros.
+    precondition(packed.first != 0 || packed.second != 0, "an empty place is all zeros")
     let isNew = puts(packed.first, packed.second)
     if isNew { count += 1 }
     return isNew
