@@ -82,15 +82,21 @@ final class ClaudeRequests {
 
   nonisolated deinit {}
 
-  static func followingTheSwitches() -> ClaudeRequests {
+  static func followingTheSwitches(
+    isTried: @escaping (_ version: String) -> Bool = { ClaudePlanApprovalAccess.triedVersions().contains($0) }
+  ) -> ClaudeRequests {
     @Shared(.answersClaudeFromDevices) var isOn
     @Shared(.allowsClaudesCommandsFromDevices) var allowsCommands
     @Shared(.allowsClaudesChangesFromDevices) var allowsChanges
     @Shared(.sendsClaudesPlansBackFromDevices) var sendsPlansBack
+    @Shared(.approvesClaudesPlansFromDevices) var approvesPlans
+    @Shared(.claudesModeAfterApproval) var modeAfterApproval
+    let (approves, mode) = ($approvesPlans, $modeAfterApproval)
     let (answers, commands, changes, plans) = ($isOn, $allowsCommands, $allowsChanges, $sendsPlansBack)
     let requests = ClaudeRequests(
       isOn: { answers.wrappedValue }, allowsCommands: { commands.wrappedValue },
-      allowsChanges: { changes.wrappedValue }, sendsPlansBack: { plans.wrappedValue })
+      allowsChanges: { changes.wrappedValue }, sendsPlansBack: { plans.wrappedValue },
+      modeAfterApproval: { approves.wrappedValue ? mode.wrappedValue : nil }, isTried: isTried)
     requests.switchedOff = $isOn.publisher
       .merge(with: $allowsCommands.publisher, $allowsChanges.publisher, $sendsPlansBack.publisher)
       .filter { !$0 }
@@ -142,7 +148,8 @@ final class ClaudeRequests {
   private func approval(of request: Open) -> ClaudePlanApproval? {
     guard case .plan(let access) = request.content, mayAnswer(.plan), let mode = modeAfterApproval() else { return nil }
     guard let access else { return .onlyOnTheMac }
-    return .offered(mode)
+    let isUntried = mode.needsATriedVersion && access.version.map(isTried) != true
+    return isUntried ? .untried(version: access.version) : .offered(mode)
   }
 
   private func keep(
