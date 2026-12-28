@@ -90,12 +90,6 @@ struct CommandLeavesNoTraceTests {
     .map(\.path)
   }
 
-  @concurrent
-  nonisolated static func logged(since start: Date) async throws -> [String] {
-    let store = try OSLogStore(scope: .currentProcessIdentifier)
-    return try store.getEntries(at: store.position(date: start)).map(\.composedMessage)
-  }
-
   @Test func theSearchFindsWhatIsThere() async throws {
     let folder = URL(filePath: "/tmp/kn-\(UUID().uuidString.prefix(8))", directoryHint: .isDirectory)
     try FileManager.default.createDirectory(at: folder.appending(path: "a"), withIntermediateDirectories: true)
@@ -109,7 +103,7 @@ struct CommandLeavesNoTraceTests {
       Logger(subsystem: "net.ninjaapps.kage.tests", category: "NoTrace").notice("planted-in-the-log")
     }
     #expect(written.contains("planted-in-the-output"))
-    #expect(try await Self.logged(since: start).contains { $0.contains("planted-in-the-log") })
+    #expect(try await OwnLog.messages(since: start).contains { $0.contains("planted-in-the-log") })
   }
 
   @Test(.timeLimit(.minutes(2)), arguments: [true, false])
@@ -143,7 +137,7 @@ struct CommandLeavesNoTraceTests {
       errors.append(list.errorText)
       errors.append(hook.errorText)
     }
-    let logged = try await Self.logged(since: start)
+    let logged = try await OwnLog.messages(since: start)
     for word in secret.all {
       #expect(!written.contains(word), "Kage wrote it out")
       #expect(errors.allSatisfy { !$0.contains(word) }, "a command line tool wrote it out")

@@ -203,8 +203,7 @@ struct TypingLongPasteTests {
       let phone = try await ready()
       for input in Self.inputs(word + Self.tooLong) { await expectOnlyTheWords(input, on: phone) }
     }
-    let store = try OSLogStore(scope: .currentProcessIdentifier)
-    let logged = try store.getEntries(at: store.position(date: start)).map(\.composedMessage)
+    let logged = try await OwnLog.messages(since: start)
     #expect(logged.contains { $0.contains("planted-in-the-log") } && written.contains("planted-in-the-output"))
     #expect(!written.contains(word) && logged.allSatisfy { !$0.contains(word) })
     let home = URL(filePath: NSHomeDirectory(), directoryHint: .isDirectory)

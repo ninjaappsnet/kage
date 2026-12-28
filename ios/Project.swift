@@ -162,6 +162,7 @@ let project = Project(
       deploymentTargets: iOS,
       sources: [
         "KageMobileTests/**", "../supacode/DeviceGate/DeviceSilenceLimits.swift", "../supacodeTests/InputZmxHolds.swift",
+        "../supacodeTests/OwnLog.swift", "../supacodeTests/OwnLogTests.swift",
         "../supacode/Features/RemoteKage/Models/HostSnapshot.swift",
         "../supacode/ClaudeSession/DeviceSubagents.swift",
       ],
