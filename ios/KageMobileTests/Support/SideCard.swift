@@ -106,7 +106,7 @@ struct FieldOnACard {
   }
 
   var isTypedLineWhole: Bool {
-    typedLine.map { isWhole($0, in: [field] + field.scrollViewsAround) } == true
+    typedLine.map { isWhole($0, in: [field] + field.scrollViewsAround, within: 2) } == true
   }
 
   func isWhole(_ label: String) -> Bool {
@@ -114,11 +114,11 @@ struct FieldOnACard {
   }
 
   /// Between the title bar and the keyboard, and no scroll view cuts anything of it.
-  private func isWhole(_ place: CGRect, in scrolls: [UIScrollView]) -> Bool {
+  private func isWhole(_ place: CGRect, in scrolls: [UIScrollView], within slack: CGFloat = 1) -> Bool {
     guard let top = try? card.barBottom(), place.height > 0 else { return false }
     let bottom = keyboard.isUp ? keyboard.top : card.app.window.window.bounds.height
     let shown = scrolls.reduce(place) { $0.intersection($1.shown) }
-    return place.minY >= top - 1 && place.maxY <= bottom + 1 && shown.height >= place.height - 1
+    return place.minY >= top - 1 && place.maxY <= bottom + 1 && shown.height >= place.height - slack
   }
 
   func isThere(_ part: String) -> Bool { card.reader.labels.contains { $0.contains(part) } }

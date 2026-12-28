@@ -102,8 +102,7 @@ struct ClaudeDecisionButtons: View {
     Button {
       send(.denyTapped)
     } label: {
-      Text(ChatAllowWords.button(card.refusal))
-        .frame(minHeight: CardFieldRoom.leastWords(height))
+      CardFieldButtonWords(words: ChatAllowWords.button(card.refusal))
     }
     .buttonStyle(.bordered)
     .disabled(!mayDeny)

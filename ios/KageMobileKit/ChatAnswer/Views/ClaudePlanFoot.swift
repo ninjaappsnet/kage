@@ -69,8 +69,7 @@ struct ClaudePlanFoot: View {
       Button {
         send(.denyTapped)
       } label: {
-        Text(PlanCardWords.button)
-          .frame(minHeight: CardFieldRoom.leastWords(height))
+        CardFieldButtonWords(words: PlanCardWords.button)
       }
       .buttonStyle(.borderedProminent)
       .disabled(!maySendBack)

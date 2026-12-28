@@ -29,6 +29,8 @@ struct ChatSideCardsAllowTests {
       try await card.startsItsTimeAnew(button, "the box comes back") {
         field.resignFirstResponder()
         try #require(await card.app.window.becomes(within: 3) { card.reader.element("Message") != nil })
+        await card.rests()
+        if try !card.isBetweenTheBars(button.rawValue) { try card.scrollToTheEnd() }
       }
       #expect(keyboard?.isUp == false)
     }

@@ -94,6 +94,8 @@ final class CardLines {
   private var keepsTheTypedLine = false
   /// The field's row with the button beside it, on a phone on its side.
   private weak var typedRow: Row?
+  /// Words were typed since the card had another room. Then a field of another height holds another line of them.
+  private var hasTyped = false
   /// Where the row with the cursor stood on the card at the last look.
   private var typedSpan: Span?
   /// The system scrolls to the field with the keyboard each time the keyboard has come, wherever the card stands.
@@ -125,6 +127,12 @@ final class CardLines {
       center.publisher(for: UITextView.textDidEndEditingNotification).sink { [weak self] ended in
         MainActor.assumeIsolated { self?.losesTheKeyboard(ended.object as? UITextView) }
       },
+      center.publisher(for: UITextView.textDidChangeNotification).sink { [weak self] changed in
+        MainActor.assumeIsolated {
+          guard let self, let field = self.field, changed.object as? UITextView === field else { return }
+          self.hasTyped = true
+        }
+      },
       center.publisher(for: UIResponder.keyboardDidShowNotification).sink { [weak self] _ in
         MainActor.assumeIsolated { self?.keyboardCame() }
       },
@@ -149,6 +157,14 @@ final class CardLines {
     guard isTyping != (typedRow === row) else { return }
     typedRow = isTyping ? row : nil
     isLaidOutAnew = true
+  }
+
+  fileprivate func placesTyped(_ row: Row, _ span: Span) {
+    guard row.span != span else { return }
+    row.span = span
+    guard typedRow === row else { return }
+    isLaidOutAnew = true
+    keepsItsLine()
   }
 
   /// UIKit lays the card out in the same pass in which SwiftUI gave its lines another place.
@@ -209,7 +225,8 @@ extension CardLines {
     let isAnotherLayout = isLaidOutAnew || !now.hasRoom(of: last) || now.content != last?.content
     if isAnotherLayout {
       isLaidOutAnew = true
-      if follows, now.hasRoom(of: last), now.field != last?.field { keepsTheTypedLine = true }
+      if !now.hasRoom(of: last) { hasTyped = false }
+      if follows, hasTyped, now.field != last?.field { keepsTheTypedLine = true }
       keepsItsLine()
     }
     remember(now, isAnotherLayout: isAnotherLayout)
@@ -326,7 +343,7 @@ extension CardLines {
 
   private func takesTheKeyboard(_ view: UITextView?) {
     guard let view, let scroll, view.isDescendant(of: scroll) else { return }
-    (field, isLookedAt, typedSpan) = (view, false, nil)
+    (field, isLookedAt, typedSpan, hasTyped) = (view, false, nil, false)
     follows = typedLine.flatMap { line in last.map { line.isInSight(of: $0.seen) } } ?? false
     keepsTheTypedLine = follows
   }
@@ -512,7 +529,7 @@ private struct TypedRow: ViewModifier {
 
   func body(content: Content) -> some View {
     content
-      .onSpan { [row] in row.span = $0 }
+      .onSpan { [lines, row] in lines?.placesTyped(row, $0) }
       .onChange(of: isTyping, initial: true) { lines?.types(in: row, isTyping) }
   }
 }

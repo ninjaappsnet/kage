@@ -39,6 +39,7 @@ struct CardFieldRow<Beside: View>: View {
           .accessibilityHidden(true)
         }
         .disabled(!takesWords)
+        .id(takesWords)
       if !standsAbove { beside }
     }
     .dynamicTypeSize(...largestText)
@@ -96,6 +97,22 @@ private struct FieldBox: View {
       .fill(Color(.systemBackground))
       .stroke(Color(.separator), lineWidth: size.isAccessibilitySize ? 1 : 0.5)
       .allowsHitTesting(false)
+  }
+}
+
+/// The words of the button beside a card's own field. On a phone on its side they stay on one line, because the room over
+/// the keyboard is hardly higher than that.
+struct CardFieldButtonWords: View {
+  let words: String
+
+  @Environment(\.verticalSizeClass) private var height
+
+  var body: some View {
+    let isOnItsSide = height == .compact
+    Text(words)
+      .lineLimit(isOnItsSide ? 1 : nil)
+      .fixedSize(horizontal: isOnItsSide, vertical: false)
+      .frame(minHeight: CardFieldRoom.leastWords(height))
   }
 }
 

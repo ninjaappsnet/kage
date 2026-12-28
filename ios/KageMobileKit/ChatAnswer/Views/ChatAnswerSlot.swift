@@ -194,8 +194,7 @@ private struct ChatAnswerCard: View {
     Button {
       send(.sendTapped)
     } label: {
-      Text("Send to Claude")
-        .frame(minHeight: CardFieldRoom.leastWords(height))
+      CardFieldButtonWords(words: "Send to Claude")
     }
     .buttonStyle(.borderedProminent)
     .disabled(!mayAnswer)
