@@ -48,6 +48,7 @@ struct SentMessageStatus: View {
         }
         .buttonStyle(.bordered)
         .controlSize(.small)
+        .restsWithTheBox()
       } else {
         HStack(spacing: 6) {
           ProgressView().controlSize(.mini).accessibilityHidden(true)

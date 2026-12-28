@@ -55,6 +55,8 @@ struct WritingRoom: Equatable {
 extension EnvironmentValues {
   /// How high what stands above the message box may be there.
   @Entry var highestReason: CGFloat?
+  /// The app put the keyboard away a moment ago, and what stands where the keys stood takes no tap.
+  @Entry var isResting = false
   /// Told where a page's title ends on the screen.
   @Entry var titleEnds: @MainActor (CGFloat) -> Void = { _ in }
 }
@@ -73,6 +75,9 @@ extension View {
   func standsWhole(_ standing: StandingAbove, onNoRoom: @escaping () -> Void) -> some View {
     modifier(StandsWholeOrIsAway(standing: standing, onNoRoom: onNoRoom))
   }
+
+  /// For what takes a tap and can stand where the keys stood. What scrolls around it goes on scrolling.
+  func restsWithTheBox() -> some View { modifier(RestsWithTheBox()) }
 
   func gives(_ way: GivingWay) -> some View {
     fixedSize(horizontal: false, vertical: way.isBesideAReason)
@@ -116,6 +121,12 @@ struct StandingAbove {
     if next != judgement { judgement = next }
     return goesDown
   }
+}
+
+private struct RestsWithTheBox: ViewModifier {
+  @Environment(\.isResting) private var isResting
+
+  func body(content: Content) -> some View { content.disabled(isResting) }
 }
 
 private struct TellsTheWritingRoom: ViewModifier {

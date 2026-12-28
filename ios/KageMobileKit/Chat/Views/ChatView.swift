@@ -23,9 +23,10 @@ struct ChatView: View {
       ChatAnswerRoom {
         place(content)
           .frame(maxWidth: .infinity, maxHeight: .infinity)
+          .environment(\.isResting, isResting)
         ChatAnswerSlot(
           projects: projects, tab: tab, tellsOfWaiting: !content.tellsOfStart,
-          saysPlanAnswer: content.planLine == .bar, waitingGives: way($waitingHeight),
+          saysPlanAnswer: content.planLine == .bar, waitingGives: way($waitingHeight), waitingRests: isResting,
           onOpenTerminal: openTerminal)
       }
       .tellsWhetherItsRoomIsLow()
@@ -33,7 +34,7 @@ struct ChatView: View {
       .environment(\.cardRoom, room)
       if let status = content.status {
         ChatStatusBar(status: status, isLast: !projects.state.hasMessageBox(in: tab), onOpenTerminal: openTerminal)
-          .disabled(isResting)
+          .environment(\.isResting, isResting)
           .gives(way($statusHeight))
       }
       if projects.state.hasMessageBox(in: tab) {
@@ -66,7 +67,7 @@ struct ChatView: View {
       ChatLines(
         store: store.scope(state: \.chat, action: \.chat), lines: content.lines, hasOlder: content.hasOlder,
         reachesUnder: content.status == nil && !projects.state.hasMessageBox(in: tab) ? .all : [.top, .horizontal],
-        isJumpAway: isOverTheKeyboard, sent: sentActions,
+        isJumpAway: isOverTheKeyboard, isResting: { projects.restingBox == tab }, sent: sentActions,
         onOpenFile: open, onOpenTerminal: openTerminal)
     case .loading:
       ProgressView("Loading the chat…")
@@ -174,6 +175,7 @@ struct OpenTerminalButton: View {
 
   var body: some View {
     Button("Open Terminal", action: action)
+      .restsWithTheBox()
       .help("Show the terminal this chat runs in")
   }
 }

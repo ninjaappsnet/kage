@@ -19,6 +19,7 @@ struct NamedFilesView: View {
     VStack(spacing: 0) {
       FilesView(store: files)
         .environment(\.titleEnds) { titleEnds = $0 }
+        .environment(\.isResting, projects.restingBox == tab)
         .onGeometryChange(for: CGFloat.self) {
           $0.frame(in: .global).minY
         } action: {
@@ -199,6 +200,7 @@ private struct OverFileNews: View {
       Button("Show Chat", action: onShowChat)
         .buttonStyle(.bordered)
         .controlSize(.small)
+        .restsWithTheBox()
         .help("Close the file and go back to the chat")
     }
   }

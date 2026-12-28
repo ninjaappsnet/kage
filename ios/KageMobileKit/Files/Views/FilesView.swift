@@ -76,6 +76,7 @@ struct FilePage: View {
   var isOpen = true
   let onTryAgain: () -> Void
   var onBroken: (FileVideo) -> Void = { _ in }
+  @Environment(\.isResting) private var isResting
 
   var body: some View {
     Group {
@@ -90,10 +91,12 @@ struct FilePage: View {
       case .file(.text(let text)): FileTextView(text: text)
       case .file(.image(let image)):
         ZoomableImage(image: image, label: "\(content.title), \(image.width) by \(image.height) pixels")
+          .allowsHitTesting(!isResting)
           .ignoresSafeArea(edges: .bottom)
       case .file(.video(let video)):
         FileVideoView(video: video, isOpen: isOpen) { onBroken(video) }
           .id(ObjectIdentifier(video.loader))
+          .allowsHitTesting(!isResting)
           .ignoresSafeArea(edges: .bottom)
       case .file(.notShown(let size, let reason)):
         ContentUnavailableView(
@@ -144,6 +147,7 @@ private struct FilesNotice: View {
       if notice.offersTryAgain {
         Button("Try Again", action: onTryAgain)
           .buttonStyle(.bordered)
+          .restsWithTheBox()
           .help("Ask the Mac again")
       }
     }
@@ -158,6 +162,7 @@ private struct FolderList: View {
     List(rows) { row in
       if let place = row.place {
         NavigationLink(value: place) { FileRowLabel(row: row) }
+          .restsWithTheBox()
       } else {
         FileRowLabel(row: row)
           .foregroundStyle(.secondary)

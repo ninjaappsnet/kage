@@ -21,12 +21,11 @@ struct ChatSendBar<News: View>: View {
   var body: some View {
     VStack(spacing: 0) {
       if path != nil {
-        news
-          .disabled(side.isResting)
-          .standsWhole(standing, onNoRoom: putKeyboardAway)
+        news.standsWhole(standing, onNoRoom: putKeyboardAway)
       }
       writing
     }
+    .environment(\.isResting, side.isResting)
   }
 
   private var writing: some View {
@@ -34,11 +33,10 @@ struct ChatSendBar<News: View>: View {
       if let notice {
         ChatSendNotice(notice: notice, onOpenTerminal: onOpenTerminal, scrolls: true)
           .padding(.bottom, 10)
-          .disabled(side.isResting)
           .standsWhole(standing, onNoRoom: putKeyboardAway)
       }
       HStack(alignment: .bottom, spacing: 8) {
-        if let path { InsertPathButton(path: path, keyboard: keyboard).disabled(side.isResting) }
+        if let path { InsertPathButton(path: path, keyboard: keyboard).restsWithTheBox() }
         ComposeBox(
           text: $draft, prompt: "Message Claude", keyboard: keyboard, startsSentencesLarge: true,
           highest: side.room?.highestBox(text, under: under), isWriting: side.$isWriting,
