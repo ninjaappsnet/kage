@@ -20,7 +20,7 @@ struct ChatCardFieldTests {
       let card = try await Typed.shown(kind, size)
       try await card.turn(to: isOnItsSide ? .landscapeRight : .portrait)
       do {
-        let field = try await card.ownWords()
+        var field = try await card.ownWords()
         if kind == .plan {
           card.app.send(.projects(.chatAnswer(.refusalWordsChanged(words))))
         } else {
@@ -35,6 +35,8 @@ struct ChatCardFieldTests {
           try #require(await card.reader.finds("Send Again") != nil, "\(card.reader.labels.suffix(8))")
         }
         await card.rests()
+        field = try await card.ownWords()
+        #expect(field.text == words, "the field holds \(field.text ?? "nothing")")
         let name = "on its side \(isOnItsSide)"
         #expect(!card.app.state.projects.chatAnswer.mayChoose, "\(name): the field takes words")
         let line = try #require(field.font?.lineHeight)

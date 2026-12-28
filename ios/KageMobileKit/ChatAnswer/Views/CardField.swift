@@ -100,8 +100,8 @@ private struct FieldBox: View {
   }
 }
 
-/// The words of the button beside a card's own field. On a phone on its side they stay on one line, because the room over
-/// the keyboard is hardly higher than that.
+/// The words of the button beside a card's own field. On a phone on its side they stay on one line, because the room
+/// over the keyboard is hardly higher than that.
 struct CardFieldButtonWords: View {
   let words: String
 
