@@ -24,6 +24,7 @@ final class TalkingClaude {
 
   let tab: String
   let session: String
+  let conversation: String
   private let bench: URL
   private let folder: URL
   private let name: String
@@ -35,9 +36,10 @@ final class TalkingClaude {
   init(after written: String? = nil, told: String...) async throws {
     (tab, name) = (UUID().uuidString, UUID().uuidString)
     session = "supa-" + tab.lowercased()
+    conversation = UUID().uuidString.lowercased()
     bench = try KageE2E().folder
     let ask = Ask(
-      session: session, conversation: UUID().uuidString.lowercased(), other: UUID().uuidString.lowercased(), told: told,
+      session: session, conversation: conversation, other: UUID().uuidString.lowercased(), told: told,
       rows: written.map { [["user", $0]] } ?? [])
     let part = bench.appending(path: name + ".talk-part")
     try JSONEncoder().encode(ask).write(to: part)
@@ -53,6 +55,7 @@ final class TalkingClaude {
   /// The one the made-up Kage started in a tab it opened for a device.
   init(startedIn tab: String) async throws {
     (self.tab, name, session) = (tab, tab, "supa-" + tab.lowercased())
+    conversation = tab.lowercased()
     bench = try KageE2E().folder
     (folder, pid) = try await Self.answer(to: name, in: bench)
   }
@@ -90,6 +93,8 @@ final class TalkingClaude {
   /// Keys and texts a question of its own took.
   var answers: [String] { kept("answers") }
   var commands: [String] { kept("commands") }
+  /// Every key and paste it read, as it came.
+  var typed: String { kept("reads").joined() }
 
   func beginsToRead() async -> Bool {
     await FileWatch.until(folder, within: 20) { [file = folder.appending(path: "reads")] in

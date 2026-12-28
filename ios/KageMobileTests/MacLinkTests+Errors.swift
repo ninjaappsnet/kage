@@ -12,7 +12,7 @@ extension MacLinkTests {
       printf '%s\\n%s\\n' "$s" "Error: the forge said no" >&2
       exit 1
       """, options: "restrict")
-    let output = try await link.run(.closeTab(worktreeID: "/app", tabID: UUID()))
+    let output = try await link.run(.closeTab(worktreeID: "/app", tabID: UUID()), .whileConnected)
     await link.close()
     #expect(output.exitStatus == 1)
     #expect(output.errors.count <= 4_096)

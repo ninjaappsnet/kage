@@ -149,7 +149,7 @@ extension HostKeyPinningTests {
 
     let clock = ContinuousClock()
     let started = clock.now
-    await #expect(throws: KageSSHError.noAnswer) { try await connection.run("kage1 snapshot") }
+    await #expect(throws: KageSSHError.noAnswer) { try await connection.run("kage1 snapshot", permit: .whileConnected) }
     #expect(clock.now - started < Self.aboutASecond)
     signature.release()
     connection.close()

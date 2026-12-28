@@ -171,7 +171,8 @@ extension TypingLockFeature {
 
   /// Gives up what runs on the connection: nobody can tell any more whether the Mac does it.
   func cutOff(_ state: inout State) -> Effect<Action> {
-    defer { state.running = [] }
+    defer { state.sending = [] }
+    for sending in state.sending { sending.permit.withdraw() }
     return .merge(
       state.running.flatMap {
         [.cancel(id: CancelID.action($0.id)), answer($0.id, .failure(TypingActionProblem.interrupted))]

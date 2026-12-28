@@ -118,7 +118,7 @@ extension FileBrowsingTests {
     let files = link.files()
     let asking = Task { try await files.stat("/a") }
     let began = ContinuousClock.now
-    while ContinuousClock.now - began < .seconds(8) { _ = try await link.run(.snapshot) }
+    while ContinuousClock.now - began < .seconds(8) { _ = try await link.run(.snapshot, .whileConnected) }
     asking.cancel()
     await #expect(throws: KageSSHError.noAnswer) { try await asking.value }
     await link.close()

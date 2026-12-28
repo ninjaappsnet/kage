@@ -319,14 +319,14 @@ struct HostKeyPinningTests {
     let endpoint = MacEndpoint(addresses: ["127.0.0.1"], port: mac.port, user: mac.user, hostKeys: [try mac.hostKey])
 
     let connection = try await KageSSH.connect(to: endpoint, key: NIOSSHPrivateKey(p256Key: key))
-    async let first = connection.run("first")
-    async let second = connection.run("second")
+    async let first = connection.run("first", permit: .whileConnected)
+    async let second = connection.run("second", permit: .whileConnected)
     #expect(try await first.output == Data("first\n".utf8))
     #expect(try await second.output == Data("second\n".utf8))
-    #expect(try await connection.run("third").output == Data("third\n".utf8))
+    #expect(try await connection.run("third", permit: .whileConnected).output == Data("third\n".utf8))
     connection.close()
     #expect(mac.timesAccepted(key.publicKey) == 1)
-    await #expect(throws: KageSSHError.closed) { try await connection.run("too late") }
+    await #expect(throws: KageSSHError.closed) { try await connection.run("too late", permit: .whileConnected) }
   }
 
   @Test(.timeLimit(.minutes(1)))

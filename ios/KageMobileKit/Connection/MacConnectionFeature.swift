@@ -366,7 +366,7 @@ public struct MacConnectionFeature {
     state.pulse.asked()
     state.snapshotsAsked += 1
     return .run { send in
-      let answer = await Result { SnapshotAnswer(try await link.link.run(.snapshot)) }
+      let answer = await Result { SnapshotAnswer(try await link.link.run(.snapshot, .whileConnected)) }
       await send(.snapshotAnswered(link.generation, answer))
     }
     .cancellable(id: CancelID.snapshot, cancelInFlight: true)

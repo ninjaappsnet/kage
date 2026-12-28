@@ -36,26 +36,28 @@ extension TypingLockFeature {
   private func startWaiting(_ state: inout State) -> Effect<Action> {
     guard let link = state.link?.open?.link, let action = state.waiting else { return .none }
     state.waiting = nil
-    state.running.append(action)
-    return .run { send in
-      let result = await Result { try await Self.carryOut(action, over: link) }
+    let sending = Sending(action: action)
+    state.sending.append(sending)
+    return .run { [permit = sending.permit] send in
+      let result = await Result { try await Self.carryOut(action, over: link, permit) }
       await send(.actionDone(action.id, result.mapError { $0 as? TypingActionProblem ?? .interrupted }))
     }
     .cancellable(id: CancelID.action(action.id))
   }
 
   /// The answer is the first refusal, if there is one.
-  private static func carryOut(_ action: TypingAction, over link: MacLink) async throws -> KageSSHOutput {
+  private static func carryOut(
+    _ action: TypingAction, over link: MacLink, _ permit: SendPermit
+  ) async throws -> KageSSHOutput {
     if let message = action.message, case .say(let session) = action.request {
-      return try await link.say(session, message)
+      return try await link.say(session, message, permit)
     }
     if let answer = action.answer, case .answer(let session) = action.request {
-      return try await link.answer(session, answer)
+      return try await link.answer(session, answer, permit)
     }
-    var answer = try await link.run(action.request)
+    var answer = try await link.run(action.request, permit)
     for request in action.further {
-      try Task.checkCancellation()
-      let next = try await link.run(request)
+      let next = try await link.run(request, permit)
       if answer.exitStatus == 0 { answer = next }
     }
     return answer
@@ -82,6 +84,7 @@ extension TypingLockFeature {
   func leaveAttach(_ state: inout State, photosLost reason: String) -> Effect<Action> {
     guard let attach = state.attach else { return .none }
     if attach.photosOnTheirWay > 0 { state.photoProblem = Self.lost(attach.photosOnTheirWay, "pasted", reason) }
+    attach.photosPermit.withdraw()
     state.attach = nil
     return .merge(.cancel(id: CancelID.photos(attach.number)), .cancel(id: CancelID.attach(attach.number)))
   }
@@ -129,7 +132,7 @@ extension TypingLockFeature {
     _ action: TypingAction.ID, _ result: Result<KageSSHOutput, any Error>, _ state: inout State
   ) -> Effect<Action> {
     guard state.running.contains(where: { $0.id == action }) else { return .none }
-    state.running.removeAll { $0.id == action }
+    state.sending.removeAll { $0.action.id == action }
     return .merge(answer(action, result), settle(&state))
   }
 

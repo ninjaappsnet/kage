@@ -29,7 +29,7 @@ struct TypingRefusedTests {
       case .withATerminal: try await gate.open("exec \(phone.gateCommand)")
       }
     await #expect(throws: Self.viewOnly) { try await link.type(session.name) }
-    #expect(try await link.run(.snapshot).exitStatus == 0, "the refusal took the connection with it")
+    #expect(try await link.run(.snapshot, .whileConnected).exitStatus == 0, "the refusal took the connection with it")
     await link.close()
     let left = try await session.end()
     #expect(left.input.isEmpty)

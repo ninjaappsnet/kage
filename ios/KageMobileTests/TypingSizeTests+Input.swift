@@ -51,7 +51,9 @@ extension TypingSizeTests {
     try await session.end()
     #expect(await attachment.end() == .ended)
     #expect(!attachment.write(Data("y".utf8)))
-    #expect(try await link.run(.snapshot).exitStatus == 0, "the typing connection went with the session")
+    #expect(
+      try await link.run(.snapshot, .whileConnected).exitStatus == 0,
+      "the typing connection went with the session")
     await link.close()
   }
 

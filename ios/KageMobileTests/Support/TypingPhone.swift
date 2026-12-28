@@ -23,6 +23,7 @@ final class TypingPhone {
 
   let biometrics = ScriptedBiometrics()
   let typing: ScriptedTyping
+  let onTheirWay = RequestsOnTheirWay()
   let views: [PairedMac.ID: ScriptedMac]
   let studio: PairedMac
   let mini: PairedMac
@@ -38,7 +39,11 @@ final class TypingPhone {
 
   /// A hosted phone's store is made by the app, as a view can only show one of those; it counts and answers nothing.
   /// Relaunching an earlier phone keeps what it stored: its paired-Mac list and its push keys.
-  init(isHosted: Bool = false, push: PushBench = PushBench(), relaunching earlier: TypingPhone? = nil) throws {
+  /// With `typingOver` the typing connection is that one instead of the scripted one.
+  init(
+    isHosted: Bool = false, push: PushBench = PushBench(), relaunching earlier: TypingPhone? = nil,
+    typingOver connect: (@Sendable () async throws -> MacLink)? = nil
+  ) throws {
     let push = earlier?.push ?? push
     self.push = push
     let macsKeychain = earlier?.macsKeychain ?? MemoryMacsKeychain()
@@ -51,7 +56,7 @@ final class TypingPhone {
     let views = [studio.id: ScriptedMac(), mini.id: ScriptedMac()]
     let typing = ScriptedTyping(ScriptedMac.deviceKeys)
     (self.list, self.studio, self.mini, self.views, self.typing) = (list, studio, mini, views, typing)
-    let prepare: (inout DependencyValues) -> Void = { [biometrics, clock, now, signed, push] in
+    let prepare: (inout DependencyValues) -> Void = { [biometrics, clock, now, signed, push, onTheirWay] in
       $0.biometrics = biometrics.client
       $0.continuousClock = clock
       $0.alertClock = clock.alerts
@@ -66,7 +71,8 @@ final class TypingPhone {
         })
       $0.macLink = MacLinkClient(open: { endpoint, key in
         guard key.publicKey == ScriptedMac.deviceKeys.view.signingKey.publicKey else {
-          return try await typing.open(endpoint, key)
+          if let connect { return try await connect() }
+          return onTheirWay.watching(try await typing.open(endpoint, key))
         }
         let mac = endpoint == studio.endpoint ? studio : mini
         guard let view = views[mac.id] else { throw KageSSHError.unreachable }
