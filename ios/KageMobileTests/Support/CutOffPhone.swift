@@ -58,20 +58,21 @@ final class CutOffPhone {
 
   let mac: PairingMac
   let list: PairedMacList
-  private let biometrics = ScriptedBiometrics()
+  private let biometrics: ScriptedBiometrics
   private let macsKeychain = MemoryMacsKeychain()
   private let enclave: RecordingEnclave
   private let keys: DeviceKeyStore
   private let clock = TestClock()
   private let watch = Watch()
   private let duringTheWrite = LockIsolated<(@MainActor @Sendable () -> Void)?>(nil)
-  private let store: StoreOf<AppFeature>
+  let store: StoreOf<AppFeature>
 
   /// With `connection` the app asks over that one instead of the made-up Mac's.
-  init(hasMac: Bool, pairingWith mac: PairingMac = PairingMac("laptop"), over connection: MacConnectionClient? = nil)
-    throws
-  {
-    self.mac = mac
+  init(
+    hasMac: Bool, pairingWith mac: PairingMac = PairingMac("laptop"), over connection: MacConnectionClient? = nil,
+    unlocking biometrics: ScriptedBiometrics = ScriptedBiometrics()
+  ) throws {
+    (self.mac, self.biometrics) = (mac, biometrics)
     let enclave = RecordingEnclave()
     let keys = DeviceKeyStore(factory: enclave.factory, keychain: MemoryKeychain().client, service: "test")
     var macs = macsKeychain.client
