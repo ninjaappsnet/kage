@@ -46,6 +46,7 @@ struct ChatStartState: Equatable {
     /// Typing's turn in which the tab came.
     var turn: Int
     var text: String
+    let began: Date
     var wasOnScreen = false
     /// Until then the box is under the sheet it was written in, which is on its way out.
     var wasUncovered = false
