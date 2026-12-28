@@ -78,6 +78,8 @@ final class TypingPhone {
         guard let view = views[mac.id] else { throw KageSSHError.unreachable }
         return try await view.clientWithoutKeys.open(endpoint, key)
       })
+      $0.macConnection = MacConnectionClient(
+        run: { _, _, _, _ in try await Task.never() }, authenticate: { _, _, _ in try await Task.never() })
       $0.terminalScreens = RecordedScreens().clientThatEncodes
       $0.pushKeys = push.keys
       $0.pushNotifications = push.client

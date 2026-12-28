@@ -192,7 +192,7 @@ struct MacLinkTests {
     let keys = SoftwareDeviceKeys.make()
     let request = DevicePairingRequest(name: "Link iPhone", view: keys.view.deviceKey, typing: keys.typing.deviceKey)
     let pairingKey = NIOSSHPrivateKey(p256Key: try P256.Signing.PrivateKey(rawRepresentation: invite.key))
-    #expect(try await KageSSH.run(request.command, on: endpoint, key: pairingKey).exitStatus == 0)
+    #expect(try await KageSSH.run(request.command, on: endpoint, key: pairingKey, permit: SendPermit()).exitStatus == 0)
     let code = DevicePairingCode.code(
       pairingID: invite.id, view: keys.view.deviceKey, typing: keys.typing.deviceKey)
     try #require(try await mac.typeCodeAtMac(code) == "added")

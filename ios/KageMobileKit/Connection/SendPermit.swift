@@ -3,7 +3,7 @@ import Synchronization
 /// Whether something may still be handed to its connection. Made in the step that starts it and withdrawn, for good, in
 /// the step that cuts it off, because a cancel can come before what it is meant for has begun, or while its channel is
 /// still opening.
-struct SendPermit: Equatable, Sendable {
+public struct SendPermit: Hashable, Sendable {
   private final class Standing: Sendable { let isWithdrawn = Mutex(false) }
 
   private let standing: Standing?
@@ -15,7 +15,9 @@ struct SendPermit: Equatable, Sendable {
 
   private init(standing: Standing?) { self.standing = standing }
 
-  static func == (first: SendPermit, second: SendPermit) -> Bool { first.standing === second.standing }
+  public static func == (first: SendPermit, second: SendPermit) -> Bool { first.standing === second.standing }
+
+  public func hash(into hasher: inout Hasher) { hasher.combine(standing.map(ObjectIdentifier.init)) }
 
   func withdraw() { standing?.isWithdrawn.withLock { $0 = true } }
 

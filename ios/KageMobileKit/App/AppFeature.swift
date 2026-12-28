@@ -61,6 +61,8 @@ public struct AppFeature {
     case addingMacChanged(Bool)
     case projects(ProjectsFeature.Action)
     case pairing(PairingFeature.Action)
+    /// Names the invite of the pairing the Mac was confirmed in: a Mac paired before is stored under its earlier id.
+    case macStored(invite: UUID, Result<PairedMac, any Error>, MacSnapshot)
   }
 
   @Dependency(\.pairedMacList) var pairedMacList
@@ -111,12 +113,21 @@ public struct AppFeature {
       case .addingMacChanged(false) where !state.lock.isOpen:
         return .none
 
-      case .addingMacChanged(false), .projects(.macPaired):
-        state.pairing = nil
+      case .addingMacChanged(false):
+        closePairing(&state)
         return .none
 
       case .pairing(.delegate(.paired(let mac, let snapshot))):
-        return .send(.projects(.macPaired(mac, snapshot)))
+        return .run { [pairedMacList] send in
+          await send(.macStored(invite: mac.id, Result { try pairedMacList.add(mac) }, snapshot))
+        }
+
+      case .macStored(let invite, .success(let mac), let snapshot):
+        if state.pairing?.invite?.id == invite { closePairing(&state) }
+        return ProjectsFeature().reduce(into: &state.projects, action: .macPaired(mac, snapshot)).map(Action.projects)
+
+      case .macStored(let invite, .failure, _):
+        return state.pairing?.invite?.id == invite ? .send(.pairing(.macNotStored)) : .none
 
       case .addingMacChanged, .lock, .projects, .pairing:
         return .none
@@ -129,6 +140,11 @@ public struct AppFeature {
       }
       return tellProjectsOfThePairingSheet(&state)
     }
+  }
+
+  private func closePairing(_ state: inout State) {
+    state.pairing?.cutOff()
+    state.pairing = nil
   }
 
   private func tellProjectsOfThePairingSheet(_ state: inout State) -> Effect<Action> {

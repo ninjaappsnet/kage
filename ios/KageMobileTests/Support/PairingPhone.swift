@@ -47,7 +47,7 @@ final class PairingPhone {
       $0.pairedMacList = list
       $0.terminalScreens = RecordedScreens().client
       $0.macConnection = MacConnectionClient(
-        run: { command, _, _ in
+        run: { command, _, _, _ in
           guard command == DeviceGateRequest.snapshot.command else {
             script.withValue { $0.requests += 1 }
             return KageSSHOutput(exitStatus: 0, output: Data())
@@ -55,7 +55,7 @@ final class PairingPhone {
           guard !script.value.signatureFails else { throw KageSSHError.keyUnusable }
           return MacSnapshot.studio().answer
         },
-        authenticate: { _, _ in
+        authenticate: { _, _, _ in
           script.withValue { $0.checks += 1 }
           if script.value.isConfirmed { throw KageSSHError.notAccepted }
         })
