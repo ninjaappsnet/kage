@@ -173,6 +173,27 @@ struct DotfilesSyncEngineTests {
     #expect(String(bytes: found, encoding: .utf8)?.contains(secret) == false)
   }
 
+  /// Approving Claude's plans from a device stays with the Mac it was turned on and tried on.
+  @Test func nothingAboutApprovingPlansLeavesThisMac() async throws {
+    let alice = home("alice")
+    try write(#"["2.1.358"]"#, ".kage/claude-plan-versions.json", in: alice)
+    let settings = "<key>approvesClaudesPlansFromDevices</key><true/><key>claudesModeAfterApproval</key><string>auto"
+    for app in ["net.ninjaapps.kage", "net.ninjaapps.kage.debug"] {
+      try write(settings, "Library/Preferences/\(app).plist", in: alice)
+    }
+    try write("# Rules\n", ".claude/CLAUDE.md", in: alice)
+    #expect(try await engine("alice").sync().pushed)
+    let bytes = try await Self.runGit(["log", "-p", "--all"], in: remote)
+    let found = try #require(String(bytes: bytes, encoding: .utf8))
+    #expect(found.contains("# Rules"))
+    for word in ["claude-plan-versions", "2.1.358", "approvesClaudesPlans", "claudesModeAfterApproval"] {
+      #expect(!found.contains(word), "\(word)")
+    }
+    let bob = home("bob")
+    _ = try await engine("bob").sync()
+    #expect(read(".kage/claude-plan-versions.json", in: bob) == nil)
+  }
+
   @Test func deletionsPropagateButUnknownProjectsAreNotDeleted() async throws {
     let alice = home("alice")
     let bob = home("bob")
