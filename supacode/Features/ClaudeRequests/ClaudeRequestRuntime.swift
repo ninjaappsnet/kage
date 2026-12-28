@@ -129,7 +129,8 @@ enum ClaudeRequestRuntime {
     let withChanges = params[ClaudeRequestQuery.withChanges] == "1"
     let withPlans = params[ClaudeRequestQuery.withPlans] == "1"
     let open = requests.list(
-      tab: tab, withCommands: withCommands, withChanges: withChanges, withPlans: withPlans)
+      tab: tab, withCommands: withCommands, withChanges: withChanges, withPlans: withPlans,
+      withApprovals: params[ClaudeRequestQuery.withApprovals] == "1")
     let mayList =
       withCommands && requests.mayAnswer(.command) || withChanges && requests.mayAnswer(.change)
       || withPlans && requests.mayAnswer(.plan)

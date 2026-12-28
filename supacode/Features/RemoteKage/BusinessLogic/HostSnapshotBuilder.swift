@@ -137,7 +137,8 @@ nonisolated enum HostSnapshotBuilder {
       listsClaudesCommands: true,
       listsClaudesChanges: true,
       tellsClaudesReasons: true,
-      listsClaudesPlans: true
+      listsClaudesPlans: true,
+      listsPlanApprovals: true
     )
   }
 

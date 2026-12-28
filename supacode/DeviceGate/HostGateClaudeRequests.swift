@@ -11,6 +11,7 @@ nonisolated struct HostGateClaudeRequests {
   var listsChanges = false
   var tellsReasons = false
   var listsPlans = false
+  var listsApprovals = false
   var input: Int32 = STDIN_FILENO
   var output: Int32 = STDOUT_FILENO
   var look: Int32 = 400
@@ -24,6 +25,7 @@ nonisolated struct HostGateClaudeRequests {
     if listsChanges { params[ClaudeRequestQuery.withChanges] = "1" }
     if tellsReasons { params[ClaudeRequestQuery.withReasons] = "1" }
     if listsPlans { params[ClaudeRequestQuery.withPlans] = "1" }
+    if listsApprovals { params[ClaudeRequestQuery.withApprovals] = "1" }
     var lists = DeviceClaudeRequests()
     var claude = claude
     var silence = silence
