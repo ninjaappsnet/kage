@@ -39,7 +39,7 @@ extension WrittenIn {
 
   /// Where in the last points of the upper and of the lower half of what scrolls something is drawn.
   private func marks(_ scroll: UIScrollView) -> (above: CGRect?, below: CGRect?) {
-    let (shown, width) = (scroll.frameInWindow, Expected.mark(size).width.rounded(.up))
+    let (shown, width) = (scroll.shown, Expected.mark(size).width.rounded(.up))
     let area = CGRect(x: shown.maxX - width, y: shown.minY, width: width, height: shown.height)
     let window = window.window
     let scale = window.traitCollection.displayScale
@@ -74,25 +74,25 @@ extension WrittenIn {
   }
 
   /// A mark stands where words or a button around this one are out of sight, and nowhere else.
-  private func expectsAMarkOnlyOverSomething(around element: NSObject, _ name: String) {
+  func expectsAMarkOnlyOverSomething(around element: NSObject, _ name: String) {
     guard let scroll = element.scrollViewsAround.first else { return }
     let held = AccessibilityClient.elements(in: scroll).filter { $0.accessibilityLabel?.isEmpty == false }
-    let shown = scroll.frameInWindow
+    let shown = scroll.shown
     let isMoreBelow = held.contains { $0.accessibilityFrame.maxY > shown.maxY + 1 }
     let isMoreAbove = held.contains { $0.accessibilityFrame.minY < shown.minY - 1 }
-    let about = "\(name): it holds \(scroll.contentSize.height) points and shows \(scroll.bounds.height)"
+    let about = "\(name): it holds \(scroll.contentSize.height) points and shows \(shown.height)"
     let marks = marks(scroll)
     #expect((marks.below != nil) == isMoreBelow, "\(about), more lies below: \(isMoreBelow)")
     #expect((marks.above != nil) == isMoreAbove, "\(about), more lies above: \(isMoreAbove)")
   }
 
   fileprivate func scrolls(_ scroll: UIScrollView, to offset: CGFloat) async {
-    scroll.setContentOffset(CGPoint(x: 0, y: offset), animated: false)
+    scroll.setContentOffset(CGPoint(x: 0, y: offset - scroll.adjustedContentInset.top), animated: false)
     await window.standsStill(for: framesAtRest) { [scroll.contentOffset.y] }
   }
 
   /// The reason begins in sight and is whole, or takes all the room there is and says that more of it lies below.
-  fileprivate func expectsTheReason(
+  func expectsTheReason(
     _ reason: String, hasTerminal: Bool, _ size: UIContentSizeCategory, _ name: String
   ) async throws {
     _ = await window.becomes(within: 3) { says(reason) != nil }
@@ -116,7 +116,7 @@ extension WrittenIn {
     #expect(seen.height >= 2 * line - 1, "\(name): \(seen.height) points of a line of \(line)")
     #expect(box.bounds.height < 2 * (box.font?.lineHeight ?? 0) + 16, "\(name): the box keeps \(box.bounds.height)")
     let scroll = try #require(scroll(cutting: words), "\(name): no finger can scroll it")
-    await expectsTheMarks(scroll, from: place.minY - scroll.frameInWindow.minY, line, name)
+    await expectsTheMarks(scroll, from: place.minY - scroll.shown.minY, line, name)
   }
 
   /// What is told over a file without a reason: whole with its button, or from its first line and with the mark.
@@ -134,7 +134,7 @@ extension WrittenIn {
     let (seen, room) = (inSight(told), try room())
     #expect(place.minY >= room.lowerBound - 1 && seen.minY <= place.minY + 1 && seen.height >= line - 1, "\(seen)")
     let scroll = try #require(scroll(cutting: told), "no finger can scroll it")
-    await expectsTheMarks(scroll, from: place.minY - scroll.frameInWindow.minY, line, "\(words), \(size.rawValue)")
+    await expectsTheMarks(scroll, from: place.minY - scroll.shown.minY, line, "\(words), \(size.rawValue)")
   }
 
   private func endOfTheMessages() throws -> CGFloat {
@@ -156,7 +156,7 @@ extension WrittenIn {
     #expect(marks(scroll).below != nil, "the mark goes by itself")
   }
 
-  private func expectsTheMarks(_ scroll: UIScrollView, from top: CGFloat, _ line: CGFloat, _ name: String) async {
+  func expectsTheMarks(_ scroll: UIScrollView, from top: CGFloat, _ line: CGFloat, _ name: String) async {
     let first = marks(scroll)
     #expect(first.below != nil, "\(name): nothing says that more lies below")
     #expect(first.above == nil, "\(name): it says that something lies above")
@@ -164,10 +164,11 @@ extension WrittenIn {
     #expect(
       drawn.width >= expected.width * 0.7, "\(name): the mark is \(drawn.size) beside words that want \(expected)")
 
-    let end = scroll.contentSize.height - scroll.bounds.height
-    let shown = ((scroll.bounds.height - top) / line).rounded(.down)
-    let betweenLines = (1...3).map { top + (shown + CGFloat($0)) * line - scroll.bounds.height }.first { $0 < end - 1 }
-    if let betweenLines, betweenLines > 1 {
+    let height = scroll.shown.height
+    let end = scroll.contentSize.height - height
+    let lines = ((height - top) / line).rounded(.down)
+    let betweenLines = (1...3).map { top + (lines + CGFloat($0)) * line - height }.first { $0 < end - top - 1 }
+    if let betweenLines, betweenLines > top + 1 {
       await scrolls(scroll, to: betweenLines)
       let between = marks(scroll)
       #expect(between.below != nil, "\(name): cut between two lines, nothing says that more lies below")
@@ -247,7 +248,7 @@ extension ChatSideGivesWayTests {
       if let words = card.notice.flatMap({ written.says($0.text) }),
         let scroll = written.scroll(cutting: words)
       {
-        await written.scrolls(scroll, to: scroll.contentSize.height - scroll.bounds.height)
+        await written.scrolls(scroll, to: scroll.contentSize.height - scroll.shown.height)
       }
       try await written.takesTheKeyboard()
       written.box.insertText("!")

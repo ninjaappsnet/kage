@@ -15,8 +15,26 @@ nonisolated enum NamedPage: CaseIterable {
   case text
   case picture
   case video
+  case markdown
+  /// Drawn as its source, and a line of the app's own says why.
+  case longMarkdown
+  /// Its player waits for bytes that don't come.
+  case videoThatLoads
 
-  var path: String { self == .video ? "/tmp/clip.mp4" : "/tmp/notes.txt" }
+  /// What stays on the page when the connection is lost or a refresh fails.
+  static let withContents: [Self] = [
+    .emptyFile, .emptyFolder, .notShown, .folder, .text, .picture, .video, .markdown, .longMarkdown,
+  ]
+
+  var isVideo: Bool { self == .video || self == .videoThatLoads }
+
+  var path: String {
+    switch self {
+    case .video, .videoThatLoads: "/tmp/clip.mp4"
+    case .markdown, .longMarkdown: "/tmp/notes.md"
+    default: "/tmp/notes.txt"
+    }
+  }
 
   private enum MacSays {
     case nothing
@@ -29,15 +47,21 @@ nonisolated enum NamedPage: CaseIterable {
   @MainActor
   func comes(from app: AppWithMac, to reader: AccessibilityClient) async throws {
     let files = app.mac.namedFiles
-    if self == .video { files.serve(ServedVideo(try await TestVideo(seconds: 5).data())) }
     try #require(await app.window.becomes { !files.asks.isEmpty })
+    if isVideo {
+      let video = ServedVideo(try await TestVideo(seconds: 5).data())
+      if self == .video { files.serve(video) }
+      files.answer(0, .success(try video.answer(files.asks[0])))
+      if self == .videoThatLoads {
+        try #require(await app.window.becomes { files.asks.count == 2 })
+        files.answer(1, .success(try video.answer(files.asks[1])))
+      }
+    }
     switch try says() {
     case .nothing: if self == .notConnected { app.mac.end() }
     case .failure: files.answer(0, .failure(RemoteFileError(code: .notFound, message: "No such file")))
     case .file(let size, let contents):
-      if self != .video {
-        files.answer(0, .success(.info(RemoteFileStatResult(kind: .file, size: Int64(size), mtime: 0))))
-      }
+      files.answer(0, .success(.info(RemoteFileStatResult(kind: .file, size: Int64(size), mtime: 0))))
       if let contents {
         try #require(await app.window.becomes { files.asks.count == 2 })
         files.answer(1, .success(.contents(contents)))
@@ -54,7 +78,7 @@ nonisolated enum NamedPage: CaseIterable {
 
   private func says() throws -> MacSays {
     switch self {
-    case .loading, .notConnected: .nothing
+    case .loading, .notConnected, .video, .videoThatLoads: .nothing
     case .failed: .failure
     case .emptyFile: .file(size: 0, Data())
     case .emptyFolder: .folder([])
@@ -64,7 +88,8 @@ nonisolated enum NamedPage: CaseIterable {
     case .text: .file(size: 5, Data("notes".utf8))
     case .picture:
       .file(size: 5, try Picture.data(width: 300, height: 200, type: "public.png"))
-    case .video: .file(size: 5, nil)
+    case .markdown: .file(size: 5, Data("# Notes\n\nnotes".utf8))
+    case .longMarkdown: .file(size: 5, Data(String(repeating: "notes ", count: 6_000).utf8))
     }
   }
 
@@ -73,7 +98,11 @@ nonisolated enum NamedPage: CaseIterable {
     switch self {
     case .loading: "Loading…"
     case .failed: "Try Again"
-    case .notConnected, .video: nil
+    case .notConnected: nil
+    case .video: "Video"
+    case .markdown: "Notes"
+    case .longMarkdown: "Too long to be formatted."
+    case .videoThatLoads: "Loading video"
     case .emptyFile: "Empty File"
     case .emptyFolder: "Empty Folder"
     case .notShown: "Files over 20 MB can't be shown."

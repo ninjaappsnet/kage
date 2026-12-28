@@ -10,7 +10,7 @@ enum Reason {
   ]
 }
 
-private enum Arrow {
+enum Arrow {
   static let label = "Jump to Newest"
 
   @MainActor
@@ -20,10 +20,15 @@ private enum Arrow {
     card.use(size)
     _ = try await card.chat.box()
     await card.app.window.waits(1)
-    let messages = try #require(card.app.window.first(UICollectionView.self))
-    messages.setContentOffset(CGPoint(x: 0, y: messages.contentOffset.y - 1_000), animated: false)
+    try readsFurtherUp(card)
     try #require(await card.reader.finds(label) != nil, "nothing leads back to the end")
     return card
+  }
+
+  @MainActor
+  static func readsFurtherUp(_ card: ShownCard) throws {
+    let messages = try #require(card.app.window.first(UICollectionView.self))
+    messages.setContentOffset(CGPoint(x: 0, y: messages.contentOffset.y - 1_000), animated: false)
   }
 }
 
@@ -63,6 +68,7 @@ extension WrittenIn {
     switch answer {
     case .said(let outcome): try card.chat.answer(outcome)
     case .failed(let problem): card.app.typing.answerRun(.failure(problem))
+    case .refused(let refusal): card.app.typing.answerRun(.success(.refused(refusal)))
     }
   }
 }

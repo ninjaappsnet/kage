@@ -100,19 +100,21 @@ struct GivingWay {
 struct StandingAbove {
   /// Its reason is why a message came back, if this says it.
   let now: ReasonJudgement.Now
-  let box: ReasonJudgement.Box
   /// A card has its share of the room, and the reason scrolls.
   let isBesideACard: Bool
   @Binding var judgement: ReasonJudgement
 
-  var isAway: Bool { judged.isAway(now) }
-  var untold: ChatSendState.Notice? { judged.untold(now) }
-  var outcome: ReasonJudgement.Outcome? { judged.outcome(now) }
+  var isAway: Bool { judgement.isAway(now) }
+  var untold: ChatSendState.Notice? { judgement.untold(now) }
+  var look: ReasonJudgement.Look { ReasonJudgement.Look(now: now, asking: judgement.asking) }
 
-  private var judged: ReasonJudgement {
-    var judged = judgement
-    judged.measured(box)
-    return judged
+  /// Judges with what has just been told. True when the keyboard goes down for a reason that has just come.
+  func looks(_ tells: (inout ReasonJudgement) -> Void = { _ in }) -> Bool {
+    var next = judgement
+    tells(&next)
+    let goesDown = next.looks(now)
+    if next != judgement { judgement = next }
+    return goesDown
   }
 }
 
@@ -161,14 +163,15 @@ private struct StandsWholeOrIsAway: ViewModifier {
       .frame(maxHeight: highest)
       .fixedSize(horizontal: false, vertical: highest != nil)
       .dynamicTypeSize(...(highest == nil || standing.now.reason == nil ? .accessibility5 : .accessibility3))
-      .onGeometryChange(for: ReasonJudgement.Whole.self) { [reason = standing.now.reason] in
-        ReasonJudgement.Whole(reason: reason, height: $0.size.height)
-      } action: {
-        standing.judgement.measured($0)
+      .onGeometryChange(for: ReasonJudgement.Whole.self) {
+        [reason = standing.now.reason, asking = standing.judgement.asking] in
+        ReasonJudgement.Whole(reason: reason, asking: asking, height: $0.size.height)
+      } action: { whole in
+        if standing.looks({ $0.measured(whole) }) { onNoRoom() }
       }
       .away(standing.isAway)
-      .onChange(of: standing.outcome, initial: true) { _, outcome in
-        if standing.judgement.tells(outcome) { onNoRoom() }
+      .onChange(of: standing.look, initial: true) {
+        if standing.looks() { onNoRoom() }
       }
   }
 

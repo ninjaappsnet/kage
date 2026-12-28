@@ -73,12 +73,12 @@ struct WrittenIn {
 
   /// What the scroll views around it leave of it.
   func inSight(_ element: NSObject) -> CGRect {
-    element.scrollViewsAround.reduce(element.accessibilityFrame) { $0.intersection($1.frameInWindow) }
+    element.scrollViewsAround.reduce(element.accessibilityFrame) { $0.intersection($1.shown) }
   }
 
   /// The scroll view that holds more than it shows of what the element lies in.
   func scroll(cutting element: NSObject) -> UIScrollView? {
-    element.scrollViewsAround.first { $0.contentSize.height > $0.bounds.height + 1 }
+    element.scrollViewsAround.first { $0.contentSize.height > $0.shown.height + 1 }
   }
 
   /// The line with the cursor, where it is on the screen.
@@ -201,5 +201,15 @@ extension ShownCard {
     }
     app.send(.projects(.named(.dismiss)))
     try #require(await window.becomes { sheet() == nil })
+  }
+}
+
+extension UIScrollView {
+  /// Where its contents are in sight. A title bar can lie over the rest of it, and the screen's rounded sides.
+  var shown: CGRect {
+    var covered = adjustedContentInset
+    covered.left = max(covered.left, safeAreaInsets.left)
+    covered.right = max(covered.right, safeAreaInsets.right)
+    return frameInWindow.inset(by: covered)
   }
 }

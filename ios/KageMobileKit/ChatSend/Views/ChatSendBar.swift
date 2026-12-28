@@ -16,7 +16,6 @@ struct ChatSendBar<News: View>: View {
 
   @State private var keyboard = TypingKeyboard()
   @State private var passes: MainLoopPasses?
-  @State private var box = ReasonJudgement.Box(height: 0)
   @Environment(\.dynamicTypeSize) private var text
 
   var body: some View {
@@ -53,10 +52,11 @@ struct ChatSendBar<News: View>: View {
           .help(help)
       }
       .dynamicTypeSize(...(side.room?.largestText ?? .accessibility5))
-      .onGeometryChange(for: CGFloat.self) {
-        $0.size.height
-      } action: {
-        box = ReasonJudgement.Box(height: $0)
+      .onGeometryChange(for: ReasonJudgement.Box.self) {
+        [draft = reason == nil ? nil : draft, asking = side.judgement.asking] in
+        ReasonJudgement.Box(draft: draft, asking: asking, height: $0.size.height)
+      } action: { box in
+        if standing.looks({ $0.measured(box) }) { putKeyboardAway() }
       }
       .layoutPriority(1)
     }
@@ -66,14 +66,19 @@ struct ChatSendBar<News: View>: View {
     .overlay(alignment: .top) { Divider() }
     .onAppear {
       keyboard.coverChanged = onCoverChanged
-      passes = MainLoopPasses { [keyboard] in keyboard.look() }
+      passes = MainLoopPasses { [keyboard, judgement = side.$judgement] in
+        keyboard.look()
+        if judgement.wrappedValue.missesAHeight { judgement.wrappedValue.asksAgain() }
+      }
     }
     .onDisappear {
       passes = nil
       side.isWriting = false
     }
+    .onChange(of: reason) { _, reason in
+      if reason == nil { side.judgement.forgetsTheReason() }
+    }
     .onChange(of: notice) { _, notice in
-      if notice == nil { side.judgement.forgetsTheReason() }
       if let notice { AccessibilityNotification.Announcement(notice.text).post() }
     }
   }
@@ -94,7 +99,7 @@ struct ChatSendBar<News: View>: View {
     StandingAbove(
       now: ReasonJudgement.Now(
         room: side.room, reason: reason, draft: draft, margins: 2 * margin, isWriting: side.isWriting),
-      box: box, isBesideACard: side.isBesideACard, judgement: side.$judgement)
+      isBesideACard: side.isBesideACard, judgement: side.$judgement)
   }
 
   /// What stood where the keys were takes no tap for a moment.
