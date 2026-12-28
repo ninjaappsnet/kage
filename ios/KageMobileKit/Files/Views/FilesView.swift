@@ -102,32 +102,28 @@ struct FilePage: View {
         ContentUnavailableView(
           FileContent.Reason.title(size: size), systemImage: "doc.questionmark", description: Text(reason.message))
       case nil:
-        if let notice = content.notice { NoticeAlone(notice: notice, onTryAgain: onTryAgain) }
+        if let notice = content.notice { PageNotice { FilesNotice(notice: notice, onTryAgain: onTryAgain) } }
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .safeAreaInset(edge: .top, spacing: 0) {
       if content.shown != nil, let notice = content.notice {
-        FilesNotice(notice: notice, onTryAgain: onTryAgain)
-          .padding(8)
-          .frame(maxWidth: .infinity)
+        PageNotice(margin: 8) { FilesNotice(notice: notice, onTryAgain: onTryAgain) }
           .background(.bar)
       }
     }
   }
 }
 
-/// Scrolls where a message box and its keyboard leave the page less room than it needs.
-private struct NoticeAlone: View {
-  let notice: FilePageContent.Notice
-  let onTryAgain: () -> Void
+/// What a page says itself, in place of its contents or above them. Where a message box and its keyboard leave the page
+/// less room than it needs, it scrolls, and nothing of it leaves the page.
+struct PageNotice<Words: View>: View {
+  var margin: CGFloat = 0
+  @ViewBuilder let words: Words
 
   var body: some View {
-    let words = FilesNotice(notice: notice, onTryAgain: onTryAgain)
-    ViewThatFits(in: .vertical) {
-      words
-      ScrollView { words.frame(maxWidth: .infinity) }
-    }
+    MarkedScroll(margin: margin) { words.padding(.horizontal, margin).frame(maxWidth: .infinity) }
+      .clipped()
   }
 }
 

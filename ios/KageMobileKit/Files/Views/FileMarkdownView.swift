@@ -22,14 +22,14 @@ struct FileMarkdownView: View {
       case .source:
         FileTextView(text: text)
           .safeAreaInset(edge: .top, spacing: 0) {
-            Text("Too long to be formatted.")
-              .font(.callout)
-              .foregroundStyle(.secondary)
-              .padding(8)
-              .frame(maxWidth: .infinity)
-              .background(.bar)
+            PageNotice(margin: 8) {
+              Text("Too long to be formatted.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+            }
+            .background(.bar)
           }
-      case nil: ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+      case nil: Color.clear.overlay { ProgressView() }.clipped()
       }
     }
     .task(id: text) { shown = await Self.parts(text.text).map(Shown.formatted) ?? .source }

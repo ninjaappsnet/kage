@@ -3,6 +3,8 @@ import SwiftUI
 /// Scrolls what gets less room than it needs. A mark at the end of the lines says that more of them lie above or below
 /// for as long as they do, because the system's indicator goes by itself.
 struct MarkedScroll<Content: View>: View {
+  /// Above and below the lines, and no line itself.
+  var margin: CGFloat = 0
   @ViewBuilder let content: Content
   @State private var outOfSight = OutOfSight()
 
@@ -13,11 +15,13 @@ struct MarkedScroll<Content: View>: View {
 
   var body: some View {
     ViewThatFits(in: .vertical) {
-      content
-      ScrollView { content.besideAMark() }
+      content.padding(.vertical, margin)
+      ScrollView { content.besideAMark().padding(.vertical, margin) }
         .scrollIndicators(.hidden)
-        .onScrollGeometryChange(for: OutOfSight.self) {
-          OutOfSight(above: $0.visibleRect.minY > 1, below: $0.visibleRect.maxY < $0.contentSize.height - 1)
+        .onScrollGeometryChange(for: OutOfSight.self) { [margin] in
+          OutOfSight(
+            above: $0.contentOffset.y + $0.contentInsets.top > margin + 1,
+            below: $0.visibleRect.maxY < $0.contentSize.height - margin - 1)
         } action: {
           outOfSight = $1
         }
