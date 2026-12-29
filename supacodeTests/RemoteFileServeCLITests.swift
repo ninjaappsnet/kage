@@ -111,14 +111,12 @@ nonisolated struct RemoteFileServeCLITests {
   @Test(.timeLimit(.minutes(1)))
   func aStepThatNeverEndsNamesItselfAndTheEventsSeen() async {
     let limit = ServeStepLimit(clock: ImmediateClock())
-    limit.eventsSeen.setValue([.treeChanged(root: "/repo")])
+    let seen = RemoteFileEvent.treeChanged(root: "/repo")
+    limit.eventsSeen.setValue([seen])
     let exceeded = await #expect(throws: ServeStepLimit.Exceeded.self) {
       try await limit.wait(for: "the answer to watch") { for await _ in AsyncStream<Void>.never {} }
     }
-    #expect(
-      exceeded?.description
-        == #"Waited 20.0 seconds for the answer to watch. Events seen: [\#(RemoteFileEvent.treeChanged(root: "/repo"))]"#
-    )
+    #expect(exceeded?.description == "Waited 30.0 seconds for the answer to watch. Events seen: \(seen).")
   }
 
   @Test(.timeLimit(.minutes(2)))
@@ -169,16 +167,28 @@ nonisolated struct ServeStepLimit: Sendable {
     let limit: Duration
     let eventsSeen: [RemoteFileEvent]
 
-    var description: String { "Waited \(limit) for \(step). Events seen: \(eventsSeen)" }
+    var description: String {
+      let events = eventsSeen.isEmpty ? "none" : eventsSeen.map { "\($0)" }.joined(separator: ", ")
+      return "Waited \(limit) for \(step). Events seen: \(events)."
+    }
   }
 
   var clock: any Clock<Duration> = ContinuousClock()
-  var duration: Duration = .seconds(20)
+  var duration: Duration = .seconds(30)
   let eventsSeen = LockIsolated<[RemoteFileEvent]>([])
 
   func wait<Value: Sendable>(
     for step: String, _ operation: @escaping @Sendable () async throws -> Value
   ) async throws -> Value {
-    try await operation()
+    try await withThrowingTaskGroup(of: Value.self) { group in
+      defer { group.cancelAll() }
+      group.addTask { try await operation() }
+      group.addTask {
+        try await clock.sleep(for: duration)
+        throw Exceeded(step: step, limit: duration, eventsSeen: eventsSeen.value)
+      }
+      guard let value = try await group.next() else { throw CancellationError() }
+      return value
+    }
   }
 }
