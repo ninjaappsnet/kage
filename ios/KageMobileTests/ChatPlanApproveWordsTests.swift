@@ -14,7 +14,7 @@ struct ChatPlanApproveWordsTests {
     .auto: "Sent to Claude. Kage asked it to go on in auto mode.",
   ]
   private static let open: [(Says, String)] = [
-    (.sending, "Sending…"), (.other, "Another answer was sent first"),
+    (.sending, "Sending…"), (.other, "Another answer was sent first."),
     (.changed, "Nothing was approved: the plan changed. Answer in the terminal."),
     (.otherMode, "Nothing was approved: the mode was changed on the Mac."),
     (.notSent("This answer doesn't fit the question. Nothing was sent."), "Nothing was approved."),

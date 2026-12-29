@@ -76,7 +76,8 @@ enum PlanApprovalWords {
     case .otherMode: otherMode
     case .notSent(ChatAnswerWords.refused): nothing
     case .unknown: unknown + again
-    case .sending, .other, .notSent: says.words
+    case .other: ChatAnswerWords.other + "."
+    case .sending, .notSent: says.words
     }
   }
 
