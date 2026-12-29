@@ -194,7 +194,7 @@ extension ShownCard {
     try #require(isDone, "the list of tabs stays as it was, \(places)")
   }
 
-  private static func split(in controller: UIViewController) -> UISplitViewController? {
+  static func split(in controller: UIViewController) -> UISplitViewController? {
     controller as? UISplitViewController ?? controller.children.lazy.compactMap { split(in: $0) }.first
   }
 }
