@@ -123,6 +123,22 @@ extension ChatTurnedCardTests {
     }
   }
 
+  /// The cursor has its new line at once, and the field its new height only with the next layout.
+  @Test(.timeLimit(.minutes(2)), arguments: [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge])
+  func aLookBeforeTheFieldIsLaidOutDoesNotLoseTheTypedLine(_ size: UIContentSizeCategory) async throws {
+    let card = try await FieldOnACard.shown(.command, size)
+    let typed = try await FieldOnACard.typing(on: card, .command)
+    let lines = try #require(card.lines)
+    for words in [String(FieldOnACard.longest.prefix(78)), FieldOnACard.sentence] {
+      typed.field.selectAll(nil)
+      typed.field.insertText(words)
+      lines.look()
+      try #require(await card.app.window.becomes { typed.said == words })
+      await card.rests()
+      #expect(typed.isTypedLineWhole, "\(words.count) letters: \(typed.places)")
+    }
+  }
+
   /// SwiftUI moves the frames of the lines a pass after the scroll, so the line is found at that place beforehand. The
   /// room a card has is worked out anew at every look, and its last digits differ.
   @Test(.timeLimit(.minutes(2)), arguments: LongCard.allCases, [0, 0.005] as [CGFloat])

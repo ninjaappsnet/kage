@@ -12,6 +12,8 @@ final class CardLines {
     var bottom: CGFloat
 
     func isInSight(of other: Span) -> Bool { bottom > other.top + 1 && top < other.bottom - 1 }
+
+    func isWhole(in other: Span) -> Bool { top >= other.top - 1 && bottom <= other.bottom + 1 }
   }
 
   /// One row of Claude's words, and where it stands on the card.
@@ -19,6 +21,8 @@ final class CardLines {
   final class Row {
     fileprivate(set) var span: Span?
     fileprivate(set) var isShown = false
+    /// The card stood still at the row's end or below it, shown or not, and nobody scrolled back since.
+    fileprivate var wasReached = false
     /// The parts that were shown, from the row's own top.
     fileprivate var parts: [ClosedRange<CGFloat>] = []
 
@@ -46,6 +50,12 @@ final class CardLines {
 
   private struct Listed {
     weak var row: Row?
+  }
+
+  /// Where the card stood, counted from the row it stood at.
+  private struct Place {
+    weak var row: Row?
+    var below: CGFloat
   }
 
   private struct Look: Equatable {
@@ -92,8 +102,17 @@ final class CardLines {
   /// The field was in sight since it got the keyboard. Until then the card stays at its line while words are typed.
   private var follows = false
   private var keepsTheTypedLine = false
-  /// Where the row with the cursor stood on the card at the last look.
+  /// The field's row with the button beside it, on a phone on its side.
+  private weak var typedRow: Row?
+  /// Words were typed since the card had another room. Then a field of another height holds another line of them.
+  private var hasTyped = false
+  /// Where the row with the cursor stood on the card at the last look. Words can give the cursor its new line before
+  /// the field is laid out: a place out of sight counts only once the card was laid out or scrolled.
   private var typedSpan: Span?
+  /// Where the card stood when the keyboard went on a phone on its side, until it stands still again. UIKit
+  /// decides the order: the field loses the focus, and the message box and the status line come back, only after the
+  /// card was laid out in the room of both and scrolled up to fill it.
+  private var stoodWithTheKeyboard: Place?
   /// The system scrolls to the field with the keyboard each time the keyboard has come, wherever the card stands.
   private var isScrolledByTheKeyboard = false
   private var stood: CGFloat = 0
@@ -123,6 +142,12 @@ final class CardLines {
       center.publisher(for: UITextView.textDidEndEditingNotification).sink { [weak self] ended in
         MainActor.assumeIsolated { self?.losesTheKeyboard(ended.object as? UITextView) }
       },
+      center.publisher(for: UITextView.textDidChangeNotification).sink { [weak self] changed in
+        MainActor.assumeIsolated {
+          guard let self, let field = self.field, changed.object as? UITextView === field else { return }
+          self.hasTyped = true
+        }
+      },
       center.publisher(for: UIResponder.keyboardDidShowNotification).sink { [weak self] _ in
         MainActor.assumeIsolated { self?.keyboardCame() }
       },
@@ -139,6 +164,20 @@ final class CardLines {
     }
     if let old = row.span, abs((old.bottom - old.top) - (span.bottom - span.top)) > 0.5 { row.parts = [] }
     row.span = span
+    isLaidOutAnew = true
+    keepsItsLine()
+  }
+
+  fileprivate func types(in row: Row, _ isTyping: Bool) {
+    guard isTyping != (typedRow === row) else { return }
+    typedRow = isTyping ? row : nil
+    isLaidOutAnew = true
+  }
+
+  fileprivate func placesTyped(_ row: Row, _ span: Span) {
+    guard row.span != span else { return }
+    row.span = span
+    guard typedRow === row else { return }
     isLaidOutAnew = true
     keepsItsLine()
   }
@@ -189,7 +228,7 @@ extension CardLines {
       CGPoint(x: scroll.contentOffset.x, y: scroll.contentOffset.y + distance), animated: animated)
   }
 
-  private func look() {
+  func look() {
     guard let scroll, let content else { return }
     if isScrolledByTheKeyboard { stays(scroll) }
     guard let seen else { return }
@@ -201,8 +240,10 @@ extension CardLines {
     let isAnotherLayout = isLaidOutAnew || !now.hasRoom(of: last) || now.content != last?.content
     if isAnotherLayout {
       isLaidOutAnew = true
-      if follows, now.hasRoom(of: last), now.field != last?.field { keepsTheTypedLine = true }
+      if !now.hasRoom(of: last) { hasTyped = false }
+      if follows, hasTyped, now.field != last?.field { keepsTheTypedLine = true }
       keepsItsLine()
+      goesBackToWhereItStood(scroll)
     }
     remember(now, isAnotherLayout: isAnotherLayout)
     isLaidOutAnew = false
@@ -252,6 +293,11 @@ extension CardLines {
     }
   }
 
+  private func goesBackToWhereItStood(_ scroll: UIScrollView) {
+    guard let place = stoodWithTheKeyboard, let span = place.row?.span, !isMovedByAFinger(scroll) else { return }
+    move(to: span.top + place.below)
+  }
+
   /// What changed is below the row with the cursor, which is in sight as much as it was.
   private func isWhereItWas(_ line: Span, _ seen: Span) -> Bool {
     guard let typedSpan, let last else { return false }
@@ -262,19 +308,23 @@ extension CardLines {
   private func remember(_ look: Look, isAnotherLayout: Bool) {
     guard let seen, let scroll else { return }
     let rows = rows
-    typedSpan = typedLine
+    let isScrolled = !isAnotherLayout && seen.top != last?.seen.top
+    if isAnotherLayout || isScrolled || typedLine.map({ $0.isWhole(in: seen) }) != false { typedSpan = typedLine }
+    if isScrolled { for row in rows where row.span.bottom > seen.bottom + 1 { row.row.wasReached = false } }
     if let line = typedLine {
       let isInSight = line.isInSight(of: seen)
       follows = follows || isInSight
       if isInSight {
         keepsTheTypedLine = true
-      } else if !isAnotherLayout, seen.top != last?.seen.top {
+      } else if isScrolled {
         keepsTheTypedLine = false
       }
     }
     stands(at: seen, rows)
     if let target = keyTarget, abs(seen.top - target) < 1 || !scroll.isScrollAnimating { keyTarget = nil }
     isLookedAt = read(rows, seen, scroll)
+    if isScrolled || !isAnotherLayout && clock() - standsSince >= Self.rest { stoodWithTheKeyboard = nil }
+    if stoodWithTheKeyboard != nil { isLookedAt = false }
     last = look
     last?.seen = seen
   }
@@ -285,10 +335,11 @@ extension CardLines {
   /// Whether that is all there is to read at this place.
   private func read(_ rows: [(row: Row, span: Span)], _ seen: Span, _ scroll: UIScrollView) -> Bool {
     guard keyTarget == nil, let content, !rows.isEmpty, !Presentations.cover(content) else { return false }
-    guard seen.bottom - seen.top >= ChatAnswerSight.lowestRoom else { return true }
     let isMovedByAFinger = isMovedByAFinger(scroll) && !scroll.isScrollAnimating
     let isAtRest = clock() - standsSince >= Self.rest
     if !isAtRest { looksAgain() }
+    if isAtRest { for row in rows where row.span.bottom <= seen.bottom + 1 { row.row.wasReached = true } }
+    guard seen.bottom - seen.top >= ChatAnswerSight.lowestRoom else { return isAtRest }
     guard isMovedByAFinger || isAtRest else { return false }
     for row in rows { row.row.shows(seen) }
     isAllShown = rows.allSatisfy(\.row.isShown)
@@ -318,16 +369,17 @@ extension CardLines {
 
   private func takesTheKeyboard(_ view: UITextView?) {
     guard let view, let scroll, view.isDescendant(of: scroll) else { return }
-    (field, isLookedAt, typedSpan) = (view, false, nil)
+    (field, isLookedAt, typedSpan, hasTyped, stoodWithTheKeyboard) = (view, false, nil, false, nil)
     follows = typedLine.flatMap { line in last.map { line.isInSight(of: $0.seen) } } ?? false
     keepsTheTypedLine = follows
   }
 
-  /// Whether the app may bring the line being typed into sight: it takes no part out of sight above that wasn't shown.
+  /// Whether the app may bring the line being typed into sight: it takes no part out of sight above that wasn't shown,
+  /// unless the card stood below that part already and nobody scrolled it back.
   private func mayFollow(_ line: Span) -> Bool {
     guard let seen else { return false }
     let passed = Span(top: seen.top, bottom: line.bottom - (seen.bottom - seen.top))
-    return passed.bottom <= passed.top + 1 || rows.allSatisfy { $0.row.isShown(in: passed) }
+    return passed.bottom <= passed.top + 1 || rows.allSatisfy { $0.row.wasReached || $0.row.isShown(in: passed) }
   }
 
   private func keyboardCame() {
@@ -336,15 +388,19 @@ extension CardLines {
     (isScrolledByTheKeyboard, stood) = (true, scroll.contentOffset.y)
   }
 
+  /// A key may be moving the card just then, and goes on to where it was going.
   private func stays(_ scroll: UIScrollView) {
     isScrolledByTheKeyboard = false
     guard scroll.isScrollAnimating else { return }
-    keyTarget = nil
     scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: stood), animated: false)
+    if let keyTarget { move(to: keyTarget, animated: true) }
   }
 
   private func losesTheKeyboard(_ view: UITextView?) {
     guard let view, view === field else { return }
+    if typedRow != nil, let last, let first, let span = first.span {
+      stoodWithTheKeyboard = Place(row: first, below: last.seen.top - span.top)
+    }
     (field, follows, keepsTheTypedLine) = (nil, false, false)
   }
 
@@ -353,7 +409,9 @@ extension CardLines {
     guard let field, let content, let end = field.selectedTextRange?.end else { return nil }
     let cursor = field.convert(field.caretRect(for: end), to: content)
     guard cursor.minY.isFinite, cursor.maxY.isFinite else { return nil }
-    return Span(top: cursor.minY - Self.border, bottom: cursor.maxY + Self.border)
+    let line = Span(top: cursor.minY - Self.border, bottom: cursor.maxY + Self.border)
+    guard let row = typedRow?.span, let seen, row.bottom - row.top <= seen.bottom - seen.top + 1 else { return line }
+    return row
   }
 
   private static let border: CGFloat = 7
@@ -445,6 +503,9 @@ extension View {
   /// off until it was shown.
   func isARowOfTheCard() -> some View { modifier(CardRow()) }
 
+  /// The row of a card's own field, with the button beside it: while it is typed in all of it stays in sight.
+  func isTheRowTypedIn(_ isTyping: Bool) -> some View { modifier(TypedRow(isTyping: isTyping)) }
+
   /// The button that is off until every line was shown.
   func waitsForEveryLine(in lines: CardLines?) -> some View {
     onSpan { lines?.unshown.button = $0 }
@@ -487,5 +548,18 @@ private struct CardRow: ViewModifier {
 
   func body(content: Content) -> some View {
     content.onSpan { [lines, row] in lines?.place(row, $0) }
+  }
+}
+
+private struct TypedRow: ViewModifier {
+  let isTyping: Bool
+
+  @Environment(\.cardLines) private var lines
+  @State private var row = CardLines.Row()
+
+  func body(content: Content) -> some View {
+    content
+      .onSpan { [lines, row] in lines?.placesTyped(row, $0) }
+      .onChange(of: isTyping, initial: true) { lines?.types(in: row, isTyping) }
   }
 }

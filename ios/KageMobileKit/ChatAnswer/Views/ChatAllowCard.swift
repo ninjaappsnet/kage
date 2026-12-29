@@ -63,18 +63,19 @@ struct ClaudeDecisionButtons: View {
   let send: @MainActor (ChatAnswerAction) -> Void
 
   @Environment(\.dynamicTypeSize) private var size
+  @Environment(\.verticalSizeClass) private var height
   @Environment(\.cardLines) private var lines
 
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
       VStack(alignment: .leading, spacing: 4) {
-        Text(ChatAllowWords.wordsForClaude)
+        Text(isOnItsSide ? ChatAllowWords.wordsForClaudeOnItsSide : ChatAllowWords.wordsForClaude)
           .font(.caption)
           .foregroundStyle(.secondary)
           .fixedSize(horizontal: false, vertical: true)
-        TextField("", text: words, axis: .vertical)
-          .textFieldStyle(.roundedBorder)
-          .accessibilityLabel(ChatAllowWords.wordsForClaude)
+        CardFieldRow(name: ChatAllowWords.wordsForClaude, words: words, takesWords: true) {
+          if isOnItsSide { deny }
+        }
       }
       if card.hasRefusalWords {
         Text(ChatAllowWords.wordsStand(for: card.request))
@@ -82,10 +83,7 @@ struct ClaudeDecisionButtons: View {
           .foregroundStyle(.secondary)
       }
       layout {
-        Button(ChatAllowWords.button(card.refusal)) { send(.denyTapped) }
-          .buttonStyle(.bordered)
-          .disabled(!mayDeny)
-          .help(ChatAllowWords.help(card.refusal, about: card.request))
+        if !isOnItsSide { deny }
         Button(ChatAllowWords.button(.allow)) { send(.allowTapped) }
           .buttonStyle(.bordered)
           .disabled(!mayAllow)
@@ -99,6 +97,19 @@ struct ClaudeDecisionButtons: View {
       UnshownWords(isTheOnlyReason: !card.hasRefusalWords)
     }
   }
+
+  private var deny: some View {
+    Button {
+      send(.denyTapped)
+    } label: {
+      CardFieldButtonWords(words: ChatAllowWords.button(card.refusal))
+    }
+    .buttonStyle(.bordered)
+    .disabled(!mayDeny)
+    .help(ChatAllowWords.help(card.refusal, about: card.request))
+  }
+
+  private var isOnItsSide: Bool { height == .compact }
 
   private var isHeldForUnshownLines: Bool { lines?.unshown.isTold == true && !card.hasRefusalWords }
 

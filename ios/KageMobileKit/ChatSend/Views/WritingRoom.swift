@@ -11,6 +11,8 @@ struct WritingRoom: Equatable {
 
   /// Above and below the message box where there is room enough.
   static let margin: CGFloat = 8
+  /// What a card keeps beside why a message came back.
+  static let leastCard: CGFloat = 60
 
   var largestText: DynamicTypeSize {
     hasKeyboard && height < ChatAnswerRoom.roomForTheLargestTexts ? .accessibility3 : .accessibility5
@@ -38,6 +40,9 @@ struct WritingRoom: Equatable {
   func highestReason(_ text: DynamicTypeSize) -> CGFloat {
     max(height - 2 * margin(text) - lowestBox(text), 0)
   }
+
+  /// Beside a card, which keeps enough to count as seen and to be scrolled.
+  func highestReasonBesideACard(_ text: DynamicTypeSize) -> CGFloat { max(highestReason(text) - Self.leastCard, 0) }
 
   /// What stands above the message box takes this much of its room. None over the keyboard, nor before it is measured.
   func taken(by whole: ReasonJudgement.Whole?, saying reason: ChatSendState.Notice?) -> CGFloat {
@@ -105,7 +110,7 @@ struct GivingWay {
 struct StandingAbove {
   /// Its reason is why a message came back, if this says it.
   let now: ReasonJudgement.Now
-  /// A card has its share of the room, and the reason scrolls.
+  /// The card keeps some of the room, and the reason scrolls.
   let isBesideACard: Bool
   @Binding var judgement: ReasonJudgement
 
@@ -190,6 +195,6 @@ private struct StandsWholeOrIsAway: ViewModifier {
   private var highest: CGFloat? {
     guard let room = standing.now.room else { return nil }
     if room.hasKeyboard { return standing.now.isWriting && standing.now.reason != nil ? .infinity : nil }
-    return standing.isBesideACard ? nil : room.highestReason(text)
+    return standing.isBesideACard ? room.highestReasonBesideACard(text) : room.highestReason(text)
   }
 }

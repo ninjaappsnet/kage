@@ -22,7 +22,7 @@ nonisolated enum TimedButton: String, CaseIterable {
 }
 
 extension ShownCard {
-  fileprivate static func timed(
+  static func timed(
     _ button: TimedButton, showing page: DeviceChatPage? = ChatPages.talk(2).page(1...2)
   ) async throws -> ShownCard {
     let card = try await ShownCard(showing: page, answering: .withPlans())
@@ -46,7 +46,7 @@ extension ShownCard {
   }
 
   /// The settling time, twice, because one part of the card may be heard after the other.
-  fileprivate func settles() async {
+  func settles() async {
     for _ in 0..<2 {
       await rests()
       await settle()
@@ -66,11 +66,19 @@ extension ShownCard {
       try scrollToTheEnd()
       await rests()
     }
+    if button == .allowOnce, try !isBetweenTheBars(button.rawValue) { try await isOffUntilScrolledIntoSight(button) }
     try #require(try isBetweenTheBars(button.rawValue), "\(button.rawValue) is out of sight: \(places)")
   }
 
+  private func isOffUntilScrolledIntoSight(_ button: TimedButton) async throws {
+    await settles()
+    #expect(!isOn(button.rawValue), "\(button.rawValue) is on while the card's edge cuts it: \(allowPlaces)")
+    try scrollToTheEnd()
+    await rests()
+  }
+
   /// No time passes for the app but what the test lets pass, so everything here is counted from the last change.
-  fileprivate func startsItsTimeAnew(
+  func startsItsTimeAnew(
     _ button: TimedButton, _ name: String, _ change: () async throws -> Void
   ) async throws {
     try #require(isOn(button.rawValue), "\(name): \(button.rawValue) is off before")

@@ -155,12 +155,19 @@ struct KageE2E {
   }
 
   static func connectionEnded(of key: P256.Signing.PublicKey, in log: String) -> Bool {
+    guard let port = portLastAccepted(for: key, in: log) else { return false }
+    return connectionEnded(from: port, in: log)
+  }
+
+  static func connectionEnded(from port: String, in log: String) -> Bool {
+    log.split(whereSeparator: \.isNewline).contains { isEnding($0) && $0.contains(port) }
+  }
+
+  static func portLastAccepted(for key: P256.Signing.PublicKey, in log: String) -> String? {
     let fingerprint = fingerprint(key)
-    let lines = log.split(whereSeparator: \.isNewline)
-    guard let accepted = lines.last(where: { $0.contains("Accepted publickey") && $0.contains(fingerprint) }),
-      let port = accepted.firstMatch(of: /port \d+/)
-    else { return false }
-    return lines.contains { isEnding($0) && $0.contains(port.output) }
+    return log.split(whereSeparator: \.isNewline)
+      .last { $0.contains("Accepted publickey") && $0.contains(fingerprint) }?
+      .firstMatch(of: /port \d+/).map { String($0.output) }
   }
 
   private static func isEnding(_ line: Substring) -> Bool {

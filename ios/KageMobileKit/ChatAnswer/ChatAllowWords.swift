@@ -15,6 +15,8 @@ enum ChatAllowWords {
   static let background = "In the background"
   static let sandbox = "Claude Code's sandbox"
   static let wordsForClaude = "Tell Claude why not (optional)"
+  /// Above the field on a phone on its side, where Don't Allow beside the field can be in sight alone.
+  static let wordsForClaudeOnItsSide = "\(wordsForClaude). Allow Once is below."
   static let unshown = "Some lines above weren't on the screen yet. Scroll up through them, then back down."
 
   /// Everything beside the command itself, and nothing that wasn't handed to Kage's hook.
