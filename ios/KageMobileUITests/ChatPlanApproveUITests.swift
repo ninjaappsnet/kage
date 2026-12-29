@@ -30,11 +30,13 @@ final class ChatPlanApproveUITests: PlanCardTestCase {
   func testWordsStandInTheField() throws {
     openPlan("words first")
     write(mine)
-    tap(app.keyboards.buttons["Hide keyboard"].exists ? app.keyboards.buttons["Hide keyboard"] : title)
+    picture("4-words-and-the-keyboard")
+    open("words first")
     reach(approve("Auto Mode"))
     XCTAssertFalse(approve("Auto Mode").isEnabled, "it can be approved beside words")
     reach(text("Your words go with Send Back. Clear them to approve the plan."))
     picture("4-words")
+    turns("4-words-on-its-side") { reach(approve("Auto Mode")) }
   }
 
   func testTheModeIsChangedOnTheMac() throws {
@@ -43,6 +45,11 @@ final class ChatPlanApproveUITests: PlanCardTestCase {
     try lists("another mode", mode: "acceptEdits")
     XCTAssertTrue(approve("File Changes").waitForExistence(timeout: 30), "the button names the old mode")
     reach(approve("File Changes"))
+    if !waitUntil(3, { self.approve("File Changes").isEnabled }) {
+      picture("5-new-lines-not-shown-yet")
+      reach(text("The mode was changed on the Mac."))
+      reach(approve("File Changes"))
+    }
     XCTAssertTrue(waitUntil(10) { self.approve("File Changes").isEnabled }, "it never comes on")
     picture("5-another-mode")
     try replies("another mode", ["reply": "otherMode", "list": try list("another mode", mode: "default")])
@@ -72,6 +79,40 @@ final class ChatPlanApproveUITests: PlanCardTestCase {
     reach(text("The app's settings stay as they are."))
     XCTAssertFalse(anyApproval.exists, "there is a button")
     picture("7-not-tried")
+    turns("7-not-tried-on-its-side") { reach(text("The app's settings stay as they are.")) }
+  }
+
+  /// Nothing was approved, and the plan stays until Claude's prompt goes.
+  func testNothingWasApproved() throws {
+    for (tab, reply, says) in [
+      ("refused", "refused", "Nothing was approved."), ("another first", "other", "Another answer was sent first"),
+    ] {
+      openPlan(tab)
+      readToTheEnd("Auto Mode")
+      try replies(tab, ["reply": reply])
+      try approves(tab, "Auto Mode", told: "auto")
+      XCTAssertTrue(text(says).waitForExistence(timeout: 30), "nothing says what became of it")
+      reach(text(says))
+      picture("10-\(reply)")
+      closes(tab)
+      picture("10-\(reply)-closed")
+      tap(app.buttons["Done"])
+    }
+  }
+
+  func testNobodyKnowsAndTheCardCloses() throws {
+    openPlan("in doubt")
+    readToTheEnd("Auto Mode")
+    try replies("in doubt", ["reply": NSNull()])
+    try approves("in doubt", "Auto Mode", told: "auto")
+    XCTAssertTrue(app.buttons["Send Again"].waitForExistence(timeout: 40), "it is never in doubt")
+    closes("in doubt")
+    let says = text("It isn't known whether the approval arrived. Check the terminal.")
+    XCTAssertTrue(says.exists, "the card doesn't say that nobody knows")
+    picture("11-in-doubt-closed")
+    turns("11-in-doubt-closed-on-its-side") {
+      XCTAssertTrue(says.isHittable && app.buttons["Done"].isHittable, "it isn't in sight")
+    }
   }
 
   /// The tap is on its way, and then nobody knows what became of it.
@@ -97,6 +138,8 @@ final class ChatPlanApproveUITests: PlanCardTestCase {
     XCTAssertTrue(text(Self.place).exists, "nothing says where the button is")
     XCTAssertFalse(approve("Auto Mode").isEnabled, "it can be approved at its first line")
     picture("9-long-plan")
+    turns("9-long-plan-on-its-side") {}
+    turns("9-long-plan-on-its-side-in-the-middle") { for _ in 0..<6 { flick() } }
   }
 }
 
@@ -104,8 +147,6 @@ extension ChatPlanApproveUITests {
   private var anyApproval: XCUIElement {
     app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Approve ·'")).firstMatch
   }
-
-  private var title: XCUIElement { text("Claude has a plan and waits for your answer") }
 
   private func approve(_ mode: String) -> XCUIElement { app.buttons["Approve · \(mode)"] }
 
@@ -118,11 +159,15 @@ extension ChatPlanApproveUITests {
   private func reach(_ element: XCUIElement) {
     for _ in 0..<40 {
       let place = card.frame
-      if element.exists, element.isHittable, element.frame.maxY <= place.maxY + 1 { return }
-      let isAbove = element.exists && element.frame.minY < place.minY
+      let frame = element.exists ? element.frame : .null
+      let isTall = frame.height > place.height && frame.minY < place.maxY - 20
+      if !frame.isNull, frame.minY >= place.minY - 1, frame.maxY <= place.maxY + 1 || isTall { return }
+      let isAbove = !frame.isNull && frame.minY < place.minY
+      let missing = frame.isNull ? .infinity : isAbove ? place.minY - frame.minY : frame.maxY - place.maxY
+      let way = min(place.height * 0.5, max(missing + 4, 14))
       let corner = app.coordinate(withNormalizedOffset: .zero)
-      let high = corner.withOffset(CGVector(dx: place.midX, dy: place.minY + place.height * 0.25))
-      let low = corner.withOffset(CGVector(dx: place.midX, dy: place.minY + place.height * 0.75))
+      let high = corner.withOffset(CGVector(dx: place.midX, dy: place.midY - way / 2))
+      let low = corner.withOffset(CGVector(dx: place.midX, dy: place.midY + way / 2))
       let (start, end) = isAbove ? (high, low) : (low, high)
       start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.3)
     }
@@ -157,7 +202,8 @@ extension ChatPlanApproveUITests {
     }
     let before = answers.count
     tap(approve(mode))
-    XCTAssertTrue(waitUntil(30) { self.answers.count == before + 1 }, "the answer didn't land on the bench")
+    let landed = waitUntil(30) { self.answers.count == before + 1 }
+    XCTAssertTrue(landed, "the answer didn't land on the bench, \(card.debugDescription)")
     let answer = try XCTUnwrap(answers.last)
     XCTAssertTrue(answer.contains(try surface(tab)), "it answered another tab: \(answer)")
     if let told { XCTAssertTrue(answer.contains("\"mode\": \"\(told)\""), "it approved another mode: \(answer)") }
@@ -184,6 +230,12 @@ extension ChatPlanApproveUITests {
 
   private func lists(_ tab: String, mode: String) throws {
     try JSONSerialization.data(withJSONObject: list(tab, mode: mode)).write(to: requests(tab), options: .atomic)
+  }
+
+  private func closes(_ tab: String) {
+    ask("close-\(tab.replacing(" ", with: "-"))")
+    XCTAssertTrue(waitUntil(30) { self.app.buttons["Done"].exists }, "the card didn't close")
+    sleep(2)
   }
 
   private func replies(_ tab: String, _ told: [String: Any]) throws {

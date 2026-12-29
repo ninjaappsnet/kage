@@ -113,8 +113,9 @@ extension PlanCardTestCase {
 
   /// Holds still at its end, so that the list doesn't run on past a row.
   func drag(up: Bool) {
-    let low = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
-    let high = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
+    let side = UIDevice.current.userInterfaceIdiom == .pad ? 0.2 : 0.5
+    let low = app.coordinate(withNormalizedOffset: CGVector(dx: side, dy: 0.7))
+    let high = app.coordinate(withNormalizedOffset: CGVector(dx: side, dy: 0.35))
     let (start, end) = up ? (low, high) : (high, low)
     start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.2)
   }
