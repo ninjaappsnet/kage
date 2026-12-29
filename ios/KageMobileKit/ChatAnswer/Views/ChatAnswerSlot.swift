@@ -74,13 +74,15 @@ struct ChatAnswerSlot: View {
 }
 
 /// Below what scrolls, so a card taller than its room says what became of it, and is put away, from wherever it was
-/// read. Where even the foot gets less room than its words need, as over a keyboard in large text, they scroll. On a
-/// phone on its side Done stands beside them, because above it they would keep less than a line.
+/// read. Where even the foot gets less room than its words need, as over a keyboard in large text, they scroll and
+/// have a mark while more of them lies out of sight. On a phone on its side Done stands beside them, because above it
+/// they would keep less than a line.
 private struct ClosedCardFoot: View {
   let ending: String
   let onDone: () -> Void
 
   @Environment(\.verticalSizeClass) private var height
+  @Environment(\.dynamicTypeSize) private var size
 
   var body: some View {
     let isBeside = height == .compact
@@ -94,16 +96,13 @@ private struct ClosedCardFoot: View {
         done
       }
       layout {
-        ViewThatFits(in: .vertical) {
-          whole.frame(maxWidth: isBeside ? .infinity : nil, alignment: .leading)
-          ScrollView { whole.frame(maxWidth: .infinity, alignment: .leading) }
-        }
+        MarkedScroll { whole.frame(maxWidth: isBeside ? .infinity : nil, alignment: .leading) }
         done.frame(maxWidth: isBeside ? nil : .infinity, alignment: .trailing)
           .layoutPriority(1)
       }
     }
     .chatWidth()
-    .padding(.vertical, 12)
+    .padding(.vertical, isBeside && size.isAccessibilitySize ? 6 : 12)
     .overlay(alignment: .top) { Divider() }
   }
 
