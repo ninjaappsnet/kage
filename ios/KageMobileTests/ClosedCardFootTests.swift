@@ -13,7 +13,7 @@ struct ClosedCardFootTests {
   func onItsSideAWholeLineOfWhatBecameOfTheTapCanBeRead(_ kind: FieldCard, _ size: UIContentSizeCategory) async throws {
     let card = try await FieldOnACard.shown(kind, size, saying: .working)
     if kind == .question { try await card.pick("Red") }
-    await card.settle()
+    await card.settlesAgain()
     try await card.chat.tap(kind == .question ? "Send to Claude" : "Don't Allow")
     try #require(await card.chat.goesOut())
     card.app.typing.answerRun(.failure(KageSSHError.closed))
