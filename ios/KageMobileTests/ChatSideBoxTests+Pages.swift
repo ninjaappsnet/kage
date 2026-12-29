@@ -6,7 +6,7 @@ import UIKit
 
 extension ChatSideBoxTests {
   /// Over the keyboard nothing is left for the page, whatever it holds and however tall that is.
-  @Test(.timeLimit(.minutes(2)), arguments: NamedPage.allCases)
+  @Test(.timeLimit(.minutes(2)), .onAPhone, arguments: NamedPage.allCases)
   func whatAFilesPageHoldsMovesNeitherTheBoxNorItsLine(_ page: NamedPage) async throws {
     try await ShownCard.overAFile(.accessibilityExtraExtraExtraLarge, holding: page) { card, written in
       for size in [UIContentSizeCategory.accessibilityExtraExtraExtraLarge, .extraExtraExtraLarge, .large] {

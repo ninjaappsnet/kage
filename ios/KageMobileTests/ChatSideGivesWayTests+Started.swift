@@ -86,7 +86,7 @@ private struct StartedChat {
 
 /// Every reason the app can show, whatever type it is made of.
 extension ChatSideGivesWayTests {
-  @Test(.timeLimit(.minutes(10)), arguments: Reason.sizes)
+  @Test(.timeLimit(.minutes(10)), .onAPhone, arguments: Reason.sizes)
   func whatAStartedChatSaysIsInSightFromItsFirstLine(_ size: UIContentSizeCategory) async throws {
     for said in SaidOfAStart.allCases {
       let started = try await StartedChat()
@@ -108,7 +108,7 @@ extension ChatSideGivesWayTests {
 
   /// What speaks against a file's conversation is said right before a message goes, so ``MacAnswer`` has its sentences:
   /// a tap can't bring them, because Send is off by then.
-  @Test(.timeLimit(.minutes(2)))
+  @Test(.timeLimit(.minutes(2)), .onAPhone)
   func overAFileWhoseConversationChangedSendTakesNoTap() async throws {
     try await ShownCard.overAFile { card, written in
       await written.write("Shorter, please")
