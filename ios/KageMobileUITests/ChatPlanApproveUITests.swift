@@ -316,11 +316,16 @@ extension ChatPlanApproveUITests {
     XCTAssertTrue(waitUntil(10) { !self.isKeyboardUp }, "the keyboard stays")
   }
 
-  /// A phone's keyboard has no key of its own for it.
+  /// A phone's keyboard has no key for it, and in a chat it goes when the terminal is shown.
   private func putsTheKeyboardAway() {
     let hide = app.buttons.matching(NSPredicate(format: "label ==[c] 'hide keyboard'")).firstMatch
     guard isKeyboardUp else { return }
-    tap(hide)
+    if hide.exists {
+      tap(hide)
+    } else {
+      tap(app.buttons["Show Terminal"])
+      tap(app.buttons["Show Chat"])
+    }
     XCTAssertTrue(waitUntil(10) { !self.isKeyboardUp }, "the keyboard stays")
   }
 
