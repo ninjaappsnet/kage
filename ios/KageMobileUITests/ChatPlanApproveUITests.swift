@@ -36,8 +36,19 @@ final class ChatPlanApproveUITests: PlanCardTestCase {
     XCTAssertFalse(approve("Auto Mode").isEnabled, "it can be approved beside words")
     reach(text("Your words go with Send Back. Clear them to approve the plan."))
     picture("4-words")
-    hidesTheKeyboard()
-    turns("4-words-on-its-side") { reach(approve("Auto Mode")) }
+    turns("4-words-on-its-side") {
+      let step = "keyboard up: \(isKeyboardUp), the button is \(approve("Auto Mode").frame), its card \(card.frame)"
+      XCTContext.runActivity(named: step) { _ in }
+      hidesTheKeyboard()
+      reach(approve("Auto Mode"))
+    }
+    closes("words first")
+    claudeGoesOn()
+    turns("12-words-kept-copied-on-its-side") {
+      picture("12-words-kept-on-its-side")
+      tap(app.buttons["Copy"])
+      XCTAssertTrue(app.buttons["Copied"].waitForExistence(timeout: 5), "nothing says that they were copied")
+    }
   }
 
   func testTheModeIsChangedOnTheMac() throws {
@@ -79,13 +90,14 @@ final class ChatPlanApproveUITests: PlanCardTestCase {
     XCTAssertTrue(reason.waitForExistence(timeout: 10), "the reason isn't there")
     reach(text("The app's settings stay as they are."))
     XCTAssertFalse(anyApproval.exists, "there is a button")
+    for _ in 0..<4 { flick() }
     picture("7-not-tried")
     turns("7-not-tried-on-its-side") {
       let said = NSPredicate(format: "label CONTAINS %@", "Kage wasn't tried with Claude Code 2.1.360 for this.")
       let places = app.staticTexts.matching(said)
       let isPad = UIDevice.current.userInterfaceIdiom == .pad
       XCTAssertGreaterThanOrEqual(places.count, isPad ? 1 : 2, "a phone on its side says it above and below the plan")
-      if places.count > 1 { reach(places.element(boundBy: 1)) }
+      for _ in 0..<4 { flick() }
     }
   }
 
@@ -109,13 +121,19 @@ final class ChatPlanApproveUITests: PlanCardTestCase {
 
   func testNobodyKnowsAndTheCardCloses() throws {
     openPlan("in doubt")
+    try isBusy("in doubt")
+    claudeGoesOn()
     readToTheEnd("Auto Mode")
-    try replies("in doubt", ["reply": NSNull()])
-    try approves("in doubt", "Auto Mode", told: "auto")
+    picture("13-claude-works-before-the-tap")
+    try replies("in doubt", ["pause": 6, "reply": NSNull()])
+    try approves("in doubt", "Auto Mode", told: nil)
+    sleep(1)
+    picture("13-claude-worked-before-the-tap-on-its-way")
     XCTAssertTrue(app.buttons["Send Again"].waitForExistence(timeout: 40), "it is never in doubt")
     closes("in doubt")
     let says = text("It isn't known whether the approval arrived. Check the terminal.")
     XCTAssertTrue(says.exists, "the card doesn't say that nobody knows")
+    claudeGoesOn()
     picture("11-in-doubt-closed")
     turns("11-in-doubt-closed-on-its-side") {
       XCTAssertTrue(says.isHittable && app.buttons["Done"].isHittable, "it isn't in sight")
@@ -127,10 +145,13 @@ final class ChatPlanApproveUITests: PlanCardTestCase {
     openPlan("no answer")
     try turns(nil) {
       readToTheEnd("Auto Mode")
-      try replies("no answer", ["pause": 8, "reply": NSNull()])
+      try replies("no answer", ["pause": 16, "reply": NSNull()])
       try approves("no answer", "Auto Mode", told: nil)
       sleep(1)
       picture("8-on-its-side-on-its-way")
+      try isBusy("no answer")
+      sleep(6)
+      picture("8-on-its-side-on-its-way-and-claude-works")
       let again = app.buttons["Send Again"]
       XCTAssertTrue(again.waitForExistence(timeout: 40), "it is never in doubt")
       picture("8-on-its-side-in-doubt")
@@ -146,7 +167,7 @@ final class ChatPlanApproveUITests: PlanCardTestCase {
     XCTAssertFalse(approve("Auto Mode").isEnabled, "it can be approved at its first line")
     picture("9-long-plan")
     turns("9-long-plan-on-its-side") {}
-    turns("9-long-plan-on-its-side-in-the-middle") { for _ in 0..<2 { flick() } }
+    turns("9-long-plan-on-its-side-in-the-middle") { for _ in 0..<3 { card.swipeUp(velocity: .slow) } }
   }
 }
 
@@ -162,25 +183,24 @@ extension ChatPlanApproveUITests {
     XCTAssertTrue(waitUntil(20) { self.approve(mode).isEnabled }, "it can't be approved after it was read")
   }
 
-  /// Slowly, so that every line is seen. The largest text on the smallest phone needs more than 40 drags, and an iPad
-  /// takes a short one for a tap.
+  /// Slowly, so that every line is seen. The largest text on the smallest phone needs more than 40 drags. A drag loses
+  /// its first 10 points, and a short one ends in a fling as long as half its speed.
   private func reach(_ element: XCUIElement) {
-    var (last, extra) = (CGRect.null, CGFloat.zero)
     for _ in 0..<80 {
       let place = card.frame
       let frame = element.exists ? element.frame : .null
-      extra = !frame.isNull && frame == last ? extra + 6 : 0
-      last = frame
       let isTall = frame.height > place.height && frame.minY < place.maxY - 20
       if !frame.isNull, frame.minY >= place.minY - 1, frame.maxY <= place.maxY + 1 || isTall { return }
       let isAbove = !frame.isNull && frame.minY < place.minY
       let missing = frame.isNull ? .infinity : isAbove ? place.minY - frame.minY : frame.maxY - place.maxY
-      let way = min(place.height * 0.5, max(missing + 4, 14) + extra)
+      let way = min(place.height * 0.5, max(missing + 12, 14))
+      let step = "drag \(isAbove ? "down" : "up") by \(way): it stands at \(frame), its card at \(place)"
+      XCTContext.runActivity(named: step) { _ in }
       let corner = app.coordinate(withNormalizedOffset: .zero)
       let high = corner.withOffset(CGVector(dx: place.midX, dy: place.midY - way / 2))
       let low = corner.withOffset(CGVector(dx: place.midX, dy: place.midY + way / 2))
       let (start, end) = isAbove ? (high, low) : (low, high)
-      start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.3)
+      start.press(forDuration: 0.05, thenDragTo: end, withVelocity: way < 40 ? 40 : .slow, thenHoldForDuration: 0.3)
     }
     XCTFail("\(element) can't be reached")
   }
@@ -188,9 +208,9 @@ extension ChatPlanApproveUITests {
   /// An iPad keeps it when another session is opened, and on its side it leaves no room for the button.
   private func hidesTheKeyboard() {
     let hide = app.keyboards.buttons.matching(NSPredicate(format: "label ==[c] 'hide keyboard'")).firstMatch
-    guard hide.exists else { return }
+    guard isKeyboardUp, hide.exists else { return }
     tap(hide)
-    XCTAssertTrue(waitUntil(10) { !self.app.keyboards.firstMatch.exists }, "the keyboard stays")
+    XCTAssertTrue(waitUntil(10) { !self.isKeyboardUp }, "the keyboard stays")
   }
 
   private func turns(_ name: String?, _ look: () throws -> Void) rethrows {
@@ -234,6 +254,14 @@ extension ChatPlanApproveUITests {
     return try XCTUnwrap((listed as? [String: Any])?["surfaceID"] as? String)
   }
 
+  /// Claude goes on while the approval is still on its way.
+  private func isBusy(_ tab: String) throws {
+    let file = bench.appendingPathComponent("tabs/\(tab.replacing(" ", with: "-")).json")
+    let listed = try String(contentsOf: file, encoding: .utf8)
+    XCTAssertTrue(listed.contains("\"awaitingInput\""), "it isn't waiting: \(listed)")
+    try listed.replacing("\"awaitingInput\"", with: "\"busy\"").write(to: file, atomically: true, encoding: .utf8)
+  }
+
   private func requests(_ tab: String, _ ending: String = "json") throws -> URL {
     bench.appendingPathComponent("requests/\(try surface(tab)).\(ending)")
   }
@@ -249,6 +277,11 @@ extension ChatPlanApproveUITests {
 
   private func lists(_ tab: String, mode: String) throws {
     try JSONSerialization.data(withJSONObject: list(tab, mode: mode)).write(to: requests(tab), options: .atomic)
+  }
+
+  /// The line that says so takes room from the closed card.
+  private func claudeGoesOn() {
+    XCTAssertTrue(text("Claude is working…").waitForExistence(timeout: 60), "nothing says that Claude goes on")
   }
 
   private func closes(_ tab: String) {
