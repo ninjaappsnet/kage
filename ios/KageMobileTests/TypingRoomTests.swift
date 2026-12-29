@@ -72,6 +72,8 @@ struct TypingRoomTests {
     let (shown, box) = try await Self.shown(.longUnderTheWords, size)
     shown.window.window.overrideUserInterfaceStyle = .light
     try await shown.window.onItsSide {
+      await Self.rests(shown, box)
+      let withoutKeys = box.frameInWindow.maxY
       let keyboard = try ScreenKeyboard()
       try #require(box.becomeFirstResponder())
       try #require(await shown.window.becomes { keyboard.isUp }, "\(keyboard.whyItIsAway(in: shown.window.window))")
@@ -84,6 +86,7 @@ struct TypingRoomTests {
       let places = "title \(title), words \(words.accessibilityFrame), box \(box.frameInWindow), keys \(keyboard.top)"
       print("BESIDE \(size.rawValue): darkest \(darkest), \(places)")
       #expect(darkest > 180, "\(places)")
+      #expect(box.frameInWindow.maxY < withoutKeys - 1, "the page made no room for the keys: \(places)")
       box.resignFirstResponder()
       _ = await shown.window.becomes(within: 3) { !keyboard.isUp }
     }
