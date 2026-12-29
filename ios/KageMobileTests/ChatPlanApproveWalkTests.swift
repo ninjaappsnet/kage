@@ -314,32 +314,53 @@ private final class ApprovingPhone: WalkedPhone {
 @MainActor
 @Suite(.serialized, .onMainSerialExecutor)
 struct ChatPlanApproveWalkTests {
-  @Test(.timeLimit(.minutes(20)))
-  func everyReplyToTwoTapsWhileTheChoiceChanges() async throws {
-    let walk = EventWalk { ApprovingPhone(.init(taps: 2, changes: 1, hasEveryAnswer: true)) }
+  private static func walk(_ bounds: ApprovingPhone.Bounds) async throws -> [ApprovingPhone.World] {
+    let walk = EventWalk { ApprovingPhone(bounds) }
     try await walk.explore()
+    return walk.worlds
+  }
+
+  @Test(.timeLimit(.minutes(10)))
+  func everyReplyWhileTheChoiceChanges() async throws {
+    let worlds = try await Self.walk(.init(hasEveryAnswer: true))
     for says in ["sending", "sent", "notSent", "other", "otherMode", "changed", "unknown"] {
-      #expect(walk.worlds.contains { $0.taps.contains { $0.contains(" auto \(says)") } }, "no approval was \(says)")
+      #expect(worlds.contains { $0.taps.contains { $0.contains(" auto \(says)") } }, "no approval was \(says)")
     }
-    #expect(walk.worlds.contains { $0.taps.count == 2 && $0.taps[1].contains("default") }, "never the new mode")
-    #expect(walk.worlds.contains { $0.taps.last?.hasSuffix(" 2") == true && $0.choice != .auto }, "never again")
+    #expect(worlds.contains { $0.taps.last?.hasSuffix(" 2") == true && $0.choice != .auto }, "never again")
+    #expect(worlds.contains { $0.choice == .untried && $0.isListed && $0.card.contains("live true") })
   }
 
-  @Test(.timeLimit(.minutes(20)))
-  func aChoiceThatChangesTwiceWhileThingsCoverTheCardAndTypingLocks() async throws {
-    let walk = EventWalk { ApprovingPhone(.init(taps: 1, changes: 2, choices: [.auto, .alwaysAsks], hasCovers: true)) }
-    try await walk.explore()
-    #expect(walk.worlds.contains { $0.choice == .auto && $0.changes == 2 && $0.card.contains("changed true") })
-    #expect(walk.worlds.contains { $0.link.contains("asks") && $0.choice != .auto && $0.isListed }, "no tap waited")
-    #expect(walk.worlds.contains { $0.isLocked && $0.sent == 1 })
+  @Test(.timeLimit(.minutes(10)))
+  func aSecondTapAfterTheChoiceChanged() async throws {
+    let worlds = try await Self.walk(.init(taps: 2, choices: [.auto, .alwaysAsks]))
+    #expect(worlds.contains { $0.taps.count == 2 && $0.taps[1].contains("default sent") }, "never the new mode")
   }
 
-  @Test(.timeLimit(.minutes(20)))
-  func wordsAndApprovalsWhileTheChatIsLeftAndPlansFollowEachOther() async throws {
-    let walk = EventWalk { ApprovingPhone(.init(plans: 2, taps: 1, changes: 0, hasWords: true, leaves: true)) }
-    try await walk.explore()
-    #expect(walk.worlds.contains { $0.taps.contains { $0.hasPrefix("1 auto") } && $0.card.hasPrefix("2 live true") })
-    #expect(walk.worlds.contains { $0.taps.contains { $0.contains("words") } }, "no plan went back")
-    #expect(walk.worlds.contains { $0.isAway && $0.running > 0 }, "never left while an approval was on its way")
+  @Test(.timeLimit(.minutes(10)))
+  func aChoiceThatChangesAndChangesBack() async throws {
+    let worlds = try await Self.walk(.init(changes: 2, choices: [.auto, .alwaysAsks]))
+    #expect(worlds.contains { $0.choice == .auto && $0.changes == 2 && $0.card.contains("changed true") })
+  }
+
+  @Test(.timeLimit(.minutes(10)))
+  func thingsCoverTheCardAndTypingLocks() async throws {
+    let worlds = try await Self.walk(.init(choices: [.auto, .alwaysAsks], hasCovers: true))
+    #expect(worlds.contains { $0.link.contains("asks") && $0.choice != .auto && $0.isListed }, "no tap waited")
+    #expect(worlds.contains { $0.isLocked && $0.sent == 1 })
+  }
+
+  @Test(.timeLimit(.minutes(10)))
+  func plansFollowEachOtherWhileTheChatIsLeft() async throws {
+    let worlds = try await Self.walk(.init(plans: 2, changes: 0, leaves: true))
+    #expect(worlds.contains { $0.taps.contains { $0.hasPrefix("1 auto") } && $0.card.hasPrefix("2 live true") })
+    #expect(worlds.contains { $0.isAway && $0.running > 0 }, "never left while an approval was on its way")
+  }
+
+  @Test(.timeLimit(.minutes(10)))
+  func wordsBesideAnApprovalWhileTheChatIsLeft() async throws {
+    let worlds = try await Self.walk(.init(taps: 2, changes: 0, hasWords: true, leaves: true))
+    #expect(worlds.contains { $0.taps.contains { $0.contains("words") } }, "no plan went back")
+    #expect(worlds.contains { $0.taps.contains { $0.contains(" auto ") } && $0.card.contains("words true") })
+    #expect(worlds.contains { !$0.kept.isEmpty }, "no words were kept")
   }
 }
