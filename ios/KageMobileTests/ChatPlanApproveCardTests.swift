@@ -143,12 +143,28 @@ struct ChatPlanApproveCardTests {
     #expect(!card.reader.labels.contains { $0.contains("Approve ·") } && !card.holds(Words.chosen))
     #expect(!card.holds(Words.place) && !card.holds(Words.terminal))
     #expect(card.reader.all("Open Terminal").count == 1 && card.holds("Send Back"))
+    #expect(card.reader.all(Words.untried(version)).count == (size == Self.largest ? 2 : 1))
+    if size == Self.largest { try await card.saysAtTheEnd(Words.untried(version)) }
     try await card.list([PlanSamples.approvable(.auto, 1, Words.plan)])
     try #require(await card.reader.finds(ClaudeModeAfterPlan.auto.button) != nil)
     #expect(card.holds(Words.changed) && card.holds(Words.place) && !card.holds(Words.untried(version)))
     try await card.list([untried])
     #expect(await card.app.window.becomes { !card.holds(ClaudeModeAfterPlan.auto.button) })
     #expect(card.holds(Words.untried(version)) && !card.holds(Words.changed), "\(card.reader.labels.suffix(12))")
+  }
+
+  /// There the reason stands under the title, which is out of sight at the end of the plan.
+  @Test(.timeLimit(.minutes(2)), .enabled("a phone") { await isPhone() })
+  func onItsSideTheEndOfThePlanSaysWhyThereIsNoButton() async throws {
+    let words = Words.untried("2.1.360")
+    let card = try await ShownCard.drawn(PlanSamples.request(1, Words.plan, approval: .untried(version: "2.1.360")))
+    try await card.onItsSide {
+      await card.rests()
+      try await card.saysAtTheEnd(words)
+      card.app.mac.list(ClaudeRequestList(requests: []))
+      try #require(await card.reader.finds("Done") != nil)
+      #expect(!card.holds(words), "a closed card says it")
+    }
   }
 
   @Test(.timeLimit(.minutes(2)), arguments: [UIContentSizeCategory.large, largest])
@@ -272,6 +288,12 @@ extension ShownCard {
     let places = "\(String(describing: frame(mode.button))), \(places)"
     #expect(try isWhollyInSight(mode.button), "cut, \(places)")
     #expect(isOn(mode.button), "off, \(places)")
+  }
+
+  fileprivate func saysAtTheEnd(_ words: String) async throws {
+    try await jumpsToTheEnd()
+    let said = try labels(below: ApprovalCard.lastLine)
+    #expect(said.count { $0 == words } == 1, "\(said)")
   }
 
   fileprivate func isHeldInTheFoot(_ room: CGRect, _ moment: String) throws {

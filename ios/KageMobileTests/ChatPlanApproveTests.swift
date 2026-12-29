@@ -303,6 +303,22 @@ struct ChatPlanApproveTests {
   }
 
   @Test
+  func aPlanThatClosedWhileTheChatWasAwayComesBackWithNothingSettled() async throws {
+    let phone = try await ChatAnswerPhone.read()
+    await phone.write(Self.words)
+    await phone.leaveForTheTerminal()
+    await phone.returnToTheChat()
+    await phone.list([])
+    let card = try #require(phone.card)
+    #expect(!card.isLive && card.refusalWords == Self.words)
+    #expect(!card.isSettled && !card.isButtonSettled)
+    await phone.write("")
+    await phone.settleWhole()
+    await phone.tapApprove()
+    #expect(phone.sent.isEmpty)
+  }
+
+  @Test
   func ofTwoPlansTheSecondIsNeverSaidToBeApproved() async throws {
     let phone = try await ChatAnswerPhone.read()
     await phone.list([Samples.approvable(), Samples.approvable(.auto, 2)])

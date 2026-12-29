@@ -9,9 +9,11 @@ struct PlanApproveButton: View {
   let send: @MainActor (ChatAnswerAction) -> Void
 
   @Environment(\.cardLines) private var lines
+  @Environment(\.dynamicTypeSize) private var size
+  @Environment(\.verticalSizeClass) private var height
 
   var body: some View {
-    if mode != nil || approval != nil {
+    if mode != nil || approval != nil || untried != nil {
       VStack(alignment: .leading, spacing: 12) {
         Divider()
         if let mode { meaning(of: mode) }
@@ -21,12 +23,23 @@ struct PlanApproveButton: View {
         } else if let mode {
           button(mode)
           UnshownWords(isTheOnlyReason: otherReason == nil, other: otherReason)
+        } else if let untried {
+          Text(untried)
+            .font(.subheadline)
+            .isARowOfTheCard()
         }
       }
     }
   }
 
   private var approval: ChatAnswerState.Tap? { tap?.isAnApproval == true ? tap : nil }
+
+  /// Why there is no button, where the sentence under the title is out of sight at the end of the plan.
+  private var untried: String? {
+    let approval = card.request.plan?.approval
+    guard case .untried = approval, PlanApproval.standsUnderTheTitle(size, height) else { return nil }
+    return PlanApprovalWords.place(approval)
+  }
 
   private var offered: ClaudeModeAfterPlan? { card.request.plan?.approval?.mode }
 

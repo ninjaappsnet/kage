@@ -266,6 +266,11 @@ private final class ApprovingPhone: WalkedPhone {
     {
       return "an approval went again from a button that hadn't settled"
     }
+    if event == .listComes, let card = phone.card, let cardBefore, card.request.id == cardBefore.request.id,
+      card.request.plan?.approval != cardBefore.request.plan?.approval, card.isSettled || card.isButtonSettled
+    {
+      return "the times went on through another choice"
+    }
     if world.isListed, let card = phone.card, card.isLive, card.request.plan?.approval != world.choice.approval {
       return "the card names another choice than the Mac's"
     }
