@@ -40,6 +40,7 @@ struct AppView<Screen: View>: View {
           if let pairing = store.scope(state: \.pairing, action: \.pairing) {
             PairingView(store: pairing)
               .alert($store.scope(state: \.projects.alertOverNews, action: \.projects.alert))
+              .gone(onceLocked: !store.lock.isOpen)
           }
         }
     }

@@ -58,6 +58,7 @@ struct ChatView: View {
     }
     .sheet(item: $projects.scope(state: \.named, action: \.named)) {
       NamedFilesView(files: $0, mac: store, projects: projects, tab: tab)
+        .gone(onceLocked: !projects.isAllowed)
     }
   }
 

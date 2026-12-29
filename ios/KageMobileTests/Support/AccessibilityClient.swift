@@ -148,7 +148,7 @@ final class AccessibilityClient {
   }
 
   static func elements(in object: NSObject) -> [NSObject] {
-    if (object as? UICollectionViewCell)?.isHidden == true { return [] }
+    if (object as? UIView)?.isHidden == true { return [] }
     if object.isAccessibilityElement { return [object] }
     let children = object.accessibilityElements as? [NSObject] ?? (object as? UIView)?.subviews ?? []
     return children.flatMap(elements)
