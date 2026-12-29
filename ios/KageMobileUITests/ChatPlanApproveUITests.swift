@@ -1,0 +1,192 @@
+import XCTest
+
+/// Reads made-up plans of Claude to their end and approves them with real taps, on the bench of plan-approve-shots.sh
+/// in the contract folder. An approval only ever reaches that bench: every tap on the button first looks that the
+/// bench's Mac has a home and a socket of its own, and then that the answer landed there.
+final class ChatPlanApproveUITests: PlanCardTestCase {
+  private static let place = "The button to approve stands below the plan's last line."
+
+  func testTheThreeModes() throws {
+    for (tab, mode) in [("always ask", "Always Ask"), ("file changes", "File Changes"), ("auto mode", "Auto Mode")] {
+      openPlan(tab)
+      if tab == "auto mode" { picture("1-before-it-is-read") }
+      readToTheEnd(mode)
+      picture("2-\(tab.replacing(" ", with: "-"))")
+    }
+    turns("2-auto-mode-on-its-side") { reach(approve("Auto Mode")) }
+  }
+
+  func testApproving() throws {
+    openPlan("approved")
+    readToTheEnd("Auto Mode")
+    try approves("approved", "Auto Mode", told: "auto")
+    XCTAssertTrue(waitUntil(30) { self.app.buttons["Done"].exists }, "the card didn't close")
+    XCTAssertTrue(text("Sent").exists, "nothing says that it was sent")
+    sleep(3)
+    picture("3-sent")
+    tap(app.buttons["Done"])
+  }
+
+  func testWordsStandInTheField() throws {
+    openPlan("words first")
+    write(mine)
+    tap(app.keyboards.buttons["Hide keyboard"].exists ? app.keyboards.buttons["Hide keyboard"] : title)
+    reach(approve("Auto Mode"))
+    XCTAssertFalse(approve("Auto Mode").isEnabled, "it can be approved beside words")
+    reach(text("Your words go with Send Back. Clear them to approve the plan."))
+    picture("4-words")
+  }
+
+  func testTheModeIsChangedOnTheMac() throws {
+    openPlan("another mode")
+    readToTheEnd("Auto Mode")
+    try lists("another mode", mode: "acceptEdits")
+    XCTAssertTrue(approve("File Changes").waitForExistence(timeout: 30), "the button names the old mode")
+    reach(approve("File Changes"))
+    XCTAssertTrue(waitUntil(10) { self.approve("File Changes").isEnabled }, "it never comes on")
+    picture("5-another-mode")
+    try replies("another mode", ["reply": "otherMode", "list": try list("another mode", mode: "default")])
+    try approves("another mode", "File Changes", told: "acceptEdits")
+    XCTAssertTrue(approve("Always Ask").waitForExistence(timeout: 30), "the button names the old mode")
+    let refused = text("Nothing was approved: the mode was changed on the Mac.")
+    XCTAssertTrue(refused.waitForExistence(timeout: 10), "nothing says what became of it")
+    reach(refused)
+    picture("5-refused")
+  }
+
+  func testThePlanWasChanged() throws {
+    openPlan("the plan changed")
+    readToTheEnd("Auto Mode")
+    let waiting = ["kind": "permission", "words": "approve plan"]
+    try replies("the plan changed", ["reply": "changed", "list": ["requests": [], "waiting": waiting]])
+    try approves("the plan changed", "Auto Mode", told: "auto")
+    XCTAssertTrue(waitUntil(30) { self.app.buttons["Done"].exists }, "the card didn't close")
+    sleep(2)
+    picture("6-the-plan-changed")
+  }
+
+  func testAVersionThatWasNotTried() throws {
+    openPlan("not tried")
+    let reason = text("Kage wasn't tried with Claude Code 2.1.360 for this.")
+    XCTAssertTrue(reason.waitForExistence(timeout: 10), "the reason isn't there")
+    reach(text("The app's settings stay as they are."))
+    XCTAssertFalse(anyApproval.exists, "there is a button")
+    picture("7-not-tried")
+  }
+
+  /// The tap is on its way, and then nobody knows what became of it.
+  func testNoAnswerOnItsSide() throws {
+    openPlan("no answer")
+    try turns(nil) {
+      readToTheEnd("Auto Mode")
+      try replies("no answer", ["pause": 8, "reply": NSNull()])
+      try approves("no answer", "Auto Mode", told: nil)
+      sleep(1)
+      picture("8-on-its-side-on-its-way")
+      let again = app.buttons["Send Again"]
+      XCTAssertTrue(again.waitForExistence(timeout: 40), "it is never in doubt")
+      picture("8-on-its-side-in-doubt")
+      reach(again)
+      picture("8-on-its-side-send-again")
+    }
+    picture("8-send-again")
+  }
+
+  func testALongPlanIsNotReadAtOnce() throws {
+    openPlan("long plan")
+    XCTAssertTrue(text(Self.place).exists, "nothing says where the button is")
+    XCTAssertFalse(approve("Auto Mode").isEnabled, "it can be approved at its first line")
+    picture("9-long-plan")
+  }
+}
+
+extension ChatPlanApproveUITests {
+  private var anyApproval: XCUIElement {
+    app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Approve ·'")).firstMatch
+  }
+
+  private var title: XCUIElement { text("Claude has a plan and waits for your answer") }
+
+  private func approve(_ mode: String) -> XCUIElement { app.buttons["Approve · \(mode)"] }
+
+  private func readToTheEnd(_ mode: String) {
+    reach(approve(mode))
+    XCTAssertTrue(waitUntil(20) { self.approve(mode).isEnabled }, "it can't be approved after it was read")
+  }
+
+  /// Slowly, so that every line is seen.
+  private func reach(_ element: XCUIElement) {
+    for _ in 0..<40 {
+      let place = card.frame
+      if element.exists, element.isHittable, element.frame.maxY <= place.maxY + 1 { return }
+      let isAbove = element.exists && element.frame.minY < place.minY
+      let corner = app.coordinate(withNormalizedOffset: .zero)
+      let high = corner.withOffset(CGVector(dx: place.midX, dy: place.minY + place.height * 0.25))
+      let low = corner.withOffset(CGVector(dx: place.midX, dy: place.minY + place.height * 0.75))
+      let (start, end) = isAbove ? (high, low) : (low, high)
+      start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.3)
+    }
+    XCTFail("\(element) can't be reached")
+  }
+
+  private func turns(_ name: String?, _ look: () throws -> Void) rethrows {
+    turn(to: .landscapeLeft)
+    defer { turn(to: .portrait) }
+    try look()
+    if let name { picture(name) }
+  }
+}
+
+/// What the script's fake Kage says, by the files it reads.
+extension ChatPlanApproveUITests {
+  private var bench: URL { URL(fileURLWithPath: environment["KAGE_UI_BENCH"] ?? "/nonexistent") }
+
+  private var answers: [String] {
+    let written = try? String(contentsOf: bench.appendingPathComponent("answers.ndjson"), encoding: .utf8)
+    return written?.split(separator: "\n").map(String.init) ?? []
+  }
+
+  private func approves(_ tab: String, _ mode: String, told: String?) throws {
+    let folder = bench.path
+    XCTAssertTrue(folder.contains("/kgd-"), "\(folder) isn't a bench")
+    let server = try String(contentsOf: bench.appendingPathComponent("sshd_config"), encoding: .utf8)
+    for own in [
+      "HOME=\(folder)/h ", "SUPACODE_SOCKET_PATH=\(folder)/pid-1 ", "KAGE_SOCKET_DIRECTORY=\(folder)/sockets ",
+    ] {
+      XCTAssertTrue(server.contains(own), "the Mac isn't the bench's own: \(own)")
+    }
+    let before = answers.count
+    tap(approve(mode))
+    XCTAssertTrue(waitUntil(30) { self.answers.count == before + 1 }, "the answer didn't land on the bench")
+    let answer = try XCTUnwrap(answers.last)
+    XCTAssertTrue(answer.contains(try surface(tab)), "it answered another tab: \(answer)")
+    if let told { XCTAssertTrue(answer.contains("\"mode\": \"\(told)\""), "it approved another mode: \(answer)") }
+  }
+
+  private func surface(_ tab: String) throws -> String {
+    let name = "tabs/\(tab.replacing(" ", with: "-")).json"
+    let listed = try JSONSerialization.jsonObject(with: Data(contentsOf: bench.appendingPathComponent(name)))
+    return try XCTUnwrap((listed as? [String: Any])?["surfaceID"] as? String)
+  }
+
+  private func requests(_ tab: String, _ ending: String = "json") throws -> URL {
+    bench.appendingPathComponent("requests/\(try surface(tab)).\(ending)")
+  }
+
+  private func list(_ tab: String, mode: String) throws -> [String: Any] {
+    let listed = try JSONSerialization.jsonObject(with: Data(contentsOf: requests(tab)))
+    var request = try XCTUnwrap(((listed as? [String: Any])?["requests"] as? [[String: Any]])?.first)
+    var plan = try XCTUnwrap(request["plan"] as? [String: Any])
+    plan["approval"] = ["mode": mode]
+    request["plan"] = plan
+    return ["requests": [request]]
+  }
+
+  private func lists(_ tab: String, mode: String) throws {
+    try JSONSerialization.data(withJSONObject: list(tab, mode: mode)).write(to: requests(tab), options: .atomic)
+  }
+
+  private func replies(_ tab: String, _ told: [String: Any]) throws {
+    try JSONSerialization.data(withJSONObject: told).write(to: requests(tab, "reply"), options: .atomic)
+  }
+}

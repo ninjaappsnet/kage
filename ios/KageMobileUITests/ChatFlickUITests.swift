@@ -1,8 +1,8 @@
 import XCTest
 
-/// Reads a long made-up command of Claude to its end with fast flicks of a finger, paired with the Mac that
-/// flick-tests.sh in the contract folder sets up. That script answers Face ID and lists the command in its fake Kage.
-/// Nothing runs, and the command is never allowed.
+/// Reads a long made-up command and a long made-up plan of Claude to their end with fast flicks of a finger, paired
+/// with the Mac that flick-tests.sh in the contract folder sets up. That script answers Face ID and lists both in its
+/// fake Kage. Nothing runs, the command is never allowed and the plan never approved.
 @MainActor
 final class ChatFlickUITests: XCTestCase {
   private static let unshown =
@@ -35,9 +35,19 @@ final class ChatFlickUITests: XCTestCase {
     try flicksToTheEnd("on-its-side")
   }
 
-  private func flicksToTheEnd(_ name: String) throws {
-    open("long command")
-    let allow = app.buttons["Allow Once"]
+  func testFlicksToTheEndTurnApproveOn() throws {
+    try flicksToTheEnd("plan-upright", "long plan", "Approve · Auto Mode")
+  }
+
+  func testFlicksToTheEndOnItsSideTurnApproveOn() throws {
+    XCUIDevice.shared.orientation = .landscapeLeft
+    sleep(3)
+    try flicksToTheEnd("plan-on-its-side", "long plan", "Approve · Auto Mode")
+  }
+
+  private func flicksToTheEnd(_ name: String, _ tab: String = "long command", _ button: String = "Allow Once") throws {
+    open(tab)
+    let allow = app.buttons[button]
     XCTAssertTrue(allow.waitForExistence(timeout: 30), "no card")
     XCTAssertTrue(app.textViews["Message"].firstMatch.waitForExistence(timeout: 90), "the chat didn't come")
     sleep(2)

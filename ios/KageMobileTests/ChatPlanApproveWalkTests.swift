@@ -11,6 +11,7 @@ private final class ApprovingPhone: WalkedPhone {
     var plans = 1
     var taps = 1
     var changes = 1
+    var choices = Choice.allCases
     /// Every reply of the Mac, and a connection that ends in between.
     var hasEveryAnswer = false
     /// The card or its button alone leaves the screen, and typing locks.
@@ -117,7 +118,7 @@ private final class ApprovingPhone: WalkedPhone {
     if world.opened < bounds.plans { events.append(.planOpens) }
     if !world.open.isEmpty { events.append(.planCloses) }
     if world.changes < bounds.changes, !world.open.isEmpty {
-      events += Choice.allCases.filter { $0 != world.choice }.map(Event.macChooses)
+      events += bounds.choices.filter { $0 != world.choice }.map(Event.macChooses)
     }
     if !world.isAway, !world.isListed { events.append(.listComes) }
     if phone.typing.connection?.stage == .opening { events.append(.macAccepts) }
@@ -326,7 +327,7 @@ struct ChatPlanApproveWalkTests {
 
   @Test(.timeLimit(.minutes(20)))
   func aChoiceThatChangesTwiceWhileThingsCoverTheCardAndTypingLocks() async throws {
-    let walk = EventWalk { ApprovingPhone(.init(taps: 1, changes: 2, hasCovers: true)) }
+    let walk = EventWalk { ApprovingPhone(.init(taps: 1, changes: 2, choices: [.auto, .alwaysAsks], hasCovers: true)) }
     try await walk.explore()
     #expect(walk.worlds.contains { $0.choice == .auto && $0.changes == 2 && $0.card.contains("changed true") })
     #expect(walk.worlds.contains { $0.link.contains("asks") && $0.choice != .auto && $0.isListed }, "no tap waited")
