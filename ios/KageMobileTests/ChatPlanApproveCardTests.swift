@@ -412,7 +412,7 @@ extension ShownCard {
     _ = await app.window.becomes(within: 0.5) { false }
   }
 
-  fileprivate func hearsThatClaudeIsBusy() async throws { try await hearsThatClaudeIs(.busy) }
+  func hearsThatClaudeIsBusy() async throws { try await hearsThatClaudeIs(.busy) }
 
   private func hearsThatClaudeIs(_ activity: MacSnapshot.Activity) async throws {
     for _ in 0..<5 where app.mac.asksInFlight == 0 {
@@ -538,6 +538,8 @@ extension ShownCard {
     #expect(holds(ApprovalCard.outcome) && !holds(ApprovalCard.place), "\(moment): \(reader.labels.suffix(12))")
   }
 
+  fileprivate var pointsToTheOutcome: Bool { prompt.map([ApprovalCard.end, ApprovalCard.shortEnd].contains) == true }
+
   /// What the empty field of the card says in it.
   fileprivate var prompt: String? {
     fields.first.flatMap { field in
@@ -605,7 +607,7 @@ private final class SightOfTheTap {
   /// A row of one of the words is in sight, or the field says where they are.
   private var tells: Bool {
     guard let seen = try? card.seen() else { return false }
-    if card.prompt == ApprovalCard.end, (try? card.isBetweenTheBars(ApprovalCard.field)) == true { return true }
+    if card.pointsToTheOutcome, (try? card.isBetweenTheBars(ApprovalCard.field)) == true { return true }
     return words.contains { word in
       card.frame(word).map { $0.intersection(seen).height >= min($0.height, 20) } == true
     }

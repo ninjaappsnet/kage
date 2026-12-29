@@ -12,6 +12,7 @@ enum PlanApprovalWords {
   static let wordsStand = "Your words go with Send Back. Clear them to approve the plan."
   /// Said in the field and by Send Back while an approval on its way, or in doubt, keeps both off.
   static let endOfThePlan = "See the end of the plan"
+  static let shortEndOfThePlan = "See plan's end"
 
   static func button(_ mode: ClaudeModeAfterPlan) -> String {
     switch mode {

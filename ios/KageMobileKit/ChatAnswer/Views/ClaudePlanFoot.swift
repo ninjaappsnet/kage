@@ -44,7 +44,7 @@ struct ClaudePlanFoot: View {
   @ViewBuilder private func answering(_ bringsIntoSight: @escaping () -> Void) -> some View {
     if let tap, !tap.isAnApproval { status(tap) }
     CardFieldRow(
-      name: PlanCardWords.field, prompt: isHeld ? PlanApprovalWords.endOfThePlan : PlanCardWords.field, words: words,
+      name: PlanCardWords.field, prompt: isHeld ? pointer : PlanCardWords.field, words: words,
       takesWords: mayWrite,
       mostLines: hasLittleRoom ? 2 : 4, bringsIntoSight: bringsIntoSight
     ) { button }
@@ -92,6 +92,9 @@ struct ClaudePlanFoot: View {
 
   private var hasLittleRoom: Bool { PlanApproval.standsUnderTheTitle(size, height) }
 
+  /// Where the outcome stands, short enough to be read whole beside Send Back.
+  private var pointer: String { isTight ? PlanApprovalWords.shortEndOfThePlan : PlanApprovalWords.endOfThePlan }
+
   private var isTight: Bool { height == .compact && size.isAccessibilitySize }
 
   /// An approval still counts, or may count, and what became of it stands at the end of the plan.
@@ -113,13 +116,6 @@ private struct ClosedPlan: View {
   @Environment(\.verticalSizeClass) private var height
   @ScaledMetric(relativeTo: .subheadline) private var tallest: CGFloat = 180
   @State private var isCopied = false
-  @State private var id = UUID()
-  @State private var view: UUID?
-
-  private struct Seen: Equatable {
-    var view: UUID?
-    var isCopied: Bool
-  }
 
   /// On a phone on its side the buttons stand beside the words, which would keep less than a line above them.
   var body: some View {
@@ -129,16 +125,7 @@ private struct ClosedPlan: View {
       ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
     layout {
       AtMost(height: tallest) {
-        ViewThatFits(in: .vertical) {
-          whole
-          ScrollView { whole }
-            .scrollIndicatorsFlash(trigger: Seen(view: view, isCopied: isCopied))
-        }
-      }
-      .background {
-        ChatAnswerSight(id: id) { sight in
-          if case .cardShown(_, let view) = sight { self.view = view } else { view = nil }
-        }
+        MarkedScroll { whole }
       }
       ViewThatFits(in: .horizontal) {
         HStack(spacing: 12) { buttons }

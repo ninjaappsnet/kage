@@ -77,7 +77,7 @@ private enum Words {
 }
 
 extension ShownCard {
-  fileprivate static func withAPlan(
+  static func withAPlan(
     _ plan: String = PlanSamples.long, _ size: UIContentSizeCategory = .large,
     _ activity: MacSnapshot.Activity = .idle, isBeforeTheChat: Bool = false
   ) async throws -> ShownCard {
@@ -112,7 +112,7 @@ extension ShownCard {
     await passes()
   }
 
-  fileprivate func ends(_ ending: PlanEnding) async throws {
+  func ends(_ ending: PlanEnding) async throws {
     if ending != .withoutWords { try await write(Words.mine) }
     if let reply = ending.reply {
       try await settlesInSight()
@@ -345,21 +345,6 @@ extension ChatPlanTests {
     #expect(try says.minY - card.seen().maxY < 24, "a gap above \(says): \(card.places)")
     #expect(done.minY - words.maxY < 24, "a gap between \(words) and Done at \(done)")
     #expect(try card.linesInSight(of: PlanSamples.long) >= 5, "\(card.places)")
-  }
-
-  @Test(.timeLimit(.minutes(1)), arguments: [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge])
-  func aClosedFootTallerThanItsRoomFlashesItsScrollIndicatorAlsoWhenCopiedTakesRoom(
-    _ size: UIContentSizeCategory
-  ) async throws {
-    let isTall = size.isAccessibilityCategory
-    let card = try await ShownCard.withAPlan(PlanSamples.tidy, size)
-    try await card.ends(.untouched)
-    #expect(await card.app.window.becomes(within: 2) { card.footIndicatorIsShown } == isTall, "when it closes")
-    #expect(await card.app.window.becomes(within: 5) { !card.footIndicatorIsShown }, "it stays")
-    try await card.chat.tap("Copy")
-    try #require(await card.reader.finds("Copied") != nil, "\(card.reader.labels.suffix(10))")
-    #expect(await card.app.window.becomes(within: 2) { card.footIndicatorIsShown } == isTall, "after Copy")
-    UIPasteboard.general.items = []
   }
 
   @Test(.timeLimit(.minutes(1)), arguments: [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge])
@@ -648,16 +633,6 @@ extension ChatPlanTests {
       #expect(await card.app.window.becomes { card.messageBox(reason).count == 2 }, "\(card.reader.labels)")
     }
     #expect(await card.app.window.becomes { card.messageBox(reason).count == 2 }, "\(card.reader.labels)")
-  }
-}
-
-extension ShownCard {
-  /// The foot's own scroll view comes after the card's.
-  fileprivate var footIndicatorIsShown: Bool {
-    let scrolls = app.window.window.all(UIScrollView.self).filter { !($0 is UICollectionView) && !($0 is UITextView) }
-    return scrolls.dropFirst().flatMap(\.subviews).contains {
-      String(describing: type(of: $0)).contains("ScrollIndicator") && $0.alpha > 0 && !$0.isHidden
-    }
   }
 }
 

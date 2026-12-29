@@ -51,6 +51,8 @@ nonisolated enum ApprovalCard {
   static let terminal = "To approve the plan, use the terminal: that also decides what Claude may do without asking."
   static let wordsStand = "Your words go with Send Back. Clear them to approve the plan."
   static let end = "See the end of the plan"
+  /// In the field at the largest texts on a phone on its side.
+  static let shortEnd = "See plan's end"
   static let unknown = "It isn't known whether the approval arrived. Check the terminal, or send it again."
   static let otherMode = "Nothing was approved: the mode was changed on the Mac."
   static let field = "Tell Claude what to change"
