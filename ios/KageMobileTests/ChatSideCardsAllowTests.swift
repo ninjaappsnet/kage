@@ -54,6 +54,34 @@ struct ChatSideCardsAllowTests {
     }
   }
 
+  /// The card follows the typed line past lines the person had jumped over, and says what was not on the screen yet.
+  @Test(.timeLimit(.minutes(2)), arguments: [LongCard.command, .change])
+  func linesJumpedOverStayUnshownWhenTheCardFollowsTheTypedLine(_ kind: LongCard) async throws {
+    let card = try await ShownCard.long(kind)
+    let unshown = ChatAllowWords.unshown
+    try card.scrollToTheEnd()
+    await card.rests()
+    let field = try #require(card.fields.last)
+    let keyboard = try await card.takesTheKeyboard(field, .onTheScreen)
+    defer { withExtendedLifetime(keyboard) {} }
+    field.insertText(Typed.sentence)
+    await card.rests()
+    try await card.onItsSide {
+      await card.rests()
+      #expect(card.showsTheTypedLine(of: field), "the typed line is out of sight: \(card.places)")
+      field.selectAll(nil)
+      field.deleteBackward()
+      await card.rests()
+      try card.scrollToTheEnd()
+      await card.rests()
+      await card.settlesAgain()
+      #expect(card.lines?.isAllShown == false && !card.isOn("Allow Once"), "it can be allowed: \(card.allowPlaces)")
+      let words = try #require(card.frame(unshown), "\(card.reader.labels.suffix(6))")
+      #expect(try words.maxY <= card.seen().maxY + 1 && words.minY >= card.seen().minY - 1, "\(words), \(card.places)")
+      #expect(card.reader.element("Allow Once")?.accessibilityHint == unshown)
+    }
+  }
+
   @Test(.timeLimit(.minutes(2)), arguments: [FieldCard.command, .change])
   func allowOnceIsOffWhileWordsForARefusalStandInTheField(_ kind: FieldCard) async throws {
     let card = try await Typed.shown(kind)

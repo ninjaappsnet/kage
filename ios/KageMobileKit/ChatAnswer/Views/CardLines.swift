@@ -19,6 +19,8 @@ final class CardLines {
   final class Row {
     fileprivate(set) var span: Span?
     fileprivate(set) var isShown = false
+    /// The card stood still at the row's end or below it, shown or not, and nobody scrolled back since.
+    fileprivate var wasReached = false
     /// The parts that were shown, from the row's own top.
     fileprivate var parts: [ClosedRange<CGFloat>] = []
 
@@ -288,12 +290,14 @@ extension CardLines {
     guard let seen, let scroll else { return }
     let rows = rows
     typedSpan = typedLine
+    let isScrolled = !isAnotherLayout && seen.top != last?.seen.top
+    if isScrolled { for row in rows where row.span.bottom > seen.bottom + 1 { row.row.wasReached = false } }
     if let line = typedLine {
       let isInSight = line.isInSight(of: seen)
       follows = follows || isInSight
       if isInSight {
         keepsTheTypedLine = true
-      } else if !isAnotherLayout, seen.top != last?.seen.top {
+      } else if isScrolled {
         keepsTheTypedLine = false
       }
     }
@@ -310,10 +314,11 @@ extension CardLines {
   /// Whether that is all there is to read at this place.
   private func read(_ rows: [(row: Row, span: Span)], _ seen: Span, _ scroll: UIScrollView) -> Bool {
     guard keyTarget == nil, let content, !rows.isEmpty, !Presentations.cover(content) else { return false }
-    guard seen.bottom - seen.top >= ChatAnswerSight.lowestRoom else { return true }
     let isMovedByAFinger = isMovedByAFinger(scroll) && !scroll.isScrollAnimating
     let isAtRest = clock() - standsSince >= Self.rest
     if !isAtRest { looksAgain() }
+    if isAtRest { for row in rows where row.span.bottom <= seen.bottom + 1 { row.row.wasReached = true } }
+    guard seen.bottom - seen.top >= ChatAnswerSight.lowestRoom else { return isAtRest }
     guard isMovedByAFinger || isAtRest else { return false }
     for row in rows { row.row.shows(seen) }
     isAllShown = rows.allSatisfy(\.row.isShown)
@@ -348,11 +353,12 @@ extension CardLines {
     keepsTheTypedLine = follows
   }
 
-  /// Whether the app may bring the line being typed into sight: it takes no part out of sight above that wasn't shown.
+  /// Whether the app may bring the line being typed into sight: it takes no part out of sight above that wasn't shown,
+  /// unless the card stood below that part already and nobody scrolled it back.
   private func mayFollow(_ line: Span) -> Bool {
     guard let seen else { return false }
     let passed = Span(top: seen.top, bottom: line.bottom - (seen.bottom - seen.top))
-    return passed.bottom <= passed.top + 1 || rows.allSatisfy { $0.row.isShown(in: passed) }
+    return passed.bottom <= passed.top + 1 || rows.allSatisfy { $0.row.wasReached || $0.row.isShown(in: passed) }
   }
 
   private func keyboardCame() {
