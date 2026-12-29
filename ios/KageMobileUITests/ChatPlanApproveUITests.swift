@@ -147,10 +147,10 @@ final class ChatPlanApproveUITests: PlanCardTestCase {
       readToTheEnd("Auto Mode")
       try replies("no answer", ["pause": 16, "reply": NSNull()])
       try approves("no answer", "Auto Mode", told: nil)
+      try isBusy("no answer")
       sleep(1)
       picture("8-on-its-side-on-its-way")
-      try isBusy("no answer")
-      sleep(6)
+      sleep(4)
       picture("8-on-its-side-on-its-way-and-claude-works")
       let again = app.buttons["Send Again"]
       XCTAssertTrue(again.waitForExistence(timeout: 40), "it is never in doubt")
