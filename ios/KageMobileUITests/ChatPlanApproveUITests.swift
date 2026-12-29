@@ -52,6 +52,25 @@ final class ChatPlanApproveUITests: PlanCardTestCase {
     }
   }
 
+  /// What became of the words gets less and less room.
+  func testAClosedCardOverTheKeyboardAndALongDraft() throws {
+    openPlan("words first")
+    write(mine)
+    hidesTheKeyboard()
+    closes("words first")
+    turns("14-closed-on-its-side") {}
+    picture("14-closed")
+    let box = app.textViews["Message"].firstMatch
+    tap(box)
+    if !waitUntil(3, { self.isKeyboardUp }) { tap(box) }
+    XCTAssertTrue(waitUntil(10) { self.isKeyboardUp }, "the keyboard didn't come")
+    picture("14-closed-and-the-keyboard")
+    turns("14-closed-and-the-keyboard-on-its-side") {}
+    box.typeText(String(repeating: "Leave the second step out. ", count: 12))
+    picture("14-closed-and-a-long-draft")
+    turns("14-closed-and-a-long-draft-on-its-side") {}
+  }
+
   func testTheModeIsChangedOnTheMac() throws {
     openPlan("another mode")
     readToTheEnd("Auto Mode")
