@@ -23,7 +23,7 @@ final class AppWithMac {
   let paired: PairedMac
   let window: ShownWindow
   let store: StoreOf<AppFeature>
-  private let scene: Scene
+  let scene: Scene
 
   init(
     phase: ScenePhase = .active, biometrics: ScriptedBiometrics = ScriptedBiometrics(isGranting: true),

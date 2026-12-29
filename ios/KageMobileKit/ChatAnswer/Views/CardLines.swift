@@ -19,6 +19,8 @@ final class CardLines {
   final class Row {
     fileprivate(set) var span: Span?
     fileprivate(set) var isShown = false
+    /// The card stood still at the row's end or below it, shown or not, and nobody scrolled back since.
+    fileprivate var wasReached = false
     /// The parts that were shown, from the row's own top.
     fileprivate var parts: [ClosedRange<CGFloat>] = []
 
@@ -92,6 +94,10 @@ final class CardLines {
   /// The field was in sight since it got the keyboard. Until then the card stays at its line while words are typed.
   private var follows = false
   private var keepsTheTypedLine = false
+  /// The field's row with the button beside it, on a phone on its side.
+  private weak var typedRow: Row?
+  /// Words were typed since the card had another room. Then a field of another height holds another line of them.
+  private var hasTyped = false
   /// Where the row with the cursor stood on the card at the last look.
   private var typedSpan: Span?
   /// The system scrolls to the field with the keyboard each time the keyboard has come, wherever the card stands.
@@ -123,6 +129,12 @@ final class CardLines {
       center.publisher(for: UITextView.textDidEndEditingNotification).sink { [weak self] ended in
         MainActor.assumeIsolated { self?.losesTheKeyboard(ended.object as? UITextView) }
       },
+      center.publisher(for: UITextView.textDidChangeNotification).sink { [weak self] changed in
+        MainActor.assumeIsolated {
+          guard let self, let field = self.field, changed.object as? UITextView === field else { return }
+          self.hasTyped = true
+        }
+      },
       center.publisher(for: UIResponder.keyboardDidShowNotification).sink { [weak self] _ in
         MainActor.assumeIsolated { self?.keyboardCame() }
       },
@@ -139,6 +151,20 @@ final class CardLines {
     }
     if let old = row.span, abs((old.bottom - old.top) - (span.bottom - span.top)) > 0.5 { row.parts = [] }
     row.span = span
+    isLaidOutAnew = true
+    keepsItsLine()
+  }
+
+  fileprivate func types(in row: Row, _ isTyping: Bool) {
+    guard isTyping != (typedRow === row) else { return }
+    typedRow = isTyping ? row : nil
+    isLaidOutAnew = true
+  }
+
+  fileprivate func placesTyped(_ row: Row, _ span: Span) {
+    guard row.span != span else { return }
+    row.span = span
+    guard typedRow === row else { return }
     isLaidOutAnew = true
     keepsItsLine()
   }
@@ -201,7 +227,8 @@ extension CardLines {
     let isAnotherLayout = isLaidOutAnew || !now.hasRoom(of: last) || now.content != last?.content
     if isAnotherLayout {
       isLaidOutAnew = true
-      if follows, now.hasRoom(of: last), now.field != last?.field { keepsTheTypedLine = true }
+      if !now.hasRoom(of: last) { hasTyped = false }
+      if follows, hasTyped, now.field != last?.field { keepsTheTypedLine = true }
       keepsItsLine()
     }
     remember(now, isAnotherLayout: isAnotherLayout)
@@ -263,12 +290,14 @@ extension CardLines {
     guard let seen, let scroll else { return }
     let rows = rows
     typedSpan = typedLine
+    let isScrolled = !isAnotherLayout && seen.top != last?.seen.top
+    if isScrolled { for row in rows where row.span.bottom > seen.bottom + 1 { row.row.wasReached = false } }
     if let line = typedLine {
       let isInSight = line.isInSight(of: seen)
       follows = follows || isInSight
       if isInSight {
         keepsTheTypedLine = true
-      } else if !isAnotherLayout, seen.top != last?.seen.top {
+      } else if isScrolled {
         keepsTheTypedLine = false
       }
     }
@@ -285,10 +314,11 @@ extension CardLines {
   /// Whether that is all there is to read at this place.
   private func read(_ rows: [(row: Row, span: Span)], _ seen: Span, _ scroll: UIScrollView) -> Bool {
     guard keyTarget == nil, let content, !rows.isEmpty, !Presentations.cover(content) else { return false }
-    guard seen.bottom - seen.top >= ChatAnswerSight.lowestRoom else { return true }
     let isMovedByAFinger = isMovedByAFinger(scroll) && !scroll.isScrollAnimating
     let isAtRest = clock() - standsSince >= Self.rest
     if !isAtRest { looksAgain() }
+    if isAtRest { for row in rows where row.span.bottom <= seen.bottom + 1 { row.row.wasReached = true } }
+    guard seen.bottom - seen.top >= ChatAnswerSight.lowestRoom else { return isAtRest }
     guard isMovedByAFinger || isAtRest else { return false }
     for row in rows { row.row.shows(seen) }
     isAllShown = rows.allSatisfy(\.row.isShown)
@@ -318,16 +348,17 @@ extension CardLines {
 
   private func takesTheKeyboard(_ view: UITextView?) {
     guard let view, let scroll, view.isDescendant(of: scroll) else { return }
-    (field, isLookedAt, typedSpan) = (view, false, nil)
+    (field, isLookedAt, typedSpan, hasTyped) = (view, false, nil, false)
     follows = typedLine.flatMap { line in last.map { line.isInSight(of: $0.seen) } } ?? false
     keepsTheTypedLine = follows
   }
 
-  /// Whether the app may bring the line being typed into sight: it takes no part out of sight above that wasn't shown.
+  /// Whether the app may bring the line being typed into sight: it takes no part out of sight above that wasn't shown,
+  /// unless the card stood below that part already and nobody scrolled it back.
   private func mayFollow(_ line: Span) -> Bool {
     guard let seen else { return false }
     let passed = Span(top: seen.top, bottom: line.bottom - (seen.bottom - seen.top))
-    return passed.bottom <= passed.top + 1 || rows.allSatisfy { $0.row.isShown(in: passed) }
+    return passed.bottom <= passed.top + 1 || rows.allSatisfy { $0.row.wasReached || $0.row.isShown(in: passed) }
   }
 
   private func keyboardCame() {
@@ -336,11 +367,12 @@ extension CardLines {
     (isScrolledByTheKeyboard, stood) = (true, scroll.contentOffset.y)
   }
 
+  /// A key may be moving the card just then, and goes on to where it was going.
   private func stays(_ scroll: UIScrollView) {
     isScrolledByTheKeyboard = false
     guard scroll.isScrollAnimating else { return }
-    keyTarget = nil
     scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: stood), animated: false)
+    if let keyTarget { move(to: keyTarget, animated: true) }
   }
 
   private func losesTheKeyboard(_ view: UITextView?) {
@@ -353,7 +385,9 @@ extension CardLines {
     guard let field, let content, let end = field.selectedTextRange?.end else { return nil }
     let cursor = field.convert(field.caretRect(for: end), to: content)
     guard cursor.minY.isFinite, cursor.maxY.isFinite else { return nil }
-    return Span(top: cursor.minY - Self.border, bottom: cursor.maxY + Self.border)
+    let line = Span(top: cursor.minY - Self.border, bottom: cursor.maxY + Self.border)
+    guard let row = typedRow?.span, let seen, row.bottom - row.top <= seen.bottom - seen.top + 1 else { return line }
+    return row
   }
 
   private static let border: CGFloat = 7
@@ -445,6 +479,9 @@ extension View {
   /// off until it was shown.
   func isARowOfTheCard() -> some View { modifier(CardRow()) }
 
+  /// The row of a card's own field, with the button beside it: while it is typed in all of it stays in sight.
+  func isTheRowTypedIn(_ isTyping: Bool) -> some View { modifier(TypedRow(isTyping: isTyping)) }
+
   /// The button that is off until every line was shown.
   func waitsForEveryLine(in lines: CardLines?) -> some View {
     onSpan { lines?.unshown.button = $0 }
@@ -487,5 +524,18 @@ private struct CardRow: ViewModifier {
 
   func body(content: Content) -> some View {
     content.onSpan { [lines, row] in lines?.place(row, $0) }
+  }
+}
+
+private struct TypedRow: ViewModifier {
+  let isTyping: Bool
+
+  @Environment(\.cardLines) private var lines
+  @State private var row = CardLines.Row()
+
+  func body(content: Content) -> some View {
+    content
+      .onSpan { [lines, row] in lines?.placesTyped(row, $0) }
+      .onChange(of: isTyping, initial: true) { lines?.types(in: row, isTyping) }
   }
 }

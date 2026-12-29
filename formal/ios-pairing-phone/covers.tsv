@@ -1,0 +1,15 @@
+ios/KageMobileKit/Pairing/PairingFeature.swift	^public struct PairingFeature \{	^}$
+ios/KageMobileKit/Pairing/PairingClients.swift	^extension DeviceKeysClient: DependencyKey	^}$
+ios/KageMobileKit/Pairing/PairingClients.swift	^extension MacConnectionClient: DependencyKey	^}$
+ios/KageMobileKit/Pairing/PairedMacList.swift	^  public func add\(	^  }$
+ios/KageMobileKit/Pairing/Views/PairingView.swift	^  private func content\(	^  }$
+ios/KageMobileKit/Keys/DeviceKeyStore.swift	^  public func freshKeys\(	^  }$
+ios/KageMobileKit/App/AppFeature.swift	^      case \.scenePhaseChanged\(\.background\):	^$
+ios/KageMobileKit/App/AppFeature.swift	^      case \.pairAnotherMacTapped	^  private func tellProjectsOfThePairingSheet
+ios/KageMobileKit/App/AppFeature.swift	^  private func allowWhatTheLockAllows\(	^  }$
+ios/KageMobileKit/App/AppFeature.swift	^  private func newPairing\(	^  }$
+ios/KageMobileKit/Connection/SendPermit.swift	^public struct SendPermit: 	^}$
+ios/KageMobileKit/SSH/KageSSH.swift	^  .*static func run\(	^  }$
+ios/KageMobileKit/SSH/KageSSH.swift	^  .*static func authenticate\(	^  }$
+ios/KageMobileKit/SSH/KageSSHConnection.swift	^  func run\($	^  }$
+ios/KageMobileKit/SSH/KageSSHConnection.swift	^final class ExecHandler: 	^}$
