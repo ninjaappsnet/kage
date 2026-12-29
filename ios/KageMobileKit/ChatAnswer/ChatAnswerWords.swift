@@ -172,6 +172,7 @@ extension ChatAnswerState.Says {
         case .closed: .notSent(ChatAnswerWords.closed)
         case .refused: .notSent(ChatAnswerWords.refused)
         case .changed: .changed
+        case .otherMode: .notSent(ChatAnswerWords.refused)
         case nil: .unknown
         }
     case .success(let output):
