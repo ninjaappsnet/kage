@@ -8,13 +8,14 @@ struct ComposeBox: View {
   var startsSentencesLarge = false
   /// The box is no higher, and the line being typed stays in sight in it.
   var highest: CGFloat?
+  var givesWay = false
   var isWriting: Binding<Bool>?
   let send: (() -> Void)?
 
   var body: some View {
     ComposeField(
       text: $text, keyboard: keyboard, startsSentencesLarge: startsSentencesLarge, highest: highest,
-      isWriting: isWriting, send: send
+      givesWay: givesWay, isWriting: isWriting, send: send
     )
     .overlay(alignment: .topLeading) {
       if text.isEmpty {

@@ -8,7 +8,7 @@ import UIKit
 extension ChatSideGivesWayTests {
   private static let lost = "May have arrived. The connection closed before the Mac answered."
 
-  @Test(.timeLimit(.minutes(2)))
+  @Test(.timeLimit(.minutes(2)), .onAPhone)
   func everyButtonOfTheBarBesideAReasonIsOffForAMoment() async throws {
     let card = try await ShownCard.chat(saying: .nothing)
     try await card.list([], waiting: ClaudeWaiting(kind: .permission, words: "Bash"))
@@ -19,7 +19,8 @@ extension ChatSideGivesWayTests {
     }
   }
 
-  @Test(.timeLimit(.minutes(2)), arguments: [UIContentSizeCategory.extraExtraExtraLarge, .accessibilityLarge])
+  @Test(
+    .timeLimit(.minutes(2)), .onAPhone, arguments: [UIContentSizeCategory.extraExtraExtraLarge, .accessibilityLarge])
   func besideACardTheBoxsButtonsAreOffForAMoment(_ size: UIContentSizeCategory) async throws {
     let card = try await ShownCard.chat(saying: .nothing, size)
     try await card.list([AllowSamples.request(1)])
@@ -31,7 +32,8 @@ extension ChatSideGivesWayTests {
     }
   }
 
-  @Test(.timeLimit(.minutes(2)), arguments: [false, true], [UIContentSizeCategory.large, .extraExtraExtraLarge])
+  @Test(
+    .timeLimit(.minutes(2)), .onAPhone, arguments: [false, true], [UIContentSizeCategory.large, .extraExtraExtraLarge])
   func aMessageInDoubtTakesNoTapForAMoment(_ isOverAFile: Bool, _ size: UIContentSizeCategory) async throws {
     let looks = { (card: ShownCard, written: WrittenIn) async throws in
       await written.write("hello there")
@@ -55,7 +57,7 @@ extension ChatSideGivesWayTests {
     }
   }
 
-  @Test(.timeLimit(.minutes(2)))
+  @Test(.timeLimit(.minutes(2)), .onAPhone)
   func theArrowTakesNoTapForAMoment() async throws {
     let card = try await Arrow.whereTheReaderIsFurtherUp(.large)
     try await card.writesOnItsSide { written in
@@ -65,7 +67,7 @@ extension ChatSideGivesWayTests {
     }
   }
 
-  @Test(.timeLimit(.minutes(2)))
+  @Test(.timeLimit(.minutes(2)), .onAPhone)
   func theFilesAMessageNamesTakeNoTapForAMoment() async throws {
     var talk = ChatPages.talk(2)
     talk.names = [2: ["/tmp/notes.txt"]]
@@ -78,7 +80,7 @@ extension ChatSideGivesWayTests {
     }
   }
 
-  @Test(.timeLimit(.minutes(2)), arguments: [NamedPage.folder, .failed])
+  @Test(.timeLimit(.minutes(2)), .onAPhone, arguments: [NamedPage.folder, .failed])
   func whatAFilesPageHoldsTakesNoTapForAMoment(_ page: NamedPage) async throws {
     try await ShownCard.overAFile(holding: page) { card, written in
       await written.write("one\ntwo\nthree\nfour")
@@ -87,7 +89,7 @@ extension ChatSideGivesWayTests {
     }
   }
 
-  @Test(.timeLimit(.minutes(2)), arguments: [NamedPage.picture, .video])
+  @Test(.timeLimit(.minutes(2)), .onAPhone, arguments: [NamedPage.picture, .video])
   func aPictureAndAVideoTakeNoTapForAMoment(_ page: NamedPage) async throws {
     try await ShownCard.overAFile(holding: page) { card, written in
       await written.write("one\ntwo\nthree\nfour")

@@ -39,7 +39,8 @@ struct ChatSendBar<News: View>: View {
         if let path { InsertPathButton(path: path, keyboard: keyboard).restsWithTheBox() }
         ComposeBox(
           text: $draft, prompt: "Message Claude", keyboard: keyboard, startsSentencesLarge: true,
-          highest: side.room?.highestBox(text, under: under), isWriting: side.$isWriting,
+          highest: side.room?.highestBox(text, under: under, givesWay: side.isBesideALiveCard && !side.isWriting),
+          givesWay: side.room != nil && side.isBesideALiveCard && !side.isWriting, isWriting: side.$isWriting,
           send: mayGo ? { sendUnlessCovered() } : nil)
         Button("Send", systemImage: "arrow.up", action: onSend)
           .labelStyle(.iconOnly)
@@ -128,6 +129,8 @@ struct MessageBoxOnItsSide {
   /// The app put the keyboard away a moment ago.
   var isResting = false
   var isBesideACard = false
+  /// A card that can still be answered needs the room more than a draft nobody is typing.
+  var isBesideALiveCard = false
   /// Why a message came back, where the news above the box say it.
   var reason: ChatSendState.Notice?
   /// The words that are away.

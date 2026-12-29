@@ -3,6 +3,11 @@ import UIKit
 
 @testable import KageMobileKit
 
+extension Trait where Self == ConditionTrait {
+  /// For a test that turns the phone: an iPad's window turns only with the device.
+  static var onAPhone: Self { .enabled("a phone") { await UIDevice.current.userInterfaceIdiom == .phone } }
+}
+
 extension ShownWindow {
   func waits(_ seconds: Double) async { _ = await becomes(within: seconds) { false } }
 

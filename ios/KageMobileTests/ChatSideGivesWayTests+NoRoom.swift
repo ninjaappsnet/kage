@@ -47,7 +47,9 @@ extension WrittenIn {
 extension ChatSideGivesWayTests {
   private static let largest = UIContentSizeCategory.accessibilityExtraExtraExtraLarge
 
-  @Test(.timeLimit(.minutes(2)), arguments: [NamedPage.loading, .failed, .emptyFolder, .notShown, .text, .picture])
+  @Test(
+    .timeLimit(.minutes(2)), .onAPhone,
+    arguments: [NamedPage.loading, .failed, .emptyFolder, .notShown, .text, .picture])
   func nothingOfAFileWithoutRoomIsDrawnOutsideIt(_ holding: NamedPage) async throws {
     try await ShownCard.overAFile(Self.largest, holding: holding, waiting: .init(kind: .permission, words: "Bash")) {
       _, written in
