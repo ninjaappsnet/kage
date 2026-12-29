@@ -40,7 +40,7 @@ struct ChatSendBar<News: View>: View {
         ComposeBox(
           text: $draft, prompt: "Message Claude", keyboard: keyboard, startsSentencesLarge: true,
           highest: side.room?.highestBox(text, under: under, givesWay: side.isBesideALiveCard && !side.isWriting),
-          isWriting: side.$isWriting,
+          givesWay: side.room != nil && side.isBesideALiveCard && !side.isWriting, isWriting: side.$isWriting,
           send: mayGo ? { sendUnlessCovered() } : nil)
         Button("Send", systemImage: "arrow.up", action: onSend)
           .labelStyle(.iconOnly)

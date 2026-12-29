@@ -6,13 +6,18 @@ struct BelowTheTerminal: Layout {
 
   func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
     guard let bar = subviews.first else { return .zero }
-    guard let height = proposal.height, height.isFinite else { return bar.sizeThatFits(proposal) }
-    let least = bar.sizeThatFits(ProposedViewSize(width: proposal.width, height: 0)).height
-    let offered = max(least, height - Self.leastTerminal)
-    return bar.sizeThatFits(ProposedViewSize(width: proposal.width, height: offered))
+    return bar.sizeThatFits(offered(to: bar, of: proposal))
   }
 
   func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-    subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+    guard let bar = subviews.first else { return }
+    bar.place(at: bounds.origin, proposal: offered(to: bar, of: proposal))
+  }
+
+  /// Offered another height than it was measured with, the bar can come out taller than its place.
+  private func offered(to bar: LayoutSubview, of proposal: ProposedViewSize) -> ProposedViewSize {
+    guard let height = proposal.height, height.isFinite else { return proposal }
+    let least = bar.sizeThatFits(ProposedViewSize(width: proposal.width, height: 0)).height
+    return ProposedViewSize(width: proposal.width, height: max(least, height - Self.leastTerminal))
   }
 }

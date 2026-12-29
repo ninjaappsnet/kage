@@ -36,6 +36,7 @@ struct ChatSideDraftTests {
       let left = try card.seen().height
       #expect(left >= room - 1, "the card had \(room), then \(left)")
       #expect(box.text == Self.draft)
+      #expect(box.wrongWithItsLines == nil, "\(box.wrongWithItsLines ?? "")")
 
       card.app.mac.list(ClaudeRequestList(requests: []))
       let isBack = await card.app.window.becomes(within: 3) { box.frameInWindow.height >= lines - 1 }
