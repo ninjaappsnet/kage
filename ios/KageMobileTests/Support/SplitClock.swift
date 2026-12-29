@@ -8,6 +8,7 @@ struct SplitClock: Clock {
   let connections = TestClock()
   /// Set as `alertClock`, so no connection's wait is ever taken for the queue's.
   let alerts = TestClock()
+  let byHand = WaitsEndedByHand()
 
   private static let longestConnectionWait = Duration.seconds(60)
 
@@ -16,6 +17,7 @@ struct SplitClock: Clock {
 
   func sleep(until deadline: TestClock<Duration>.Instant, tolerance: Duration?) async throws {
     let wait = now.duration(to: deadline)
+    if let begun = byHand.begins(wait) { return try await byHand.lasts(begun) }
     guard wait > Self.longestConnectionWait else { return try await connections.sleep(until: deadline) }
     try await typing.sleep(for: wait)
   }

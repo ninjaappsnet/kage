@@ -353,10 +353,11 @@ struct ChatLateSettleTests {
     let (phone, id) = (late.phone.phone, late.button.request.id)
     var cameLate = 0
     for number in 1...Self.tries {
+      phone.clock.byHand.take(ChatAnswerPresenter.settling)
       await late.phone.show()
       late.ends.countAnew()
-      let clock = phone.clock.connections
-      try holdsTheMainThread { await clock.advance(by: ChatAnswerPresenter.settling) }
+      try #require(phone.clock.byHand.count == 1, "try \(number): the card's time doesn't run")
+      try endsWhileTheMainThreadIsHeld(phone.clock.byHand)
       phone.store.send(.projects(.chatAnswer(.cardShown(id, view: ChatAnswerPhone.laterView))))
       await phone.settle()
       cameLate += late.ends.heard
@@ -367,18 +368,14 @@ struct ChatLateSettleTests {
       #expect(late.isOver == true, "try \(number), after 700 ms")
     }
     SupaLogger("ChatLateSettleTests").info("The end came after the new look in \(cameLate) of \(Self.tries) tries.")
+    #expect(cameLate > 0, "no end came late, so nothing was tried")
   }
 
-  private func holdsTheMainThread(during work: @escaping @Sendable () async -> Void) throws {
+  private func endsWhileTheMainThreadIsHeld(_ waits: WaitsEndedByHand) throws {
     let before = uncheckedUseMainSerialExecutor
     uncheckedUseMainSerialExecutor = false
     defer { uncheckedUseMainSerialExecutor = before }
-    let isDone = DispatchSemaphore(value: 0)
-    Task.detached {
-      await work()
-      isDone.signal()
-    }
-    try #require(isDone.wait(timeout: .now() + 5) == .success, "the clock never got there")
+    try #require(waits.end(within: .seconds(5)), "the time didn't run out")
     Thread.sleep(forTimeInterval: 0.02)
   }
 }
