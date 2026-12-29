@@ -11,7 +11,7 @@ struct ClaudePlanApprovalSettingsSection: View {
   var body: some View {
     Section {
       Toggle(ClaudePlanApprovalWords.name, isOn: Binding(get: { isOn }, set: { ClaudePlanSwitches.approve($0) }))
-        .help(ClaudePlanApprovalWords.help)
+        .help(ClaudePlanApprovalWords.help(isOffered: sendsBack))
         .disabled(!sendsBack)
     } footer: {
       ClaudeSwitchParagraphs(paragraphs: [ClaudePlanApprovalWords.explanation])

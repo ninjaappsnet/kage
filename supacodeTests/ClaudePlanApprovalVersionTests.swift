@@ -171,22 +171,31 @@ struct ClaudePlanApprovalVersionTests {
   }
 
   @Test func theWordsBelowTheChoiceNameWhatWasTried() {
+    let how = """
+      To try it, run scripts/trial-claude-plan.sh from Kage's source in a terminal of your own; it asks before it \
+      starts.
+      """
+    let none = "Not tried on this Mac yet. " + how
     let untried = "The installed Claude Code 2.1.360 wasn't tried. Until it is, plans are approved in the terminal."
+    let nothingToOffer = "Until a version is tried, plans are approved in the terminal."
     let free = """
       Auto is offered on every version; on one that wasn't tried Claude may ask more than the button says.
       """
     let words = { (mode: ClaudeModeAfterPlan, tried: [String], installed: String?) in
       Array(ClaudePlanApprovalWords.below(mode, tried: tried, installed: installed).dropFirst(mode.explanation.count))
     }
-    #expect(words(.alwaysAsks, [], nil) == ["Not tried on this Mac yet.", free])
+    #expect(words(.alwaysAsks, [], nil) == [none, free, nothingToOffer])
+    #expect(words(.changesFiles, [], nil) == [none, free, nothingToOffer])
+    #expect(words(.auto, [], nil) == [none, free])
+    #expect(words(.alwaysAsks, ["2.1.358"], nil) == ["Tried on this Mac with Claude Code 2.1.358.", free])
     #expect(words(.auto, ["2.1.358"], "2.1.360") == ["Tried on this Mac with Claude Code 2.1.358.", free])
     #expect(
       words(.alwaysAsks, ["2.1.360", "2.1.358"], "2.1.360")
         == ["Tried on this Mac with Claude Code 2.1.358 and 2.1.360.", free])
     #expect(
       words(.changesFiles, ["2.1.99", "2.1.358", "2.1.100", "2.1.99"], "2.1.360")
-        == ["Tried on this Mac with Claude Code 2.1.99, 2.1.100 and 2.1.358.", free, untried])
-    #expect(words(.alwaysAsks, [], "2.1.360") == ["Not tried on this Mac yet.", free, untried])
+        == ["Tried on this Mac with Claude Code 2.1.99, 2.1.100 and 2.1.358.", free, untried + " " + how])
+    #expect(words(.alwaysAsks, [], "2.1.360") == [none, free, untried])
   }
 
   @Test(

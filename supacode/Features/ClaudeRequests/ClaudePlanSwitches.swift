@@ -14,10 +14,10 @@ nonisolated extension SharedKey where Self == AppStorageKey<ClaudeModeAfterPlan>
 /// Turns the two switches about plans and the choice below them for the Settings pane. Nothing else writes them.
 @MainActor
 enum ClaudePlanSwitches {
-  /// Turned off, it turns approving off too, so that approving never comes back by itself.
+  /// Turned either way, it turns approving off, so that approving never comes back by itself.
   static func sendBack(_ isOn: Bool) {
     @Shared(.sendsClaudesPlansBackFromDevices) var sends
-    if !isOn { approve(false) }
+    approve(false)
     $sends.withLock { $0 = isOn }
   }
 

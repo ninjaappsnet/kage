@@ -3,30 +3,47 @@ import Foundation
 /// The words in Settings about approving a plan.
 nonisolated enum ClaudePlanApprovalWords {
   static let name = "Approve Claude's plans from your devices"
-  static let help = "Add a button to the plans in the Kage app that lets Claude start, in the mode chosen here"
+  private static let needsTheOther = """
+    This switch needs the one above: it can be turned on only while that one is on, and turning that one off turns \
+    this one off too.
+    """
   static let explanation = """
     Adds a second button to a plan's card in the Kage app. One tap on it, from any of your paired devices, makes \
     Claude leave plan mode and start, in the mode chosen here, whatever mode that tab was in before the plan. The \
     button works once every line of the plan was on the screen, and only while typing is unlocked on the device. If \
-    the plan's file or this choice changed after the card was drawn, nothing is approved. Turning the switch above \
-    off turns this one off too.
+    the plan's file or this choice changed after the card was drawn, nothing is approved. \(needsTheOther)
     """
   static let choice = "After an approval Claude"
 
+  private static let howToTry = """
+    To try it, run scripts/trial-claude-plan.sh from Kage's source in a terminal of your own; it asks before it starts.
+    """
   private static let free =
     "Auto is offered on every version; on one that wasn't tried Claude may ask more than the button says."
 
+  static func help(isOffered: Bool) -> String {
+    isOffered
+      ? "Add a button to the plans in the Kage app that lets Claude start, in the mode chosen here" : needsTheOther
+  }
+
   static func below(_ mode: ClaudeModeAfterPlan, tried: [String], installed: String?) -> [String] {
     let versions = Set(tried).sorted { $0.compare($1, options: .numeric) == .orderedAscending }
-    let isUntried = mode.needsATriedVersion && installed.map { !versions.contains($0) } == true
-    let warning = installed.map {
-      "The installed Claude Code \($0) wasn't tried. Until it is, plans are approved in the terminal."
+    let missing = mode.needsATriedVersion ? whatIsMissing(from: versions, installed: installed) : nil
+    return mode.explanation + [words(tried: versions), free] + [missing].compactMap(\.self)
+  }
+
+  private static func whatIsMissing(from versions: [String], installed: String?) -> String? {
+    guard let installed else {
+      return versions.isEmpty ? "Until a version is tried, plans are approved in the terminal." : nil
     }
-    return mode.explanation + [words(tried: versions), free] + (isUntried ? [warning].compactMap(\.self) : [])
+    guard !versions.contains(installed) else { return nil }
+    let untried =
+      "The installed Claude Code \(installed) wasn't tried. Until it is, plans are approved in the terminal."
+    return versions.isEmpty ? untried : "\(untried) \(howToTry)"
   }
 
   private static func words(tried versions: [String]) -> String {
-    guard let last = versions.last else { return "Not tried on this Mac yet." }
+    guard let last = versions.last else { return "Not tried on this Mac yet. \(howToTry)" }
     let rest = versions.dropLast().joined(separator: ", ")
     return "Tried on this Mac with Claude Code \(rest.isEmpty ? last : rest + " and " + last)."
   }
@@ -72,8 +89,8 @@ nonisolated extension ClaudeModeAfterPlan {
         asking you. A check by Claude Code blocks what it judges risky, but it can be wrong.
         """,
         """
-        Where auto mode isn't available in a tab, Claude goes on without it. With Claude Code 2.1.358 it then asked \
-        before changes and commands. The button on your device can't tell and still names auto.
+        Where auto mode isn't available in a tab, Claude goes on without it. With Claude Code 2.1.358 it then went \
+        on in the mode that always asks. The button on your device can't tell and still names auto.
         """,
       ]
     }

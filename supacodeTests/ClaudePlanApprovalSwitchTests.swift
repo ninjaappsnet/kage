@@ -92,6 +92,17 @@ struct ClaudePlanApprovalSwitchTests {
     }
   }
 
+  /// Defaults can be written by hand, without the pane that turns both off.
+  @Test func theUpperSwitchTurnedOnNeverBringsApprovingAlong() {
+    Self.withDefaults { defaults in
+      defaults.set(true, forKey: "approvesClaudesPlansFromDevices")
+      defaults.set("auto", forKey: "claudesModeAfterApproval")
+      #expect(Settings.now == Settings(sendsBack: false, approves: true, mode: .auto))
+      ClaudePlanSwitches.sendBack(true)
+      #expect(Settings.now == Settings(sendsBack: true, approves: false, mode: .alwaysAsks))
+    }
+  }
+
   @Test func approvingCannotBeTurnedOnAlone() {
     Self.withDefaults { _ in
       ClaudePlanSwitches.approve(true)
@@ -174,16 +185,20 @@ struct ClaudePlanApprovalSwitchTests {
 
   @Test func theWordsInSettingsAreTheAgreedOnes() {
     #expect(ClaudePlanApprovalWords.name == "Approve Claude's plans from your devices")
+    let needsTheOther = """
+      This switch needs the one above: it can be turned on only while that one is on, and turning that one off turns \
+      this one off too.
+      """
     #expect(
-      ClaudePlanApprovalWords.help
+      ClaudePlanApprovalWords.help(isOffered: true)
         == "Add a button to the plans in the Kage app that lets Claude start, in the mode chosen here")
+    #expect(ClaudePlanApprovalWords.help(isOffered: false) == needsTheOther)
     #expect(
       ClaudePlanApprovalWords.explanation == """
         Adds a second button to a plan's card in the Kage app. One tap on it, from any of your paired devices, makes \
         Claude leave plan mode and start, in the mode chosen here, whatever mode that tab was in before the plan. The \
         button works once every line of the plan was on the screen, and only while typing is unlocked on the device. \
-        If the plan's file or this choice changed after the card was drawn, nothing is approved. Turning the switch \
-        above off turns this one off too.
+        If the plan's file or this choice changed after the card was drawn, nothing is approved. \(needsTheOther)
         """)
     #expect(ClaudePlanApprovalWords.choice == "After an approval Claude")
     #expect(
@@ -215,8 +230,8 @@ struct ClaudePlanApprovalSwitchTests {
           asking you. A check by Claude Code blocks what it judges risky, but it can be wrong.
           """,
           """
-          Where auto mode isn't available in a tab, Claude goes on without it. With Claude Code 2.1.358 it then asked \
-          before changes and commands. The button on your device can't tell and still names auto.
+          Where auto mode isn't available in a tab, Claude goes on without it. With Claude Code 2.1.358 it then went \
+          on in the mode that always asks. The button on your device can't tell and still names auto.
           """,
         ],
       ])
