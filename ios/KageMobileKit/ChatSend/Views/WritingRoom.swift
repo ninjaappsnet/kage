@@ -31,7 +31,9 @@ struct WritingRoom: Equatable {
   }
 
   /// The highest message box, with `above` of the room taken by what stands above it. Nil where nothing limits it.
-  func highestBox(_ text: DynamicTypeSize, under above: CGFloat) -> CGFloat? {
+  /// One that gives way has one line.
+  func highestBox(_ text: DynamicTypeSize, under above: CGFloat, givesWay: Bool = false) -> CGFloat? {
+    if givesWay { return lowestBox(text) }
     guard hasKeyboard || above > 0 else { return nil }
     return max((height - 2 * margin(text) - above).rounded(.down), lowestBox(text))
   }
