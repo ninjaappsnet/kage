@@ -129,6 +129,19 @@ extension ShownCard {
     }
   }
 
+  /// The window gets the screen's size a moment before, and UIKit lays the chat out for that in an animation.
+  func windowSettles() async throws {
+    let (box, window) = (try await chat.box(), app.window.window)
+    let isSettled = await app.window.becomes {
+      let isAnimated = sequence(first: box as UIView, next: \.superview).contains {
+        $0.layer.animationKeys()?.isEmpty == false
+      }
+      return !isAnimated && box.frameInWindow.maxY <= window.bounds.maxY - window.safeAreaInsets.bottom
+    }
+    try #require(isSettled, "the message box at \(box.frameInWindow), the window \(window.bounds)")
+    await rests()
+  }
+
   /// Until the card stands still, or the message box where there is no card.
   func rests() async {
     await app.window.standsStill {

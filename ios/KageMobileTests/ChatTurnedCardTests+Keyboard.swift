@@ -40,7 +40,7 @@ extension ChatTurnedCardTests {
       try await run.begins(.turnedAfterScrollingAway, types: types)
       let card = run.card
       let before = try card.linesInSight().first
-      let places = try DrawnPlaces(of: card, for: run.field, withLines: true)
+      let places = try DrawnPlaces(of: card, for: run.field)
       do {
         try await run.ends(.turnedAfterScrollingAway)
       } catch {
@@ -61,7 +61,7 @@ extension ChatTurnedCardTests {
     try await HardwareKeyboard.with(row.hasHardware) {
       let run = try await CardAndKeyboard(kind)
       try await run.begins(row.route, types: row.types)
-      let (before, stood) = try (run.card.linesInSight().first, run.card.offset())
+      let (before, stood) = try (run.card.linesInSight().first, run.card.offsetFromTheBar())
       #expect(before == 1, "it left its first line before the last step")
       let places = try DrawnPlaces(of: run.card, for: run.field)
       try await run.ends(row.route)
@@ -70,10 +70,11 @@ extension ChatTurnedCardTests {
       if isTried { try #require(places.timesTheKeyboardCame > 0, "the keyboard never came for the card's field") }
       try #require(places.looks > 20, "\(places.looks) looks")
       #expect(after == before, "line \(before) was the first in sight, then \(after)")
+      #expect(places.firstLines == [1], "looks found the lines \(places.firstLines.sorted()) first")
       #expect(
-        places.earliest >= stood - 1 && places.latest <= stood + 1,
-        "it stood at \(stood), looks found it at \(places.earliest) to \(places.latest)")
-      #expect(abs(try run.card.offset() - stood) <= 1, "it stood at \(stood)")
+        places.farthestFromItsLine <= 1,
+        "it stood at \(stood), looks found it \(places.farthestFromItsLine) from there")
+      #expect(abs(try run.card.offsetFromTheBar() - stood) <= 1, "it stood at \(stood)")
     }
   }
 }
