@@ -69,12 +69,12 @@ extension ShownCard {
 
   static func showing(
     _ request: ClaudeRequest, of count: Int, _ size: UIContentSizeCategory = .large,
-    before: (ShownCard) -> Void = { _ in }
+    before: @MainActor (ShownCard) async throws -> Void = { _ in }
   ) async throws -> ShownCard {
     let card = try await ShownCard(answering: .withPlans())
     try card.fillsTheScreen()
     card.use(size)
-    before(card)
+    try await before(card)
     try await card.list([request])
     try #require(await card.app.window.becomes { card.allowing?.view != nil })
     try #require(await card.reader.finds { $0.contains("step \(count) ") } != nil)
