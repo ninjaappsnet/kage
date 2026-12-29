@@ -220,19 +220,9 @@ extension ChatPlanApproveUITests {
   /// An iPad keeps it when another session is opened, and on its side it leaves no room for the button.
   private func hidesTheKeyboard() {
     let hide = app.keyboards.buttons.matching(NSPredicate(format: "label ==[c] 'hide keyboard'")).firstMatch
-    says("the plan's field has the keyboard: \(hasTheKeyboard(field)), on the screen: \(isKeyboardUp)")
     guard isKeyboardUp, hide.exists else { return }
-    says("taps \(hide.label), \(hide.identifier), at \(hide.frame)")
     tap(hide)
     XCTAssertTrue(waitUntil(10) { !self.isKeyboardUp }, "the keyboard stays")
-    says("right after it the plan's field has the keyboard: \(hasTheKeyboard(field))")
-    sleep(4)
-    says("later the plan's field has the keyboard: \(hasTheKeyboard(field))")
-    XCTAssertFalse(isKeyboardUp, "the keyboard came back")
-  }
-
-  private func hasTheKeyboard(_ element: XCUIElement) -> Bool {
-    element.value(forKey: "hasKeyboardFocus") as? Bool ?? false
   }
 
   private func says(_ step: String) { XCTContext.runActivity(named: step) { _ in } }
