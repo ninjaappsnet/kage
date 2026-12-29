@@ -12,6 +12,8 @@ final class CardLines {
     var bottom: CGFloat
 
     func isInSight(of other: Span) -> Bool { bottom > other.top + 1 && top < other.bottom - 1 }
+
+    func isWhole(in other: Span) -> Bool { top >= other.top - 1 && bottom <= other.bottom + 1 }
   }
 
   /// One row of Claude's words, and where it stands on the card.
@@ -104,7 +106,8 @@ final class CardLines {
   private weak var typedRow: Row?
   /// Words were typed since the card had another room. Then a field of another height holds another line of them.
   private var hasTyped = false
-  /// Where the row with the cursor stood on the card at the last look.
+  /// Where the row with the cursor stood on the card at the last look. Words can give the cursor its new line before
+  /// the field is laid out: a place out of sight counts only once the card was laid out or scrolled.
   private var typedSpan: Span?
   /// Where the card stood when the keyboard went on a phone on its side, until it stands still again. UIKit
   /// decides the order: the field loses the focus, and the message box and the status line come back, only after the
@@ -225,7 +228,7 @@ extension CardLines {
       CGPoint(x: scroll.contentOffset.x, y: scroll.contentOffset.y + distance), animated: animated)
   }
 
-  private func look() {
+  func look() {
     guard let scroll, let content else { return }
     if isScrolledByTheKeyboard { stays(scroll) }
     guard let seen else { return }
@@ -305,8 +308,8 @@ extension CardLines {
   private func remember(_ look: Look, isAnotherLayout: Bool) {
     guard let seen, let scroll else { return }
     let rows = rows
-    typedSpan = typedLine
     let isScrolled = !isAnotherLayout && seen.top != last?.seen.top
+    if isAnotherLayout || isScrolled || typedLine.map({ $0.isWhole(in: seen) }) != false { typedSpan = typedLine }
     if isScrolled { for row in rows where row.span.bottom > seen.bottom + 1 { row.row.wasReached = false } }
     if let line = typedLine {
       let isInSight = line.isInSight(of: seen)
