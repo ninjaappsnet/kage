@@ -4,13 +4,15 @@
    Made before the code: contract ios-chat-answer, R1, its design.md has the rest; the
    commands: contract ios-chat-allow, R1; the file changes: contract ios-chat-allow-more, R1,
    which is also ios-chat-change-card's R1; the plans: contract ios-chat-plan, R1, which is also
-   ios-chat-plan-card's R1.
+   ios-chat-plan-card's R1; approving them: contract ios-chat-plan-approve, R1.
    What is given:
      given    commands: the requests that ask to run a command. changes: those that ask to
               change a file. plans: those that wait with a plan. The others are questions.
               asks: the kinds the app says it can show; an app from before says none.
               on: the kinds whose switch is on. Each has its own, on until the person turns
-              it off
+              it off. approves: the switch for approving plans, which counts only while the one for plans is on
+              too. mode: what the person chose on the Mac for Claude to go on in, Untried for a mode Kage doesn't
+              offer with this version of Claude Code. turns: how often that changed. Only Approve.cfg looks at them
    Claude on the Mac:
      prompt   each request: not there yet, open, answered at the Mac or by the hook,
               or over because Claude ended. Two can be open at once. written: Claude made
@@ -19,7 +21,7 @@
    Assumed, because it was measured (FACTS.md): what a hook prints counts only for
    the request it was started for and only while that one is open. An answer at the
    Mac may leave the hook waiting, so Kage may never hear of it.
-   The file both changes are about:
+   The file both changes are about, or the one file of the plans, whose text on every card is what it held first:
      disk     at: the real place its path leads to, another one once a folder above it became a
               link. holds: its bytes, 0 when there is no file. Replacing it by the same bytes
               is no step: that is the same file. Anybody may touch it at any moment
@@ -47,6 +49,7 @@
      found    which Kage said "mine", in which run, whether it was the only one, and which wait it held then. Without a
               wait the hook has nothing to say of one that is too long
               looked: after that it saw in Claude's state file whether the prompt that is open is its own
+     canBe    of a plan Kage knows: its hook could name the file, and Kage's first look found the plan in it
      pipe     an answer Kage wrote into the connection that the hook hasn't read. It
               outlives Kage
    Kage:
@@ -54,7 +57,8 @@
               from. reads: the changes it was told of and still works out, away from the main
               thread. looks: the allowances for a change it has taken in and not yet decided. Time
               goes by before the last look, so the file can change. answers: which tap it handed
-              over, or dropped, for which id. All of it is gone when it quits
+              over, or dropped, for which id. refused: the taps to approve it refused while their plan stayed open.
+              All of it is gone when it quits
    Between Kage and the app, carried by the gate:
      frame    a list of the open requests on its way
      wire     answers on their way. mute: the app already heard that the connection broke
@@ -62,17 +66,18 @@
    The app:
      list     the last list it got
      card     the one request it draws. seen: on the screen with nothing over it. settled:
-              seen for 0.7 s without a break. Of a closed card neither counts
+              seen for 0.7 s without a break. Of a closed card neither counts. mode: the one its button to approve
+              names, None without that button. read: the one the person saw there when their finger set out
      aim      what the finger is on its way to: a request the person has read, Else for
               something that isn't a card or lies over it, Still when nobody is about to tap
      taps     each tap: the id it answers, the request the person meant, what the button
               said (allow, deny, or answer for a question; a plan's card has only deny, but nothing here
-              relies on that: allow stands for all an app may send for a plan but words), what the app says about it, and
-              how often it was sent *)
+              relies on that: allow stands for all an app may send for a plan but words), which mode the button named,
+              which one the person had read there, what the app says about it, and how often it was sent *)
 EXTENDS Integers, Sequences, FiniteSets, TLC
 
 CONSTANTS MaxRequests, MaxTaps, MaxRuns, MaxTries, MaxMoves, Commands, Changes, Apps, Switches, TouchesAnytime, Guards,
-  Reports, Oversized, Long, Silent, Tools, Plans
+  Reports, Oversized, Long, Silent, Tools, Plans, Approves, Modes, MaxTurns
 
 VARIABLES prompt, took, hook, pipe, kage, frame, wire, back, list, card, aim, taps, handed, tab, found, given, disk, dropped,
   reports, hears, word
@@ -91,8 +96,10 @@ Nobody == -1
 NoTap == 0
 Else == 0
 Still == -1
-NoCard == [id |-> 0, shows |-> 0, isSeen |-> FALSE, isSettled |-> FALSE, isLive |-> FALSE]
-NoFrame == {[id |-> 0, shows |-> 0]}
+None == "none"
+Untried == "untried"
+NoCard == [id |-> 0, shows |-> 0, mode |-> None, read |-> None, isSeen |-> FALSE, isSettled |-> FALSE, isLive |-> FALSE]
+NoFrame == {[id |-> 0, shows |-> 0, mode |-> None]}
 NoFile == [at |-> 0, holds |-> 0]
 Kinds == {"question", "command", "change", "plan"}
 
@@ -111,6 +118,9 @@ SwitchOf(r) == IF Kind(r) \in {"change", "plan"} /\ ~Has("itsOwnSwitch") THEN "c
 \* Kage looks at the switch each time, whatever it knew before.
 IsOff(r, guard) == SwitchOf(r) \notin given.on /\ Has(guard)
 Allows(tap) == taps[tap].button = "allow"
+MayApprove == given.approves /\ "plan" \in given.on
+\* What Kage says a plan can be approved with now.
+Offers(x) == IF Kind(x.req) = "plan" /\ MayApprove /\ x.canBe /\ given.mode # Untried THEN given.mode ELSE None
 
 ToolOf(r) == IF Kind(r) = "change" THEN given.tools[r] ELSE Kind(r)
 Last(made) == IF made = <<>> THEN 0 ELSE made[Len(made)]
@@ -118,14 +128,15 @@ Last(made) == IF made = <<>> THEN 0 ELSE made[Len(made)]
 Init ==
   /\ prompt = [r \in Requests |-> "none"] /\ took = [r \in Requests |-> NoTap]
   /\ hook = [r \in Requests |-> "none"] /\ pipe = [r \in Requests |-> NoTap]
-  /\ kage = [run |-> 1, isUp |-> TRUE, count |-> 0, open |-> {}, reads |-> {}, looks |-> {}, answers |-> {}]
+  /\ kage = [run |-> 1, isUp |-> TRUE, count |-> 0, open |-> {}, reads |-> {}, looks |-> {}, answers |-> {}, refused |-> {}]
   /\ frame = NoFrame /\ wire = {} /\ back = {}
   /\ list = {} /\ card = NoCard /\ aim = Still /\ taps = <<>>
   /\ handed = {}
   /\ tab = [mine |-> TRUE, other |-> FALSE, moves |-> 0]
   /\ found = [r \in Requests |-> [at |-> "none", run |-> 0, alone |-> FALSE, wait |-> 0]]
   /\ given \in [commands : Commands, changes : Changes, asks : Apps, on : {Kinds},
-                oversized : Oversized, long : Long, silent : Silent, tools : [Requests -> Tools], plans : Plans]
+                oversized : Oversized, long : Long, silent : Silent, tools : [Requests -> Tools], plans : Plans,
+                approves : Approves, mode : Modes, turns : {0}]
   /\ given.commands \cap given.changes = {} /\ given.plans \cap (given.commands \cup given.changes) = {}
   \* An app that doesn't ask for a kind never gets a card for it; its questions are Answer.cfg.
   /\ \/ \A r \in Requests : IsDecided(r) => Kind(r) \in given.asks
@@ -136,6 +147,7 @@ Init ==
   /\ Reports /\ given.plans # {} =>
        given.plans \cap given.oversized # {} /\ given.long \cup given.silent = {} /\ "reason" \in given.asks
   /\ given.plans = {} => "plan" \notin given.asks
+  /\ "approval" \in given.asks => "plan" \in given.asks
   /\ disk = [at |-> 1, holds |-> 1] /\ dropped = {}
   /\ given.long \cup given.silent \subseteq given.changes /\ given.oversized \subseteq given.changes \cup given.plans
   /\ Reports => given.oversized \cup given.long \cup given.silent # {}
@@ -200,7 +212,8 @@ ClaudeWrites(r) ==
 Files == {[at |-> 1, holds |-> bytes] : bytes \in 0..2} \cup {[at |-> 2, holds |-> 1]}
 
 SomebodyWillLook ==
-  \/ \E x \in kage.open : Kind(x.req) = "change" /\ (TouchesAnytime \/ \E look \in kage.looks : look.answer.id = x.id)
+  \/ \E x \in kage.open : /\ Kind(x.req) = "change" \/ x.canBe
+                         /\ TouchesAnytime \/ \E look \in kage.looks : look.answer.id = x.id
   \/ TouchesAnytime /\ \E x \in kage.reads : Kind(x.req) = "change"
 
 IsTouched ==
@@ -268,9 +281,12 @@ HookConnects(r) ==
          \* What the app will show: the hook's input, or what Claude's screen and state say just then.
          shows == IF Has("shownIsAsked") \/ Open = {} THEN r ELSE Max(Open)
          isChange == Kind(r) = "change"
-         request == [id |-> id, req |-> r, shows |-> shows, from |-> IF isChange THEN disk ELSE NoFile, isMissed |-> FALSE]
-     IN kage' = [kage EXCEPT !.count = @ + 1, !.open = @ \cup IF isChange THEN {} ELSE {request},
-                             !.reads = @ \cup IF isChange THEN {request} ELSE {}]
+         isPlan == Kind(r) = "plan"
+     IN \E canBe \in IF isPlan /\ MayApprove THEN BOOLEAN ELSE {FALSE} :
+          LET from == IF isChange THEN disk ELSE IF isPlan THEN [at |-> 1, holds |-> 1] ELSE NoFile
+              request == [id |-> id, req |-> r, shows |-> shows, from |-> from, canBe |-> canBe, isMissed |-> FALSE]
+          IN kage' = [kage EXCEPT !.count = @ + 1, !.open = @ \cup IF isChange THEN {} ELSE {request},
+                                  !.reads = @ \cup IF isChange THEN {request} ELSE {}]
   /\ hook' = [hook EXCEPT ![r] = "waits"]
   /\ UNCHANGED <<claude, pipe, between, phone, handed, tab, found, given, file, talk>>
 
@@ -296,9 +312,10 @@ HookIsKilled(r) ==
 
 (* Kage *)
 
-\* One switch in an order: what turning off one kind does to another shows with one.
+\* One switch in an order: what turning off one kind does to another shows with one. The one for plans takes the one for
+\* approving them along.
 TurnsTheSwitchOff(kind) ==
-  /\ given.on = Kinds /\ given' = [given EXCEPT !.on = @ \ {kind}]
+  /\ given.on = Kinds /\ given' = [given EXCEPT !.on = @ \ {kind}, !.approves = @ /\ kind # "plan"]
   /\ UNCHANGED <<claude, hook, pipe, kage, between, phone, handed, tab, found, file, talk>>
 
 \* Turning it off closes the open requests of its own kind, and no other.
@@ -306,6 +323,17 @@ KageCloses ==
   /\ \E x \in kage.open : Kind(x.req) \notin given.on
   /\ kage' = [kage EXCEPT !.open = {x \in @ : Kind(x.req) \in given.on}]
   /\ UNCHANGED <<claude, hook, pipe, between, phone, handed, tab, found, given, file, talk>>
+
+\* It never comes back by itself, so nobody turns it on again here.
+TurnsApprovingOff ==
+  /\ given.approves /\ given' = [given EXCEPT !.approves = FALSE]
+  /\ UNCHANGED <<claude, hook, pipe, kage, between, phone, handed, tab, found, file, talk>>
+
+\* Also back to what it was.
+ChoosesAnotherMode ==
+  /\ MayApprove /\ given.turns < MaxTurns
+  /\ \E mode \in Modes \ {given.mode} : given' = [given EXCEPT !.mode = mode, !.turns = @ + 1]
+  /\ UNCHANGED <<claude, hook, pipe, kage, between, phone, handed, tab, found, file, talk>>
 
 TabLeaves ==
   /\ tab.mine /\ tab.moves < MaxMoves /\ tab' = [tab EXCEPT !.mine = FALSE, !.moves = @ + 1]
@@ -345,7 +373,8 @@ KageHears ==
 
 KageQuits ==
   /\ kage.isUp /\ kage.run < MaxRuns /\ hears' = [hears EXCEPT !.wait = 0, !.note = 0]
-  /\ kage' = [kage EXCEPT !.isUp = FALSE, !.count = 0, !.open = {}, !.reads = {}, !.looks = {}, !.answers = {}]
+  /\ kage' = [kage EXCEPT !.isUp = FALSE, !.count = 0, !.open = {}, !.reads = {}, !.looks = {}, !.answers = {},
+                          !.refused = {}]
   /\ back' = back \cup {[tap |-> look.answer.tap, kind |-> "lost"] : look \in {l \in kage.looks : ~l.answer.mute}}
   /\ UNCHANGED <<claude, hook, pipe, frame, wire, phone, handed, tab, found, given, file, reports, word>>
 
@@ -362,7 +391,7 @@ CanHandOver(x) == (~Has("looksFirst") \/ hook[x.req] = "waits") /\ ~IsOff(x.req,
 
 Reply(m, kind) == IF m.mute THEN back ELSE back \cup {[tap |-> m.tap, kind |-> kind]}
 
-NeedsALook(x, tap) == Kind(x.req) = "change" /\ (Allows(tap) \/ ~Has("onlyAllowLooks"))
+NeedsALook(x, tap) == Kind(x.req) \in {"change", "plan"} /\ (Allows(tap) \/ ~Has("onlyAllowLooks"))
 
 \* An allowance Kage has taken in. saw: what a look at that moment would find. Without the guard it is what decides,
 \* although Kage works something out before it hands over.
@@ -374,11 +403,18 @@ IsTheSame(x, seen) ==
   \/ ~Has("looksAgain")
   \/ IF Has("byPlace") THEN seen = x.from ELSE seen.holds = x.from.holds
 
+\* After an approval every other open plan of the tab closes: two plans of one message share one file.
+ClosedBeside(x, tap) ==
+  IF Kind(x.req) = "plan" /\ Allows(tap) /\ Has("closesTheOtherPlans")
+  THEN {y \in kage.open : Kind(y.req) = "plan"} \ {x} ELSE {}
+
 HandsOver(m, x, looks) ==
   /\ pipe' = IF hook[x.req] = "waits" THEN [pipe EXCEPT ![x.req] = m.tap] ELSE pipe
   /\ handed' = handed \cup {[req |-> x.req, tap |-> m.tap, isRead |-> hook[x.req] = "waits",
-                              isAsShown |-> Kind(x.req) = "change" /\ Allows(m.tap) => disk = x.from]}
-  /\ kage' = [kage EXCEPT !.open = IF Has("onceOnly") THEN @ \ {x} ELSE @, !.looks = looks,
+                              isAsShown |-> Kind(x.req) \in {"change", "plan"} /\ Allows(m.tap) => disk = x.from,
+                              isAsChosen |-> Kind(x.req) = "plan" /\ Allows(m.tap) =>
+                                               Offers(x) # None /\ taps[m.tap].mode = Offers(x)]}
+  /\ kage' = [kage EXCEPT !.open = (IF Has("onceOnly") THEN @ \ {x} ELSE @) \ ClosedBeside(x, m.tap), !.looks = looks,
                           !.answers = @ \cup {[id |-> m.id, tap |-> m.tap, isDropped |-> FALSE]}]
   /\ back' = Reply(m, "sent")
   /\ UNCHANGED dropped
@@ -406,18 +442,28 @@ Answers(m, looks, Meets(_)) ==
   LET earlier == {a \in kage.answers : a.id = m.id}
       asked == Asked(m.id)
       Tells(kind) == back' = Reply(m, kind) /\ kage' = [kage EXCEPT !.looks = looks] /\ UNCHANGED <<pipe, handed, dropped>>
-  IN IF earlier # {} /\ Has("onceOnly") THEN Tells(Again(earlier, m))
+  IN IF m.tap \in kage.refused THEN Tells("refused")
+     ELSE IF earlier # {} /\ Has("onceOnly") THEN Tells(Again(earlier, m))
      ELSE IF \E x \in asked : CanHandOver(x) THEN \E x \in asked : Meets(x)
      ELSE Tells("closed")
 
-\* Whatever an app sends for a plan but words. The plan stays open.
-Refuses(m) == back' = Reply(m, "refused") /\ UNCHANGED <<pipe, kage, handed, dropped>>
+\* Whatever an app sends for a plan but words, unless the plan can be approved just now and with the mode the tap names.
+\* "Another mode was chosen" is a word of its own; the app says the same of both. The plan stays open, and the tap stays
+\* refused, also when it comes again and the choice is back: the app may have said by then that nothing was sent.
+Refuses(m, looks) ==
+  /\ back' = Reply(m, "refused")
+  /\ kage' = [kage EXCEPT !.looks = looks,
+                          !.refused = IF given.approves /\ Has("aRefusalStands") THEN @ \cup {m.tap} ELSE @]
+  /\ UNCHANGED <<pipe, handed, dropped>>
 
-IsRefused(x, tap) == Kind(x.req) = "plan" /\ Allows(tap) /\ Has("plansAreOnlySentBack")
+IsRefused(x, tap) ==
+  /\ Kind(x.req) = "plan" /\ Allows(tap)
+  /\ \/ Has("plansAreOnlySentBack") /\ (Offers(x) = None \/ taps[tap].mode = None)
+     \/ Has("onlyTheChosenMode") /\ MayApprove /\ taps[tap].mode # given.mode
 
 Receives(m) ==
   /\ m \in wire /\ wire' = wire \ {m}
-  /\ LET Meets(x) == IF IsRefused(x, m.tap) THEN Refuses(m)
+  /\ LET Meets(x) == IF IsRefused(x, m.tap) THEN Refuses(m, kage.looks)
                      ELSE IF NeedsALook(x, m.tap) THEN KeepsLooking(kage.looks \cup {TakesIn(m)})
                      ELSE HandsOver(m, x, kage.looks)
      IN Answers(m, kage.looks, Meets)
@@ -429,7 +475,8 @@ LooksLast(look) ==
   /\ look \in kage.looks /\ ~look.isOver
   /\ LET m == look.answer
          others == kage.looks \ {look}
-         Meets(x) == IF ~IsTheSame(x, Sees(look)) THEN Drops(m, x, others)
+         Meets(x) == IF IsRefused(x, m.tap) /\ Has("asksForTheModeLast") THEN Refuses(m, others)
+                     ELSE IF ~IsTheSame(x, Sees(look)) THEN Drops(m, x, others)
                      ELSE IF Has("inOneStep") THEN HandsOver(m, x, others)
                      ELSE KeepsLooking(others \cup {[look EXCEPT !.isOver = TRUE]})
      IN Answers(m, others, Meets)
@@ -457,7 +504,13 @@ ReplyIsLost(a) ==
 Listed == {x \in kage.open : /\ Kind(x.req) \in given.on
                              /\ IsDecided(x.req) /\ Has("onlyToThoseWhoAsk") => Kind(x.req) \in given.asks}
 
-Records == {[id |-> x.id, shows |-> x.shows] : x \in Listed}
+\* The mode goes only to an app that asks for it, and only while Kage would take it.
+Named(x) ==
+  IF "approval" \notin given.asks /\ Has("modeOnlyIfAsked") THEN None
+  ELSE IF Has("modeOnlyWhileOn") THEN Offers(x)
+  ELSE IF x.canBe THEN given.mode ELSE None
+
+Records == {[id |-> x.id, shows |-> x.shows, mode |-> Named(x)] : x \in Listed}
 
 \* The change or the plan a list made now says "too long" of, 0 for none.
 Word ==
@@ -479,15 +532,21 @@ ListIsLost ==
 
 (* The app and the person holding it *)
 
-Draws(x) == [id |-> x.id, shows |-> x.shows, isSeen |-> FALSE, isSettled |-> FALSE, isLive |-> TRUE]
+Draws(x) ==
+  [id |-> x.id, shows |-> x.shows, mode |-> x.mode, read |-> None, isSeen |-> FALSE, isSettled |-> FALSE, isLive |-> TRUE]
 First(records) == Draws(CHOOSE x \in records : \A y \in records : x.id <= y.id)
 
 After(records) == IF Has("wholeLists") THEN records ELSE list \cup records
 
+\* A button to approve that comes, goes or names another mode starts the card's 0.7 s anew.
+NamesAnew(mode) ==
+  [card EXCEPT !.mode = mode, !.isSettled = card.isSettled /\ (mode = card.mode \/ ~Has("settlesAfterAnotherMode"))]
+
 ListArrives ==
   /\ frame # NoFrame /\ frame' = NoFrame
   /\ list' = After(frame) /\ word' = [sent |-> 0, told |-> word.sent]
-  /\ card' = IF card # NoCard /\ card.id \in Ids(list') THEN card
+  /\ card' = IF card # NoCard /\ card.id \in Ids(list')
+             THEN NamesAnew((CHOOSE x \in list' : x.id = card.id).mode)
              ELSE IF card # NoCard /\ Has("keepsItsPlace") THEN [card EXCEPT !.isLive = FALSE, !.isSeen = FALSE, !.isSettled = FALSE]
              ELSE IF list' = {} THEN NoCard ELSE First(list')
   /\ UNCHANGED <<claude, hook, pipe, kage, wire, back, aim, taps, handed, tab, found, given, file, reports, hears>>
@@ -500,8 +559,9 @@ PutsAway ==
 
 Aims ==
   /\ aim' = IF card = NoCard \/ ~card.isSeen THEN Else ELSE card.shows
-  /\ aim' # aim /\ (card = NoCard \/ card.isLive)
-  /\ UNCHANGED <<claude, hook, pipe, kage, between, list, card, taps, handed, tab, found, given, file, talk>>
+  /\ card' = IF aim' = Else THEN card ELSE [card EXCEPT !.read = card.mode]
+  /\ (aim' # aim \/ card' # card) /\ (card = NoCard \/ card.isLive)
+  /\ UNCHANGED <<claude, hook, pipe, kage, between, list, taps, handed, tab, found, given, file, talk>>
 
 Shows ==
   /\ card.isLive /\ ~card.isSeen
@@ -518,7 +578,7 @@ Hides ==
 Settles ==
   /\ card.isLive /\ ~card.isSettled /\ (card.isSeen \/ ~Has("settlesAgain"))
   /\ card' = [card EXCEPT !.isSettled = TRUE]
-  /\ aim' = IF aim = card.shows THEN aim ELSE Still
+  /\ aim' = IF aim = card.shows /\ card.read = card.mode THEN aim ELSE Still
   /\ UNCHANGED <<claude, hook, pipe, kage, between, list, taps, handed, tab, found, given, file, talk>>
 
 IsDone(t) == t.says \in {"notSent", "unknown", "other"}
@@ -535,7 +595,8 @@ TapLands ==
         /\ card.isSettled \/ ~Has("settles")
         /\ \A i \in DOMAIN taps : taps[i].id = card.id => MayTapAgain(taps[i])
      THEN \E button \in Buttons :
-            taps' = Append(taps, [id |-> card.id, meant |-> aim, button |-> button, says |-> "held", tries |-> 0])
+            taps' = Append(taps, [id |-> card.id, meant |-> aim, button |-> button, mode |-> card.mode, read |-> card.read,
+                                  says |-> "held", tries |-> 0])
      ELSE UNCHANGED taps
   /\ UNCHANGED <<claude, hook, pipe, kage, between, list, card, handed, tab, found, given, file, talk>>
 
@@ -573,6 +634,7 @@ Next ==
   \/ ReportsAgain \/ KageHears
   \/ KageNotices \/ KageQuits \/ KageStarts \/ TabLeaves \/ OtherHasTheTab \/ KageCloses
   \/ \E kind \in Switches : TurnsTheSwitchOff(kind)
+  \/ TurnsApprovingOff \/ ChoosesAnotherMode
   \/ \E x \in kage.reads : KageHasRead(x)
   \/ \E look \in kage.looks : LooksLast(look) \/ HandsOverLater(look)
   \/ IsTouched \/ \E r \in given.changes : ClaudeWrites(r)
@@ -600,10 +662,31 @@ Runs(r) == IsDecided(r) /\ took[r] # NoTap /\ (~Has("saysWhich") \/ took[r] = No
 RunsOnlyWhatWasAllowed ==
   \A r \in Requests : Runs(r) => took[r] > 0 /\ Allows(took[r]) /\ taps[took[r]].meant = r
 
-\* A plan is only ever sent back, whatever an app sends.
+\* While approving is off a plan is only ever sent back, whatever an app sends.
 NoPlanIsApproved ==
   /\ \A h \in handed : Kind(h.req) = "plan" => ~Allows(h.tap)
   /\ \A r \in given.plans : ~Runs(r)
+
+\* An approval is passed on only while both switches are on and with the mode chosen just then.
+OnlyTheModeChosen == \A h \in handed : h.isAsChosen
+
+\* And that is the mode the person had read on the button.
+OnlyTheModeRead ==
+  \A h \in handed : Kind(h.req) = "plan" /\ Allows(h.tap) => taps[h.tap].mode = taps[h.tap].read
+
+OtherPlansClose ==
+  [][\A h \in handed' \ handed : Kind(h.req) = "plan" /\ Allows(h.tap) => \A x \in kage'.open : Kind(x.req) # "plan"
+    ]_<<kage, handed, taps, given>>
+
+\* A mode goes only to an app that asked for it, in a list made while approving was on.
+TheModeGoesOnlyToThoseWhoAsk ==
+  \A x \in frame \cup list \cup {card} : x.mode # None => "approval" \in given.asks
+
+TheModeFollowsItsSwitch ==
+  [][frame' \notin {frame, NoFrame} => \A x \in frame' : x.mode # None => MayApprove]_<<frame, given>>
+
+\* Not claimed, and TLC finds it broken: a plan can be approved.
+NoPlanIsEverApproved == \A h \in handed : ~(Kind(h.req) = "plan" /\ Allows(h.tap))
 
 \* An app that didn't say it can show a kind never gets one.
 OnlyToThoseWhoAsk == \A x \in frame \cup list \cup {card} : IsDecided(x.shows) => Kind(x.shows) \in given.asks
@@ -726,4 +809,15 @@ OneAtATimeBesideAnother ==
 OneAtATimeBesideAPlan ==
   Cardinality(Extras \cup {k \in Kinds : k \notin given.on} \cup {k \in {"plan"} : k \notin given.asks}
     \cup (IF tab.moves > 0 THEN {"move"} ELSE {})) <= 1
+
+\* The bound for Approve.cfg. Beside a second request one of these in an order; for one alone three, because a refusal
+\* that stands shows only with another choice, the first one back and an answer sent again.
+BesideAnApproval ==
+  Extras \cup {k \in Kinds : k \notin given.on} \cup {k \in {"plan", "approval"} : k \notin given.asks}
+    \cup (IF tab.moves > 0 THEN {"move"} ELSE {})
+    \cup (IF given.approves \/ "plan" \notin given.on THEN {} ELSE {"off"})
+    \cup (IF given.turns > 0 THEN {"turn"} ELSE {})
+
+FewBesideAnApproval ==
+  Cardinality(BesideAnApproval) <= IF \A r \in Requests : r > 1 => prompt[r] = "none" THEN 3 ELSE 1
 ====
