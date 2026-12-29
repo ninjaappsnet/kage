@@ -86,7 +86,12 @@ final class ChatFlickUITests: XCTestCase {
 
   private var words: XCUIElement { app.staticTexts[Self.unshown].firstMatch }
 
-  private var card: XCUIElement { app.scrollViews.element(boundBy: max(app.scrollViews.count - 1, 0)) }
+  /// A plan's foot has a scroll view of its own.
+  private var card: XCUIElement {
+    let foot = app.buttons["Send Back"]
+    let end = foot.exists ? foot.frame.minY : .infinity
+    return app.scrollViews.allElementsBoundByIndex.last { $0.frame.maxY <= end } ?? app.scrollViews.firstMatch
+  }
 
   private func open(_ title: String) {
     let row = app.staticTexts[title].firstMatch
