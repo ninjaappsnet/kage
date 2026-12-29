@@ -76,6 +76,29 @@ extension TypingLongPasteTests {
     #expect(isWhole, "\(words.accessibilityFrame) \(box.frameInWindow) \(terminal.frameInWindow)")
   }
 
+  /// Upright, under the title bar of the phone the test runs on.
+  @Test(
+    .timeLimit(.minutes(1)), .enabled("a phone") { await UIDevice.current.userInterfaceIdiom == .phone },
+    arguments: [TypingContent.Lock.unlocked, .locked])
+  func onThisPhoneAtTheLargestTextTheTerminalKeepsRoomBesideTheWords(lock: TypingContent.Lock) async throws {
+    let refused = TypingContent(lock: lock, isReady: lock == .unlocked, inputProblem: Self.words)
+    let shown = try ShownTyping(refused, hasHardwareKeyboard: false)
+    let window = shown.window.window
+    window.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge
+    try shown.standsUnderATitleBar(on: window.screen.bounds.size)
+    shown.model.draft = String(repeating: "Please read this log. ", count: 100)
+    let reader = AccessibilityClient(shown.window)
+    _ = try #require(await reader.finds(Self.words), "\(reader.labels)")
+    let terminal = try #require(shown.window.first(TerminalTypingView.self))
+    let box = try #require(shown.window.first(ComposeTextView.self))
+    let keepsRoom = await shown.window.becomes(within: 3) { terminal.frameInWindow.height >= 40 }
+    let words = try #require(reader.element(Self.words))
+    let seen = words.scrollViewsAround.reduce(words.accessibilityFrame) { $0.intersection($1.shown) }
+    let room = "\(shown.pageInsets) of \(window.bounds.size), \(seen.height) points of the words in sight"
+    let places = "\(terminal.frameInWindow) \(words.accessibilityFrame) \(box.frameInWindow)"
+    #expect(keepsRoom && seen.height >= 40, "\(room): \(places)")
+  }
+
   @Test(.timeLimit(.minutes(1)))
   func wordsThatDoNotFitShowThatTheyScroll() async throws {
     let shown = try ShownTyping(TypingContent(lock: .unlocked, isReady: true), hasHardwareKeyboard: false)
@@ -119,5 +142,22 @@ extension TypingLongPasteTests {
     #expect(await reader.finds("Unlock Typing") != nil)
     #expect(reader.element(Self.words) != nil, "the words go when typing is locked")
     #expect(try typing.composeBar().text == Self.tooLong)
+  }
+}
+
+extension ShownTyping {
+  /// As the app shows the page: the title bar above it and the room at the bottom of the screen are the system's own.
+  func standsUnderATitleBar(on screen: CGSize) throws {
+    let page = try #require(window.window.rootViewController)
+    window.window.rootViewController = nil
+    page.title = "Session"
+    page.navigationItem.largeTitleDisplayMode = .never
+    window.window.rootViewController = UINavigationController(rootViewController: page)
+    window.window.frame = CGRect(origin: .zero, size: screen)
+    window.window.layoutIfNeeded()
+  }
+
+  var pageInsets: UIEdgeInsets {
+    (window.window.rootViewController as? UINavigationController)?.topViewController?.view.safeAreaInsets ?? .zero
   }
 }
