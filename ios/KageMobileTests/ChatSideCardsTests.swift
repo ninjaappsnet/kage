@@ -128,6 +128,42 @@ struct ChatSideCardsTests {
     try await card.turn(to: .portrait)
   }
 
+  /// Beside the field Don't Allow can be in sight without Allow Once, as if one could only refuse.
+  @Test(
+    .timeLimit(.minutes(2)), arguments: [FieldCard.command, .change],
+    [UIContentSizeCategory.large, .extraExtraExtraLarge])
+  func whereDontAllowIsInSightAloneTheCardSaysWhereAllowOnceIs(
+    _ kind: FieldCard, _ size: UIContentSizeCategory
+  ) async throws {
+    for said in [SaidAboveTheBox.nothing, .stopped] {
+      let card = try await Typed.shown(kind, size, saying: said)
+      try await card.onItsSide {
+        await card.rests()
+        try #require(card.frame(ChatAllowWords.wordsForClaudeOnItsSide) != nil, "\(card.reader.labels.suffix(12))")
+        let typed = try await Typed.typing(on: card, kind)
+        typed.field.resignFirstResponder()
+        try #require(await card.app.window.becomes(within: 3) { !typed.keyboard.isUp && typed.isThere("Message") })
+        await card.rests()
+        #expect(typed.isWhole(typed.button), "\(said): \(typed.places)")
+        #expect(
+          typed.isWhole("Allow Once") || typed.isWhole(ChatAllowWords.wordsForClaudeOnItsSide),
+          "\(said): \(typed.places)")
+      }
+      #expect(card.frame(ChatAllowWords.wordsForClaudeOnItsSide) == nil, "upright both buttons are side by side")
+    }
+  }
+
+  @Test(.timeLimit(.minutes(2)))
+  func rightAfterATurnAShortCommandSaysWhereAllowOnceIs() async throws {
+    let card = try await ShownCard.timed(.allowOnce)
+    try await card.onItsSide {
+      await card.rests()
+      let words = try #require(card.frame(ChatAllowWords.wordsForClaudeOnItsSide))
+      let room = try card.seen()
+      #expect(words.minY >= room.minY - 1 && words.maxY <= room.maxY + 1, "\(words) in \(room), \(card.places)")
+    }
+  }
+
   @Test(.timeLimit(.minutes(2)), arguments: FieldCard.allCases)
   func returnAddsALineAndSendsNothing(_ kind: FieldCard) async throws {
     let card = try await Typed.shown(kind)
