@@ -79,7 +79,10 @@ final class ChatPlanApproveUITests: PlanCardTestCase {
     reach(text("The app's settings stay as they are."))
     XCTAssertFalse(anyApproval.exists, "there is a button")
     picture("7-not-tried")
-    turns("7-not-tried-on-its-side") { reach(text("The app's settings stay as they are.")) }
+    turns("7-not-tried-on-its-side") {
+      let said = NSPredicate(format: "label CONTAINS %@", "Kage wasn't tried with Claude Code 2.1.360 for this.")
+      reach(app.staticTexts.matching(said).element(boundBy: 1))
+    }
   }
 
   /// Nothing was approved, and the plan stays until Claude's prompt goes.
@@ -139,7 +142,7 @@ final class ChatPlanApproveUITests: PlanCardTestCase {
     XCTAssertFalse(approve("Auto Mode").isEnabled, "it can be approved at its first line")
     picture("9-long-plan")
     turns("9-long-plan-on-its-side") {}
-    turns("9-long-plan-on-its-side-in-the-middle") { for _ in 0..<6 { flick() } }
+    turns("9-long-plan-on-its-side-in-the-middle") { for _ in 0..<2 { flick() } }
   }
 }
 
