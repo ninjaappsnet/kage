@@ -267,6 +267,8 @@ struct ChatPlanApproveCardTests {
       card.app.mac.list(ClaudeRequestList(requests: []))
       try #require(await card.reader.finds("Done") != nil)
       #expect(try card.isBetweenTheBars("It isn't known whether the approval arrived. Check the terminal."))
+      try await card.claudeGoesOn()
+      try card.endingCanBeRead(size)
     }
   }
 
@@ -294,6 +296,28 @@ extension ShownCard {
     try await jumpsToTheEnd()
     let said = try labels(below: ApprovalCard.lastLine)
     #expect(said.count { $0 == words } == 1, "\(said)")
+  }
+
+  /// The line that says so takes room from the closed card.
+  fileprivate func claudeGoesOn() async throws {
+    for _ in 0..<3 where app.mac.asksInFlight == 0 { await app.clock.advance(by: ConnectionPulse.interval) }
+    try #require(await app.window.becomes { app.mac.asksInFlight == 1 })
+    app.mac.answer(.success(MacSnapshot.withApprovals(.busy).answer))
+    let isSaid = await app.window.becomes { reader.labels.contains { $0.hasSuffix("Claude is working…") } }
+    try #require(isSaid, "\(reader.labels.suffix(8))")
+    _ = await app.window.becomes(within: 0.5) { false }
+  }
+
+  /// At least a whole line of what became of the tap is on the screen, with Done. Where not all of it fits, it scrolls.
+  fileprivate func endingCanBeRead(_ size: UIContentSizeCategory) throws {
+    let line = UIFont.preferredFont(
+      forTextStyle: .subheadline, compatibleWith: UITraitCollection(preferredContentSizeCategory: size)
+    ).lineHeight
+    let foot = app.window.window.all(UIScrollView.self)
+      .filter { !($0 is UICollectionView) && !($0 is UITextView) }
+      .dropFirst().first
+    if let foot { #expect(foot.bounds.height >= line, "a line is \(line), there are \(foot.bounds.height)") }
+    #expect(try isBetweenTheBars("Done"))
   }
 
   fileprivate func isHeldInTheFoot(_ room: CGRect, _ moment: String) throws {

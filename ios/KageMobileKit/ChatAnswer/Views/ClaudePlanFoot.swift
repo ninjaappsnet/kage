@@ -31,11 +31,9 @@ struct ClaudePlanFoot: View {
           }
         }
       } else {
-        VStack(alignment: .leading, spacing: 10) {
-          ClosedPlan(card: card, tap: tap) { send(.putAwayTapped) }
-        }
-        .chatWidth()
-        .padding(.vertical, 12)
+        ClosedPlan(card: card, tap: tap) { send(.putAwayTapped) }
+          .chatWidth()
+          .padding(.vertical, 12)
       }
     }
     .overlay(alignment: .top) { Divider() }
@@ -112,6 +110,7 @@ private struct ClosedPlan: View {
   let tap: ChatAnswerState.Tap?
   let onDone: () -> Void
 
+  @Environment(\.verticalSizeClass) private var height
   @ScaledMetric(relativeTo: .subheadline) private var tallest: CGFloat = 180
   @State private var isCopied = false
   @State private var id = UUID()
@@ -122,26 +121,33 @@ private struct ClosedPlan: View {
     var isCopied: Bool
   }
 
+  /// On a phone on its side the buttons stand beside the words, which would keep less than a line above them.
   var body: some View {
-    AtMost(height: tallest) {
-      ViewThatFits(in: .vertical) {
-        whole
-        ScrollView { whole }
-          .scrollIndicatorsFlash(trigger: Seen(view: view, isCopied: isCopied))
+    let isBeside = height == .compact
+    let layout =
+      isBeside
+      ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+    layout {
+      AtMost(height: tallest) {
+        ViewThatFits(in: .vertical) {
+          whole
+          ScrollView { whole }
+            .scrollIndicatorsFlash(trigger: Seen(view: view, isCopied: isCopied))
+        }
       }
-    }
-    .background {
-      ChatAnswerSight(id: id) { sight in
-        if case .cardShown(_, let view) = sight { self.view = view } else { view = nil }
+      .background {
+        ChatAnswerSight(id: id) { sight in
+          if case .cardShown(_, let view) = sight { self.view = view } else { view = nil }
+        }
       }
+      ViewThatFits(in: .horizontal) {
+        HStack(spacing: 12) { buttons }
+        VStack(alignment: .trailing, spacing: 8) { buttons }
+      }
+      .restsWithTheBox()
+      .frame(maxWidth: isBeside ? nil : .infinity, alignment: .trailing)
+      .layoutPriority(1)
     }
-    ViewThatFits(in: .horizontal) {
-      HStack(spacing: 12) { buttons }
-      VStack(alignment: .trailing, spacing: 8) { buttons }
-    }
-    .restsWithTheBox()
-    .frame(maxWidth: .infinity, alignment: .trailing)
-    .layoutPriority(1)
   }
 
   @ViewBuilder private var buttons: some View {
