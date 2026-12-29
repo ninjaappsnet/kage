@@ -111,7 +111,9 @@ struct ChatShownLinesTests {
       try #require(await card.app.window.becomes { (try? card.offset()) != top }, "End doesn't move the card")
       await card.rests()
       let first = try card.linesInSight().first
-      #expect(first <= unshown, "line \(unshown) wasn't shown, End went to \(first)")
+      let place =
+        "\(card.places), \(card.lines?.rows.map { "\($0.span.top)-\($0.span.bottom) \($0.row.isShown)" } ?? [])"
+      #expect(first <= unshown, "line \(unshown) wasn't shown, End went to \(first): \(place)")
       #expect(!card.isOn("Allow Once"))
     }
   }

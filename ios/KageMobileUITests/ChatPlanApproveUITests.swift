@@ -115,18 +115,91 @@ final class ChatPlanApproveUITests: PlanCardTestCase {
     readToTheEnd("Auto Mode")
     tells("\(name), read")
     picture("\(name)-read")
-    let list = app.buttons.matching(NSPredicate(format: "identifier == 'ToggleSidebar' OR label CONTAINS[c] 'sidebar'"))
-    XCTAssertTrue(list.firstMatch.exists, "no button for the list among \(app.navigationBars.buttons.debugDescription)")
+    XCTAssertTrue(listButton.exists, "no button for the list among \(app.navigationBars.buttons.debugDescription)")
     ask("record-\(name)")
     defer { ask("stop-record") }
     for time in ["first", "second"] {
-      tap(list.firstMatch)
+      tap(listButton)
       sleep(4)
       tells("\(name), after the \(time) tap on the list's button")
       picture("\(name)-after-the-\(time)-tap")
     }
     readToTheEnd("Auto Mode")
     tells("\(name), read again")
+  }
+
+  /// The first of two quick taps closes the list, and the second one lands where the button stands.
+  func testNothingGoesOutThroughTheListPulledOverALivePlan() throws {
+    openPlan("pulled list")
+    turn(to: .landscapeLeft)
+    defer { turn(to: .portrait) }
+    hidesTheList()
+    readToTheEnd("Auto Mode")
+    let before = answers.count
+    let button = approve("Auto Mode").frame
+    guard pullsTheList() else { return tells("18, the list can't lie over the chat") }
+    tells("18, the list lies over the plan")
+    picture("18-the-list-over-a-live-plan")
+    XCTAssertFalse(approve("Auto Mode").isEnabled, "it can be approved under the list")
+    let corner = app.coordinate(withNormalizedOffset: .zero)
+    corner.withOffset(CGVector(dx: button.midX, dy: button.midY)).doubleTap()
+    sleep(4)
+    XCTAssertEqual(answers.count, before, "an approval went out through the list")
+    tells("18, after two quick taps")
+    picture("18-after-two-quick-taps")
+    XCTAssertTrue(waitUntil(20) { self.approve("Auto Mode").isEnabled }, "it never comes on again")
+  }
+
+  func testAPlanThatCameUnderTheListWasNotSeen() throws {
+    let listed = try Data(contentsOf: requests("late plan"))
+    let waiting = ["kind": "permission", "words": "approve plan"]
+    try JSONSerialization.data(withJSONObject: ["requests": [], "waiting": waiting])
+      .write(to: requests("late plan"), options: .atomic)
+    open("late plan")
+    XCTAssertTrue(app.textViews["Message"].firstMatch.waitForExistence(timeout: 90), "the chat didn't come")
+    turn(to: .landscapeLeft)
+    defer { turn(to: .portrait) }
+    hidesTheList()
+    guard pullsTheList() else { return tells("19, the list can't lie over the chat") }
+    try listed.write(to: requests("late plan"), options: .atomic)
+    let button = approve("Always Ask")
+    XCTAssertTrue(button.waitForExistence(timeout: 30), "the plan didn't come")
+    sleep(4)
+    tells("19, a plan came under the list")
+    picture("19-a-plan-under-the-list")
+    XCTAssertFalse(button.isEnabled, "it was read under the list")
+    app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5)).tap()
+    XCTAssertTrue(waitUntil(20) { button.isEnabled }, "it doesn't come on without the list, so this run shows nothing")
+    tells("19, the list is gone")
+  }
+
+  private var listButton: XCUIElement {
+    let named = NSPredicate(format: "identifier == 'ToggleSidebar' OR label CONTAINS[c] 'sidebar'")
+    return app.buttons.matching(named).firstMatch
+  }
+
+  /// The list begins at the screen's left edge, and the bar's title row counts as a list too.
+  private var isTheListThere: Bool {
+    app.collectionViews.allElementsBoundByIndex.contains {
+      $0.frame.minX > -20 && $0.frame.width < app.frame.width * 0.6
+    }
+  }
+
+  private func hidesTheList() {
+    if isTheListThere { tap(listButton) }
+    XCTAssertTrue(waitUntil(10) { !self.isTheListThere }, "the list stays")
+    sleep(1)
+  }
+
+  /// Whether it lies over the chat, which keeps its place then.
+  private func pullsTheList() -> Bool {
+    let chat = app.textViews["Message"].firstMatch.frame
+    let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0.002, dy: 0.5))
+    let far = app.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.5))
+    edge.press(forDuration: 0.05, thenDragTo: far, withVelocity: .default, thenHoldForDuration: 0.1)
+    guard waitUntil(5, { self.isTheListThere }) else { return false }
+    sleep(1)
+    return app.textViews["Message"].firstMatch.frame == chat
   }
 
   func testACommandOnItsSide() throws {

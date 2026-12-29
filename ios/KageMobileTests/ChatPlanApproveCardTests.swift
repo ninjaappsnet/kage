@@ -116,10 +116,13 @@ struct ChatPlanApproveCardTests {
     #expect(card.app.typing.answered.map(\.answer.mode) == [mode])
   }
 
-  /// The sentences of the two modes are as high as each other, so only their words tell them apart.
+  /// On a phone 402 points wide the sentences of the two modes are as high as each other, so only their words tell them
+  /// apart.
   @Test(.timeLimit(.minutes(2)))
   func aSentenceOfTheSameHeightCountsAsUnread() async throws {
     let card = try await ShownCard.approvable(.alwaysAsks)
+    if await isPhone() { card.app.window.window.frame.size.width = 402 }
+    await card.rests()
     let height = { (mode: ClaudeModeAfterPlan) in card.frame(mode.sentences[0])?.height }
     let first = try #require(height(.alwaysAsks))
     try await card.list([PlanSamples.approvable(.changesFiles, 1, Words.plan)])

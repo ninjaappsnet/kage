@@ -674,10 +674,12 @@ extension ShownCard {
     app.window.window.all(UIScrollView.self).filter { !($0 is UICollectionView) && !($0 is UITextView) }
   }
 
-  /// Everything VoiceOver finds in the foot from the field on, also what has no label. The plan goes on behind it.
+  /// Everything VoiceOver finds in the foot from the field on, also what has no label. The plan goes on behind
+  /// it, and beside a list of sessions its place goes on under the list.
   fileprivate func partsOfTheFoot() -> [String] {
     guard let foot else { return [] }
-    let place = foot.placeOnScreen.inset(by: foot.adjustedContentInset)
+    let sides = UIEdgeInsets(top: 0, left: foot.safeAreaInsets.left, bottom: 0, right: foot.safeAreaInsets.right)
+    let place = foot.placeOnScreen.inset(by: foot.adjustedContentInset).inset(by: sides)
     return AccessibilityClient.elements(in: app.window.window)
       .filter { place.contains(CGPoint(x: $0.accessibilityFrame.midX, y: $0.accessibilityFrame.midY)) }
       .map { $0.accessibilityLabel ?? "without a label" }
