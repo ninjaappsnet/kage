@@ -60,6 +60,19 @@ final class ScreenKeyboard {
     }
   }
 
+  /// As a finger on the key that hides it.
+  func hides() throws {
+    let hide = NSSelectorFromString("dismissKeyboard")
+    try #require(system.responds(to: hide), "nothing hides the keyboard")
+    system.perform(hide)
+  }
+
+  /// Somebody switches a hardware keyboard on, and the field keeps the focus.
+  func givesWayToAHardwareKeyboard() async throws {
+    system.setValue(true, forKey: Self.staysAway)
+    try await HardwareKeyboard.attach(true)
+  }
+
   /// Where the keyboard is, whatever was announced.
   private static func onTheScreen() -> CGRect? {
     let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }

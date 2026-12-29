@@ -106,8 +106,9 @@ final class CardLines {
   private var hasTyped = false
   /// Where the row with the cursor stood on the card at the last look.
   private var typedSpan: Span?
-  /// Where the card stood when the keyboard went on a phone on its side, until it stands still again. The message box
-  /// comes back only in the pass after that, and in between the system scrolls the card up to fill the higher room.
+  /// Where the card stood when the keyboard went on a phone on its side, until it stands still again. UIKit
+  /// decides the order: the field loses the focus, and the message box and the status line come back, only after the
+  /// card was laid out in the room of both and scrolled up to fill it.
   private var stoodWithTheKeyboard: Place?
   /// The system scrolls to the field with the keyboard each time the keyboard has come, wherever the card stands.
   private var isScrolledByTheKeyboard = false

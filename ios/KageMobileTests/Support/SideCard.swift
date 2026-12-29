@@ -109,6 +109,8 @@ struct FieldOnACard {
     typedLine.map { isWhole($0, in: [field] + field.scrollViewsAround, within: 2) } == true
   }
 
+  var isFieldWhole: Bool { isWhole(field.frameInWindow, in: field.scrollViewsAround) }
+
   func isWhole(_ label: String) -> Bool {
     card.reader.element(label).map { isWhole($0.accessibilityFrame, in: $0.scrollViewsAround) } == true
   }
