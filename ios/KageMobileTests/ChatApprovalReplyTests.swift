@@ -28,7 +28,8 @@ struct ChatApprovalReplyTests {
   @Test func anotherModeMeansThatNothingWasSent() async throws {
     let phone = try await Self.sent()
     await phone.answer(Self.reply("otherMode"))
-    #expect(phone.says == .notSent(ChatAnswerWords.refused))
+    #expect(phone.says == .otherMode)
+    #expect(phone.says?.words == "This answer doesn't fit the question. Nothing was sent.")
   }
 
   @Test func alsoAfterAFirstTryThatGotLost() async throws {
@@ -38,7 +39,7 @@ struct ChatApprovalReplyTests {
     await phone.send(.sendAgainTapped(try #require(phone.answers.taps.first?.id)))
     await phone.chat.acceptTyping()
     await phone.answer(Self.reply("otherMode"))
-    #expect(phone.says == .notSent(ChatAnswerWords.refused), "Kage says so only while the request is open")
+    #expect(phone.says == .otherMode, "Kage says so only while the request is open")
   }
 
   /// Build 5 reads a reply with `try?` and says of one it can't read that it isn't known, as the app does today.

@@ -47,8 +47,7 @@ struct ChatAnswerPresenter: Reducer {
     switch action {
     case .listed(let listed):
       guard let channel = state.chatAnswer.channel, channel.number == listed.channel else { return .none }
-      state.chatAnswer.take(listed.list, on: channel.place)
-      return .none
+      return state.chatAnswer.take(listed.list, on: channel.place) ? settleBothAnew(&state) : .none
     case .channelEnded(let channel, let isFinal):
       return end(channel, isFinal: isFinal, &state)
     case .cardShown, .cardHidden, .cardSettled:
@@ -63,6 +62,8 @@ struct ChatAnswerPresenter: Reducer {
       return decide(.allow, &state)
     case .denyTapped:
       return state.chatAnswer.card.map { decide($0.refusal, &state) } ?? .none
+    case .approveTapped(let approval):
+      return approve(with: approval.mode, &state)
     case .sendAgainTapped(let id):
       return sendAgain(id, &state)
     case .putAwayTapped:
@@ -155,6 +156,11 @@ struct ChatAnswerPresenter: Reducer {
     guard let tap = state.chatAnswer.taps.first(where: { $0.id == id }), tap.says.isDone,
       let card = state.chatAnswer.card, card.request.isDecided, card.request.id == tap.answer.request
     else { return .none }
+    return settleBothAnew(&state)
+  }
+
+  private func settleBothAnew(_ state: inout State) -> Effect<Action> {
+    guard let card = state.chatAnswer.card else { return .none }
     state.chatAnswer.card?.settlesAnew()
     return .merge(
       card.view == nil ? .none : settle(.card, &state),
@@ -180,6 +186,11 @@ struct ChatAnswerPresenter: Reducer {
     return goOut(ClaudeRequestAnswer(request: card.request.id, tap: uuid(), decision: decision), from: card, &state)
   }
 
+  private func approve(with mode: ClaudeModeAfterPlan, _ state: inout State) -> Effect<Action> {
+    guard let card = state.chatAnswer.card, state.chatAnswer.mayApprove(with: mode, card) else { return .none }
+    return goOut(ClaudeRequestAnswer(request: card.request.id, tap: uuid(), approvingWith: mode), from: card, &state)
+  }
+
   private func goOut(
     _ answer: ClaudeRequestAnswer, from card: ChatAnswerState.Card, _ state: inout State
   ) -> Effect<Action> {
@@ -191,7 +202,7 @@ struct ChatAnswerPresenter: Reducer {
   private func sendAgain(_ id: UUID, _ state: inout State) -> Effect<Action> {
     guard let index = state.chatAnswer.taps.firstIndex(where: { $0.id == id }),
       state.chatAnswer.taps[index].says == .unknown, let card = state.chatAnswer.card, card.isLive,
-      card.takesItsLastButton, card.request.id == state.chatAnswer.taps[index].answer.request
+      card.takes(state.chatAnswer.taps[index]), card.request.id == state.chatAnswer.taps[index].answer.request
     else { return .none }
     state.chatAnswer.taps[index].says = .sending
     state.chatAnswer.taps[index].tries += 1
@@ -231,7 +242,8 @@ struct ChatAnswerPresenter: Reducer {
     state.chatAnswer.ended = nil
     let opening: Effect<Action> = .run { send in
       let lists = link.requests(
-        wanted.session, wanted.listsCommands, wanted.listsChanges, wanted.tellsReasons, wanted.listsPlans)
+        wanted.session, wanted.listsCommands, wanted.listsChanges, wanted.tellsReasons, wanted.listsPlans,
+        wanted.listsApprovals)
       for try await list in lists {
         await send(.chatAnswer(.listed(ChatAnswerAction.Listed(channel: number, list: list))))
       }
@@ -253,15 +265,24 @@ struct ChatAnswerPresenter: Reducer {
 }
 
 extension ChatAnswerState {
-  /// A list is always the whole list: a card it doesn't hold is closed, and keeps its place.
-  mutating func take(_ list: ClaudeRequestList, on place: Place) {
+  /// A list is always the whole list: a card it doesn't hold is closed, and keeps its place. True when a plan's card
+  /// now says something else about approving it.
+  mutating func take(_ list: ClaudeRequestList, on place: Place) -> Bool {
+    let list = place.listsApprovals ? list : list.withoutApprovals
     let listed = Listed(tab: place.tab, session: place.session, list: list)
     self.listed = listed
     guard let card else {
       self.card = next(in: listed)
-      return
+      return false
     }
-    if card.isLive, !list.requests.contains(where: { $0.id == card.request.id }) { self.card?.isLive = false }
+    guard card.isLive else { return false }
+    guard let request = list.requests.first(where: { $0.id == card.request.id }) else {
+      self.card?.isLive = false
+      return false
+    }
+    guard let plan = request.plan, plan.approval != card.request.plan?.approval else { return false }
+    self.card?.follow(plan.approval)
+    return true
   }
 
   /// The next card appears only now, where the closed one was.
@@ -376,7 +397,8 @@ extension ProjectsFeature.State {
       tab: tab, session: session, link: link.generation, listsCommands: mac.snapshot?.listsClaudesCommands == true,
       listsChanges: mac.snapshot?.listsClaudesChanges == true,
       tellsReasons: mac.snapshot?.tellsClaudesReasons == true,
-      listsPlans: mac.snapshot?.mayBeAskedForPlans == true)
+      listsPlans: mac.snapshot?.mayBeAskedForPlans == true,
+      listsApprovals: mac.snapshot?.mayBeAskedForPlans == true && mac.snapshot?.listsPlanApprovals == true)
   }
 }
 

@@ -130,7 +130,7 @@ extension ChatAnswerWords {
     case .sent: (tap?.answer.decision.map { ChatAllowWords.button($0) + " sent" } ?? "Sent") + " to Claude."
     case .unknown: request.change == nil ? unknown + " " + gone : ChatChangeWords.unknown
     case .changed: ChatChangeWords.dropped
-    case .notSent: "Not sent. " + gone
+    case .notSent, .otherMode: "Not sent. " + gone
     case .other: other + ". " + gone
     case .sending: sending
     }
@@ -146,6 +146,7 @@ extension ChatAnswerState.Says {
     case .notSent(let reason): reason
     case .unknown: ChatAnswerWords.unknown
     case .changed: ChatChangeWords.dropped
+    case .otherMode: ChatAnswerWords.refused
     }
   }
 
@@ -157,7 +158,7 @@ extension ChatAnswerState.Says {
   init(_ result: Result<KageSSHOutput, any Error>, tries: Int) {
     let first = Self(result)
     switch first {
-    case .notSent(ChatAnswerWords.refused), .sent, .other, .changed, .unknown, .sending: self = first
+    case .notSent(ChatAnswerWords.refused), .sent, .other, .changed, .otherMode, .unknown, .sending: self = first
     case .notSent: self = tries > 1 ? .unknown : first
     }
   }
@@ -172,7 +173,7 @@ extension ChatAnswerState.Says {
         case .closed: .notSent(ChatAnswerWords.closed)
         case .refused: .notSent(ChatAnswerWords.refused)
         case .changed: .changed
-        case .otherMode: .notSent(ChatAnswerWords.refused)
+        case .otherMode: .otherMode
         case nil: .unknown
         }
     case .success(let output):

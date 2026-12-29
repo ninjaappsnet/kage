@@ -15,6 +15,8 @@ struct ChatSendPhone {
   var tellsReasons: Bool?
   /// And about plans.
   var listsPlans: Bool?
+  /// And about approving one.
+  var listsApprovals: Bool?
 
   init(isHosted: Bool = false, ends: LateEnds? = nil) throws {
     phone = try TypingPhone(isHosted: isHosted, ends: ends)
@@ -52,6 +54,7 @@ struct ChatSendPhone {
     snapshot.listsClaudesChanges = listsChanges
     snapshot.tellsClaudesReasons = tellsReasons
     snapshot.listsClaudesPlans = listsPlans
+    snapshot.listsPlanApprovals = listsApprovals
     await phone.after { phone.view(mac).answer(.success(snapshot.answer)) }
   }
 

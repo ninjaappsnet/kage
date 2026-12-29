@@ -228,7 +228,7 @@ private struct SendAgainButton: View {
     VStack(alignment: .leading, spacing: 12) {
       Button("Send Again") { send(.sendAgainTapped(tap.id)) }
         .buttonStyle(.bordered)
-        .disabled(!card.takesItsLastButton)
+        .disabled(!card.takes(tap))
         .help(isHeldForUnshownLines ? ChatAllowWords.unshown : "Send the same answer again")
         .waitsForEveryLine(in: isAnAllowance ? lines : nil)
         .background {

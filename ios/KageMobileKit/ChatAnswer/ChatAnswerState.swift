@@ -23,6 +23,8 @@ struct ChatAnswerState: Equatable {
     var tellsReasons: Bool
     /// And the one that asks for plans.
     var listsPlans: Bool
+    /// And the one that asks whether a plan can be approved.
+    var listsApprovals: Bool
   }
 
   /// The one request drawn, as Kage's hook was handed it. It keeps its place once it is closed, without buttons, until
@@ -35,6 +37,9 @@ struct ChatAnswerState: Equatable {
     /// What Claude is told with Don't Allow, or sent back to its plan with.
     var refusalWords = ""
     var isLive = true
+    /// The mode a plan's button names became another one while the card was there.
+    private(set) var modeWasChanged = false
+    private var latestMode: ClaudeModeAfterPlan?
     /// The view of it that is on the screen with nothing over it.
     private(set) var view: UUID?
     /// It has been on the screen, with nothing over it, for ``ChatAnswerPresenter/settling``.
@@ -47,6 +52,18 @@ struct ChatAnswerState: Equatable {
     init(tab: ProjectsFeature.OpenTab, session: String, request: ClaudeRequest) {
       (self.tab, self.session, self.request) = (tab, session, request)
       picks = request.questions.map { _ in ClaudeChoice() }
+      latestMode = request.plan?.approval?.mode
+    }
+
+    /// Whether a device may approve the plan follows the Mac. The plan stays the one that was drawn.
+    mutating func follow(_ approval: ClaudePlanApproval?) {
+      if let mode = approval?.mode {
+        if let latestMode, latestMode != mode { modeWasChanged = true }
+        if case .untried = request.plan?.approval { modeWasChanged = true }
+        latestMode = mode
+      }
+      request = request.saying(approval)
+      settlesAnew()
     }
 
     /// The settling time starts anew.
@@ -61,9 +78,12 @@ struct ChatAnswerState: Equatable {
 
     var refusal: ClaudeDecision { .deny(words: hasRefusalWords ? refusalWords : nil) }
 
-    /// What the button below the last line sends counts only once that button has been in sight. A plan's stands below
-    /// what scrolls.
-    var takesItsLastButton: Bool { isSettled && (!request.isDecided || request.plan != nil || isButtonSettled) }
+    /// What the button below the last line sends again counts only once that button has been in sight. The one for the
+    /// words a plan goes back with stands below what scrolls.
+    func takes(_ tapAgain: Tap) -> Bool {
+      let isBelowWhatScrolls = request.plan != nil && !tapAgain.isAnApproval
+      return isSettled && (!request.isDecided || isBelowWhatScrolls || isButtonSettled)
+    }
 
     var isAnswered: Bool {
       !request.isDecided && picks.count == request.questions.count
@@ -102,6 +122,8 @@ struct ChatAnswerState: Equatable {
     var tries = 1
 
     var id: UUID { answer.tap }
+
+    var isAnApproval: Bool { answer.mode != nil }
   }
 
   enum Says: Equatable, Sendable {
@@ -112,13 +134,15 @@ struct ChatAnswerState: Equatable {
     case notSent(String)
     /// It may have been handed over or not.
     case unknown
-    /// The file changed after it was shown, so Kage dropped the allowance and left the prompt to the Mac.
+    /// The file, or the plan, changed after it was shown, so Kage dropped the allowance and left the prompt to the Mac.
     case changed
+    /// The Mac's choice was no longer the mode the approval named. The plan is still open.
+    case otherMode
 
     /// A new answer to the same request may go out after this one.
     var isDone: Bool {
       switch self {
-      case .other, .notSent, .unknown: true
+      case .other, .notSent, .otherMode, .unknown: true
       case .sending, .sent, .changed: false
       }
     }
@@ -196,6 +220,12 @@ struct ChatAnswerState: Equatable {
     }
     return decision == .allow ? card.isButtonSettled && !card.hasRefusalWords : true
   }
+
+  /// Like Allow Once, and only with the mode the card names.
+  func mayApprove(with mode: ClaudeModeAfterPlan, _ card: Card) -> Bool {
+    card.request.plan?.approval == .offered(mode) && card.isLive && card.isSettled && card.isButtonSettled
+      && !card.hasRefusalWords && tap(on: card.request.id).map(\.says.allowsAnotherTap) != false
+  }
 }
 
 @CasePathable
@@ -203,6 +233,10 @@ public enum ChatAnswerAction: Equatable, Sendable {
   public struct Listed: Equatable, Sendable {
     var channel: Int
     var list: ClaudeRequestList
+  }
+
+  public struct Approval: Equatable, Sendable {
+    var mode: ClaudeModeAfterPlan
   }
 
   case listed(Listed)
@@ -223,6 +257,8 @@ public enum ChatAnswerAction: Equatable, Sendable {
   case refusalWordsChanged(String)
   case allowTapped
   case denyTapped
+  /// Approves the plan with the mode that stood on the button.
+  case approveTapped(Approval)
   /// The same tap goes out again: the same request, the same choices and the same id.
   case sendAgainTapped(UUID)
   case putAwayTapped

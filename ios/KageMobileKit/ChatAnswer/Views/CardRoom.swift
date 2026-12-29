@@ -57,7 +57,7 @@ extension ChatAnswerAction {
   /// A tap on one of the card's buttons, which counts only in the room the settling times were counted for.
   var isATapOnAButton: Bool {
     switch self {
-    case .sendTapped, .allowTapped, .denyTapped, .sendAgainTapped: true
+    case .sendTapped, .allowTapped, .denyTapped, .approveTapped, .sendAgainTapped: true
     default: false
     }
   }

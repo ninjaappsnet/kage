@@ -44,7 +44,7 @@ struct ClaudePlanFoot: View {
   private static let typedLine = "typed line"
 
   @ViewBuilder private func answering(_ bringsIntoSight: @escaping () -> Void) -> some View {
-    if let tap { status(tap.says) }
+    if let tap { status(tap) }
     CardFieldRow(
       name: PlanCardWords.field, prompt: PlanCardWords.field, words: words, takesWords: mayWrite,
       mostLines: hasLittleRoom ? 2 : 4, bringsIntoSight: bringsIntoSight
@@ -63,7 +63,7 @@ struct ClaudePlanFoot: View {
     if let tap, tap.says == .unknown {
       Button("Send Again") { send(.sendAgainTapped(tap.id)) }
         .buttonStyle(.bordered)
-        .disabled(!card.takesItsLastButton)
+        .disabled(!card.takes(tap))
         .help("Send the same words again")
     } else if tap?.says != .sent {
       Button {
@@ -77,12 +77,12 @@ struct ClaudePlanFoot: View {
     }
   }
 
-  private func status(_ says: ChatAnswerState.Says) -> some View {
+  private func status(_ tap: ChatAnswerState.Tap) -> some View {
     HStack(spacing: 8) {
-      if says == .sending { ProgressView().controlSize(.small) }
-      Text(PlanCardWords.status(says))
+      if tap.says == .sending { ProgressView().controlSize(.small) }
+      Text(PlanCardWords.status(tap))
         .font(.subheadline)
-        .foregroundStyle(says == .sent ? .primary : .secondary)
+        .foregroundStyle(tap.says == .sent ? .primary : .secondary)
         .fixedSize(horizontal: false, vertical: true)
     }
     .accessibilityElement(children: .combine)

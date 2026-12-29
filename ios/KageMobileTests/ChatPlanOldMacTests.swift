@@ -151,7 +151,7 @@ struct ChatPlanOldMacTests {
     defer { session.removeTab() }
     let phone = try await PairedPhone.paired()
     let link = try await MacLink.open(phone.mac.endpoint, key: phone.keys.view.signingKey)
-    var lists = link.requests(session.name, true, true, true, listsPlans).makeAsyncIterator()
+    var lists = link.requests(session.name, true, true, true, listsPlans, false).makeAsyncIterator()
     #expect(try await lists.next() == ClaudeRequestList())
     let asked = try AskedOfKage().requests.filter {
       $0["query"] as? String == "claude-requests"
