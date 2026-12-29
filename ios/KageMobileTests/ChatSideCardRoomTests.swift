@@ -19,7 +19,7 @@ struct ChatSideCardRoomTests {
     #expect(isOn, "\(name): Allow Once is off after 700 ms: \(card.places)")
   }
 
-  @Test(.timeLimit(.minutes(2)))
+  @Test(.timeLimit(.minutes(2)), .onAPhone)
   func theKeyboardComingAndGoingStartsTheTimesAnew() async throws {
     let card = try await ShownCard.chat(saying: .working)
     try await card.list([AllowSamples.request(1)])
@@ -57,7 +57,7 @@ struct ChatSideCardRoomTests {
     await Self.isOffFor700Milliseconds(card, "a line more")
   }
 
-  @Test(.timeLimit(.minutes(2)), arguments: [LongCard.command, .change])
+  @Test(.timeLimit(.minutes(2)), .onAPhone, arguments: [LongCard.command, .change])
   func theFirstLineInSightStaysThroughIt(_ kind: LongCard) async throws {
     let card = try await ShownCard.long(kind)
     let box = try await card.chat.box()
@@ -77,7 +77,7 @@ struct ChatSideCardRoomTests {
 
   /// On the lowest phone the card has no room beside the box, so it comes into sight when the app puts the keyboard
   /// away, with Allow Once where the keys stood.
-  @Test(.timeLimit(.minutes(2)))
+  @Test(.timeLimit(.minutes(2)), .onAPhone)
   func aCardThatComesIntoSightWhereTheKeysStoodTakesNoTapForAMoment() async throws {
     let card = try await ShownCard.chat(saying: .nothing)
     try await card.list([AllowSamples.request(1)])

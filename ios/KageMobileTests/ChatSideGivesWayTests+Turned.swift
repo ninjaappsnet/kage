@@ -7,7 +7,7 @@ import UIKit
 extension ChatSideGivesWayTests {
   private nonisolated static let largest = UIContentSizeCategory.accessibilityExtraExtraExtraLarge
 
-  @Test(.timeLimit(.minutes(2)), arguments: [UIContentSizeCategory.large, largest])
+  @Test(.timeLimit(.minutes(2)), .onAPhone, arguments: [UIContentSizeCategory.large, largest])
   func aPhoneTurnedWithAReasonKeepsItsKeyboard(_ size: UIContentSizeCategory) async throws {
     let card = try await ShownCard.chat(saying: .nothing, size)
     let written = WrittenIn(
@@ -29,7 +29,7 @@ extension ChatSideGivesWayTests {
     }
   }
 
-  @Test(.timeLimit(.minutes(2)), arguments: [UIContentSizeCategory.extraExtraExtraLarge, largest])
+  @Test(.timeLimit(.minutes(2)), .onAPhone, arguments: [UIContentSizeCategory.extraExtraExtraLarge, largest])
   func largerTextWithAReasonKeepsTheKeyboard(_ size: UIContentSizeCategory) async throws {
     let card = try await ShownCard.chat(saying: .nothing)
     try await card.writesOnItsSide { written in

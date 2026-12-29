@@ -15,15 +15,27 @@ final class ScreenKeyboard {
   private(set) var isMoving = false
   private(set) var told: [String] = []
   private var changes: [AnyCancellable] = []
-  private let system: NSObject
-  private let stayedAway: Any?
+  private let name = UUID()
+
+  /// What the keyboards in use asked for, the latest last. A test can let go of its own after the next test's began.
+  private static var asked: [(name: UUID, staysAway: Bool)] = []
+
+  private static var system: NSObject? {
+    let keyboards = NSClassFromString("UIKeyboardImpl") as? NSObject.Type
+    return keyboards?.perform(NSSelectorFromString("sharedInstance"))?.takeUnretainedValue() as? NSObject
+  }
+
+  static var isKeptAway: Bool? { system?.value(forKey: staysAway) as? Bool }
+
+  /// Without a keyboard in use it comes on the screen, as every run begins.
+  private static func setsWhatWasAskedLast() {
+    system?.setValue(asked.last?.staysAway ?? false, forKey: staysAway)
+  }
 
   init(staysAway: Bool = false) throws {
-    let keyboards = try #require(NSClassFromString("UIKeyboardImpl") as? NSObject.Type)
-    let shared = keyboards.perform(NSSelectorFromString("sharedInstance"))?.takeUnretainedValue()
-    system = try #require(shared as? NSObject)
-    stayedAway = system.value(forKey: Self.staysAway)
-    system.setValue(staysAway, forKey: Self.staysAway)
+    try #require(Self.system != nil)
+    Self.asked.append((name, staysAway))
+    Self.setsWhatWasAskedLast()
     let center = NotificationCenter.default
     changes = [
       center.publisher(for: UIResponder.keyboardDidShowNotification).sink { [weak self] shown in
@@ -63,13 +75,15 @@ final class ScreenKeyboard {
   /// As a finger on the key that hides it.
   func hides() throws {
     let hide = NSSelectorFromString("dismissKeyboard")
+    let system = try #require(Self.system)
     try #require(system.responds(to: hide), "nothing hides the keyboard")
     system.perform(hide)
   }
 
   /// Somebody switches a hardware keyboard on, and the field keeps the focus.
   func givesWayToAHardwareKeyboard() async throws {
-    system.setValue(true, forKey: Self.staysAway)
+    if let own = Self.asked.firstIndex(where: { $0.name == name }) { Self.asked[own].staysAway = true }
+    Self.setsWhatWasAskedLast()
     try await HardwareKeyboard.attach(true)
   }
 
@@ -111,12 +125,17 @@ final class ScreenKeyboard {
       top \(top), moving \(isMoving), first responder \(first?.map { "\(type(of: $0))" } ?? []), \
       key window \(window.isKeyWindow), screen \(window.bounds.size), \
       a keyboard of the Mac \(GCKeyboard.coalesced != nil), \
-      stays away \(system.value(forKey: Self.staysAway) ?? "unknown"), before \(stayedAway ?? "unknown"), \(settings), \
+      stays away \(Self.isKeptAway.map { "\($0)" } ?? "unknown"), asked \(Self.asked.map(\.staysAway)), \(settings), \
       told \(told.isEmpty ? "nothing" : told.joined(separator: "; "))
       """
   }
 
-  nonisolated deinit { MainActor.assumeIsolated { system.setValue(stayedAway, forKey: Self.staysAway) } }
+  nonisolated deinit {
+    MainActor.assumeIsolated {
+      Self.asked.removeAll { $0.name == name }
+      Self.setsWhatWasAskedLast()
+    }
+  }
 }
 
 extension ScreenKeyboard {

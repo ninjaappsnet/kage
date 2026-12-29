@@ -61,7 +61,7 @@ extension ChatSideGivesWayTests {
     #expect(try await DroppedChanges.count() > before)
   }
 
-  @Test(.timeLimit(.minutes(15)), arguments: DraftThatComesBack.allCases)
+  @Test(.timeLimit(.minutes(15)), .onAPhone, arguments: DraftThatComesBack.allCases)
   func atTheOrdinarySizeAReasonIsInSightAgainAndAgain(_ draft: DraftThatComesBack) async throws {
     let dropped = try await DroppedChanges.count()
     for chat in 1...4 {
@@ -71,7 +71,7 @@ extension ChatSideGivesWayTests {
   }
 
   @Test(
-    .timeLimit(.minutes(5)), arguments: DraftThatComesBack.allCases,
+    .timeLimit(.minutes(5)), .onAPhone, arguments: DraftThatComesBack.allCases,
     [
       UIContentSizeCategory.extraLarge, .extraExtraLarge, .extraExtraExtraLarge, .accessibilityExtraExtraExtraLarge,
     ])
@@ -81,7 +81,7 @@ extension ChatSideGivesWayTests {
     #expect(try await DroppedChanges.count() == dropped, "SwiftUI dropped a change")
   }
 
-  @Test(.timeLimit(.minutes(2)))
+  @Test(.timeLimit(.minutes(2)), .onAPhone)
   func aReasonIsInSightWhileJapaneseIsStillBeingComposed() async throws {
     let card = try await ShownCard.chat(saying: .working)
     try await card.writesOnItsSide { written in

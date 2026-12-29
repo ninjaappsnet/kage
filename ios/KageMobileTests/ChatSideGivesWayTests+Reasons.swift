@@ -200,7 +200,7 @@ extension ShownCard {
 
 /// A reason stands above the box from its first line, and what is longer than the room scrolls and says so.
 extension ChatSideGivesWayTests {
-  @Test(.timeLimit(.minutes(10)), arguments: ToldAt.allCases, Reason.sizes)
+  @Test(.timeLimit(.minutes(10)), .onAPhone, arguments: ToldAt.allCases, Reason.sizes)
   func everyReasonIsInSightFromItsFirstLine(_ place: ToldAt, _ size: UIContentSizeCategory) async throws {
     UIView.setAnimationsEnabled(false)
     defer { UIView.setAnimationsEnabled(true) }
@@ -225,7 +225,7 @@ extension ChatSideGivesWayTests {
     }
   }
 
-  @Test(.timeLimit(.minutes(2)), arguments: ToldAt.allCases)
+  @Test(.timeLimit(.minutes(2)), .onAPhone, arguments: ToldAt.allCases)
   func aTallDraftLeavesTheReasonItsRoom(_ place: ToldAt) async throws {
     let size = UIContentSizeCategory.accessibilityExtraExtraExtraLarge
     try await ShownCard.told(place, size) { card, written in
@@ -238,7 +238,7 @@ extension ChatSideGivesWayTests {
     }
   }
 
-  @Test(.timeLimit(.minutes(2)))
+  @Test(.timeLimit(.minutes(2)), .onAPhone)
   func theFirstLetterTakesTheReasonAwayAndWhatIsToldOverTheFileBeginsAtItsTop() async throws {
     let size = UIContentSizeCategory.accessibilityExtraExtraExtraLarge
     try await ShownCard.overAFile(size, waiting: Expected.permission) { card, written in
@@ -260,7 +260,7 @@ extension ChatSideGivesWayTests {
     }
   }
 
-  @Test(.timeLimit(.minutes(2)))
+  @Test(.timeLimit(.minutes(2)), .onAPhone)
   func aReasonsLettersHaveTheirLargestSizeOnlyOnAPhoneOnItsSide() async throws {
     let card = try await ShownCard.chat(saying: .nothing)
     let larger = [UIContentSizeCategory.accessibilityExtraExtraLarge, .accessibilityExtraExtraExtraLarge]
@@ -284,7 +284,7 @@ extension ChatSideGivesWayTests {
     for size in larger { #expect(try await height(upright, size) > there, "upright, \(size.rawValue)") }
   }
 
-  @Test(.timeLimit(.minutes(2)))
+  @Test(.timeLimit(.minutes(2)), .onAPhone)
   func sendSaysTheReasonAndThenTheStatus() async throws {
     let card = try await ShownCard.chat(saying: .working, .extraExtraExtraLarge)
     try await card.writesOnItsSide { written in
@@ -301,7 +301,7 @@ extension ChatSideGivesWayTests {
     }
   }
 
-  @Test(.timeLimit(.minutes(2)))
+  @Test(.timeLimit(.minutes(2)), .onAPhone)
   func overAFileATapWhereReturnStoodDoesNothingForAMoment() async throws {
     try await ShownCard.overAFile(.extraExtraExtraLarge, waiting: Expected.permission) { card, written in
       await written.write("Shorter, please")
@@ -323,7 +323,7 @@ extension ChatSideGivesWayTests {
 
 /// The bar that says what only the terminal can answer gives way as the status line does.
 extension ChatSideGivesWayTests {
-  @Test(.timeLimit(.minutes(2)), arguments: Reason.sizes)
+  @Test(.timeLimit(.minutes(2)), .onAPhone, arguments: Reason.sizes)
   func theBarOfWhatClaudeWaitsForIsAwayWhileOneWrites(_ size: UIContentSizeCategory) async throws {
     let card = try await ShownCard.chat(saying: .nothing, size)
     try await card.list([], waiting: Expected.permission)
@@ -346,7 +346,7 @@ extension ChatSideGivesWayTests {
     }
   }
 
-  @Test(.timeLimit(.minutes(2)))
+  @Test(.timeLimit(.minutes(2)), .onAPhone)
   func aPlansWordsGoAndComeWithTheBarAndTheHintSaysThem() async throws {
     let asking = ChatPages(rows: [.step(toolUseID: "t1", name: "ExitPlanMode", summary: "")])
     let card = try await ShownCard(showing: asking.page(1...1), answering: .withPlans())
@@ -365,7 +365,7 @@ extension ChatSideGivesWayTests {
     }
   }
 
-  @Test(.timeLimit(.minutes(5)), arguments: BesideAReason.allCases, KeyboardPlace.allCases)
+  @Test(.timeLimit(.minutes(5)), .onAPhone, arguments: BesideAReason.allCases, KeyboardPlace.allCases)
   func whatStandsBesideAReasonStandsWholeOrIsAway(_ beside: BesideAReason, _ keys: KeyboardPlace) async throws {
     let card = try await ShownCard.chat(saying: beside.saysTheStatus ? .working : .nothing)
     if beside.saysTheBar { try await card.list([], waiting: Expected.permission) }
@@ -411,7 +411,7 @@ extension ChatSideGivesWayTests {
     }
   }
 
-  @Test(.timeLimit(.minutes(2)))
+  @Test(.timeLimit(.minutes(2)), .onAPhone)
   func aReasonThatGrowsWithTheTextSizeSendsTheStatusAway() async throws {
     let card = try await ShownCard.chat(saying: .working)
     let (status, largest) = ("Claude is working…", UIContentSizeCategory.accessibilityExtraExtraExtraLarge)

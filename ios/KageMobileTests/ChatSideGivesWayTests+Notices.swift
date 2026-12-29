@@ -40,7 +40,7 @@ extension ScriptedFiles.Ask {
 
 /// What a file's page says over its contents scrolls where the page has no room for it, and stays inside the page.
 extension ChatSideGivesWayTests {
-  @Test(.timeLimit(.minutes(8)), arguments: NamedPage.withContents, NoticeOverContents.allCases)
+  @Test(.timeLimit(.minutes(8)), .onAPhone, arguments: NamedPage.withContents, NoticeOverContents.allCases)
   func aNoticeOverAFilesContentsStaysInItsPage(_ page: NamedPage, _ notice: NoticeOverContents) async throws {
     for size in Reason.sizes {
       try await ShownCard.overAFile(size, holding: page) { card, written in
@@ -60,7 +60,7 @@ extension ChatSideGivesWayTests {
   }
 
   /// A page's own words over its contents, and a wheel, are held to its room as well.
-  @Test(.timeLimit(.minutes(3)), arguments: [NamedPage.longMarkdown, .videoThatLoads])
+  @Test(.timeLimit(.minutes(3)), .onAPhone, arguments: [NamedPage.longMarkdown, .videoThatLoads])
   func whatAPageDrawsOverItsContentsStaysInItsPage(_ page: NamedPage) async throws {
     for size in Reason.sizes {
       try await ShownCard.overAFile(size, holding: page) { _, written in

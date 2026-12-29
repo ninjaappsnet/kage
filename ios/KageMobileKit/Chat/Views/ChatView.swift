@@ -120,6 +120,7 @@ struct ChatView: View {
   private func side(_ content: ChatContent) -> MessageBoxOnItsSide {
     MessageBoxOnItsSide(
       room: writingRoom, isWriting: $isWriting, isResting: isResting, isBesideACard: hasACard,
+      isBesideALiveCard: projects.chatAnswer.card(in: tab)?.isLive == true,
       untold: isOverTheKeyboard || isReasonAlone || isReasonBesideACard ? toldAboveTheBox(content) : nil,
       others: statusHeight + waitingHeight, isReasonAlone: isReasonAlone, judgement: $judgement,
       onKeyboardPutAway: { projects.send(.messageBox(.keyboardPutAway(tab))) })

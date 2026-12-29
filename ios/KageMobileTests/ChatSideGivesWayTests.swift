@@ -77,7 +77,7 @@ extension WrittenIn {
 @MainActor
 @Suite(.serialized)
 struct ChatSideGivesWayTests {
-  @Test(.timeLimit(.minutes(2)), arguments: [SaidAboveTheBox.working, .notLive, .stopped], Reason.sizes)
+  @Test(.timeLimit(.minutes(2)), .onAPhone, arguments: [SaidAboveTheBox.working, .notLive, .stopped], Reason.sizes)
   func theStatusLineIsAwayWhileOneWritesAndSendSaysIt(
     _ said: SaidAboveTheBox, _ size: UIContentSizeCategory
   ) async throws {
@@ -94,7 +94,7 @@ struct ChatSideGivesWayTests {
     }
   }
 
-  @Test(.timeLimit(.minutes(2)))
+  @Test(.timeLimit(.minutes(2)), .onAPhone)
   func whatChangedMeanwhileIsSaidByTheHintAndThenByTheLine() async throws {
     let card = try await ShownCard.chat(saying: .working)
     try await card.writesOnItsSide { written in
@@ -109,7 +109,7 @@ struct ChatSideGivesWayTests {
     }
   }
 
-  @Test(.timeLimit(.minutes(2)))
+  @Test(.timeLimit(.minutes(2)), .onAPhone)
   func turnedUprightTheStatusLineIsBackOverTheKeyboard() async throws {
     let card = try await ShownCard.chat(saying: .working)
     var written: WrittenIn?
@@ -122,7 +122,7 @@ struct ChatSideGivesWayTests {
     #expect(try await upright.isBack("Claude is working…"), "\(upright.places)")
   }
 
-  @Test(.timeLimit(.minutes(2)), arguments: Reason.sizes)
+  @Test(.timeLimit(.minutes(2)), .onAPhone, arguments: Reason.sizes)
   func whatIsToldOverAFileIsAwayAndTheTitleBarKeepsItsPlace(_ size: UIContentSizeCategory) async throws {
     try await ShownCard.overAFile(size) { card, written in
       let bar = try written.titleBar()
@@ -141,7 +141,7 @@ struct ChatSideGivesWayTests {
     }
   }
 
-  @Test(.timeLimit(.minutes(2)), arguments: Reason.sizes, ["Shorter, please", "one\ntwo\nthree\nfour"])
+  @Test(.timeLimit(.minutes(2)), .onAPhone, arguments: Reason.sizes, ["Shorter, please", "one\ntwo\nthree\nfour"])
   func whyAMessageCameBackIsShownWhole(_ size: UIContentSizeCategory, _ draft: String) async throws {
     let card = try await ShownCard.chat(saying: .working, size)
     try await card.writesOnItsSide { written in
@@ -182,7 +182,7 @@ struct ChatSideGivesWayTests {
   }
 
   @Test(
-    .timeLimit(.minutes(2)), arguments: [nil, ClaudeWaiting(kind: .permission, words: "Bash")],
+    .timeLimit(.minutes(2)), .onAPhone, arguments: [nil, ClaudeWaiting(kind: .permission, words: "Bash")],
     [UIContentSizeCategory.extraExtraExtraLarge, .accessibilityExtraExtraExtraLarge])
   func whyAMessageCameBackIsShownWholeOverAFile(_ waiting: ClaudeWaiting?, _ size: UIContentSizeCategory) async throws {
     try await ShownCard.overAFile(size, waiting: waiting) { card, written in
@@ -199,7 +199,7 @@ struct ChatSideGivesWayTests {
     }
   }
 
-  @Test(.timeLimit(.minutes(2)))
+  @Test(.timeLimit(.minutes(2)), .onAPhone)
   func aTapWhereReturnStoodDoesNothingForAMoment() async throws {
     let card = try await ShownCard.chat(saying: .working, .extraExtraExtraLarge)
     try await card.writesOnItsSide { written in
@@ -225,7 +225,8 @@ struct ChatSideGivesWayTests {
     }
   }
 
-  @Test(.timeLimit(.minutes(2)), arguments: [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge])
+  @Test(
+    .timeLimit(.minutes(2)), .onAPhone, arguments: [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge])
   func theArrowToTheNewestMessageIsAwayWhileOneWrites(_ size: UIContentSizeCategory) async throws {
     let card = try await Arrow.whereTheReaderIsFurtherUp(size)
     try await card.writesOnItsSide { written in
@@ -236,7 +237,7 @@ struct ChatSideGivesWayTests {
     }
   }
 
-  @Test(.timeLimit(.minutes(2)))
+  @Test(.timeLimit(.minutes(2)), .onAPhone)
   func inAShortChatAtTheLargestTextNoArrowStandsUnderTheTitleBar() async throws {
     let card = try await ShownCard.chat(saying: .working, .accessibilityExtraExtraExtraLarge)
     try await card.writesOnItsSide { written in
@@ -247,7 +248,7 @@ struct ChatSideGivesWayTests {
     }
   }
 
-  @Test(.timeLimit(.minutes(2)))
+  @Test(.timeLimit(.minutes(2)), .onAPhone)
   func withAHardwareKeyboardTheArrowStays() async throws {
     let card = try await Arrow.whereTheReaderIsFurtherUp(.large)
     try await card.writesOnItsSide(.away) { written in
@@ -257,7 +258,7 @@ struct ChatSideGivesWayTests {
     }
   }
 
-  @Test(.timeLimit(.minutes(2)))
+  @Test(.timeLimit(.minutes(2)), .onAPhone)
   func withAHardwareKeyboardNothingGivesWay() async throws {
     let card = try await ShownCard.chat(saying: .working)
     try await card.writesOnItsSide(.away) { written in
@@ -270,7 +271,7 @@ struct ChatSideGivesWayTests {
     }
   }
 
-  @Test(.timeLimit(.minutes(2)))
+  @Test(.timeLimit(.minutes(2)), .onAPhone)
   func aCardsOwnFieldKeepsTheKeyboardWhenAMessageComesBack() async throws {
     let card = try await ShownCard.chat(saying: .nothing)
     try await card.list([AnswerSamples.request(1, AnswerSamples.colour)])

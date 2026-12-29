@@ -52,7 +52,7 @@ extension WrittenIn {
 @MainActor
 @Suite(.serialized)
 struct ChatSideBoxTests {
-  @Test(.timeLimit(.minutes(10)), arguments: SaidAboveTheBox.allCases)
+  @Test(.timeLimit(.minutes(10)), .onAPhone, arguments: SaidAboveTheBox.allCases)
   func theTypedLineItsBoxAndSendAreWholeAtEveryTextSize(_ said: SaidAboveTheBox) async throws {
     let card = try await ShownCard.chat(saying: said)
     try await card.writesOnItsSide { written in
@@ -74,7 +74,7 @@ struct ChatSideBoxTests {
     }
   }
 
-  @Test(.timeLimit(.minutes(10)), arguments: [false, true])
+  @Test(.timeLimit(.minutes(10)), .onAPhone, arguments: [false, true])
   func soTheyAreOverAFileClaudeNamed(_ isAsked: Bool) async throws {
     let waiting = isAsked ? ClaudeWaiting(kind: .permission, words: "Bash") : nil
     try await ShownCard.overAFile(waiting: waiting) { card, written in
@@ -93,7 +93,7 @@ struct ChatSideBoxTests {
   }
 
   @Test(
-    .timeLimit(.minutes(5)),
+    .timeLimit(.minutes(5)), .onAPhone,
     arguments: [UIContentSizeCategory.large, .extraExtraExtraLarge, .accessibilityExtraExtraExtraLarge])
   func theLineWithTheCursorIsInSightAfterEveryLetterAndLine(_ size: UIContentSizeCategory) async throws {
     let card = try await ShownCard.chat(saying: .working, size)
@@ -109,7 +109,7 @@ struct ChatSideBoxTests {
     }
   }
 
-  @Test(.timeLimit(.minutes(5)), arguments: DraftOnItsSide.allCases)
+  @Test(.timeLimit(.minutes(5)), .onAPhone, arguments: DraftOnItsSide.allCases)
   func turningThePhoneKeepsTheDraftTheCursorAndTheKeyboard(_ draft: DraftOnItsSide) async throws {
     let card = try await ShownCard.chat(saying: .working)
     let box = try await card.chat.box()
@@ -139,7 +139,7 @@ struct ChatSideBoxTests {
   }
 
   /// iOS announces such a keyboard without a height, and the box follows the one on the screen.
-  @Test(.timeLimit(.minutes(2)), arguments: [false, true])
+  @Test(.timeLimit(.minutes(2)), .onAPhone, arguments: [false, true])
   func aKeyboardAskedForDuringTheTurnLeavesTheBoxWholeAboveIt(_ isOverAFile: Bool) async throws {
     let turns = { (card: ShownCard, written: WrittenIn) async throws in
       for (name, orientation) in [("upright", UIInterfaceOrientationMask.portrait), ("on its side", .landscapeRight)] {

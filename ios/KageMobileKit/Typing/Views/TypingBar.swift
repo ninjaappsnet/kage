@@ -11,6 +11,7 @@ struct TypingBar: View {
   let tapsWhileOff: Int
 
   @State private var isKeyboardUp = false
+  @State private var isWriting = false
 
   var body: some View {
     VStack(spacing: 8) {
@@ -31,7 +32,9 @@ struct TypingBar: View {
       }
       if let problem = content.inputProblem { NotTyped(reason: problem).layoutPriority(-1) }
       if content.isOn || !draft.isEmpty {
-        ComposeBar(content: content, draft: $draft, actions: actions, keyboard: keyboard)
+        ComposeBar(content: content, draft: $draft, actions: actions, keyboard: keyboard, isWriting: $isWriting)
+          .layoutPriority(isWriting ? 0 : -2)
+          .onDisappear { isWriting = false }
       }
     }
     .padding(.horizontal, 12)
@@ -237,6 +240,7 @@ private struct ComposeBar: View {
   @Binding var draft: String
   let actions: TypingActions
   let keyboard: TypingKeyboard
+  @Binding var isWriting: Bool
 
   @State private var isPickingPhotos = false
   @State private var chosenPhotos: [PhotosPickerItem] = []
@@ -246,7 +250,8 @@ private struct ComposeBar: View {
     HStack(alignment: .bottom, spacing: 8) {
       photos
       ComposeBox(
-        text: $draft, prompt: "Message", keyboard: keyboard, send: canSend ? { send(pressesReturn: true) } : nil)
+        text: $draft, prompt: "Message", keyboard: keyboard, givesWay: !isWriting, isWriting: $isWriting,
+        send: canSend ? { send(pressesReturn: true) } : nil)
       send
     }
   }
