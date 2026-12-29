@@ -1,3 +1,4 @@
+import Clocks
 import ConcurrencyExtras
 import Foundation
 import Testing
@@ -9,19 +10,23 @@ import Testing
 @Suite(.serialized)
 nonisolated struct RemoteFileServeCLITests {
   /// One serve process with line-level access to its stdout.
-  private final class ServeProcess {
-    let process = Process()
+  private final class ServeProcess: Sendable {
+    let limit = ServeStepLimit()
+    private let process = Process()
     private let input = Pipe()
     private let exited: AsyncStream<Int32>
     private let lines: AsyncStream<Data>
     private let nextID = LockIsolated(0)
 
-    init() throws {
+    init(home: RemoteFileScratchDirectory) throws {
       let executableURL = try #require(Bundle.main.resourceURL?.appending(path: "bin/supacode"))
       try #require(FileManager.default.fileExists(atPath: executableURL.path(percentEncoded: false)))
       let output = Pipe()
       process.executableURL = executableURL
       process.arguments = ["host", "serve"]
+      process.environment = ProcessInfo.processInfo.environment.merging(
+        ["HOME": home.path, "CFFIXED_USER_HOME": home.path, "KAGE_SOCKET_DIRECTORY": home.path]
+      ) { _, scratch in scratch }
       process.standardInput = input
       process.standardOutput = output
       process.standardError = FileHandle.nullDevice
@@ -53,93 +58,127 @@ nonisolated struct RemoteFileServeCLITests {
       try process.run()
     }
 
-    func send(_ request: (Int) -> RemoteFileRequest) throws -> Int {
+    func answer<Result: Codable & Sendable>(
+      as type: Result.Type, to request: (Int) -> RemoteFileRequest
+    ) async throws -> RemoteFileResponse<Result> {
       let id = nextID.withValue { value in
         value += 1
         return value
       }
-      var line = try RemoteFileWire.encodeLine(request(id))
+      let request = request(id)
+      var line = try RemoteFileWire.encodeLine(request)
       line.append(UInt8(ascii: "\n"))
       try input.fileHandleForWriting.write(contentsOf: line)
-      return id
-    }
-
-    /// The next line that is the response to `id`, skipping events.
-    func response<Result: Codable & Sendable>(_ id: Int, as type: Result.Type) async throws -> RemoteFileResponse<
-      Result
-    > {
-      for await line in lines {
-        let header = try RemoteFileWire.decode(RemoteFileLineHeader.self, from: line)
-        guard header.id == id else { continue }
-        return try RemoteFileWire.decode(RemoteFileResponse<Result>.self, from: line)
+      return try await limit.wait(for: "the answer to \(request.operation.rawValue)") {
+        for await line in self.lines {
+          let header = try RemoteFileWire.decode(RemoteFileLineHeader.self, from: line)
+          try self.keepEvent(line, header)
+          guard header.id == id else { continue }
+          return try RemoteFileWire.decode(RemoteFileResponse<Result>.self, from: line)
+        }
+        throw CancellationError()
       }
-      throw CancellationError()
     }
 
-    /// The next event line, skipping responses.
-    func event() async throws -> RemoteFileEvent {
-      for await line in lines {
-        let header = try RemoteFileWire.decode(RemoteFileLineHeader.self, from: line)
-        guard header.event != nil else { continue }
-        return try RemoteFileWire.decode(RemoteFileEvent.self, from: line)
+    func pushed(_ event: RemoteFileEvent) async throws {
+      try await limit.wait(for: "the event \(event)") {
+        guard !self.limit.eventsSeen.value.contains(event) else { return }
+        for await line in self.lines {
+          try self.keepEvent(line, RemoteFileWire.decode(RemoteFileLineHeader.self, from: line))
+          if self.limit.eventsSeen.value.contains(event) { return }
+        }
+        throw CancellationError()
       }
-      throw CancellationError()
     }
 
-    func closeInput() throws { try input.fileHandleForWriting.close() }
-
-    func exitStatus() async -> Int32? {
-      for await status in exited { return status }
-      return nil
+    func exitStatusAfterClosingInput() async throws -> Int32? {
+      try input.fileHandleForWriting.close()
+      return try await limit.wait(for: "the exit after stdin closed") {
+        for await status in self.exited { return status }
+        return nil
+      }
     }
 
     func kill() { if process.isRunning { process.terminate() } }
+
+    private func keepEvent(_ line: Data, _ header: RemoteFileLineHeader) throws {
+      guard header.event != nil else { return }
+      let event = try RemoteFileWire.decode(RemoteFileEvent.self, from: line)
+      limit.eventsSeen.withValue { $0.append(event) }
+    }
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func aStepThatNeverEndsNamesItselfAndTheEventsSeen() async {
+    let limit = ServeStepLimit(clock: ImmediateClock())
+    limit.eventsSeen.setValue([.treeChanged(root: "/repo")])
+    let exceeded = await #expect(throws: ServeStepLimit.Exceeded.self) {
+      try await limit.wait(for: "the answer to watch") { for await _ in AsyncStream<Void>.never {} }
+    }
+    #expect(
+      exceeded?.description
+        == #"Waited 20.0 seconds for the answer to watch. Events seen: [\#(RemoteFileEvent.treeChanged(root: "/repo"))]"#
+    )
   }
 
   @Test(.timeLimit(.minutes(2)))
   func servesRequestsPushesChangesAndExitsOnEOF() async throws {
     let scratch = try RemoteFileScratchDirectory()
     defer { scratch.remove() }
+    let home = try RemoteFileScratchDirectory()
+    defer { home.remove() }
     try scratch.makeFile("readme.txt", contents: "hi")
     let watched = try scratch.makeDirectory("watched")
-    let serve = try ServeProcess()
+    let serve = try ServeProcess(home: home)
     defer { serve.kill() }
 
-    let hello = try await serve.response(try serve.send { .hello(id: $0) }, as: RemoteFileHelloResult.self)
+    let hello = try await serve.answer(as: RemoteFileHelloResult.self) { .hello(id: $0) }
     #expect(hello.result?.protocolVersion == 1)
     #expect(
       hello.result?.kageVersion == Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String)
 
-    let list = try await serve.response(
-      try serve.send { .list(id: $0, path: scratch.path, showHidden: false) },
-      as: RemoteFileListResult.self
-    )
+    let list = try await serve.answer(as: RemoteFileListResult.self) {
+      .list(id: $0, path: scratch.path, showHidden: false)
+    }
     #expect(Set(list.result?.entries.map(\.name) ?? []) == ["readme.txt", "watched"])
 
     let written = scratch.appending("written.txt")
-    let write = try await serve.response(
-      try serve.send { .write(id: $0, path: written, data: Data("from viewer".utf8), expectedMtime: nil) },
-      as: RemoteFileWriteResult.self
-    )
+    let write = try await serve.answer(as: RemoteFileWriteResult.self) {
+      .write(id: $0, path: written, data: Data("from viewer".utf8), expectedMtime: nil)
+    }
     #expect(write.isSuccess)
-    let read = try await serve.response(
-      try serve.send { .read(id: $0, path: written, maxBytes: 1024) },
-      as: RemoteFileReadResult.self
-    )
+    let read = try await serve.answer(as: RemoteFileReadResult.self) {
+      .read(id: $0, path: written, maxBytes: 1024)
+    }
     #expect(read.result?.data == Data("from viewer".utf8))
     #expect(read.result?.mtime == write.result?.mtime)
 
-    let watch = try await serve.response(
-      try serve.send { .watch(id: $0, paths: [watched]) }, as: RemoteFileEmptyResult.self)
+    let watch = try await serve.answer(as: RemoteFileEmptyResult.self) { .watch(id: $0, paths: [watched]) }
     #expect(watch.isSuccess)
     try scratch.makeFile("watched/touched.txt", contents: "x")
-    var events: [RemoteFileEvent] = []
-    while !events.contains(.changed(paths: [watched])) {
-      events.append(try await serve.event())
-    }
-    #expect(events.contains(.treeChanged(root: watched)))
+    try await serve.pushed(.changed(paths: [watched]))
+    #expect(serve.limit.eventsSeen.value.contains(.treeChanged(root: watched)))
 
-    try serve.closeInput()
-    #expect(await serve.exitStatus() == 0)
+    #expect(try await serve.exitStatusAfterClosingInput() == 0)
+  }
+}
+
+nonisolated struct ServeStepLimit: Sendable {
+  struct Exceeded: Error, CustomStringConvertible {
+    let step: String
+    let limit: Duration
+    let eventsSeen: [RemoteFileEvent]
+
+    var description: String { "Waited \(limit) for \(step). Events seen: \(eventsSeen)" }
+  }
+
+  var clock: any Clock<Duration> = ContinuousClock()
+  var duration: Duration = .seconds(20)
+  let eventsSeen = LockIsolated<[RemoteFileEvent]>([])
+
+  func wait<Value: Sendable>(
+    for step: String, _ operation: @escaping @Sendable () async throws -> Value
+  ) async throws -> Value {
+    try await operation()
   }
 }
