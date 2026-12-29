@@ -190,29 +190,31 @@ final class CardAndKeyboard {
   }
 }
 
-/// Where a card is drawn after each pass of the main run loop, and how often the keyboard came on the screen while the
-/// card's field had it.
+/// How far a card is drawn from the line it stood at, after each pass of the main run loop, and how often the keyboard
+/// came on the screen while the card's field had it.
 @MainActor
 final class DrawnPlaces {
-  private(set) var earliest: CGFloat
-  private(set) var latest: CGFloat
+  private(set) var farthestFromItsLine: CGFloat = 0
   private(set) var looks = 0
   private(set) var timesTheKeyboardCame = 0
-  /// The first line in sight at each look, if they are asked for.
+  /// The first line in sight at each look.
   private(set) var firstLines: Set<Int> = []
+  private let stood: CGFloat
+  /// On a short phone the card goes below the bar when the keyboard comes: it is drawn elsewhere, at the same line.
+  private var roomsBelowTheBar: Set<CGFloat>
   private var observer: CFRunLoopObserver?
   private var keyboard: AnyCancellable?
 
-  init(of card: ShownCard, for field: UITextView, withLines: Bool = false) throws {
+  init(of card: ShownCard, for field: UITextView) throws {
     let scroll = try #require(card.scrolling)
-    (earliest, latest) = (scroll.contentOffset.y, scroll.contentOffset.y)
+    (stood, roomsBelowTheBar) = (try card.offsetFromTheBar(), [scroll.adjustedContentInset.top])
     let afterTheScreenIsDrawn = 3_000_000
     observer = CFRunLoopObserverCreateWithHandler(
       nil, CFRunLoopActivity.beforeWaiting.rawValue, true, afterTheScreenIsDrawn
     ) { [weak self, weak scroll] _, _ in
       MainActor.assumeIsolated {
         self?.look(at: scroll)
-        if withLines, let line = try? card.linesInSight().first { self?.firstLines.insert(line) }
+        if let line = try? card.linesInSight().first { self?.firstLines.insert(line) }
       }
     }
     CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
@@ -230,8 +232,12 @@ final class DrawnPlaces {
   }
 
   private func look(at scroll: UIScrollView?) {
-    guard let place = scroll?.layer.presentation()?.bounds.minY else { return }
+    guard let scroll, let drawn = scroll.layer.presentation()?.bounds.minY else { return }
     looks += 1
-    (earliest, latest) = (min(earliest, place), max(latest, place))
+    let room = scroll.adjustedContentInset.top
+    roomsBelowTheBar.insert(room)
+    let places = roomsBelowTheBar.map { stood - $0 }
+    let distance = max((places.min() ?? drawn) - drawn, drawn - (places.max() ?? drawn))
+    farthestFromItsLine = max(farthestFromItsLine, distance, abs(scroll.contentOffset.y + room - stood))
   }
 }
