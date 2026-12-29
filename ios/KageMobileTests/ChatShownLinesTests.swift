@@ -298,7 +298,8 @@ struct ChatShownLinesTests {
       try await card.readsDown()
       await card.rests()
       await card.settlesAgain()
-      #expect(card.isAtItsEnd && card.isOn(kind.lastButton), "\(card.allowPlaces)")
+      let button = "\(kind.lastButton) \(String(describing: card.frame(kind.lastButton)))"
+      #expect(card.isAtItsEnd && card.isOn(kind.lastButton), "\(button); \(card.allowPlaces)")
     }
   }
 

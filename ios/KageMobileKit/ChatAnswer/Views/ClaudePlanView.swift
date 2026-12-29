@@ -27,8 +27,12 @@ struct ClaudePlanView: View {
     .fixedSize(horizontal: false, vertical: true)
     .frame(maxWidth: .infinity, alignment: .leading)
     .chatWidth()
-    .padding(.vertical, 12)
+    .padding(.top, 12)
+    .padding(.bottom, isTight ? 8 : 12)
   }
+
+  /// At the end of the plan the whole button is in sight on a 13 mini on its side too.
+  private var isTight: Bool { height == .compact && size.isAccessibilitySize }
 }
 
 /// Worked out anew only for another plan, not for every letter typed below it.
