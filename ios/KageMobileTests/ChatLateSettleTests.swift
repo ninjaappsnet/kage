@@ -348,7 +348,8 @@ struct ChatLateSettleTests {
   }
 
   /// Nothing is handed over here: the time runs out while the main thread is busy, as it is while a phone turns.
-  @Test(.timeLimit(.minutes(1)))
+  /// On a busy Mac the clock alone takes up to 14 seconds a try.
+  @Test(.timeLimit(.minutes(5)))
   func anEndThatComesLateByItselfDoesNotCount() async throws {
     let late = try await LateCard(.dontAllow, waitingFor: .card)
     let (phone, id) = (late.phone.phone, late.button.request.id)
@@ -375,11 +376,11 @@ struct ChatLateSettleTests {
     uncheckedUseMainSerialExecutor = false
     defer { uncheckedUseMainSerialExecutor = before }
     let isDone = DispatchSemaphore(value: 0)
-    Task.detached {
+    Task.detached(priority: .high) {
       await work()
       isDone.signal()
     }
-    try #require(isDone.wait(timeout: .now() + 5) == .success, "the clock never got there")
+    try #require(isDone.wait(timeout: .now() + 40) == .success, "the clock never got there")
     Thread.sleep(forTimeInterval: 0.02)
   }
 }

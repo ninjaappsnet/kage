@@ -63,9 +63,12 @@ nonisolated enum ApprovalCard {
   }
 
   /// A plan that is taller than its card at every text size.
-  static let plan = (1...40).map { "- step \($0) of a made-up plan that is long enough to wrap" }.joined(
-    separator: "\n")
-  static let lastLine = "- step 40 of a made-up plan that is long enough to wrap"
+  static let plan = steps(40)
+  static let lastLine = step(40)
+
+  static func steps(_ count: Int) -> String { (1...count).map(step).joined(separator: "\n") }
+
+  static func step(_ number: Int) -> String { "- step \(number) of a made-up plan that is long enough to wrap" }
 }
 
 extension ShownCard {

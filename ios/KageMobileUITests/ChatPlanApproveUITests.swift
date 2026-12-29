@@ -36,6 +36,7 @@ final class ChatPlanApproveUITests: PlanCardTestCase {
     XCTAssertFalse(approve("Auto Mode").isEnabled, "it can be approved beside words")
     reach(text("Your words go with Send Back. Clear them to approve the plan."))
     picture("4-words")
+    hidesTheKeyboard()
     turns("4-words-on-its-side") { reach(approve("Auto Mode")) }
   }
 
@@ -81,7 +82,10 @@ final class ChatPlanApproveUITests: PlanCardTestCase {
     picture("7-not-tried")
     turns("7-not-tried-on-its-side") {
       let said = NSPredicate(format: "label CONTAINS %@", "Kage wasn't tried with Claude Code 2.1.360 for this.")
-      reach(app.staticTexts.matching(said).element(boundBy: 1))
+      let places = app.staticTexts.matching(said)
+      let isPad = UIDevice.current.userInterfaceIdiom == .pad
+      XCTAssertGreaterThanOrEqual(places.count, isPad ? 1 : 2, "a phone on its side says it above and below the plan")
+      if places.count > 1 { reach(places.element(boundBy: 1)) }
     }
   }
 
@@ -158,16 +162,20 @@ extension ChatPlanApproveUITests {
     XCTAssertTrue(waitUntil(20) { self.approve(mode).isEnabled }, "it can't be approved after it was read")
   }
 
-  /// Slowly, so that every line is seen.
+  /// Slowly, so that every line is seen. The largest text on the smallest phone needs more than 40 drags, and an iPad
+  /// takes a short one for a tap.
   private func reach(_ element: XCUIElement) {
-    for _ in 0..<40 {
+    var (last, extra) = (CGRect.null, CGFloat.zero)
+    for _ in 0..<80 {
       let place = card.frame
       let frame = element.exists ? element.frame : .null
+      extra = !frame.isNull && frame == last ? extra + 6 : 0
+      last = frame
       let isTall = frame.height > place.height && frame.minY < place.maxY - 20
       if !frame.isNull, frame.minY >= place.minY - 1, frame.maxY <= place.maxY + 1 || isTall { return }
       let isAbove = !frame.isNull && frame.minY < place.minY
       let missing = frame.isNull ? .infinity : isAbove ? place.minY - frame.minY : frame.maxY - place.maxY
-      let way = min(place.height * 0.5, max(missing + 4, 14))
+      let way = min(place.height * 0.5, max(missing + 4, 14) + extra)
       let corner = app.coordinate(withNormalizedOffset: .zero)
       let high = corner.withOffset(CGVector(dx: place.midX, dy: place.midY - way / 2))
       let low = corner.withOffset(CGVector(dx: place.midX, dy: place.midY + way / 2))
@@ -175,6 +183,14 @@ extension ChatPlanApproveUITests {
       start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.3)
     }
     XCTFail("\(element) can't be reached")
+  }
+
+  /// An iPad keeps it when another session is opened, and on its side it leaves no room for the button.
+  private func hidesTheKeyboard() {
+    let hide = app.keyboards.buttons.matching(NSPredicate(format: "label ==[c] 'hide keyboard'")).firstMatch
+    guard hide.exists else { return }
+    tap(hide)
+    XCTAssertTrue(waitUntil(10) { !self.app.keyboards.firstMatch.exists }, "the keyboard stays")
   }
 
   private func turns(_ name: String?, _ look: () throws -> Void) rethrows {

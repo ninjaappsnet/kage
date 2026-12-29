@@ -18,12 +18,14 @@ struct ChatPlanApproveCardTests {
 
   private nonisolated static func isPhone() async -> Bool { await UIDevice.current.userInterfaceIdiom == .phone }
 
+  /// An iPad shows all of a plan of 40 lines in two looks, at its start and at its end.
   @Test(.timeLimit(.minutes(2)), arguments: ClaudeModeAfterPlan.allCases)
   func theButtonStandsBelowThePlanUnderWhatItMeansAndGoesOutOnlyFromACardThatWasRead(
     _ mode: ClaudeModeAfterPlan
   ) async throws {
-    let card = try await ShownCard.approvable(mode)
-    let scrolls = [Words.lastLine] + mode.sentences + [Words.chosen, mode.button]
+    let steps = 100
+    let card = try await ShownCard.approvable(mode, plan: Words.steps(steps))
+    let scrolls = [Words.step(steps)] + mode.sentences + [Words.chosen, mode.button]
     try #require(await card.reader.finds(mode.button) != nil, "\(card.reader.labels.suffix(12))")
     #expect(card.order(of: scrolls) == scrolls)
     try await card.jumpsToTheEnd()
@@ -260,6 +262,8 @@ struct ChatPlanApproveCardTests {
       try await card.chat.tap(mode.button)
       let told = SightOfTheTap(card, [Words.end, "Sending…", Words.unknown, Words.again(mode), "Send Again"])
       try #require(await card.chat.goesOut())
+      await told.watches(for: 1)
+      try await card.claudeGoesOn()
       await told.watches(for: 1)
       card.app.typing.answerRun(Self.lost)
       await told.watches(for: 2)
