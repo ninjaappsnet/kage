@@ -14,10 +14,12 @@ struct BelowTheTerminal: Layout {
     bar.place(at: bounds.origin, proposal: offered(to: bar, of: proposal))
   }
 
-  /// Offered another height than it was measured with, the bar can come out taller than its place.
+  /// Offered another height than it was measured with, the bar can come out taller than its place. Where it doesn't fit
+  /// it gets its least form, in which the words scroll: iOS blurs only what scrolls under the title.
   private func offered(to bar: LayoutSubview, of proposal: ProposedViewSize) -> ProposedViewSize {
     guard let height = proposal.height, height.isFinite else { return proposal }
     let least = bar.sizeThatFits(ProposedViewSize(width: proposal.width, height: 0)).height
-    return ProposedViewSize(width: proposal.width, height: max(least, height - Self.leastTerminal))
+    let left = height - Self.leastTerminal
+    return ProposedViewSize(width: proposal.width, height: left < least ? 0 : left)
   }
 }

@@ -66,6 +66,29 @@ struct TypingRoomTests {
     _ = await shown.window.becomes(within: 3) { !keyboard.isUp }
   }
 
+  /// iOS blurs what scrolls under a title bar, and draws anything else sharp beside and behind the title.
+  @Test(.timeLimit(.minutes(2)), .onAPhone, arguments: sizes)
+  func onItsSideNothingOfTheRefusalStandsSharpBesideTheTitle(_ size: UIContentSizeCategory) async throws {
+    let (shown, box) = try await Self.shown(.longUnderTheWords, size)
+    shown.window.window.overrideUserInterfaceStyle = .light
+    try await shown.window.onItsSide {
+      let keyboard = try ScreenKeyboard()
+      try #require(box.becomeFirstResponder())
+      try #require(await shown.window.becomes { keyboard.isUp }, "\(keyboard.whyItIsAway(in: shown.window.window))")
+      await Self.rests(shown, box)
+      let title = try #require(shown.title)
+      let words = try #require(await AccessibilityClient(shown.window).finds(TypingLongPasteTests.words))
+      let beside = words.accessibilityFrame.intersection(
+        CGRect(x: 0, y: title.minY, width: title.minX - 4, height: title.height))
+      let darkest = beside.isEmpty ? 255 : try shown.window.darkest(in: beside)
+      let places = "title \(title), words \(words.accessibilityFrame), box \(box.frameInWindow), keys \(keyboard.top)"
+      print("BESIDE \(size.rawValue): darkest \(darkest), \(places)")
+      #expect(darkest > 180, "\(places)")
+      box.resignFirstResponder()
+      _ = await shown.window.becomes(within: 3) { !keyboard.isUp }
+    }
+  }
+
   @Test(.timeLimit(.minutes(2)), arguments: [TypingContent.Lock.unlocked, .locked], sizes)
   func aBoxThatGaveWayShowsWholeLinesFromTheFirstOn(
     _ lock: TypingContent.Lock, _ size: UIContentSizeCategory
@@ -106,5 +129,26 @@ struct TypingRoomTests {
     #expect(box.bounds.height <= given + 1)
     #expect(box.wrongWithItsLines == nil, "\(box.wrongWithItsLines ?? "")")
     #expect(box.text == TerminalDraft.longUnderTheWords.text)
+  }
+}
+
+extension ShownTyping {
+  fileprivate var title: CGRect? {
+    window.window.first(UINavigationBar.self)?.all(UILabel.self).first { $0.text == "Session" }?.frameInWindow
+  }
+}
+
+extension ShownWindow {
+  /// The brightest channel of the darkest point, from 0 for black to 255.
+  fileprivate func darkest(in area: CGRect) throws -> Int {
+    let scale = window.traitCollection.displayScale
+    let picture = PixelImage(size: window.bounds.size, scale: scale) { context in
+      UIGraphicsPushContext(context)
+      window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+      UIGraphicsPopContext()
+    }
+    let pixels = try #require(picture).pixels(
+      in: area.applying(CGAffineTransform(scaleX: scale, y: scale)).integral)
+    return try #require(pixels.map { Int($0.prefix(3).max() ?? 0) }.min())
   }
 }
