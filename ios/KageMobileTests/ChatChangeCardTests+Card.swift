@@ -240,6 +240,7 @@ extension ChatChangeCardTests {
     Longest.allCases)
   func theLongestChangeIsDrawnToItsEnd(_ text: UIContentSizeCategory, _ longest: Longest) async throws {
     let card = try await ShownCard.shown(longest.change, text)
+    try await card.windowSettles()
     let labels = DrawnChange(longest.change).parts.map {
       switch $0 {
       case .line(let line): line.read
@@ -397,6 +398,7 @@ extension ChatAllowCardTests {
     card.use(text)
     try await card.list([request])
     try #require(await card.reader.finds("Allow Once") != nil, "\(card.reader.labels)")
+    try await card.windowSettles()
     try await card.settleWhole()
     let words = { (words: String) in card.app.send(.projects(.chatAnswer(.refusalWordsChanged(words)))) }
     words("x")

@@ -246,6 +246,7 @@ struct ChatAllowCardTests {
   func theLongestCommandIsDrawnToItsEnd(_ text: UIContentSizeCategory, _ longest: Longest) async throws {
     let command = longest.command
     let card = try await shown(command, text)
+    try await card.windowSettles()
     let label =
       try command.description.map { ChatAllowWords.description + ", " + $0 }
       ?? #require(card.lineLabels(of: command).last)
