@@ -10,7 +10,8 @@ struct ChatSideCardsAllowTests {
   private typealias Typed = FieldOnACard
 
   /// A card whose tap may still count has no field to type in.
-  private nonisolated static let withAField = TimedButton.allCases.filter { $0 != .sendAgain }
+  private nonisolated static let withAField = TimedButton.allCases
+    .filter { ![.sendAgain, .sendApprovalAgain].contains($0) }
 
   /// With a hardware keyboard the card has room for its buttons while its field has the focus.
   @Test(.timeLimit(.minutes(2)), arguments: withAField)
@@ -20,7 +21,7 @@ struct ChatSideCardsAllowTests {
       let field = try await card.ownWords()
       if button != .sendBack { try await card.readsDown() }
       await card.settles()
-      try #require(await card.app.window.becomes(within: 3) { card.isOn(button.rawValue) }, "\(card.allowPlaces)")
+      try #require(await card.app.window.becomes(within: 3) { card.isOn(button.label) }, "\(card.allowPlaces)")
       var keyboard: ScreenKeyboard?
       try await card.startsItsTimeAnew(button, "the box goes") {
         keyboard = try await card.takesTheKeyboard(field, .away)
@@ -30,7 +31,7 @@ struct ChatSideCardsAllowTests {
         field.resignFirstResponder()
         try #require(await card.app.window.becomes(within: 3) { card.reader.element("Message") != nil })
         await card.rests()
-        if try !card.isBetweenTheBars(button.rawValue) { try card.scrollToTheEnd() }
+        if try !card.isBetweenTheBars(button.label) { try card.scrollToTheEnd() }
       }
       #expect(keyboard?.isUp == false)
     }

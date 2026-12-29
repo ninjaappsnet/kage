@@ -163,6 +163,20 @@ struct ChatPlanOldMacTests {
     try await session.end()
   }
 
+  /// The plan is read, approved, in doubt, approved again, and the app is left.
+  private static func approvesAPlan(about word: String) async throws {
+    let card = try await ShownCard.approvable(.auto, plan: "# \(word)\n\nRead the file.")
+    try await card.approves(.auto)
+    await card.hears(.failure(KageSSHError.closed))
+    try await card.jumpsToTheEnd()
+    try await card.chat.tap("Send Again")
+    try #require(await card.app.window.becomes { card.app.typing.runsInFlight == 1 })
+    await card.hears(.success(AnswerSamples.reply(.sent)))
+    #expect(card.app.typing.answered.map(\.answer.mode) == [.auto, .auto])
+    card.app.enter(.background)
+    await card.passes()
+  }
+
   @Test(.timeLimit(.minutes(2)))
   func aPlanAndTheWordsForItLeaveNoTraceInTheApp() async throws {
     let word = "kageplan\(UUID().uuidString.prefix(8))"
@@ -194,6 +208,7 @@ struct ChatPlanOldMacTests {
       await card.passes()
       card.app.enter(.background)
       await card.passes()
+      try await Self.approvesAPlan(about: word)
     }
     #expect(NoTrace.files(below: home, holding: word + "planted") == [planted.lastPathComponent])
     try FileManager.default.removeItem(at: planted)

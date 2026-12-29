@@ -313,6 +313,7 @@ extension ChatAnswerState {
     }) {
       var card = kept.remove(at: index)
       card.seen(in: nil)
+      card.sawButton(in: nil)
       card.isLive = false
       return card
     }

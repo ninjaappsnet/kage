@@ -764,5 +764,5 @@ extension UIView {
 }
 
 extension UIContentSizeCategory {
-  fileprivate static let allSizes = DynamicTypeSize.allCases.map(UIContentSizeCategory.init)
+  static let allSizes = DynamicTypeSize.allCases.map(UIContentSizeCategory.init)
 }

@@ -124,6 +124,9 @@ struct ChatAnswerState: Equatable {
     var id: UUID { answer.tap }
 
     var isAnApproval: Bool { answer.mode != nil }
+
+    /// It approves the plan, and still counts or may count.
+    var isAnOpenApproval: Bool { isAnApproval && !says.allowsAnotherTap }
   }
 
   enum Says: Equatable, Sendable {
@@ -219,6 +222,10 @@ struct ChatAnswerState: Equatable {
       return ClaudePlan.words(in: .decision(decision)).map(PlanCardWords.fitInOneQuery) == true
     }
     return decision == .allow ? card.isButtonSettled && !card.hasRefusalWords : true
+  }
+
+  func mayApprove(_ card: Card) -> Bool {
+    card.request.plan?.approval?.mode.map { mayApprove(with: $0, card) } == true
   }
 
   /// Like Allow Once, and only with the mode the card names.

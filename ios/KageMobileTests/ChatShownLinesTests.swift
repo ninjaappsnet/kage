@@ -15,20 +15,21 @@ struct ChatShownLinesTests {
 
   private nonisolated static func isPhone() async -> Bool { await UIDevice.current.userInterfaceIdiom == .phone }
 
-  @Test(.timeLimit(.minutes(2)), arguments: decided)
+  @Test(.timeLimit(.minutes(2)), arguments: LongCard.allowed)
   func aJumpPastLinesLeavesAllowOnceOffAndTheCardSaysWhy(_ kind: LongCard) async throws {
     let card = try await ShownCard.long(kind)
     #expect(!card.says(unshown), "the words are there at the first line")
     try card.scrollToTheEnd()
     await card.rests()
     await card.settlesAgain()
-    #expect(!card.isOn("Allow Once"), "it can be allowed after a jump past its lines")
-    #expect(card.isOn("Don't Allow"))
+    #expect(!card.isOn(kind.lastButton), "it can be allowed after a jump past its lines")
+    let buttons = kind == .approvablePlan ? [kind.lastButton] : ["Don't Allow", kind.lastButton]
+    #expect(kind == .approvablePlan || card.isOn("Don't Allow"))
     let words = try #require(card.frame(unshown), "\(card.reader.labels.suffix(6))")
-    let buttons = try ["Don't Allow", "Allow Once"].map { try #require(card.frame($0)).maxY }
-    #expect(buttons.allSatisfy { words.minY >= $0 }, "the words at \(words), the buttons end at \(buttons)")
+    let ends = try buttons.map { try #require(card.frame($0)).maxY }
+    #expect(ends.allSatisfy { words.minY >= $0 }, "the words at \(words), the buttons end at \(ends)")
     #expect(try words.maxY <= card.seen().maxY + 1, "the words \(words) end below \(card.places)")
-    #expect(card.reader.element("Allow Once")?.accessibilityHint == unshown)
+    #expect(card.reader.element(kind.lastButton)?.accessibilityHint == unshown)
   }
 
   /// While the app holds the card the keyboard doesn't move it. Without that it goes to the field, and one screen on is
@@ -71,7 +72,7 @@ struct ChatShownLinesTests {
     }
   }
 
-  @Test(.timeLimit(.minutes(2)), arguments: decided)
+  @Test(.timeLimit(.minutes(2)), arguments: LongCard.allowed)
   func readingTheLinesAfterAJumpTurnsAllowOnceOnAndTheWordsGo(_ kind: LongCard) async throws {
     let card = try await ShownCard.long(kind)
     try card.scrollToTheEnd()
@@ -82,12 +83,12 @@ struct ChatShownLinesTests {
     try card.scrollToTheEnd()
     await card.rests()
     await card.settlesAgain()
-    #expect(!card.isOn("Allow Once") && card.says(unshown), "a part of the lines is enough")
+    #expect(!card.isOn(kind.lastButton) && card.says(unshown), "a part of the lines is enough")
     let height = card.scrolling?.contentSize.height
     try await card.readsDown()
     #expect(!card.says(unshown), "the words stay after the last line was shown")
     await card.settlesAgain()
-    #expect(card.isOn("Allow Once"), "\(card.allowPlaces)")
+    #expect(card.isOn(kind.lastButton), "\(card.allowPlaces)")
     #expect(card.scrolling?.contentSize.height == height || !card.says(unshown))
   }
 
@@ -115,7 +116,7 @@ struct ChatShownLinesTests {
     }
   }
 
-  @Test(.timeLimit(.minutes(2)), arguments: decided)
+  @Test(.timeLimit(.minutes(2)), arguments: LongCard.allowed)
   func whoeverReadsDownByFingerNeverMeetsTheWords(_ kind: LongCard) async throws {
     let card = try await ShownCard.long(kind)
     var met = 0
@@ -133,11 +134,11 @@ struct ChatShownLinesTests {
     if card.says(unshown) { met += 1 }
     #expect(met == 0, "the words came in \(met) looks")
     await card.settlesAgain()
-    #expect(card.isOn("Allow Once"), "\(card.allowPlaces)")
+    #expect(card.isOn(kind.lastButton), "\(card.allowPlaces)")
   }
 
   /// The time of the card stands still, so it never rests.
-  @Test(.timeLimit(.minutes(2)), arguments: decided)
+  @Test(.timeLimit(.minutes(2)), arguments: LongCard.allowed)
   func aScrollWithoutAFingerAndWithoutARestShowsNothing(_ kind: LongCard) async throws {
     let card = try await ShownCard.long(kind)
     let lines = try #require(card.lines)
@@ -150,11 +151,11 @@ struct ChatShownLinesTests {
     lines.clock = clock
     await card.rests()
     await card.settlesAgain()
-    #expect(card.isAtItsEnd && !card.isOn("Allow Once"), "\(card.allowPlaces)")
+    #expect(card.isAtItsEnd && !card.isOn(kind.lastButton), "\(card.allowPlaces)")
     #expect(card.says(unshown), "\(card.reader.labels.suffix(6))")
   }
 
-  @Test(.timeLimit(.minutes(2)), arguments: decided)
+  @Test(.timeLimit(.minutes(2)), arguments: LongCard.allowed)
   func whatTheSystemScrollsPastUnderAFingerIsNotShown(_ kind: LongCard) async throws {
     let card = try await ShownCard.long(kind)
     let scroll = try #require(card.scrolling)
@@ -170,15 +171,15 @@ struct ChatShownLinesTests {
     try #require(isUnderWay > 2 && card.isAtItsEnd, "the system's scroll was seen in \(isUnderWay) frames")
     await card.rests()
     await card.settlesAgain()
-    #expect(!card.isOn("Allow Once"), "\(card.allowPlaces)")
+    #expect(!card.isOn(kind.lastButton), "\(card.allowPlaces)")
   }
 
-  @Test(.timeLimit(.minutes(2)), arguments: decided)
+  @Test(.timeLimit(.minutes(2)), arguments: LongCard.allowed)
   func theNextCardStartsWithNothingShown(_ kind: LongCard) async throws {
     let card = try await ShownCard.long(kind)
     try await card.readsDown()
     await card.settlesAgain()
-    try #require(card.isOn("Allow Once"), "\(card.allowPlaces)")
+    try #require(card.isOn(kind.lastButton), "\(card.allowPlaces)")
     let next = kind.request(2)
     card.app.mac.list(ClaudeRequestList(requests: [next]))
     try #require(await card.reader.finds("Done") != nil, "\(card.reader.labels.suffix(6))")
@@ -188,7 +189,7 @@ struct ChatShownLinesTests {
     try card.scrollToTheEnd()
     await card.rests()
     await card.settlesAgain()
-    #expect(card.isAtItsEnd && !card.isOn("Allow Once"), "\(card.allowPlaces)")
+    #expect(card.isAtItsEnd && !card.isOn(kind.lastButton), "\(card.allowPlaces)")
   }
 
   @Test(.timeLimit(.minutes(2)), arguments: ShortCard.allCases)
@@ -207,12 +208,12 @@ struct ChatShownLinesTests {
     #expect(card.isOn("Allow Once"), "\(card.allowPlaces)")
   }
 
-  @Test(.timeLimit(.minutes(2)), .enabled("a phone") { await isPhone() }, arguments: decided)
+  @Test(.timeLimit(.minutes(2)), .enabled("a phone") { await isPhone() }, arguments: LongCard.allowed)
   func whatWasShownStaysShownThroughATurnAndAnotherTextSize(_ kind: LongCard) async throws {
     let card = try await ShownCard.long(kind)
     try await card.readsDown()
     await card.settlesAgain()
-    try #require(card.isOn("Allow Once"), "\(card.allowPlaces)")
+    try #require(card.isOn(kind.lastButton), "\(card.allowPlaces)")
     card.use(.extraExtraExtraLarge)
     await card.rests()
     try await card.onItsSide {
@@ -221,11 +222,11 @@ struct ChatShownLinesTests {
       try card.scrollToTheEnd()
       await card.rests()
       await card.settlesAgain()
-      #expect(card.isOn("Allow Once") && !card.says(unshown), "\(card.allowPlaces)")
+      #expect(card.isOn(kind.lastButton) && !card.says(unshown), "\(card.allowPlaces)")
     }
   }
 
-  @Test(.timeLimit(.minutes(2)), .enabled("a phone") { await isPhone() }, arguments: decided)
+  @Test(.timeLimit(.minutes(2)), .enabled("a phone") { await isPhone() }, arguments: LongCard.allowed)
   func aTurnInTheMiddleOfReadingLosesNothingAndGivesNothing(_ kind: LongCard) async throws {
     let card = try await ShownCard.long(kind)
     try await card.withAFinger {
@@ -246,7 +247,7 @@ struct ChatShownLinesTests {
       }
       await card.rests()
       await card.settlesAgain()
-      #expect(card.isOn("Allow Once"), "\(card.allowPlaces)")
+      #expect(card.isOn(kind.lastButton), "\(card.allowPlaces)")
     }
   }
 
@@ -290,14 +291,14 @@ struct ChatShownLinesTests {
     #expect(card.isOn("Allow Once"), "\(card.allowPlaces)")
   }
 
-  @Test(.timeLimit(.minutes(2)), .enabled("a phone") { await isPhone() }, arguments: decided)
+  @Test(.timeLimit(.minutes(2)), .enabled("a phone") { await isPhone() }, arguments: LongCard.allowed)
   func atTheLargestTextOnItsSideTheEndOfACardThatWasReadShowsAllowOnceWhole(_ kind: LongCard) async throws {
     let card = try await ShownCard.long(kind, .accessibilityExtraExtraExtraLarge)
     try await card.onItsSide {
       try await card.readsDown()
       await card.rests()
       await card.settlesAgain()
-      #expect(card.isAtItsEnd && card.isOn("Allow Once"), "\(card.allowPlaces)")
+      #expect(card.isAtItsEnd && card.isOn(kind.lastButton), "\(card.allowPlaces)")
     }
   }
 
@@ -381,12 +382,12 @@ struct ChatShownLinesTests {
   }
 
   /// The view that showed every line is gone with its card's place, so an allowance needs them shown once more.
-  @Test(.timeLimit(.minutes(2)), arguments: decided)
+  @Test(.timeLimit(.minutes(2)), arguments: LongCard.allowed)
   func sendAgainOfAnAllowanceWaitsForEveryLineInANewViewOfTheCard(_ kind: LongCard) async throws {
     let card = try await ShownCard.long(kind)
     try await card.readsDown()
     await card.settlesAgain()
-    try await card.losesTheReply(to: "Allow Once")
+    try await card.losesTheReply(to: kind.lastButton)
     try await card.isDrawnAnew()
     try card.scrollToTheEnd()
     await card.rests()
@@ -437,7 +438,7 @@ struct ChatShownLinesTests {
   }
 
   /// A finger rests on a card that jumped to its end, and the card didn't stand still for its tenth of a second yet.
-  @Test(.timeLimit(.minutes(2)), arguments: decided)
+  @Test(.timeLimit(.minutes(2)), arguments: LongCard.allowed)
   func theWordsWaitUntilTheCardStoodStillAlsoUnderAFinger(_ kind: LongCard) async throws {
     let card = try await ShownCard.long(kind)
     let lines = try #require(card.lines)

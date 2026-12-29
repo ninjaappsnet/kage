@@ -22,7 +22,7 @@ struct ChatPlanApproveWordsTests {
     (.notSent("Kage isn't running."), "Kage isn't running."),
     (
       .unknown,
-      "It isn't known whether the approval arrived. Check the terminal, or send it again below the plan's last line."
+      "It isn't known whether the approval arrived. Check the terminal, or send it again."
     ),
   ]
   private static let closed: [(Says, String)] = [
