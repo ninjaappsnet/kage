@@ -213,7 +213,7 @@ Files == {[at |-> 1, holds |-> bytes] : bytes \in 0..2} \cup {[at |-> 2, holds |
 
 SomebodyWillLook ==
   \/ \E x \in kage.open : /\ Kind(x.req) = "change" \/ x.canBe
-                         /\ TouchesAnytime \/ \E look \in kage.looks : look.answer.id = x.id
+                          /\ TouchesAnytime \/ \E look \in kage.looks : look.answer.id = x.id
   \/ TouchesAnytime /\ \E x \in kage.reads : Kind(x.req) = "change"
 
 IsTouched ==
