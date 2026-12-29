@@ -492,7 +492,9 @@ extension ChatPlanTests {
   @Test(.timeLimit(.minutes(2)), arguments: [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge])
   func uprightNothingButTheFingerMovesThePlan(_ size: UIContentSizeCategory) async throws {
     let card = try await ShownCard.withAPlan(PlanSamples.long, size)
+    try await card.windowSettles()
     let plan = try #require(card.planScroll)
+    let height = plan.contentSize.height
     plan.contentOffset.y = 120
     try #require(await card.app.window.becomes { plan.contentOffset.y == 120 })
     let field = try await card.ownWords()
@@ -502,7 +504,8 @@ extension ChatPlanTests {
     try await card.hearsTheMac()
     let read = { plan.contentOffset.y + plan.adjustedContentInset.top }
     let hasMoved = await card.app.window.becomes(within: 1) { abs(read() - 120) > 0.5 }
-    #expect(!hasMoved, "the plan moved from 120 to \(read())")
+    #expect(
+      !hasMoved, "the plan moved from 120 to \(read()), its height was \(height), then \(plan.contentSize.height)")
   }
 
   @Test(

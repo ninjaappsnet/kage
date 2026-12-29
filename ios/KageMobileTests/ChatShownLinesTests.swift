@@ -96,7 +96,7 @@ struct ChatShownLinesTests {
   @Test(.timeLimit(.minutes(2)), arguments: decided)
   func afterAJumpAndBackAtTheTopEndGoesNoFurtherThanTheFirstLineThatWasNotShown(_ kind: LongCard) async throws {
     try await HardwareKeyboard.with(true) {
-      let card = try await ShownCard.long(kind)
+      let card = try await ShownCard.showing(kind.request, of: LongCard.count) { try await $0.windowSettles() }
       let shown = try await card.linesReadBeforeTheKeyboard()
       let unshown = try #require((1...LongCard.count).first { !shown.contains($0) })
       try card.scrollToTheEnd()
