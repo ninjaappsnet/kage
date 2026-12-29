@@ -128,6 +128,44 @@ struct ChatSideCardsTests {
     try await card.turn(to: .portrait)
   }
 
+  @Test(.timeLimit(.minutes(2)), arguments: [FieldCard.question, .command, .change], sizes)
+  func theFieldAndItsButtonStayInSightWhenTheKeyboardGoes(
+    _ kind: FieldCard, _ size: UIContentSizeCategory
+  ) async throws {
+    let card = try await Typed.shown(kind, size, saying: size.isAccessibilityCategory ? .nothing : .stopped)
+    try await card.onItsSide {
+      let typed = try await Typed.typing(on: card, kind)
+      try await typed.write(Typed.sentence)
+      typed.field.resignFirstResponder()
+      let isGone = await card.app.window.becomes(within: 3) { !typed.keyboard.isUp && typed.isThere("Message") }
+      try #require(isGone, "\(typed.places)")
+      await card.rests()
+      let (field, room) = (typed.field.frameInWindow, try card.seen())
+      #expect(field.minY >= room.minY - 1 && field.maxY <= room.maxY + 1, "the field is cut: \(typed.places)")
+      #expect(typed.isWhole(typed.button), "the button is cut: \(typed.places)")
+    }
+  }
+
+  @Test(.timeLimit(.minutes(2)))
+  func aCardScrolledAfterTheKeyboardWentStaysThereWhenItIsLaidOutAnew() async throws {
+    let card = try await Typed.shown(.change)
+    try await card.onItsSide {
+      let typed = try await Typed.typing(on: card, .change)
+      typed.field.resignFirstResponder()
+      try #require(await card.app.window.becomes(within: 3) { !typed.keyboard.isUp && typed.isThere("Message") })
+      await card.rests()
+      let below = try card.offset()
+      try card.scroll(toPart: 0)
+      await card.rests()
+      let top = try card.offset()
+      try #require(below > top + 5, "the card has nothing to scroll: \(typed.places)")
+      card.use(.extraLarge)
+      await card.rests()
+      let after = try card.offset()
+      #expect(abs(after - top) < 1, "the card went from \(top) to \(after)")
+    }
+  }
+
   @Test(.timeLimit(.minutes(2)), arguments: FieldCard.allCases)
   func returnAddsALineAndSendsNothing(_ kind: FieldCard) async throws {
     let card = try await Typed.shown(kind)
