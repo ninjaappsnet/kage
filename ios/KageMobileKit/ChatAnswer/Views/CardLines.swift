@@ -334,7 +334,7 @@ extension CardLines {
 extension CardLines {
   /// Whether that is all there is to read at this place.
   private func read(_ rows: [(row: Row, span: Span)], _ seen: Span, _ scroll: UIScrollView) -> Bool {
-    guard keyTarget == nil, let content, !rows.isEmpty, !Presentations.cover(content) else { return false }
+    guard keyTarget == nil, let content, !rows.isEmpty, !Presentations.coverCard(content) else { return false }
     let isMovedByAFinger = isMovedByAFinger(scroll) && !scroll.isScrollAnimating
     let isAtRest = clock() - standsSince >= Self.rest
     if !isAtRest { looksAgain() }

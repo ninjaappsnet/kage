@@ -91,7 +91,7 @@ struct ChatAnswerSight: UIViewRepresentable {
 
     private func look() {
       guard let id, let view else { return }
-      let isSeen = !Presentations.cover(view) && (part == .card ? Self.hasRoom(view) : isReady(view))
+      let isSeen = !Presentations.coverCard(view) && (part == .card ? Self.hasRoom(view) : isReady(view))
       let offer = room?.offer
       guard isSeen != self.isSeen || (isSeen && offer != seenIn) else { return }
       (self.isSeen, seenIn) = (isSeen, offer)
