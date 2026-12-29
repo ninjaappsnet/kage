@@ -45,6 +45,7 @@ struct SessionListView: View {
     }
     .sheet(item: $store.scope(state: \.files, action: \.files)) { files in
       FilesView(store: files).alert($store.scope(state: \.alertOverNews, action: \.alert))
+        .gone(onceLocked: !store.isAllowed)
     }
     .tabCommands(store)
     .modifier(WorktreeNews(store: store))

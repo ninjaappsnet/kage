@@ -134,7 +134,7 @@ struct SubagentsStayInMemoryTests {
       sources.merge(try AppSources.sources(in: folder)) { $0 + $1 }
     }
     let project = try String(contentsOf: AppSources.project.appending(path: "Project.swift"), encoding: .utf8)
-    for shared in project.matches(of: /"\.\.\/([^"*]+\.swift)"/) {
+    for shared in project.matches(of: /"\.\.\/([^"*]+\.swift)"/) where !shared.1.hasPrefix("supacodeTests/") {
       let file = AppSources.project.appending(path: "../\(shared.1)")
       sources[file.lastPathComponent] = try String(contentsOf: file, encoding: .utf8)
     }

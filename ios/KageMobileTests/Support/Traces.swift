@@ -39,7 +39,9 @@ struct Traces {
     case .file: texts = Self.files.flatMap { [Data($0.path.utf8), (try? Data(contentsOf: $0)) ?? Data()] }
     case .userDefault: texts = [try Self.defaults]
     case .keychain: texts = try Self.keychain.map(\.bytes)
-    case .log: return try words.contains(where: printed.holds)
+    case .log:
+      for word in words where try await printed.holds(word) { return true }
+      return false
     case .notification: texts = try await notifications
     case .mac: texts = macs.map(\.received)
     }
@@ -246,16 +248,17 @@ struct Printed {
     for (index, mark) in marks.enumerated() {
       #expect(printed.text.contains(mark), "\(ways[index / 2].name) isn't shown")
     }
-    for mark in marks.prefix(2) { #expect(try printed.isLogged(mark), "the system's log isn't read") }
+    for mark in marks.prefix(2) { #expect(try await printed.isLogged(mark), "the system's log isn't read") }
     return printed
   }
 
-  func holds(_ word: String) throws -> Bool { try text.contains(word) || isLogged(word) }
+  func holds(_ word: String) async throws -> Bool {
+    if text.contains(word) { return true }
+    return try await isLogged(word)
+  }
 
-  private func isLogged(_ word: String) throws -> Bool {
-    let store = try OSLogStore(scope: .currentProcessIdentifier)
-    let isWanted = NSPredicate(format: "composedMessage CONTAINS %@", word)
-    return try store.getEntries(at: store.position(date: start), matching: isWanted).contains { _ in true }
+  private func isLogged(_ word: String) async throws -> Bool {
+    try await !OwnLog.messages(since: start, holding: word).isEmpty
   }
 
   private static func caught(_ work: () async throws -> Void) async throws -> String {

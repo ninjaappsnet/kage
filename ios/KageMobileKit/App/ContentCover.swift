@@ -44,21 +44,35 @@ final class CoverWindow: UIWindow {
 /// Put behind the app's content, it holds the cover over the window that content is in.
 struct ContentCover<Content: View>: UIViewRepresentable {
   let isUp: Bool
+  let isLocked: Bool
   @ViewBuilder let content: () -> Content
 
   func makeUIView(context: Context) -> Anchor {
     let anchor = Anchor(UIHostingController(rootView: content()))
     anchor.isUp = isUp
+    anchor.isLocked = isLocked
     return anchor
   }
 
-  func updateUIView(_ anchor: Anchor, context: Context) { anchor.isUp = isUp }
+  func updateUIView(_ anchor: Anchor, context: Context) {
+    anchor.isUp = isUp
+    anchor.isLocked = isLocked
+  }
 
   static func dismantleUIView(_ anchor: Anchor, coordinator: ()) { anchor.remove() }
 
   final class Anchor: UIView {
     var isUp = false {
       didSet { cover?.cover(isUp) }
+    }
+
+    /// An alert otherwise goes away with an animation, and its words can be read until that is over.
+    var isLocked = false {
+      didSet {
+        guard isLocked, !oldValue else { return }
+        let presented = sequence(first: window?.rootViewController) { $0?.presentedViewController }.prefix { $0 != nil }
+        for case let alert as UIAlertController in presented { alert.view.isHidden = true }
+      }
     }
 
     private let content: UIViewController

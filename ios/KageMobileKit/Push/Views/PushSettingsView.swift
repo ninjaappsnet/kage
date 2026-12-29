@@ -52,7 +52,7 @@ extension View {
       isPresented: Binding(
         get: { store.push.settings != nil }, set: { if !$0 { store.send(.push(.settingsShown(nil))) } })
     ) {
-      if let mac = store.push.settings { PushSettingsView(store: store, mac: mac) }
+      if let mac = store.push.settings { PushSettingsView(store: store, mac: mac).gone(onceLocked: !store.isAllowed) }
     }
   }
 }
