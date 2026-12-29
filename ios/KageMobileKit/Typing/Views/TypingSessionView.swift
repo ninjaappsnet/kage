@@ -24,8 +24,10 @@ struct TypingSessionView<Screen: View>: View {
       .onChange(of: content.isOn, initial: true) { taps.tapped = screenTapped }
       .accessibilityAction(named: content.isOn ? "Type Into Session" : "Show How to Type", screenTapped)
       .safeAreaInset(edge: .bottom, spacing: 0) {
-        TypingBar(
-          content: content, draft: $draft, actions: lookingActions, keyboard: keyboard, tapsWhileOff: tapsWhileOff)
+        BelowTheTerminal {
+          TypingBar(
+            content: content, draft: $draft, actions: lookingActions, keyboard: keyboard, tapsWhileOff: tapsWhileOff)
+        }
       }
   }
 

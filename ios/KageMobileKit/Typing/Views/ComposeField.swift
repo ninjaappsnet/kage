@@ -13,6 +13,8 @@ struct ComposeField: UIViewRepresentable {
   let keyboard: TypingKeyboard
   var startsSentencesLarge = false
   var highest: CGFloat?
+  /// Where there is less room than its lines need, it shows fewer of them, down to one.
+  var givesWay = false
   var isWriting: Binding<Bool>?
   /// What Command-Return does; nil while nothing can be sent.
   let send: (() -> Void)?
@@ -48,8 +50,11 @@ struct ComposeField: UIViewRepresentable {
     guard let width = proposal.width, width.isFinite, width > 0 else { return nil }
     let lines = Self.mostLines(uiView.traitCollection.preferredContentSizeCategory)
     let largest = min(Self.height(ofLines: lines * (uiView.font?.lineHeight ?? 0)), highest ?? .infinity)
-    let height = uiView.sizeThatFits(CGSize(width: width, height: .infinity)).height
-    return CGSize(width: width, height: min(height, largest).rounded(.up))
+    let wanted = min(uiView.sizeThatFits(CGSize(width: width, height: .infinity)).height, largest)
+    let least = min(Self.height(ofLines: uiView.font?.lineHeight ?? 0), wanted)
+    let offered = (proposal.height ?? .infinity).rounded(.down)
+    let height = givesWay ? min(wanted, max(least, offered)) : wanted
+    return CGSize(width: width, height: height.rounded(.up))
   }
 
   final class Coordinator: NSObject, UITextViewDelegate {
