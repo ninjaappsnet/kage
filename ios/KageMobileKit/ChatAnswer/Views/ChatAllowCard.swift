@@ -69,7 +69,7 @@ struct ClaudeDecisionButtons: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
       VStack(alignment: .leading, spacing: 4) {
-        Text(ChatAllowWords.wordsForClaude)
+        Text(isOnItsSide ? ChatAllowWords.wordsForClaudeOnItsSide : ChatAllowWords.wordsForClaude)
           .font(.caption)
           .foregroundStyle(.secondary)
           .fixedSize(horizontal: false, vertical: true)

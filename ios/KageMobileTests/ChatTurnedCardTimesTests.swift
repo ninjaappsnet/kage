@@ -92,7 +92,15 @@ extension ShownCard {
       try scrollToTheEnd()
       await rests()
     }
+    if button == .allowOnce, try !isBetweenTheBars(button.label) { try await isOffUntilScrolledIntoSight(button) }
     try #require(try isBetweenTheBars(button.label), "\(button.label) is out of sight: \(places)")
+  }
+
+  private func isOffUntilScrolledIntoSight(_ button: TimedButton) async throws {
+    await settles()
+    #expect(!isOn(button.label), "\(button.label) is on while the card's edge cuts it: \(allowPlaces)")
+    try scrollToTheEnd()
+    await rests()
   }
 
   /// No time passes for the app but what the test lets pass, so everything here is counted from the last change.
