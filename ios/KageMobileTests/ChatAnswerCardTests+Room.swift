@@ -79,6 +79,9 @@ extension ShownCard {
 
   func offset() throws -> CGFloat { try #require(scroll()).contentOffset.y }
 
+  /// How far the card is read, wherever its first line in sight is drawn.
+  func offsetFromTheBar() throws -> CGFloat { try offset() + #require(scroll()).adjustedContentInset.top }
+
   /// What scrolls inside the card, a field for words aside.
   func innerScrollViews() throws -> [UIScrollView] {
     let scroll = try #require(scroll())

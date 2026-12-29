@@ -69,12 +69,12 @@ extension ShownCard {
 
   static func showing(
     _ request: ClaudeRequest, of count: Int, _ size: UIContentSizeCategory = .large,
-    before: (ShownCard) -> Void = { _ in }
+    before: @MainActor (ShownCard) async throws -> Void = { _ in }
   ) async throws -> ShownCard {
     let card = try await ShownCard(answering: .withPlans())
     try card.fillsTheScreen()
     card.use(size)
-    before(card)
+    try await before(card)
     try await card.list([request])
     try #require(await card.app.window.becomes { card.allowing?.view != nil })
     try #require(await card.reader.finds { $0.contains("step \(count) ") } != nil)
@@ -127,6 +127,19 @@ extension ShownCard {
       await settle()
       await passes()
     }
+  }
+
+  /// The window gets the screen's size a moment before, and UIKit lays the chat out for that in an animation.
+  func windowSettles() async throws {
+    let (box, window) = (try await chat.box(), app.window.window)
+    let isSettled = await app.window.becomes {
+      let isAnimated = sequence(first: box as UIView, next: \.superview).contains {
+        $0.layer.animationKeys()?.isEmpty == false
+      }
+      return !isAnimated && box.frameInWindow.maxY <= window.bounds.maxY - window.safeAreaInsets.bottom
+    }
+    try #require(isSettled, "the message box at \(box.frameInWindow), the window \(window.bounds)")
+    await rests()
   }
 
   /// Until the card stands still, or the message box where there is no card.
