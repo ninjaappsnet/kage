@@ -18,6 +18,8 @@ struct ChatContent: Equatable {
     var leavesTerminalToPlan = false
 
     static let claudeWaits = Status(text: "Claude is waiting for you.", offersTerminal: true)
+    static let claudeWorks = Status(text: "Claude is working…", isWorking: true)
+    static let claudeCompacts = Status(text: "Compacting the conversation…", isWorking: true)
   }
 
   var title: String
@@ -69,6 +71,8 @@ struct ChatContent: Equatable {
     self.init(mac, hasCard: projects.hasLiveCard(in: tab))
     let isUnsaid = projects.chatAnswer.keepsWaitingUnsaid(in: tab, snapshotsAnswered: mac.snapshotsAnswered)
     if status == .claudeWaits, isUnsaid { status = nil }
+    let isInTheWay = projects.chatAnswer.tellsOfAnApproval(in: tab)
+    if isInTheWay, [.claudeWorks, .claudeCompacts].contains(status) { status = nil }
     sayPlanAnswer(ChatPlanLine.place(after: lines, mac, projects.chatAnswer, in: tab))
     guard let notice = projects.chatSend.notices[tab] else { return }
     if case .starting(let reason?) = place, notice.text.contains(reason) { place = .starting(nil) }
@@ -106,8 +110,8 @@ struct ChatContent: Equatable {
   private static func activity(_ activities: [MacSnapshot.Activity]) -> Status? {
     if activities.contains(.awaitingInput) { return .claudeWaits }
     if activities.contains(.error) { return Status(text: "Claude stopped with an error.", offersTerminal: true) }
-    if activities.contains(.compacting) { return Status(text: "Compacting the conversation…", isWorking: true) }
-    return activities.contains(.busy) ? Status(text: "Claude is working…", isWorking: true) : nil
+    if activities.contains(.compacting) { return .claudeCompacts }
+    return activities.contains(.busy) ? .claudeWorks : nil
   }
 }
 

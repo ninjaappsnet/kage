@@ -195,6 +195,13 @@ struct ChatAnswerState: Equatable {
     return snapshotsAnswered <= closed
   }
 
+  /// An approval was tapped on the open card. What becomes of it is told at the plan's end and needs the card's room
+  /// until the card closes.
+  func tellsOfAnApproval(in tab: ProjectsFeature.OpenTab) -> Bool {
+    guard let card = card(in: tab), card.isLive else { return false }
+    return taps.contains { $0.answer.request == card.request.id && $0.isAnApproval }
+  }
+
   /// The latest tap on the request.
   func tap(on request: UUID) -> Tap? { taps.last { $0.answer.request == request } }
 

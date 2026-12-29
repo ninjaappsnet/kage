@@ -263,17 +263,103 @@ struct ChatPlanApproveCardTests {
       let told = SightOfTheTap(card, [Words.end, "Sending…", Words.unknown, Words.again(mode), "Send Again"])
       try #require(await card.chat.goesOut())
       await told.watches(for: 1)
-      try await card.claudeGoesOn()
+      try await card.hearsThatClaudeIsBusy()
       await told.watches(for: 1)
       card.app.typing.answerRun(Self.lost)
       await told.watches(for: 2)
       #expect(told.silent.isEmpty, "\(told.silent.count) of \(told.frames) frames, first \(told.silent.first ?? "")")
       card.app.mac.list(ClaudeRequestList(requests: []))
       try #require(await card.reader.finds("Done") != nil)
-      #expect(try card.isBetweenTheBars("It isn't known whether the approval arrived. Check the terminal."))
+      let ending = "It isn't known whether the approval arrived. Check the terminal."
+      #expect(try card.isBetweenTheBars(ending))
       try await card.claudeGoesOn()
-      try card.endingCanBeRead(size)
+      try card.endingCanBeRead(ending, size)
     }
+  }
+
+  @Test(.timeLimit(.minutes(2)), arguments: [UIContentSizeCategory.large, largest])
+  func whileAnApprovalMayStillCountClaudesStatusTakesNoRoomFromTheCard(_ size: UIContentSizeCategory) async throws {
+    let card = try await ShownCard.approvable(.auto, size)
+    try await card.keepsItsRoomWhileClaudeIsBusy()
+  }
+
+  @Test(
+    .timeLimit(.minutes(2)), .enabled("a phone") { await isPhone() }, arguments: [UIContentSizeCategory.large, largest])
+  func onItsSideClaudesStatusTakesNoRoomFromTheCardEither(_ size: UIContentSizeCategory) async throws {
+    let card = try await ShownCard.approvable(.auto, size)
+    try await card.onItsSide { try await card.keepsItsRoomWhileClaudeIsBusy() }
+  }
+
+  @Test(.timeLimit(.minutes(2)), arguments: ReplyWhileClaudeIsBusy.all)
+  func whatBecameOfAnApprovalStaysInSightWhileClaudeIsBusy(_ busy: ReplyWhileClaudeIsBusy) async throws {
+    let card = try await ShownCard.approvable(.auto, busy.size)
+    try await card.saysWhatBecameOfTheTap(busy)
+  }
+
+  @Test(
+    .timeLimit(.minutes(2)), .enabled("a phone") { await isPhone() }, arguments: ReplyWhileClaudeIsBusy.onItsSide)
+  func onItsSideItStaysInSightToo(_ busy: ReplyWhileClaudeIsBusy) async throws {
+    let card = try await ShownCard.approvable(.auto, busy.size)
+    try await card.onItsSide { try await card.saysWhatBecameOfTheTap(busy) }
+  }
+
+  /// A lost connection and an error of Claude's are said also while an approval is open.
+  @Test(
+    .timeLimit(.minutes(4)), .enabled("a phone") { await isPhone() }, arguments: NewsUnderTheCard.allCases,
+    [UIContentSizeCategory.large, largest])
+  func onItsSideNewsUnderTheCardLeavesTheTapToldAndGivesTheRoomBack(
+    _ news: NewsUnderTheCard, _ size: UIContentSizeCategory
+  ) async throws {
+    let mode = ClaudeModeAfterPlan.auto
+    let card = try await ShownCard.approvable(mode, size)
+    try await card.onItsSide {
+      try await card.approves(mode)
+      try await card.keepsTellingOfTheTap(["Sending…"], under: news, size)
+      await card.hears(Self.lost)
+      try #require(await card.reader.finds("Send Again") != nil)
+      try await card.keepsTellingOfTheTap([Words.unknown, Words.again(mode), "Send Again"], under: news, size)
+    }
+  }
+
+  @Test(
+    .timeLimit(.minutes(2)), .enabled("a phone") { await isPhone() }, arguments: [UIContentSizeCategory.large, largest])
+  func onItsSideAClosedCardWithWordsCanBeReadBesideItsButtons(_ size: UIContentSizeCategory) async throws {
+    let card = try await ShownCard.approvable(.auto, size)
+    card.app.send(.projects(.chatAnswer(.refusalWordsChanged(Self.mine))))
+    try #require(await card.app.window.becomes { card.allowing?.refusalWords == Self.mine })
+    try await card.onItsSide {
+      card.app.mac.list(ClaudeRequestList(requests: []))
+      try #require(await card.reader.finds("Copy") != nil)
+      try await card.claudeGoesOn()
+      let ending = "No longer open. Nothing was sent. Your words are still here to copy."
+      try card.endingCanBeRead(ending, size)
+      try await card.chat.tap("Copy")
+      try #require(await card.reader.finds("Copied") != nil)
+      await card.rests()
+      try card.endingCanBeRead(ending, size)
+      #expect(try card.isBetweenTheBars("Copied"))
+    }
+  }
+
+  @Test(.timeLimit(.minutes(1)), .disabled("an iPad") { await isPhone() })
+  func onAnIPadEveryRowOfAPlanSeenInTwoLooksLayWholeInOneOfThem() async throws {
+    let button = ClaudeModeAfterPlan.auto.button
+    let card = try await ShownCard.approvable(.auto)
+    let content = try #require(card.app.window.first(CardLinesView.Content.self))
+    let part = {
+      let seen = content.convert(try card.seen(), from: nil)
+      return CardLines.Span(top: seen.minY, bottom: seen.maxY)
+    }
+    #expect(!card.isOn(button))
+    let first = try part()
+    try await card.jumpsToTheEnd()
+    let second = try part()
+    #expect(card.isOn(button), "\(card.places)")
+    let rows = try #require(content.lines).rows.map(\.span)
+    let missed = rows.filter { !$0.isWhole(in: first) && !$0.isWhole(in: second) }
+    #expect(rows.count > 40 && missed.isEmpty, "\(rows.count) rows, \(first), \(second), missed \(missed)")
+    SupaLogger("ChatPlanApproveCardTests").info(
+      "\(rows.count) rows from \(rows.first?.top ?? 0) to \(rows.last?.bottom ?? 0), seen \(first) and \(second)")
   }
 
   @Test
@@ -302,25 +388,144 @@ extension ShownCard {
     #expect(said.count { $0 == words } == 1, "\(said)")
   }
 
+  fileprivate func keepsItsRoomWhileClaudeIsBusy() async throws {
+    try await approves()
+    let room = try seen()
+    #expect(try isWhollyInSight("Sending…"), "\(places)")
+    try await hearsThatClaudeIsBusy()
+    let sending = String(describing: frame("Sending…"))
+    #expect(try abs(seen().height - room.height) < 1, "it had \(room), now \(places)")
+    #expect(try isWhollyInSight("Sending…"), "\(sending), \(places)")
+    app.mac.list(ClaudeRequestList(requests: []))
+    try #require(await reader.finds("Done") != nil)
+    #expect(await saysThatClaudeWorks(), "\(reader.labels.suffix(8))")
+  }
+
+  private func saysThatClaudeWorks() async -> Bool {
+    await app.window.becomes { reader.labels.contains { $0.hasSuffix("Claude is working…") } }
+  }
+
   /// The line that says so takes room from the closed card.
   fileprivate func claudeGoesOn() async throws {
-    for _ in 0..<3 where app.mac.asksInFlight == 0 { await app.clock.advance(by: ConnectionPulse.interval) }
-    try #require(await app.window.becomes { app.mac.asksInFlight == 1 })
-    app.mac.answer(.success(MacSnapshot.withApprovals(.busy).answer))
-    let isSaid = await app.window.becomes { reader.labels.contains { $0.hasSuffix("Claude is working…") } }
-    try #require(isSaid, "\(reader.labels.suffix(8))")
+    try await hearsThatClaudeIsBusy()
+    try #require(await saysThatClaudeWorks(), "\(reader.labels.suffix(8))")
     _ = await app.window.becomes(within: 0.5) { false }
   }
 
+  fileprivate func hearsThatClaudeIsBusy() async throws { try await hearsThatClaudeIs(.busy) }
+
+  private func hearsThatClaudeIs(_ activity: MacSnapshot.Activity) async throws {
+    for _ in 0..<5 where app.mac.asksInFlight == 0 {
+      await app.clock.advance(by: ConnectionPulse.interval)
+      _ = await app.window.becomes(within: 1) { app.mac.asksInFlight == 1 }
+    }
+    try #require(app.mac.asksInFlight == 1)
+    app.mac.answer(.success(MacSnapshot.withApprovals(activity).answer))
+    try #require(await app.window.becomes { app.connection?.viewedTab?.claudeAgents.map(\.activity) == [activity] })
+    _ = await app.window.becomes(within: 0.5) { false }
+  }
+
+  fileprivate func saysWhatBecameOfTheTap(_ busy: ReplyWhileClaudeIsBusy) async throws {
+    if busy.isBusyBeforeTheTap { try await claudeGoesOn() }
+    try await approves()
+    let room = try seen().height
+    #expect(try isWhollyInSight("Sending…"), "\(places)")
+    await hears(.success(AnswerSamples.reply(busy.reply)))
+    try #require(await reader.finds(busy.words) != nil, "\(reader.labels.suffix(8))")
+    let said = shown(busy.words)
+    #expect(said >= Self.line(busy.size) - 1, "after the reply: \(place(of: busy.words))")
+    if !busy.isBusyBeforeTheTap { try await hearsThatClaudeIsBusy() }
+    #expect(try abs(seen().height - room) < 1, "it had \(room), now \(places)")
+    #expect(abs(shown(busy.words) - said) < 1, "\(said) were in sight, now \(place(of: busy.words))")
+    app.mac.list(ClaudeRequestList(requests: []))
+    try #require(await reader.finds("Done") != nil)
+    #expect(await saysThatClaudeWorks(), "\(reader.labels.suffix(8))")
+  }
+
+  /// How high a line is of what became of a tap.
+  private static func line(_ size: UIContentSizeCategory) -> CGFloat {
+    let traits = UITraitCollection(preferredContentSizeCategory: size)
+    return UIFont.preferredFont(forTextStyle: .subheadline, compatibleWith: traits).lineHeight
+  }
+
+  private func place(of words: String) -> String {
+    "\(String(describing: frame(words))) in \(String(describing: try? seen())), \(reader.labels.suffix(6))"
+  }
+
+  /// What was in sight before the news is in sight again at the same place once it is gone.
+  fileprivate func keepsTellingOfTheTap(
+    _ words: [String], under news: NewsUnderTheCard, _ size: UIContentSizeCategory
+  ) async throws {
+    let before = words.map(shown)
+    let told = SightOfTheTap(self, words)
+    try await comes(news)
+    let meanwhile = words.map(shown)
+    await told.watches(for: 1)
+    #expect(told.silent.isEmpty, "\(told.silent.count) of \(told.frames) frames, first \(told.silent.first ?? "")")
+    try await goes(news)
+    let after = words.map(shown)
+    for (words, (before, after)) in zip(words, zip(before, after)) {
+      #expect(abs(before - after) < 1, "\(words): \(before) points were in sight, now \(after), \(places)")
+    }
+    let whole = words.map { frame($0)?.height ?? 0 }
+    SupaLogger("ChatPlanApproveCardTests").info(
+      "\(news) at \(size.rawValue), \(words): \(whole) high, in sight \(before), then \(meanwhile), then \(after)")
+  }
+
+  private func shown(_ words: String) -> CGFloat {
+    guard let seen = try? seen(), let frame = frame(words) else { return 0 }
+    return frame.intersection(seen).height
+  }
+
+  private func comes(_ news: NewsUnderTheCard) async throws {
+    switch news {
+    case .notLive: app.mac.end()
+    case .stoppedWithAnError: try await hearsThatClaudeIs(.error)
+    }
+    try #require(await isSaid(news), "\(reader.labels.suffix(8))")
+    _ = await app.window.becomes(within: 0.5) { false }
+  }
+
+  private func goes(_ news: NewsUnderTheCard) async throws {
+    switch news {
+    case .notLive: try await isLiveAgain()
+    case .stoppedWithAnError: try await hearsThatClaudeIs(.idle)
+    }
+    try #require(await app.window.becomes { !reader.labels.contains { $0.contains(news.words) } })
+    _ = await app.window.becomes(within: 0.5) { false }
+  }
+
+  private func isSaid(_ news: NewsUnderTheCard) async -> Bool {
+    await app.window.becomes { reader.labels.contains { $0.contains(news.words) } }
+  }
+
+  /// The Mac lists the request again on the new connection.
+  private func isLiveAgain() async throws {
+    let request = try #require(allowing?.request)
+    for _ in 0..<10 where app.mac.stage != .opening {
+      await app.clock.advance(by: .seconds(1))
+      _ = await app.window.becomes(within: 0.2) { app.mac.stage == .opening }
+    }
+    try #require(app.mac.stage == .opening, "the app doesn't try again")
+    app.mac.accept()
+    try #require(await app.window.becomes { app.mac.asksInFlight == 1 })
+    app.mac.answer(.success(MacSnapshot.withApprovals().answer))
+    try #require(await app.window.becomes { !app.mac.chats.isEmpty && !app.mac.requests.isEmpty })
+    app.mac.sendChat(.opened(ChatPages.talk(2).page(1...2)))
+    app.mac.list(ClaudeRequestList(requests: [request]))
+  }
+
   /// At least a whole line of what became of the tap is on the screen, with Done. Where not all of it fits, it scrolls.
-  fileprivate func endingCanBeRead(_ size: UIContentSizeCategory) throws {
-    let line = UIFont.preferredFont(
-      forTextStyle: .subheadline, compatibleWith: UITraitCollection(preferredContentSizeCategory: size)
-    ).lineHeight
+  fileprivate func endingCanBeRead(_ ending: String, _ size: UIContentSizeCategory) throws {
+    let line = Self.line(size)
     let foot = app.window.window.all(UIScrollView.self)
       .filter { !($0 is UICollectionView) && !($0 is UITextView) }
       .dropFirst().first
-    if let foot { #expect(foot.bounds.height >= line, "a line is \(line), there are \(foot.bounds.height)") }
+    if let foot {
+      #expect(foot.bounds.height >= line, "a line is \(line), there are \(foot.bounds.height)")
+    } else {
+      #expect(try isBetweenTheBars(ending), "\(places)")
+    }
     #expect(try isBetweenTheBars("Done"))
   }
 
@@ -336,6 +541,42 @@ extension ShownCard {
   fileprivate var prompt: String? {
     fields.first.flatMap { field in
       field.accessibilityValue ?? field.all(UILabel.self).compactMap(\.text).first
+    }
+  }
+}
+
+/// A reply that lets the plan be approved again, and Claude going on before the tap or after the reply.
+nonisolated struct ReplyWhileClaudeIsBusy: Sendable {
+  var reply: ClaudeAnswerReply
+  var words: String
+  var isBusyBeforeTheTap: Bool
+  var size: UIContentSizeCategory
+
+  private static let replies: [(ClaudeAnswerReply, String)] = [
+    (.other, "Another answer was sent first."), (.refused, "Nothing was approved."),
+    (.otherMode, "Nothing was approved: the mode was changed on the Mac."),
+  ]
+
+  static let all: [Self] = [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge].flatMap { size in
+    [false, true].flatMap { isBefore in
+      replies.map { Self(reply: $0.0, words: $0.1, isBusyBeforeTheTap: isBefore, size: size) }
+    }
+  }
+
+  /// With a status line under it a card has less than a line of room there in the largest text, so no plan can be read
+  /// to its end before the tap.
+  static let onItsSide = all.filter { !$0.isBusyBeforeTheTap || $0.size == .large }
+}
+
+/// News the person acts on, under the card.
+nonisolated enum NewsUnderTheCard: CaseIterable {
+  case notLive
+  case stoppedWithAnError
+
+  var words: String {
+    switch self {
+    case .notLive: "Not live."
+    case .stoppedWithAnError: "Claude stopped with an error."
     }
   }
 }
