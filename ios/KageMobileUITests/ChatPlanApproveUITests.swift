@@ -36,9 +36,10 @@ final class ChatPlanApproveUITests: PlanCardTestCase {
     XCTAssertFalse(approve("Auto Mode").isEnabled, "it can be approved beside words")
     reach(text("Your words go with Send Back. Clear them to approve the plan."))
     picture("4-words")
+    hidesTheKeyboard()
     turns("4-words-on-its-side") {
-      let step = "keyboard up: \(isKeyboardUp), the button is \(approve("Auto Mode").frame), its card \(card.frame)"
-      XCTContext.runActivity(named: step) { _ in }
+      if UIDevice.current.userInterfaceIdiom == .pad { tap(field) }
+      says("the button is \(approve("Auto Mode").frame), its card \(card.frame)")
       hidesTheKeyboard()
       reach(approve("Auto Mode"))
     }
@@ -103,20 +104,28 @@ final class ChatPlanApproveUITests: PlanCardTestCase {
 
   /// Nothing was approved, and the plan stays until Claude's prompt goes.
   func testNothingWasApproved() throws {
-    for (tab, reply, says) in [
-      ("refused", "refused", "Nothing was approved."), ("another first", "other", "Another answer was sent first"),
-    ] {
-      openPlan(tab)
-      readToTheEnd("Auto Mode")
-      try replies(tab, ["reply": reply])
-      try approves(tab, "Auto Mode", told: "auto")
-      XCTAssertTrue(text(says).waitForExistence(timeout: 30), "nothing says what became of it")
-      reach(text(says))
-      picture("10-\(reply)")
-      closes(tab)
-      picture("10-\(reply)-closed")
-      tap(app.buttons["Done"])
-    }
+    try nothingWasApproved("refused", "refused", "Nothing was approved.")
+    try nothingWasApproved("another first", "other", "Another answer was sent first", "-on-its-side")
+  }
+
+  private func nothingWasApproved(_ tab: String, _ reply: String, _ says: String, _ side: String = "") throws {
+    openPlan(tab)
+    if !side.isEmpty { turn(to: .landscapeLeft) }
+    defer { turn(to: .portrait) }
+    readToTheEnd("Auto Mode")
+    try replies(tab, ["reply": reply])
+    try approves(tab, "Auto Mode", told: "auto")
+    XCTAssertTrue(text(says).waitForExistence(timeout: 30), "nothing says what became of it")
+    try isBusy(tab)
+    asksForASnapshot()
+    sleep(2)
+    picture("10-\(reply)-and-claude-works\(side)")
+    reach(text(says))
+    picture("10-\(reply)\(side)")
+    closes(tab)
+    claudeGoesOn()
+    picture("10-\(reply)-closed\(side)")
+    tap(app.buttons["Done"])
   }
 
   func testNobodyKnowsAndTheCardCloses() throws {
@@ -140,18 +149,21 @@ final class ChatPlanApproveUITests: PlanCardTestCase {
     }
   }
 
-  /// The tap is on its way, and then nobody knows what became of it.
+  /// The tap is on its way, and then nobody knows what became of it. The Mac's gate waits 5 seconds for a reply, so the
+  /// snapshot that says that Claude works has to come right after the tap.
   func testNoAnswerOnItsSide() throws {
     openPlan("no answer")
     try turns(nil) {
       readToTheEnd("Auto Mode")
       try replies("no answer", ["pause": 16, "reply": NSNull()])
-      try approves("no answer", "Auto Mode", told: nil)
+      asksForASnapshot()
+      sleep(7)
       try isBusy("no answer")
+      try approves("no answer", "Auto Mode", told: nil)
+      asksForASnapshot()
       sleep(1)
-      picture("8-on-its-side-on-its-way")
-      sleep(4)
       picture("8-on-its-side-on-its-way-and-claude-works")
+      XCTAssertTrue(text("Sending…").exists, "the picture came too late, the answer was given up")
       let again = app.buttons["Send Again"]
       XCTAssertTrue(again.waitForExistence(timeout: 40), "it is never in doubt")
       picture("8-on-its-side-in-doubt")
@@ -208,10 +220,22 @@ extension ChatPlanApproveUITests {
   /// An iPad keeps it when another session is opened, and on its side it leaves no room for the button.
   private func hidesTheKeyboard() {
     let hide = app.keyboards.buttons.matching(NSPredicate(format: "label ==[c] 'hide keyboard'")).firstMatch
+    says("the plan's field has the keyboard: \(hasTheKeyboard(field)), on the screen: \(isKeyboardUp)")
     guard isKeyboardUp, hide.exists else { return }
+    says("taps \(hide.label), \(hide.identifier), at \(hide.frame)")
     tap(hide)
     XCTAssertTrue(waitUntil(10) { !self.isKeyboardUp }, "the keyboard stays")
+    says("right after it the plan's field has the keyboard: \(hasTheKeyboard(field))")
+    sleep(4)
+    says("later the plan's field has the keyboard: \(hasTheKeyboard(field))")
+    XCTAssertFalse(isKeyboardUp, "the keyboard came back")
   }
+
+  private func hasTheKeyboard(_ element: XCUIElement) -> Bool {
+    element.value(forKey: "hasKeyboardFocus") as? Bool ?? false
+  }
+
+  private func says(_ step: String) { XCTContext.runActivity(named: step) { _ in } }
 
   private func turns(_ name: String?, _ look: () throws -> Void) rethrows {
     turn(to: .landscapeLeft)
@@ -252,6 +276,17 @@ extension ChatPlanApproveUITests {
     let name = "tabs/\(tab.replacing(" ", with: "-")).json"
     let listed = try JSONSerialization.jsonObject(with: Data(contentsOf: bench.appendingPathComponent(name)))
     return try XCTUnwrap((listed as? [String: Any])?["surfaceID"] as? String)
+  }
+
+  /// The phone asks every 5 seconds or more.
+  private func asksForASnapshot() {
+    let before = snapshots
+    XCTAssertTrue(waitUntil(30) { self.snapshots > before }, "the phone asks for no snapshot")
+  }
+
+  private var snapshots: Int {
+    let asked = try? String(contentsOf: bench.appendingPathComponent("q"), encoding: .utf8)
+    return asked?.split(separator: "\n").count { $0.contains("host-snapshot") && $0.contains("paired-device") } ?? 0
   }
 
   /// Claude goes on while the approval is still on its way.

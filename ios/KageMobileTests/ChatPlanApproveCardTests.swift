@@ -425,6 +425,7 @@ extension ShownCard {
     _ = await app.window.becomes(within: 0.5) { false }
   }
 
+  /// At least the first line of the reply is in sight, not always all of it.
   fileprivate func saysWhatBecameOfTheTap(_ busy: ReplyWhileClaudeIsBusy) async throws {
     if busy.isBusyBeforeTheTap { try await claudeGoesOn() }
     try await approves()
@@ -563,8 +564,8 @@ nonisolated struct ReplyWhileClaudeIsBusy: Sendable {
     }
   }
 
-  /// With a status line under it a card has less than a line of room there in the largest text, so no plan can be read
-  /// to its end before the tap.
+  /// With a status line under it a card has 9 points of room there in the largest text on a 13 mini and 36 on an
+  /// iPhone 17, with a plan that can't be approved too, so no plan can be read to its end before the tap.
   static let onItsSide = all.filter { !$0.isBusyBeforeTheTap || $0.size == .large }
 }
 
