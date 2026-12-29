@@ -54,10 +54,10 @@ final class ChatPlanApproveUITests: PlanCardTestCase {
 
   /// What became of the words gets less and less room.
   func testAClosedCardOverTheKeyboardAndALongDraft() throws {
-    openPlan("words first")
+    openPlan("closed draft")
     write(mine)
     hidesTheKeyboard()
-    closes("words first")
+    closes("closed draft")
     turns("14-closed-on-its-side") {}
     picture("14-closed")
     let box = app.textViews["Message"].firstMatch
@@ -69,6 +69,77 @@ final class ChatPlanApproveUITests: PlanCardTestCase {
     box.typeText(String(repeating: "Leave the second step out. ", count: 12))
     picture("14-closed-and-a-long-draft")
     turns("14-closed-and-a-long-draft-on-its-side") {}
+    turns("14-closed-and-the-keyboard-hidden-on-its-side") {
+      putsTheKeyboardAway()
+      XCTAssertTrue(app.buttons["Done"].isHittable, "it can't be put away")
+    }
+  }
+
+  func testALongDraftUnderALivePlan() throws {
+    openPlan("live draft")
+    let box = app.textViews["Message"].firstMatch
+    tap(box)
+    if !waitUntil(3, { self.isKeyboardUp }) { tap(box) }
+    XCTAssertTrue(waitUntil(10) { self.isKeyboardUp }, "the keyboard didn't come")
+    box.typeText(String(repeating: "Leave the second step out. ", count: 12))
+    tells("upright, a long draft")
+    picture("16-live-and-a-long-draft")
+    turns("16-live-and-a-long-draft-on-its-side") { tells("on its side, a long draft") }
+    turns("16-live-and-the-keyboard-hidden-on-its-side") {
+      putsTheKeyboardAway()
+      tells("on its side, a long draft, the keyboard hidden")
+      XCTAssertTrue(sendBack.isHittable, "the plan's foot is away")
+    }
+    turns("16-live-and-the-field-typed-in-on-its-side") {
+      tap(field)
+      if !waitUntil(3, { self.isKeyboardUp }) { tap(field) }
+      XCTAssertTrue(waitUntil(10) { self.isKeyboardUp }, "the keyboard didn't come")
+      tells("on its side, the field typed in")
+    }
+  }
+
+  /// A phone as wide as the Pro Max has the list of sessions beside the chat on its side, as an iPad has it.
+  func testTheListComesAndGoesBesideALivePlan() throws {
+    openPlan("beside list")
+    tells("upright, the plan's top")
+    picture("15-upright")
+    if UIDevice.current.userInterfaceIdiom == .pad { try listComesAndGoes("15-upright") }
+    turn(to: .landscapeLeft)
+    defer { turn(to: .portrait) }
+    tells("on its side, the plan's top")
+    picture("15-on-its-side")
+    try listComesAndGoes("15-on-its-side")
+  }
+
+  private func listComesAndGoes(_ name: String) throws {
+    readToTheEnd("Auto Mode")
+    tells("\(name), read")
+    picture("\(name)-read")
+    let list = app.buttons.matching(NSPredicate(format: "identifier == 'ToggleSidebar' OR label CONTAINS[c] 'sidebar'"))
+    XCTAssertTrue(list.firstMatch.exists, "no button for the list among \(app.navigationBars.buttons.debugDescription)")
+    ask("record-\(name)")
+    defer { ask("stop-record") }
+    for time in ["first", "second"] {
+      tap(list.firstMatch)
+      sleep(4)
+      tells("\(name), after the \(time) tap on the list's button")
+      picture("\(name)-after-the-\(time)-tap")
+    }
+    readToTheEnd("Auto Mode")
+    tells("\(name), read again")
+  }
+
+  func testACommandOnItsSide() throws {
+    open("a command")
+    XCTAssertTrue(text("Claude asks to run this command").waitForExistence(timeout: 30), "no card")
+    let allow = app.buttons["Allow Once"]
+    turns("17-a-command-on-its-side") {
+      for _ in 0..<10 where !(allow.isHittable && allow.isEnabled) {
+        app.scrollViews.allElementsBoundByIndex.last?.swipeUp(velocity: .slow)
+        sleep(2)
+      }
+      XCTAssertTrue(allow.isHittable && allow.isEnabled, "it can't be allowed at its end")
+    }
   }
 
   func testTheModeIsChangedOnTheMac() throws {
@@ -151,6 +222,7 @@ final class ChatPlanApproveUITests: PlanCardTestCase {
     openPlan("in doubt")
     try isBusy("in doubt")
     claudeGoesOn()
+    turns("13-claude-works-on-its-side") {}
     readToTheEnd("Auto Mode")
     picture("13-claude-works-before-the-tap")
     try replies("in doubt", ["pause": 6, "reply": NSNull()])
@@ -242,6 +314,32 @@ extension ChatPlanApproveUITests {
     guard isKeyboardUp, hide.exists else { return }
     tap(hide)
     XCTAssertTrue(waitUntil(10) { !self.isKeyboardUp }, "the keyboard stays")
+  }
+
+  /// A phone's keyboard has no key of its own for it.
+  private func putsTheKeyboardAway() {
+    let hide = app.buttons.matching(NSPredicate(format: "label ==[c] 'hide keyboard'")).firstMatch
+    guard isKeyboardUp else { return }
+    tap(hide)
+    XCTAssertTrue(waitUntil(10) { !self.isKeyboardUp }, "the keyboard stays")
+  }
+
+  /// Where everything stands, in points, beside the pictures.
+  private func tells(_ step: String) {
+    guard let folder = environment["KAGE_UI_SHOTS"] else { return }
+    let list = app.collectionViews.allElementsBoundByIndex.map { "\($0.frame)" }.joined(separator: " ")
+    let button = anyApproval
+    let approval = button.exists ? "\(button.frame) on \(button.isEnabled) tappable \(button.isHittable)" : "none"
+    let line = """
+      \(step): window \(app.frame), card \(card.frame), Send Back \(sendBack.frame) tappable \(sendBack.isHittable), \
+      Approve \(approval), lists \(list), keyboard \(isKeyboardUp)
+
+      """
+    let device = UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
+    let url = URL(fileURLWithPath: folder).appendingPathComponent(
+      "\(device)-places-\(environment["KAGE_UI_LOOK"] ?? "").txt")
+    let before = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+    try? (before + line).write(to: url, atomically: true, encoding: .utf8)
   }
 
   private func says(_ step: String) { XCTContext.runActivity(named: step) { _ in } }
