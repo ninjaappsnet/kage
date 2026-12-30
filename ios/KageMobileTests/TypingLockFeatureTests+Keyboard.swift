@@ -468,8 +468,7 @@ extension TypingLockFeatureTests {
   func theReturnThatOpensATabNeverReachesIt() async throws {
     let typing = try await HostedTyping()
     try #require(await typing.window.becomes { typing.isTerminalFocused })
-    _ = try typing.terminal().resignFirstResponder()
-    try #require(await typing.window.becomes { typing.isListFocused })
+    try await typing.focusesTheFirstTabOfItsProject()
     try typing.press(.down)
     try KeyPresses.hold(.enter, in: typing.window.window)
     try #require(await typing.window.becomes { typing.phone.state.projects.openTab != typing.phone.tab(.first) })
@@ -566,9 +565,11 @@ extension TypingLockFeatureTests {
     let typing = try await HostedTyping()
     try typing.tapTerminal()
     try await typing.openOptions()
-    try typing.press(.down)
-    try typing.press(.enter)
-    #expect(await typing.window.becomes { typing.phone.state.projects.alert != nil })
+    for key in [KeyPresses.Key.down, .down, .enter] {
+      try typing.press(key)
+      _ = await typing.staysSo { true }
+    }
+    #expect(typing.phone.state.projects.alert != nil)
     #expect(typing.written == [])
   }
 }
