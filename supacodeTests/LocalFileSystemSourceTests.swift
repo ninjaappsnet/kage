@@ -1,3 +1,4 @@
+import ConcurrencyExtras
 import Foundation
 import Testing
 
@@ -160,9 +161,14 @@ struct LocalFileSystemSourceTests {
     // the temporary directory sits behind the `/var` symlink.
     let directory = try Self.makeDirectory().resolvingSymlinksInPath()
     defer { try? FileManager.default.removeItem(at: directory) }
+    let realPath = try #require(realpath(directory.path(percentEncoded: false), nil))
+    defer { free(realPath) }
+    let macOS = try #require(MacOSFolderEvents(folder: String(cString: realPath)))
+    defer { macOS.stop() }
     let source = LocalFileSystemSource()
     let watch = source.watch(root: directory)
-    var iterator = watch.events.makeAsyncIterator()
+    let events = EventRecorder(watch.events)
+    defer { events.cancel() }
 
     // Another process writes: the stream ignores this process's own writes
     // (`kFSEventStreamCreateFlagIgnoreSelf`), so the viewer's saves never echo back.
@@ -174,10 +180,12 @@ struct LocalFileSystemSourceTests {
         try? await Self.touchFromAnotherProcess(directory.appending(path: "new-\(index).txt"))
       }
     }
-    let event = await iterator.next()
-    writer.cancel()
-
-    #expect(event == .rescan(directory.standardizedFileURL))
+    defer { writer.cancel() }
+    guard await macOS.reportChangeInTime() else { try MacOSFolderEvents.skip("the change under the root") }
+    #expect(
+      await serveEventually(timeout: .seconds(12)) { !events.events.value.isEmpty },
+      "macOS told of the change, and in 12 s the source did not")
+    #expect(events.events.value.first == .rescan(directory.standardizedFileURL))
   }
 
   @Test func gitStatusOfANonRepositoryIsNotGit() async {

@@ -192,9 +192,19 @@ extension ShownCard {
       app.window.first(ComposeTextView.self).map { ($0.frameInWindow.minX > list) == isShown } == true
     }
     try #require(isDone, "the list of tabs stays as it was, \(places)")
+    if !isShown { try #require(await app.window.becomes { listIsDrawnTo <= 0 }, "the list is still on its way") }
   }
 
-  private static func split(in controller: UIViewController) -> UISplitViewController? {
+  /// The right edge of the list of tabs as it is on the screen now, also on its way.
+  var listIsDrawnTo: CGFloat {
+    let split = app.window.window.rootViewController.flatMap(Self.split)
+    guard let list = split?.viewController(for: .primary)?.view, list.window != nil,
+      let drawn = list.layer.presentation()
+    else { return 0 }
+    return drawn.convert(drawn.bounds, to: app.window.window.layer.presentation()).maxX
+  }
+
+  static func split(in controller: UIViewController) -> UISplitViewController? {
     controller as? UISplitViewController ?? controller.children.lazy.compactMap { split(in: $0) }.first
   }
 }
