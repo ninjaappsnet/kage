@@ -37,7 +37,8 @@ Tests: `bash .github/scripts/superseded_test.sh` (stubbed `gh` / `git`, needs `j
 
 **Versioned release.** Only via `make bump-and-release VERSION=x.y.z`, and only
 when a user-facing change is complete and the maintainer asks for it. Never bump
-a version unprompted.
+a version unprompted. Run the model checks first, for a TestFlight upload too:
+"Model checks" in `AGENTS.md` says which ones.
 
 The `detect` job publishes a stable release only when `v$MARKETING_VERSION` tags
 the exact pushed SHA — which is why the bump commit and its signed tag must
