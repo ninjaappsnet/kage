@@ -5,18 +5,34 @@ import UIKit
 @testable import KageMobileKit
 
 /// A card that is wholly in sight, with one button of it on.
-nonisolated enum TimedButton: String, CaseIterable {
-  case allowOnce = "Allow Once"
-  case dontAllow = "Don't Allow"
-  case sendToClaude = "Send to Claude"
-  case sendAgain = "Send Again"
-  case sendBack = "Send Back"
+nonisolated enum TimedButton: CaseIterable {
+  case allowOnce
+  case dontAllow
+  case sendToClaude
+  case sendAgain
+  case sendBack
+  case approve
+  case sendApprovalAgain
+
+  static let mode = ClaudeModeAfterPlan.alwaysAsks
+
+  var label: String {
+    switch self {
+    case .allowOnce: "Allow Once"
+    case .dontAllow: "Don't Allow"
+    case .sendToClaude: "Send to Claude"
+    case .sendAgain, .sendApprovalAgain: "Send Again"
+    case .sendBack: "Send Back"
+    case .approve: Self.mode.button
+    }
+  }
 
   @MainActor var request: ClaudeRequest {
     switch self {
     case .allowOnce, .dontAllow, .sendAgain: AllowSamples.request(1, AllowSamples.short)
     case .sendToClaude: AnswerSamples.request(1, AnswerSamples.colour)
     case .sendBack: PlanSamples.request(1, "Read the file, then change it.")
+    case .approve, .sendApprovalAgain: PlanSamples.approvable(Self.mode, 1, "Read the file, then change it.")
     }
   }
 }
@@ -25,23 +41,24 @@ extension ShownCard {
   static func timed(
     _ button: TimedButton, showing page: DeviceChatPage? = ChatPages.talk(2).page(1...2)
   ) async throws -> ShownCard {
-    let card = try await ShownCard(showing: page, answering: .withPlans())
+    let card = try await ShownCard(showing: page, answering: .withApprovals())
     try card.fillsTheScreen()
     try await card.list([button.request])
     try #require(await card.app.window.becomes { card.allowing?.view != nil })
     switch button {
-    case .allowOnce, .dontAllow: break
+    case .allowOnce, .dontAllow, .approve: break
     case .sendToClaude: try await card.pick("Red")
     case .sendBack: card.app.send(.projects(.chatAnswer(.refusalWordsChanged("Leave the second step out."))))
-    case .sendAgain:
+    case .sendAgain, .sendApprovalAgain:
       await card.settles()
-      try await card.chat.tap("Don't Allow")
+      try await card.chat.tap(button == .sendAgain ? "Don't Allow" : TimedButton.mode.button)
       try #require(await card.chat.goesOut())
       card.app.typing.answerRun(.failure(KageSSHError.closed))
       try #require(await card.reader.finds("Send Again") != nil, "\(card.reader.labels.suffix(10))")
     }
+    try await card.bringsIntoSight(button)
     await card.settles()
-    try #require(await card.app.window.becomes { card.isOn(button.rawValue) }, "\(button.rawValue) never comes on")
+    try #require(await card.app.window.becomes { card.isOn(button.label) }, "\(button.label) never comes on")
     return card
   }
 
@@ -58,21 +75,30 @@ extension ShownCard {
     allowing.flatMap { app.state.projects.chatAnswer.tap(on: $0.request.id) }
   }
 
-  /// Two buttons end just below the card's edge there. Send to Claude has no time of its own that scrolling could
+  /// The rows about the mode make the card of a plan taller than some rooms. What scrolls it starts the button's own
+  /// time, so there only the end of the time is seen.
+  fileprivate func bringsIntoSight(_ button: TimedButton) async throws {
+    await rests()
+    guard button == .approve || button == .sendApprovalAgain, try !isWhollyInSight(button.label) else { return }
+    try scrollToTheEnd()
+    await rests()
+  }
+
+  /// Some buttons end just below the card's edge there. Send to Claude has no time of its own that scrolling could
   /// start. Send Again has one, so what the turn alone does to it is seen when the phone is upright again.
   fileprivate func comesIntoSightOnItsSide(_ button: TimedButton) async throws {
-    if button == .sendAgain || button == .sendToClaude {
+    if [.sendAgain, .sendToClaude, .approve, .sendApprovalAgain].contains(button) {
       await rests()
       try scrollToTheEnd()
       await rests()
     }
-    if button == .allowOnce, try !isBetweenTheBars(button.rawValue) { try await isOffUntilScrolledIntoSight(button) }
-    try #require(try isBetweenTheBars(button.rawValue), "\(button.rawValue) is out of sight: \(places)")
+    if button == .allowOnce, try !isBetweenTheBars(button.label) { try await isOffUntilScrolledIntoSight(button) }
+    try #require(try isBetweenTheBars(button.label), "\(button.label) is out of sight: \(places)")
   }
 
   private func isOffUntilScrolledIntoSight(_ button: TimedButton) async throws {
     await settles()
-    #expect(!isOn(button.rawValue), "\(button.rawValue) is on while the card's edge cuts it: \(allowPlaces)")
+    #expect(!isOn(button.label), "\(button.label) is on while the card's edge cuts it: \(allowPlaces)")
     try scrollToTheEnd()
     await rests()
   }
@@ -81,16 +107,16 @@ extension ShownCard {
   func startsItsTimeAnew(
     _ button: TimedButton, _ name: String, _ change: () async throws -> Void
   ) async throws {
-    try #require(isOn(button.rawValue), "\(name): \(button.rawValue) is off before")
+    try #require(isOn(button.label), "\(name): \(button.label) is off before")
     try await change()
-    await rests()
-    #expect(!isOn(button.rawValue), "\(name): \(button.rawValue) stays on")
+    try await bringsIntoSight(button)
+    #expect(!isOn(button.label), "\(name): \(button.label) stays on")
     await app.clock.advance(by: ChatAnswerPresenter.settling - .milliseconds(1))
     await passes()
-    #expect(!isOn(button.rawValue), "\(name): \(button.rawValue) is on after 699 ms")
+    #expect(!isOn(button.label), "\(name): \(button.label) is on after 699 ms")
     await app.clock.advance(by: .milliseconds(1))
-    let isOnAgain = await app.window.becomes(within: 3) { isOn(button.rawValue) }
-    #expect(isOnAgain, "\(name): \(button.rawValue) is off after 700 ms: \(allowPlaces)")
+    let isOnAgain = await app.window.becomes(within: 3) { isOn(button.label) }
+    #expect(isOnAgain, "\(name): \(button.label) is off after 700 ms: \(allowPlaces)")
     if !isOnAgain { await settles() }
   }
 }
@@ -112,7 +138,7 @@ struct ChatTurnedCardTimesTests {
       }
       try await card.startsItsTimeAnew(button, "upright") {
         try await card.turn(to: .portrait)
-        try #require(try card.isBetweenTheBars(button.rawValue), "\(button.rawValue) is out of sight: \(card.places)")
+        try #require(try card.isBetweenTheBars(button.label), "\(button.label) is out of sight: \(card.places)")
       }
     } catch {
       try await card.turn(to: .portrait)
@@ -255,7 +281,7 @@ struct ChatTurnedCardTimesTests {
     window.frame = CGRect(x: 0, y: 0, width: whole.width - 60, height: whole.height - 60)
     window.layoutIfNeeded()
     try #require(card.allowing?.isSettled == true, "the app has looked already")
-    try #require(card.reader.element(button.rawValue)).accessibilityActivate()
+    try #require(card.reader.element(button.label)).accessibilityActivate()
     window.frame = whole
     await card.passes()
     #expect(card.tap?.tries == tries && card.tap?.says != .sending, "the tap counted: \(String(describing: card.tap))")
@@ -266,7 +292,7 @@ struct ChatTurnedCardTimesTests {
   func aTapInTheSamePassAsTheMessageBoxComesDoesNothing(_ button: TimedButton) async throws {
     let card = try await ShownCard.timed(button, showing: nil)
     let (tries, tab) = (card.tap?.tries, try #require(card.app.state.projects.openTab))
-    let element = try #require(card.reader.element(button.rawValue))
+    let element = try #require(card.reader.element(button.label))
     card.app.mac.sendChat(.opened(ChatPages.talk(2).page(1...2)))
     for _ in 0..<10_000 where !card.app.state.projects.hasMessageBox(in: tab) { await Task.yield() }
     try #require(card.app.state.projects.hasMessageBox(in: tab))

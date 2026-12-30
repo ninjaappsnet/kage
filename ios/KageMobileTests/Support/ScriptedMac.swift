@@ -38,6 +38,7 @@ final class ScriptedMac: Sendable {
     var listsChanges: Bool
     var tellsReasons: Bool
     var listsPlans: Bool
+    var listsApprovals: Bool
     var lists: AsyncThrowingStream<ClaudeRequestList, any Error>.Continuation
     var isOver = false
   }
@@ -314,8 +315,8 @@ final class ScriptedMac: Sendable {
 
   private func requests(
     on id: Int
-  ) -> @Sendable (String, Bool, Bool, Bool, Bool) -> AsyncThrowingStream<ClaudeRequestList, any Error> {
-    { session, listsCommands, listsChanges, tellsReasons, listsPlans in
+  ) -> @Sendable (String, Bool, Bool, Bool, Bool, Bool) -> AsyncThrowingStream<ClaudeRequestList, any Error> {
+    { session, listsCommands, listsChanges, tellsReasons, listsPlans, listsApprovals in
       let (stream, lists) = AsyncThrowingStream.makeStream(of: ClaudeRequestList.self)
       let index = self.script.withLock { script in
         script.calls += 1
@@ -325,7 +326,8 @@ final class ScriptedMac: Sendable {
         script.requests.append(
           Requests(
             number: script.requests.count + 1, session: session, listsCommands: listsCommands,
-            listsChanges: listsChanges, tellsReasons: tellsReasons, listsPlans: listsPlans, lists: lists))
+            listsChanges: listsChanges, tellsReasons: tellsReasons, listsPlans: listsPlans,
+            listsApprovals: listsApprovals, lists: lists))
         return script.requests.count - 1
       }
       lists.onTermination = { _ in
@@ -521,6 +523,7 @@ extension MacSnapshot {
     fields["listsClaudesChanges"] = listsClaudesChanges
     fields["tellsClaudesReasons"] = tellsClaudesReasons
     fields["listsClaudesPlans"] = listsClaudesPlans
+    fields["listsPlanApprovals"] = listsPlanApprovals
     if let claudeAccounts {
       fields["claudeAccounts"] = claudeAccounts.map {
         ["id": $0.id, "name": $0.name, "menuTitle": $0.name, "isDefault": $0.isDefault] as [String: Any]

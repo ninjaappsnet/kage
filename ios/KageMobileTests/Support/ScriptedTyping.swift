@@ -220,7 +220,7 @@ final class ScriptedTyping: Sendable {
         return try await self.upload(format)
       },
       traffic: { 0 },
-      requests: { _, _, _, _, _ in
+      requests: { _, _, _, _, _, _ in
         self.script.withLock { $0.problems.append("lists Claude's requests over the typing connection") }
         return AsyncThrowingStream { $0.finish() }
       },

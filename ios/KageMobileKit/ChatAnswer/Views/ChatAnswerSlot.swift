@@ -28,7 +28,8 @@ struct ChatAnswerSlot: View {
       VStack(spacing: 0) {
         CardScroll {
           if card.request.plan != nil {
-            ClaudePlanView(card: card, onOpenTerminal: onOpenTerminal)
+            ClaudePlanView(
+              card: card, tap: tap, mayApprove: answers.mayApprove(card), send: send, onOpenTerminal: onOpenTerminal)
           } else {
             ChatAnswerCard(
               card: card, tap: tap, mayChoose: mayChoose, mayAnswer: mayAnswer, mayDeny: mayDeny, mayAllow: mayAllow,
@@ -224,7 +225,7 @@ private struct ChatAnswerCard: View {
 }
 
 /// Sends a tap once more. An allowance waits for every line of the card, as Allow Once does; a refusal never.
-private struct SendAgainButton: View {
+struct SendAgainButton: View {
   let card: ChatAnswerState.Card
   let tap: ChatAnswerState.Tap
   let send: @MainActor (ChatAnswerAction) -> Void
@@ -235,7 +236,7 @@ private struct SendAgainButton: View {
     VStack(alignment: .leading, spacing: 12) {
       Button("Send Again") { send(.sendAgainTapped(tap.id)) }
         .buttonStyle(.bordered)
-        .disabled(!card.takesItsLastButton)
+        .disabled(!card.takes(tap))
         .help(isHeldForUnshownLines ? ChatAllowWords.unshown : "Send the same answer again")
         .waitsForEveryLine(in: isAnAllowance ? lines : nil)
         .background {

@@ -22,12 +22,12 @@ nonisolated enum ClaudePlanSamples {
   }
 
   /// A text of one line that makes the hook's question to Kage exactly as long.
-  static func text(asking bytes: Int) throws -> String {
+  static func text(asking bytes: Int, with more: [String: String] = [:]) throws -> String {
     let query = [
       "query": "claude-request", "surfaceID": ClaudeQuestionSamples.tab.uuidString, "id": UUID().uuidString,
       "tool": "ExitPlanMode", "plan": "",
     ]
-    let rest = try JSONSerialization.data(withJSONObject: query).count
+    let rest = try JSONSerialization.data(withJSONObject: query.merging(more) { $1 }).count
     let most = 32 << 10
     let doubled = bytes - rest - most
     return String(repeating: "\"", count: doubled) + String(repeating: "x", count: most - doubled)

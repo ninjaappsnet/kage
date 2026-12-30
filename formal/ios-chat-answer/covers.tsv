@@ -1,7 +1,7 @@
 supacode/Features/ClaudeRequests/ClaudeRequests.swift	^final class ClaudeRequests	^}$
 supacode/Features/ClaudeRequests/ClaudeHookConnection.swift	^extension ClaudeHookConnection	^}$
 supacode/Features/ClaudeRequests/ClaudeRequestRuntime.swift	^enum ClaudeRequestRuntime	^}$
-supacode/ClaudeSession/ClaudePlan.swift	^nonisolated extension ClaudePlan \{	^}$
+supacode/ClaudeSession/ClaudePlan.swift	^  private nonisolated enum Field	^}$
 supacode/ClaudeSession/ClaudeCommand.swift	^  static func read\(	^  }$
 supacode/ClaudeSession/ClaudeRequestWire.swift	^nonisolated extension ClaudeRequestAnswer: Codable	^}$
 supacode-cli/Commands/HostClaudeRequestCommand.swift	^  private nonisolated enum Asked	^  }$
@@ -26,12 +26,12 @@ ios/KageMobileKit/ChatAnswer/Views/ChatAllowCard.swift	^struct ClaudeDecisionBut
 ios/KageMobileKit/ChatAnswer/ChatAllowWords.swift	^  static func pieces\(	^  }$
 ios/KageMobileKit/Typing/Views/Presentations.swift	^enum Presentations \{	^}$
 ios/KageMobileKit/ChatAnswer/ChatAnswerWords.swift	^extension ChatAnswerState.Says	^}$
-ios/KageMobileKit/Connection/MacLinkLive.swift	^      requests: \{ session, listsCommands, listsChanges, tellsReasons, listsPlans in	^      \}\)$
+ios/KageMobileKit/Connection/MacLinkLive.swift	^      requests: \{ session, listsCommands, listsChanges, tellsReasons, listsPlans, listsApprovals in	^      \}\)$
 ios/KageMobileKit/Typing/TypingLockFeature+Connection.swift	^  private static func carryOut	^  }$
 ios/KageMobileKit/ChatAnswer/ChatAnswerPresenter.swift	^extension ProjectsFeature.State \{	^}$
-supacode/DeviceGate/DeviceGatePolicy.swift	^        \.claudeRequests\($	listsPlans\)$
+supacode/DeviceGate/DeviceGatePolicy.swift	^        \.claudeRequests\($	listsApprovals\)$
 supacode/DeviceGate/DeviceGateRequest.swift	^  private static func requests\(	^  }$
-supacode/DeviceGate/DeviceGateWire.swift	^    case \.requests\(let session, _, _, _, listsPlans: true\)	^    case \.chat
+supacode/DeviceGate/DeviceGateWire.swift	^    case \.requests\(let session, _, _, _, listsPlans: true, let listsApprovals\)	^    case \.chat
 supacode/ClaudeSession/ClaudeRequestWire.swift	^nonisolated enum ClaudeRequestKind	^}$
 supacode/ClaudeSession/ClaudeChange.swift	^nonisolated extension ClaudeChange: Equatable	^}$
 supacode/ClaudeSession/ClaudeChange.swift	^nonisolated extension ClaudeChange.Row: Equatable	^}$
@@ -41,7 +41,7 @@ supacode/Features/DeviceAccess/ClaudeChangeAccess.swift	^nonisolated struct Clau
 supacode/Features/ClaudeRequests/AppFeature+ClaudeRequests.swift	^  func projectFolder\(	^  }$
 ios/KageMobileKit/ChatAnswer/Views/ChatAnswerSlot.swift	^struct ChatAnswerSlot: View	^}$
 ios/KageMobileKit/ChatAnswer/Views/ChatAnswerSlot.swift	^private struct ChatAnswerCard: View	^}$
-ios/KageMobileKit/ChatAnswer/Views/ChatAnswerSlot.swift	^private struct SendAgainButton: View	^}$
+ios/KageMobileKit/ChatAnswer/Views/ChatAnswerSlot.swift	^struct SendAgainButton: View	^}$
 ios/KageMobileKit/ChatAnswer/Views/ChatChangeCard.swift	^struct ClaudeChangeView	^}$
 ios/KageMobileKit/ChatAnswer/ChatChangeWords.swift	^struct DrawnChange	^}$
 ios/KageMobileKit/ChatAnswer/ChatAnswerWords.swift	^  static func status\(	^  }$
@@ -83,3 +83,11 @@ ios/KageMobileKit/ChatSend/Views/WritingRoom.swift	^  func gives\(	^  }$
 ios/KageMobileKit/Chat/Views/ChatView.swift	^  private var isReasonAlone	^  }$
 ios/KageMobileKit/Chat/Views/ChatView.swift	^  private func way\(	^  }$
 ios/KageMobileKit/Chat/Views/ChatView.swift	^  private var writingRoom	^$
+supacode/ClaudeSession/ClaudePlan.swift	^nonisolated enum ClaudeModeAfterPlan	^}$
+supacode/ClaudeSession/ClaudePlan.swift	^nonisolated enum ClaudePlanApproval	^}$
+supacode/ClaudeSession/ClaudeRequestWire.swift	^nonisolated struct ClaudeRequestAnswer	^}$
+supacode/DeviceGate/ClaudePlanLastLook.swift	^nonisolated struct ClaudePlanLastLook	^}$
+supacode/Features/DeviceAccess/ClaudePlanApprovalAccess.swift	^nonisolated struct ClaudePlanApprovalAccess	^}$
+supacode/Features/ClaudeRequests/ClaudePlanSwitches.swift	^enum ClaudePlanSwitches	^}$
+ios/KageMobileKit/ChatAnswer/Views/PlanApproveButton.swift	^struct PlanApproveButton	^}$
+ios/KageMobileKit/ChatAnswer/PlanApprovalWords.swift	^enum PlanApprovalWords	^}$

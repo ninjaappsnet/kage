@@ -428,13 +428,20 @@ final class UnshownLines {
 
   @ObservationIgnored fileprivate var button: CardLines.Span?
   @ObservationIgnored fileprivate var words: CardLines.Span?
+  @ObservationIgnored private var holdsAnotherReason = false
 
   nonisolated deinit {}
+
+  /// Another reason why the button is off takes the same place, also once every line was shown.
+  func holds(anotherReason: Bool) {
+    holdsAnotherReason = anotherReason
+    if anotherReason, !keepsPlace { keepsPlace = true }
+  }
 
   fileprivate func look(at seen: CardLines.Span, isAllShown: Bool, isAtRest: Bool) {
     if isAllShown {
       if isTold { isTold = false }
-      if keepsPlace, words?.isInSight(of: seen) != true { keepsPlace = false }
+      if keepsPlace, !holdsAnotherReason, words?.isInSight(of: seen) != true { keepsPlace = false }
     } else if isAtRest {
       if !keepsPlace { keepsPlace = true }
       if !isTold, isBelowTheLines(seen) { isTold = true }
@@ -524,21 +531,32 @@ extension View {
 /// Why Allow Once is off, in the place the card keeps for it.
 struct UnshownWords: View {
   let isTheOnlyReason: Bool
+  /// Said in the same place in place of the words about lines.
+  var other: String?
 
   @Environment(\.cardLines) private var lines
 
   var body: some View {
     if let lines, lines.unshown.keepsPlace {
       let isTold = isTheOnlyReason && lines.unshown.isTold
-      Text(ChatAllowWords.unshown)
-        .font(.caption)
-        .foregroundStyle(.secondary)
-        .fixedSize(horizontal: false, vertical: true)
-        .opacity(isTold ? 1 : 0)
-        .accessibilityHidden(!isTold)
-        .onSpan { lines.unshown.words = $0 }
-        .onDisappear { lines.unshown.words = nil }
+      ZStack(alignment: .topLeading) {
+        Text(ChatAllowWords.unshown)
+          .reason(isTold: isTold)
+        if let other { Text(other).reason(isTold: true) }
+      }
+      .onSpan { lines.unshown.words = $0 }
+      .onDisappear { lines.unshown.words = nil }
     }
+  }
+}
+
+extension Text {
+  fileprivate func reason(isTold: Bool) -> some View {
+    font(.caption)
+      .foregroundStyle(.secondary)
+      .fixedSize(horizontal: false, vertical: true)
+      .opacity(isTold ? 1 : 0)
+      .accessibilityHidden(!isTold)
   }
 }
 

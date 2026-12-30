@@ -271,7 +271,8 @@ extension ChatAnswerCardTests {
     card.app.mac.list(ClaudeRequestList(requests: [next]))
     try #require(await card.reader.finds("Done") != nil, "\(card.reader.labels.suffix(10))")
     await card.passes()
-    #expect(try card.offset() == place, "the app scrolled the card")
+    let now = try card.offset()
+    #expect(now == place, "the app scrolled the card from \(place) to \(now): \(card.places)")
     let (bar, box) = try (card.barBottom(), card.boxTop())
     for label in ["Claude no longer asks this.", "Done"] {
       let frame = try #require(card.frame(label))

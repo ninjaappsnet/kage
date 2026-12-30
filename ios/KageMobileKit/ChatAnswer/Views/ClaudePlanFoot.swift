@@ -31,11 +31,9 @@ struct ClaudePlanFoot: View {
           }
         }
       } else {
-        VStack(alignment: .leading, spacing: 10) {
-          ClosedPlan(card: card, tap: tap) { send(.putAwayTapped) }
-        }
-        .chatWidth()
-        .padding(.vertical, 12)
+        ClosedPlan(card: card, tap: tap) { send(.putAwayTapped) }
+          .chatWidth()
+          .padding(.vertical, 12)
       }
     }
     .overlay(alignment: .top) { Divider() }
@@ -44,9 +42,10 @@ struct ClaudePlanFoot: View {
   private static let typedLine = "typed line"
 
   @ViewBuilder private func answering(_ bringsIntoSight: @escaping () -> Void) -> some View {
-    if let tap { status(tap.says) }
+    if let tap, !tap.isAnApproval { status(tap) }
     CardFieldRow(
-      name: PlanCardWords.field, prompt: PlanCardWords.field, words: words, takesWords: mayWrite,
+      name: PlanCardWords.field, prompt: isHeld ? pointer : PlanCardWords.field, words: words,
+      takesWords: mayWrite,
       mostLines: hasLittleRoom ? 2 : 4, bringsIntoSight: bringsIntoSight
     ) { button }
     .id(Self.typedLine)
@@ -56,16 +55,16 @@ struct ClaudePlanFoot: View {
         .foregroundStyle(.secondary)
         .fixedSize(horizontal: false, vertical: true)
     }
-    if !hasLittleRoom { PlanApproval(onOpenTerminal: onOpenTerminal) }
+    if !hasLittleRoom { PlanApproval(card: card, tap: tap, onOpenTerminal: onOpenTerminal) }
   }
 
   @ViewBuilder private var button: some View {
-    if let tap, tap.says == .unknown {
+    if let tap, tap.says == .unknown, !tap.isAnApproval {
       Button("Send Again") { send(.sendAgainTapped(tap.id)) }
         .buttonStyle(.bordered)
-        .disabled(!card.takesItsLastButton)
+        .disabled(!card.takes(tap))
         .help("Send the same words again")
-    } else if tap?.says != .sent {
+    } else if tap?.says != .sent || isHeld {
       Button {
         send(.denyTapped)
       } label: {
@@ -73,16 +72,19 @@ struct ClaudePlanFoot: View {
       }
       .buttonStyle(.borderedProminent)
       .disabled(!maySendBack)
-      .help(PlanCardWords.objection(to: card) ?? "Send Claude back to its plan with these words")
+      .help(
+        isHeld
+          ? PlanApprovalWords.endOfThePlan
+          : PlanCardWords.objection(to: card) ?? "Send Claude back to its plan with these words")
     }
   }
 
-  private func status(_ says: ChatAnswerState.Says) -> some View {
+  private func status(_ tap: ChatAnswerState.Tap) -> some View {
     HStack(spacing: 8) {
-      if says == .sending { ProgressView().controlSize(.small) }
-      Text(PlanCardWords.status(says))
+      if tap.says == .sending { ProgressView().controlSize(.small) }
+      Text(PlanCardWords.status(tap))
         .font(.subheadline)
-        .foregroundStyle(says == .sent ? .primary : .secondary)
+        .foregroundStyle(tap.says == .sent ? .primary : .secondary)
         .fixedSize(horizontal: false, vertical: true)
     }
     .accessibilityElement(children: .combine)
@@ -90,9 +92,19 @@ struct ClaudePlanFoot: View {
 
   private var hasLittleRoom: Bool { PlanApproval.standsUnderTheTitle(size, height) }
 
+  /// Where the outcome stands, short enough to be read whole beside Send Back.
+  private var pointer: String { isTight ? PlanApprovalWords.shortEndOfThePlan : PlanApprovalWords.endOfThePlan }
+
   private var isTight: Bool { height == .compact && size.isAccessibilitySize }
 
-  private var words: Binding<String> { Binding(get: { card.refusalWords }, set: { send(.refusalWordsChanged($0)) }) }
+  /// An approval still counts, or may count, and what became of it stands at the end of the plan.
+  private var isHeld: Bool { tap?.isAnOpenApproval == true }
+
+  /// Spaces alone would hide what the field says while it is off.
+  private var words: Binding<String> {
+    Binding(
+      get: { isHeld && !card.hasRefusalWords ? "" : card.refusalWords }, set: { send(.refusalWordsChanged($0)) })
+  }
 }
 
 /// What became of the words, and the words themselves, which scroll where they need more than their share of the room.
@@ -101,36 +113,28 @@ private struct ClosedPlan: View {
   let tap: ChatAnswerState.Tap?
   let onDone: () -> Void
 
+  @Environment(\.verticalSizeClass) private var height
   @ScaledMetric(relativeTo: .subheadline) private var tallest: CGFloat = 180
   @State private var isCopied = false
-  @State private var id = UUID()
-  @State private var view: UUID?
 
-  private struct Seen: Equatable {
-    var view: UUID?
-    var isCopied: Bool
-  }
-
+  /// On a phone on its side the buttons stand beside the words, which would keep less than a line above them.
   var body: some View {
-    AtMost(height: tallest) {
-      ViewThatFits(in: .vertical) {
-        whole
-        ScrollView { whole }
-          .scrollIndicatorsFlash(trigger: Seen(view: view, isCopied: isCopied))
+    let isBeside = height == .compact
+    let layout =
+      isBeside
+      ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+    layout {
+      AtMost(height: tallest) {
+        MarkedScroll { whole }
       }
-    }
-    .background {
-      ChatAnswerSight(id: id) { sight in
-        if case .cardShown(_, let view) = sight { self.view = view } else { view = nil }
+      ViewThatFits(in: .horizontal) {
+        HStack(spacing: 12) { buttons }
+        VStack(alignment: .trailing, spacing: 8) { buttons }
       }
+      .restsWithTheBox()
+      .frame(maxWidth: isBeside ? nil : .infinity, alignment: .trailing)
+      .layoutPriority(1)
     }
-    ViewThatFits(in: .horizontal) {
-      HStack(spacing: 12) { buttons }
-      VStack(alignment: .trailing, spacing: 8) { buttons }
-    }
-    .restsWithTheBox()
-    .frame(maxWidth: .infinity, alignment: .trailing)
-    .layoutPriority(1)
   }
 
   @ViewBuilder private var buttons: some View {

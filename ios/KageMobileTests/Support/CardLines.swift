@@ -9,8 +9,11 @@ nonisolated enum LongCard: CaseIterable {
   case command
   case change
   case plan
+  case approvablePlan
   case questions
 
+  /// Those with a button that waits for every line.
+  static let allowed: [LongCard] = [.command, .change, .approvablePlan]
   static let count = 120
 
   private static let lines = lines(count)
@@ -29,6 +32,8 @@ nonisolated enum LongCard: CaseIterable {
     isChange ? ChangeSamples.request(1, ChangeSamples.created(lines(count))) : command(lines(count), 1)
   }
 
+  var lastButton: String { self == .approvablePlan ? ClaudeModeAfterPlan.auto.button : "Allow Once" }
+
   @MainActor var request: ClaudeRequest { request(1) }
 
   @MainActor func request(_ number: Int) -> ClaudeRequest {
@@ -36,6 +41,7 @@ nonisolated enum LongCard: CaseIterable {
     case .command: Self.command(Self.lines, number)
     case .change: ChangeSamples.request(number, ChangeSamples.created(Self.lines))
     case .plan: PlanSamples.request(number, Self.lines.joined(separator: "\n"))
+    case .approvablePlan: PlanSamples.approvable(.auto, number, Self.lines.joined(separator: "\n"))
     case .questions:
       ClaudeRequest(
         id: AnswerSamples.request(number).id,
@@ -71,7 +77,7 @@ extension ShownCard {
     _ request: ClaudeRequest, of count: Int, _ size: UIContentSizeCategory = .large,
     before: @MainActor (ShownCard) async throws -> Void = { _ in }
   ) async throws -> ShownCard {
-    let card = try await ShownCard(answering: .withPlans())
+    let card = try await ShownCard(answering: .withApprovals())
     try card.fillsTheScreen()
     card.use(size)
     try await before(card)

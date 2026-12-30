@@ -9,8 +9,6 @@ import UIKit
 @MainActor
 @Suite(.serialized, .enabled("a screen wide enough for the list and the chat") { await ShownCard.isWide })
 struct ListOverCardTests {
-  private nonisolated static let decided: [LongCard] = [.command, .change]
-
   @Test(.timeLimit(.minutes(2)), arguments: TimedButton.allCases)
   func aCardUnderTheListTakesNoTapAndStartsItsTimesAnewOnceTheListIsGone(_ button: TimedButton) async throws {
     let card = try await ShownCard.timed(button)
@@ -18,14 +16,14 @@ struct ListOverCardTests {
       try await card.showsTheListOfTabs(false)
       try await card.bringsIntoSight(button)
       await card.settlesAgain()
-      try #require(card.isOn(button.rawValue), "\(button.rawValue) is off before: \(card.allowPlaces)")
+      try #require(card.isOn(button.label), "\(button.label) is off before: \(card.allowPlaces)")
       try await card.pullsTheListOver()
       #expect(card.allowing?.view == nil, "the card counts as in sight under the list")
-      #expect(!card.isOn(button.rawValue), "\(button.rawValue) stays on under the list")
+      #expect(!card.isOn(button.label), "\(button.label) stays on under the list")
       await card.settlesAgain()
-      #expect(!card.isOn(button.rawValue), "\(button.rawValue) comes on under the list")
+      #expect(!card.isOn(button.label), "\(button.label) comes on under the list")
       try await card.putsTheListAway()
-      try await card.isOnOnlyAfterTheSettlingTime(button.rawValue)
+      try await card.isOnOnlyAfterTheSettlingTime(button.label)
     }
   }
 
@@ -55,7 +53,30 @@ struct ListOverCardTests {
     }
   }
 
-  @Test(.timeLimit(.minutes(2)), arguments: decided)
+  @Test(.timeLimit(.minutes(2)))
+  func aPlanThatCameUnderTheListIsNotApprovedBeforeTheListIsGone() async throws {
+    let card = try await ShownCard(answering: .withApprovals())
+    try card.fillsTheScreen()
+    _ = try await card.chat.box()
+    await card.rests()
+    try await card.onAWideScreen {
+      try await card.showsTheListOfTabs(false)
+      try await card.pullsTheListOver()
+      try await card.list([TimedButton.approve.request])
+      try #require(await card.app.window.becomes { card.allowing != nil })
+      await card.rests()
+      await card.settlesAgain()
+      #expect(card.allowing?.view == nil, "the plan counts as in sight under the list")
+      #expect(card.allowing?.button == nil, "its lines count as shown under the list")
+      #expect(!card.isOn(TimedButton.approve.label), "it can be approved under the list")
+      try await card.putsTheListAway()
+      try await card.bringsIntoSight(.approve)
+      await card.settlesAgain()
+      #expect(card.isOn(TimedButton.approve.label), "\(card.allowPlaces)")
+    }
+  }
+
+  @Test(.timeLimit(.minutes(2)), arguments: LongCard.allowed)
   func linesThatPassedUnderTheListWereNotShown(_ kind: LongCard) async throws {
     let card = try await ShownCard.long(kind)
     try await card.onAWideScreen {
@@ -66,10 +87,10 @@ struct ListOverCardTests {
       try await card.putsTheListAway()
       await card.rests()
       await card.settlesAgain()
-      #expect(!card.isOn("Allow Once"), "it can be allowed though its lines were under the list")
+      #expect(!card.isOn(kind.lastButton), "\(kind.lastButton) is on though its lines were under the list")
       try await card.readsDown()
       await card.settlesAgain()
-      #expect(card.isOn("Allow Once"), "\(card.allowPlaces)")
+      #expect(card.isOn(kind.lastButton), "\(card.allowPlaces)")
     }
   }
 
@@ -100,7 +121,7 @@ struct ListOverCardTests {
       try await card.bringsIntoSight(button)
       await card.settlesAgain()
       #expect(card.allowing?.view != nil, "the card counts as covered beside the list")
-      #expect(card.isOn(button.rawValue), "\(card.allowPlaces)")
+      #expect(card.isOn(button.label), "\(card.allowPlaces)")
     }
   }
 }

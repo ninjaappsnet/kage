@@ -102,14 +102,14 @@ extension DeviceGateChangeTests {
     }
   }
 
-  /// Plans came later (`DeviceGatePlanTests`).
+  /// Plans and approvals came later (`DeviceGatePlanTests`, `DeviceGateApprovalTests`).
   @Test func theSnapshotSaysThatThisKageTellsReasonsAndNothingElseIsNew() throws {
     let inputs = HostSnapshotBuilder.Inputs(
       repositories: [], sidebar: SidebarState(), tabsByWorktree: [:], agents: [], kageVersion: "0", machineName: "m")
     let json = try HostSnapshotBuilder.encodeJSON(HostSnapshotBuilder.build(inputs))
     var snapshot = try #require(try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any])
     #expect(snapshot.removeValue(forKey: "tellsClaudesReasons") as? Bool == true)
-    snapshot["listsClaudesPlans"] = nil
+    (snapshot["listsClaudesPlans"], snapshot["listsPlanApprovals"]) = (nil, nil)
     #expect(
       try VersionTwoSeven.sorted(JSONSerialization.data(withJSONObject: snapshot))
         == VersionTwoSeven.sorted(Data(VersionTwoSeven.snapshot.utf8)))

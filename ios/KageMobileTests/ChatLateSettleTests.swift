@@ -35,7 +35,7 @@ private enum Goes: CaseIterable {
 
 extension TimedButton {
   /// It needs its own time too, not only the card's.
-  fileprivate static let belowTheLastLine: [TimedButton] = [.allowOnce, .sendAgain]
+  fileprivate static let belowTheLastLine: [TimedButton] = [.allowOnce, .sendAgain, .approve, .sendApprovalAgain]
 }
 
 /// A card with all it needs for a tap on one button but the time it has to be in sight.
@@ -48,15 +48,15 @@ private struct LateCard {
 
   init(_ button: TimedButton, waitingFor time: Time, then next: [ClaudeRequest] = []) async throws {
     (self.button, self.time, ends) = (button, time, LateEnds(time.isEnd))
-    phone = try await ChatAnswerPhone.arrived(listsPlans: true, ends: ends)
+    phone = try await ChatAnswerPhone.arrivedWithApprovals(ends: ends)
     await phone.list([button.request] + next)
     switch button {
-    case .allowOnce, .dontAllow: break
+    case .allowOnce, .dontAllow, .approve: break
     case .sendToClaude: await phone.pick("Red")
     case .sendBack: await phone.write("Leave the second step out.")
-    case .sendAgain:
+    case .sendAgain, .sendApprovalAgain:
       await phone.settleWhole()
-      await phone.tapDeny()
+      if button == .sendAgain { await phone.tapDeny() } else { await phone.tapApprove(TimedButton.mode) }
       await phone.answer(.failure(KageSSHError.closed))
       try #require(phone.says == .unknown)
     }
@@ -97,7 +97,8 @@ private struct LateCard {
     case .allowOnce: await phone.tapAllow()
     case .dontAllow, .sendBack: await phone.tapDeny()
     case .sendToClaude: await phone.tapSend()
-    case .sendAgain:
+    case .approve: await phone.tapApprove(TimedButton.mode)
+    case .sendAgain, .sendApprovalAgain:
       guard let tap = phone.answers.taps.first?.id else { return false }
       await phone.send(.sendAgainTapped(tap))
       await phone.chat.acceptTyping()
@@ -225,7 +226,7 @@ struct ChatLateSettleTests {
     try await late.takesATapOnlyAfterItsWholeTime()
   }
 
-  @Test(arguments: [(TimedButton.dontAllow, Time.card), (.allowOnce, .button)])
+  @Test(arguments: [(TimedButton.dontAllow, Time.card), (.allowOnce, .button), (.approve, .button)])
   fileprivate func theSameRequestDrawnAgainWaitsItsOwnTime(_ button: TimedButton, _ time: Time) async throws {
     let late = try await LateCard(button, waitingFor: time)
     await late.comesIntoSight()
@@ -331,7 +332,7 @@ struct ChatLateSettleTests {
     return snapshot
   }
 
-  @Test(arguments: [(TimedButton.dontAllow, Time.card), (.allowOnce, .button)])
+  @Test(arguments: [(TimedButton.dontAllow, Time.card), (.allowOnce, .button), (.approve, .button)])
   fileprivate func theNewerTimeCountsAlsoWhenTheOlderBeginsAfterIt(_ button: TimedButton, _ time: Time) async throws {
     let late = try await LateCard(button, waitingFor: time)
     await late.phone.settle()

@@ -56,6 +56,7 @@ final class DeviceGateHost {
   nonisolated private let keepsClaudeRequests = LockIsolated(false)
   var claudeChange: ClaudeChangeSample?
   var claudeWaits: ClaudeWaits?
+  var claudePlans: ClaudePlanApprovalAccess.Read?
 
   nonisolated let socketName: String
 
@@ -125,7 +126,8 @@ final class DeviceGateHost {
     }
     ClaudeRequestRuntime.respond(
       query, params: params, clientFD: client, requests: requests, waits: claudeWaits ?? .shared,
-      changes: claudeChange?.read ?? ClaudeChangeAccess.live, ownsTab: { _ in true },
+      changes: claudeChange?.read ?? ClaudeChangeAccess.live, plans: claudePlans ?? ClaudePlanApprovalAccess.live,
+      ownsTab: { _ in true },
       project: { [weak self] _ in self?.claudeChange?.made.project })
   }
 

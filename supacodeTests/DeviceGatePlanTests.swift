@@ -216,6 +216,7 @@ struct DeviceGatePlanTests {
     #expect(hook.answers.map(\.decision) == [Plans.sentBack])
   }
 
+  /// Approvals came later (`DeviceGateApprovalTests`).
   @Test func theSnapshotSaysThatThisKageListsPlansAndNothingElseIsNew() throws {
     let inputs = HostSnapshotBuilder.Inputs(
       repositories: [], sidebar: SidebarState(), tabsByWorktree: [:], agents: [], kageVersion: "0", machineName: "m")
@@ -225,6 +226,7 @@ struct DeviceGatePlanTests {
     #expect(read.listsClaudesCommands == true && read.listsClaudesChanges == true)
     var snapshot = try #require(try JSONSerialization.jsonObject(with: json) as? [String: Any])
     #expect(snapshot.removeValue(forKey: "listsClaudesPlans") as? Bool == true)
+    snapshot["listsPlanApprovals"] = nil
     #expect(
       try Today.sorted(JSONSerialization.data(withJSONObject: snapshot)) == Today.sorted(Data(Today.snapshot.utf8)))
   }
