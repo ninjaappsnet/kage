@@ -30,8 +30,7 @@ struct NewTabOpenedKeysTests {
     case .tap:
       await phone.send(.projects(.tabOpened(tab)))
     case .returnKey:
-      _ = first.resignFirstResponder()
-      try #require(await typing.window.becomes { typing.isListFocused })
+      try await typing.focusesTheFirstTabOfItsProject()
       try typing.press(.down)
       try typing.press(.down)
       try KeyPresses.hold(.enter, in: typing.window.window)
