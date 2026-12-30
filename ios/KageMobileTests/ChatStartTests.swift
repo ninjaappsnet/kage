@@ -73,6 +73,17 @@ struct ChatStartTests {
     #expect(start.start?.notice == nil)
   }
 
+  @Test(.timeLimit(.minutes(1)), arguments: [59, 60])
+  func theFirstMessageGoesOutByItselfOnlyWithinItsMinuteThoughNothingRanMeanwhile(_ seconds: Int) async throws {
+    let start = try await ChatStartPhone.waiting()
+    start.phone.suspend(for: .seconds(seconds))
+    await start.isReady()
+    #expect(start.said == (seconds < 60 ? ["hello"] : []))
+    #expect(start.start?.isWaiting != true)
+    guard seconds == 60 else { return }
+    #expect(start.draft == "hello" && start.notice == ChatSendState.Notice.readyNow.text)
+  }
+
   @Test(.timeLimit(.minutes(1)))
   func emptyWordsStartNothing() async throws {
     let start = try await ChatStartPhone.arrived()

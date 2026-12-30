@@ -9,8 +9,11 @@ nonisolated enum LongCard: CaseIterable {
   case command
   case change
   case plan
+  case approvablePlan
   case questions
 
+  /// Those with a button that waits for every line.
+  static let allowed: [LongCard] = [.command, .change, .approvablePlan]
   static let count = 120
 
   private static let lines = lines(count)
@@ -29,6 +32,8 @@ nonisolated enum LongCard: CaseIterable {
     isChange ? ChangeSamples.request(1, ChangeSamples.created(lines(count))) : command(lines(count), 1)
   }
 
+  var lastButton: String { self == .approvablePlan ? ClaudeModeAfterPlan.auto.button : "Allow Once" }
+
   @MainActor var request: ClaudeRequest { request(1) }
 
   @MainActor func request(_ number: Int) -> ClaudeRequest {
@@ -36,6 +41,7 @@ nonisolated enum LongCard: CaseIterable {
     case .command: Self.command(Self.lines, number)
     case .change: ChangeSamples.request(number, ChangeSamples.created(Self.lines))
     case .plan: PlanSamples.request(number, Self.lines.joined(separator: "\n"))
+    case .approvablePlan: PlanSamples.approvable(.auto, number, Self.lines.joined(separator: "\n"))
     case .questions:
       ClaudeRequest(
         id: AnswerSamples.request(number).id,
@@ -69,12 +75,12 @@ extension ShownCard {
 
   static func showing(
     _ request: ClaudeRequest, of count: Int, _ size: UIContentSizeCategory = .large,
-    before: (ShownCard) -> Void = { _ in }
+    before: @MainActor (ShownCard) async throws -> Void = { _ in }
   ) async throws -> ShownCard {
-    let card = try await ShownCard(answering: .withPlans())
+    let card = try await ShownCard(answering: .withApprovals())
     try card.fillsTheScreen()
     card.use(size)
-    before(card)
+    try await before(card)
     try await card.list([request])
     try #require(await card.app.window.becomes { card.allowing?.view != nil })
     try #require(await card.reader.finds { $0.contains("step \(count) ") } != nil)
@@ -129,17 +135,27 @@ extension ShownCard {
     }
   }
 
-  /// Until the card stands still: nothing about its place changed in twenty frames.
+  /// The window gets the screen's size a moment before, and UIKit lays the chat out for that in an animation.
+  func windowSettles() async throws {
+    let (box, window) = (try await chat.box(), app.window.window)
+    let isSettled = await app.window.becomes {
+      let isAnimated = sequence(first: box as UIView, next: \.superview).contains {
+        $0.layer.animationKeys()?.isEmpty == false
+      }
+      return !isAnimated && box.frameInWindow.maxY <= window.bounds.maxY - window.safeAreaInsets.bottom
+    }
+    try #require(isSettled, "the message box at \(box.frameInWindow), the window \(window.bounds)")
+    await rests()
+  }
+
+  /// Until the card stands still, or the message box where there is no card.
   func rests() async {
-    var (last, frames) = ([CGFloat](), 0)
-    _ = await app.window.becomes(within: 5) {
+    await app.window.standsStill {
+      guard let card = scrolling else {
+        return app.window.first(ComposeTextView.self).map(\.frameInWindow).map { [$0.minY, $0.maxY] } ?? []
+      }
       let room = (try? seen()) ?? .zero
-      let now =
-        scrolling.map { [$0.contentOffset.y, $0.contentSize.height, room.minX, room.minY, room.width, room.height] }
-        ?? []
-      frames = now == last ? frames + 1 : 0
-      last = now
-      return frames >= 20
+      return [card.contentOffset.y, card.contentSize.height, room.minX, room.minY, room.width, room.height]
     }
   }
 
@@ -168,32 +184,9 @@ extension ShownCard {
   }
 
   /// Turns the phone on its side, and upright again whatever happens.
-  func onItsSide(_ body: () async throws -> Void) async throws {
-    try await turn(to: .landscapeRight)
-    do {
-      try await body()
-    } catch {
-      try await turn(to: .portrait)
-      throw error
-    }
-    try await turn(to: .portrait)
-  }
+  func onItsSide(_ body: () async throws -> Void) async throws { try await app.window.onItsSide(body) }
 
-  /// UIKit refuses for a moment after another window was shown, so it is asked until the phone turns.
-  func turn(to orientation: UIInterfaceOrientationMask) async throws {
-    let scene = try #require(app.window.window.windowScene)
-    var (hasTurned, problem) = (false, "no reason")
-    for _ in 0..<15 where !hasTurned {
-      scene.requestGeometryUpdate(.iOS(interfaceOrientations: orientation)) { problem = "\($0)" }
-      hasTurned = await app.window.becomes(within: 1) {
-        let screen = scene.effectiveGeometry.coordinateSpace.bounds
-        return (screen.width > screen.height) == (orientation != .portrait)
-      }
-    }
-    try #require(hasTurned, "the phone didn't turn: \(problem)")
-    try fillsTheScreen()
-    await passes()
-  }
+  func turn(to orientation: UIInterfaceOrientationMask) async throws { try await app.window.turn(to: orientation) }
 
   /// On an iPad: the list of tabs beside the chat, as its button in the bar does it.
   func showsTheListOfTabs(_ isShown: Bool) async throws {
@@ -205,9 +198,19 @@ extension ShownCard {
       app.window.first(ComposeTextView.self).map { ($0.frameInWindow.minX > list) == isShown } == true
     }
     try #require(isDone, "the list of tabs stays as it was, \(places)")
+    if !isShown { try #require(await app.window.becomes { listIsDrawnTo <= 0 }, "the list is still on its way") }
   }
 
-  private static func split(in controller: UIViewController) -> UISplitViewController? {
+  /// The right edge of the list of tabs as it is on the screen now, also on its way.
+  var listIsDrawnTo: CGFloat {
+    let split = app.window.window.rootViewController.flatMap(Self.split)
+    guard let list = split?.viewController(for: .primary)?.view, list.window != nil,
+      let drawn = list.layer.presentation()
+    else { return 0 }
+    return drawn.convert(drawn.bounds, to: app.window.window.layer.presentation()).maxX
+  }
+
+  static func split(in controller: UIViewController) -> UISplitViewController? {
     controller as? UISplitViewController ?? controller.children.lazy.compactMap { split(in: $0) }.first
   }
 }

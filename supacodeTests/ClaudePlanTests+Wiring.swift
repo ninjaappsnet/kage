@@ -44,10 +44,11 @@ extension ClaudePlanTests {
     }
   }
 
-  private static func kage() async -> Kage {
+  private static func kage(_ requests: ClaudeRequests? = nil) async -> Kage {
     let surface = UUID()
     let (manager, store) = await ClaudeRequestTests.kage(showing: surface)
-    return Kage(manager: manager, store: store, surface: surface)
+    let kage = Kage(manager: manager, store: store, surface: surface)
+    return requests.map { Kage(manager: manager, store: store, surface: surface, requests: $0) } ?? kage
   }
 
   @Test(.timeLimit(.minutes(1))) func aPlanGoesThroughTheAppToTheDeviceAndItsWordsBack() async throws {
@@ -66,6 +67,38 @@ extension ClaudePlanTests {
     #expect(try await kage.reply(.answer, ["answer": json])["reply"] == ClaudeAnswerReply.sent.rawValue)
     let handed = try #require(try await Kage.read(hook)["json"])
     #expect(try JSONDecoder().decode(ClaudeRequestAnswer.self, from: Data(handed.utf8)) == answer)
+  }
+
+  /// With the looks Kage itself takes, at a file below this repository's build folder.
+  @Test(.timeLimit(.minutes(1)), arguments: [true, false])
+  func anApprovalGoesThroughTheAppOnlyWhileTheFileIsAsShown(_ isAsShown: Bool) async throws {
+    let folder = KageSources.root.appending(path: ".build/made-up-plans-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let file = folder.resolvingSymlinksInPath().appending(path: "made-up.md")
+    try Data(ClaudePlanSamples.text.utf8).write(to: file)
+    let kage = await Self.kage(ApprovingKage(.changesFiles, tried: ["2.1.358"]).requests)
+    #expect(try await kage.reply(.owner)["mayApprovePlans"] == "1")
+    let id = UUID()
+    let hook = try kage.ask(
+      .ask,
+      [
+        "id": id.uuidString, "tool": ClaudePlan.toolName, "plan": ClaudePlanSamples.text,
+        "file": file.path(percentEncoded: false), "version": "2.1.358",
+      ])
+    let older = ["commands": "1", "changes": "1", "reasons": "1", "plans": "1"]
+    #expect(try await kage.list(older).requests == [ClaudeRequest(id: id, plan: ClaudePlanSamples.plan)])
+    let listed = try await kage.list(older.merging(["approvals": "1"]) { $1 }).requests
+    #expect(listed.map { $0.plan?.approval } == [.offered(.changesFiles)])
+    if !isAsShown { try Data("# Another\n".utf8).write(to: file) }
+    let answer = ClaudeRequestAnswer.approve(id, .changesFiles)
+    let json = try #require(String(bytes: try JSONEncoder().encode(answer), encoding: .utf8))
+    let reply = try await kage.reply(.answer, ["answer": json])["reply"]
+    #expect(reply == (isAsShown ? ClaudeAnswerReply.sent : .changed).rawValue)
+    if isAsShown {
+      let handed = try #require(try await Kage.read(hook)["json"])
+      #expect(try JSONDecoder().decode(ClaudeRequestAnswer.self, from: Data(handed.utf8)) == answer)
+    }
   }
 
   @Test(.timeLimit(.minutes(1))) func thatAPlanIsTooLongGoesThroughTheAppToTheDevice() async throws {

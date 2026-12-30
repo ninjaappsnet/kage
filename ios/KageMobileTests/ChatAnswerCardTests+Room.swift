@@ -79,6 +79,9 @@ extension ShownCard {
 
   func offset() throws -> CGFloat { try #require(scroll()).contentOffset.y }
 
+  /// How far the card is read, wherever its first line in sight is drawn.
+  func offsetFromTheBar() throws -> CGFloat { try offset() + #require(scroll()).adjustedContentInset.top }
+
   /// What scrolls inside the card, a field for words aside.
   func innerScrollViews() throws -> [UIScrollView] {
     let scroll = try #require(scroll())
@@ -268,7 +271,8 @@ extension ChatAnswerCardTests {
     card.app.mac.list(ClaudeRequestList(requests: [next]))
     try #require(await card.reader.finds("Done") != nil, "\(card.reader.labels.suffix(10))")
     await card.passes()
-    #expect(try card.offset() == place, "the app scrolled the card")
+    let now = try card.offset()
+    #expect(now == place, "the app scrolled the card from \(place) to \(now): \(card.places)")
     let (bar, box) = try (card.barBottom(), card.boxTop())
     for label in ["Claude no longer asks this.", "Done"] {
       let frame = try #require(card.frame(label))

@@ -29,6 +29,12 @@ extension DeviceGateSayTests {
     try await claude.host.eventually { claude.prompt == drafts.standing && claude.setAside == drafts.setAside }
   }
 
+  private func whatHappened(to claude: TalkingClaude, over channel: SayChannel) -> String {
+    let process = RunningProcess.of(claude.pid).map { "\($0)" } ?? "gone"
+    return "typed \(claude.typed.debugDescription), gate runs \(channel.stream.isRunning), Claude \(process), "
+      + "gate's errors \(channel.stream.errorText.debugDescription)"
+  }
+
   @Test(
     .timeLimit(.minutes(2)), arguments: [TalkingClaude.Layout.normal, .fullscreen],
     [("second", "first"), ("second", "!: first"), ("!: second", "first"), ("!: second", "!: first")])
@@ -38,7 +44,8 @@ extension DeviceGateSayTests {
     let drafts = Drafts(standing: texts.0 + Self.fortyRows, setAside: texts.1)
     try await talk(draft: drafts.standing, setAside: drafts.setAside, layout: layout) {
       (claude, channel) async throws in
-      #expect(try await channel.say("hello") == "notTyped twoDrafts")
+      let answer = try await channel.say("hello")
+      #expect(answer == "notTyped twoDrafts", "\(whatHappened(to: claude, over: channel))")
       #expect(try await areUntouched(drafts, by: claude), "\(claude.prompt) \(claude.setAside)")
       #expect(claude.typed.isEmpty)
     }

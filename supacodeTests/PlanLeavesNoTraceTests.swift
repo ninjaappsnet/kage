@@ -41,16 +41,16 @@ struct PlanLeavesNoTraceTests {
     return Kage(host: host, requests: requests, waits: waits)
   }
 
-  private static func expectNoTrace(
-    of secret: Secret, _ host: DeviceGateHost, written: String, errors: [String], since start: Date
+  static func expectNoTrace(
+    of secrets: [String], _ host: DeviceGateHost, written: String, errors: [String], since start: Date
   ) async throws {
-    let logged = try await Traces.logged(since: start)
-    for word in secret.all {
+    let logged = try await OwnLog.messages(since: start)
+    for word in secrets {
       #expect(!written.contains(word), "Kage wrote it out")
       #expect(errors.allSatisfy { !$0.contains(word) }, "a command line tool wrote it out")
       #expect(logged.allSatisfy { !$0.contains(word) }, "it was logged")
     }
-    let files = Traces.files(below: host.root, holding: secret.all)
+    let files = Traces.files(below: host.root, holding: secrets)
     #expect(files.isEmpty, "\(files)")
   }
 
@@ -95,7 +95,7 @@ struct PlanLeavesNoTraceTests {
       _ = await list.exit()
       errors = before + [answered.error, list.errorText, hook.errorText]
     }
-    try await Self.expectNoTrace(of: secret, host, written: written, errors: errors, since: start)
+    try await Self.expectNoTrace(of: secret.all, host, written: written, errors: errors, since: start)
     #expect(try host.logEntries().contains { $0.action == "answer" })
   }
 
@@ -114,7 +114,7 @@ struct PlanLeavesNoTraceTests {
       errors = [hook.errorText]
     }
     #expect(requests.list(tab: Self.tab, withPlans: true).isEmpty)
-    try await Self.expectNoTrace(of: secret, host, written: written, errors: errors, since: start)
+    try await Self.expectNoTrace(of: secret.all, host, written: written, errors: errors, since: start)
   }
 
   @Test(.timeLimit(.minutes(2))) func aPlanThatIsTooLongLeavesNothingButItsWord() async throws {
@@ -150,7 +150,7 @@ struct PlanLeavesNoTraceTests {
       _ = await list.exit()
       errors += before + [list.errorText]
     }
-    try await Self.expectNoTrace(of: secret, host, written: written, errors: errors, since: start)
+    try await Self.expectNoTrace(of: secret.all, host, written: written, errors: errors, since: start)
   }
 
   /// The ends the hook and the gate were started with, bytes already here, and the name of Kage's log. Everything

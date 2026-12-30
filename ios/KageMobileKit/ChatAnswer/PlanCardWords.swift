@@ -39,14 +39,20 @@ enum PlanCardWords {
   }
 
   /// What an open card says of the tap on it.
-  static func status(_ says: ChatAnswerState.Says) -> String { says == .sent ? sent : says.words }
+  static func status(_ tap: ChatAnswerState.Tap) -> String {
+    if let mode = tap.answer.mode { return PlanApprovalWords.status(tap.says, with: mode) }
+    return tap.says == .sent ? sent : tap.says.words
+  }
 
   /// What the foot of a card says that Claude no longer asks.
   static func ending(after tap: ChatAnswerState.Tap?, on card: ChatAnswerState.Card) -> String {
     switch tap?.says {
-    case .sent: sent
-    case nil where card.hasRefusalWords, .notSent where card.hasRefusalWords: unsent
-    default: ChatAnswerWords.ending(after: tap, on: card.request)
+    case nil where card.hasRefusalWords, .notSent where card.hasRefusalWords, .otherMode where card.hasRefusalWords:
+      return unsent
+    default: break
     }
+    guard let tap else { return ChatAnswerWords.ending(after: nil, on: card.request) }
+    if let mode = tap.answer.mode { return PlanApprovalWords.ending(after: tap.says, with: mode) }
+    return tap.says == .sent ? sent : ChatAnswerWords.ending(after: tap, on: card.request)
   }
 }

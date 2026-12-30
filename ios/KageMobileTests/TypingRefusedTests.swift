@@ -4,7 +4,7 @@ import Testing
 
 @testable import KageMobileKit
 
-@Suite(.serialized)
+@Suite(.serialized, .onMainSerialExecutor)
 struct TypingRefusedTests {
   private static let session = "supa-2b6c3f0e-52b5-4b52-9e57-0e6d6a2b9a33"
   static let viewOnly = SessionWatchProblem.refused(
@@ -29,7 +29,7 @@ struct TypingRefusedTests {
       case .withATerminal: try await gate.open("exec \(phone.gateCommand)")
       }
     await #expect(throws: Self.viewOnly) { try await link.type(session.name) }
-    #expect(try await link.run(.snapshot).exitStatus == 0, "the refusal took the connection with it")
+    #expect(try await link.run(.snapshot, .whileConnected).exitStatus == 0, "the refusal took the connection with it")
     await link.close()
     let left = try await session.end()
     #expect(left.input.isEmpty)

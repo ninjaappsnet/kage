@@ -45,9 +45,9 @@ extension MacLink {
     let held = HeldConnection(connection)
     let files = MacFilesSessions(held, limits: fileLimits)
     return MacLink(
-      run: { request in
+      run: { request, permit in
         let isForTyping = request.action.neededAccess == .typing
-        return try await held.value.run(request.command, unanswered: isForTyping ? unanswered : nil)
+        return try await held.value.run(request.command, permit: permit, unanswered: isForTyping ? unanswered : nil)
       },
       watch: { session in
         let feed = SessionFeed(.watch(session: session), over: held)
@@ -67,24 +67,24 @@ extension MacLink {
       type: { session in
         MacAttachment(try await SessionTyping.open(session, over: held, unanswered: unanswered))
       },
-      say: { session, message in
-        try await SessionSaying.say(message, to: session, over: held, unanswered: unanswered)
+      say: { session, message, permit in
+        try await SessionSaying.say(message, to: session, over: held, permit: permit, unanswered: unanswered)
       },
-      upload: { format, image in
-        try await ImageUpload.send(image, as: format, over: held, unanswered: unanswered)
+      upload: { format, image, permit in
+        try await ImageUpload.send(image, as: format, over: held, permit: permit, unanswered: unanswered)
       },
       traffic: { connection.traffic.count },
-      requests: { session, listsCommands, listsChanges, tellsReasons, listsPlans in
+      requests: { session, listsCommands, listsChanges, tellsReasons, listsPlans, listsApprovals in
         let feed = ChannelFeed<ClaudeRequestsFrameReader>(
           .requests(
             session: session, listsCommands: listsCommands, listsChanges: listsChanges, tellsReasons: tellsReasons,
-            listsPlans: listsPlans),
+            listsPlans: listsPlans, listsApprovals: listsApprovals),
           over: held)
         return AsyncThrowingStream { try await feed.next() }
       },
-      answer: { session, answer in
+      answer: { session, answer, permit in
         try await held.value.run(
-          DeviceGateRequest.answer(session: session).command, unanswered: unanswered,
+          DeviceGateRequest.answer(session: session).command, permit: permit, unanswered: unanswered,
           input: try DeviceClaudeRequestsWire.line(answer))
       })
   }

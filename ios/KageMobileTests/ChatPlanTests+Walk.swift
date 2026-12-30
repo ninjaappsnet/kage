@@ -218,7 +218,7 @@ private final class PlanningPhone: WalkedPhone {
     guard world.isThere else { return (0, nil) }
     let before = phone.answers
     var late: [ChatAnswerAction] = [
-      .allowTapped, .sendTapped, .cardSettled(UUID()), .sendAgainTapped(UUID()), .cardHidden(UUID(), view: UUID()),
+      .allowTapped, .sendTapped, .cardSettled(time: 0), .sendAgainTapped(UUID()), .cardHidden(UUID(), view: UUID()),
       .listed(ChatAnswerAction.Listed(channel: 0, list: ClaudeRequestList(requests: [Self.request(1)]))),
       .channelEnded(channel: 0, isFinal: true),
     ]

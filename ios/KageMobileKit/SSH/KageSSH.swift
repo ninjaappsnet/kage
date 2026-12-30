@@ -73,15 +73,19 @@ public enum KageSSH {
 
   static var answeringLoop: any EventLoop { answeringThread.next() }
 
-  public static func run(_ command: String, on endpoint: MacEndpoint, key: NIOSSHPrivateKey) async throws
-    -> KageSSHOutput
-  {
+  /// Neither dials nor hands the command over once the permit was withdrawn.
+  public static func run(
+    _ command: String, on endpoint: MacEndpoint, key: NIOSSHPrivateKey, permit: SendPermit
+  ) async throws -> KageSSHOutput {
+    try permit.check()
     let connection = try await connect(to: endpoint, key: key)
     defer { connection.close() }
-    return try await connection.run(command)
+    return try await connection.run(command, permit: permit)
   }
 
-  public static func authenticate(on endpoint: MacEndpoint, key: NIOSSHPrivateKey) async throws {
+  /// Doesn't dial once the permit was withdrawn.
+  public static func authenticate(on endpoint: MacEndpoint, key: NIOSSHPrivateKey, permit: SendPermit) async throws {
+    try permit.check()
     try await connect(to: endpoint, key: key).close()
   }
 

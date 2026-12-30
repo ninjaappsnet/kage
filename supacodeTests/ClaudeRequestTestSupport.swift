@@ -59,18 +59,21 @@ final class ClaudeHookBench {
   var sample: ClaudeChangeSample?
   /// Stands for what Kage reads of a change, in place of the sample's own files.
   var reads: ClaudeChangeAccess.Read?
+  /// Stands for the first look at a plan's file.
+  var plans: ClaudePlanApprovalAccess.Read?
   private(set) var askedForProjects = 0
   private var server: AgentHookSocketServer?
 
   init(
     isOn: Bool = true, allowsCommands: @escaping () -> Bool = { false },
     allowsChanges: @escaping () -> Bool = { false }, sendsPlansBack: @escaping () -> Bool = { false },
-    runsKage: Bool = true
+    modeAfterApproval: @escaping () -> ClaudeModeAfterPlan? = { nil }, runsKage: Bool = true
   ) throws {
     folder = try KageSocketFolder()
     waits = ClaudeWaits(now: { [now] in now.value })
     requests = ClaudeRequests(
-      isOn: { isOn }, allowsCommands: allowsCommands, allowsChanges: allowsChanges, sendsPlansBack: sendsPlansBack)
+      isOn: { isOn }, allowsCommands: allowsCommands, allowsChanges: allowsChanges, sendsPlansBack: sendsPlansBack,
+      modeAfterApproval: modeAfterApproval)
     if runsKage { try startKage(at: folder.socketOfThisProcess) }
   }
 
@@ -89,7 +92,8 @@ final class ClaudeHookBench {
       guard answersTheOwner, let query = ClaudeRequestQuery(rawValue: resource) else { return }
       ClaudeRequestRuntime.respond(
         query, params: params, clientFD: client, requests: requests, waits: waits,
-        changes: reads ?? sample?.read ?? ClaudeChangeAccess.live, ownsTab: { _ in self.ownsTheTab },
+        changes: reads ?? sample?.read ?? ClaudeChangeAccess.live, plans: plans ?? ClaudePlanApprovalAccess.live,
+        ownsTab: { _ in self.ownsTheTab },
         project: { _ in
           self.askedForProjects += 1
           return self.sample?.made.project
@@ -113,10 +117,13 @@ final class ClaudeHookBench {
 
   nonisolated var state: URL { URL(filePath: folder.home).appending(path: ".claude/sessions/\(getpid()).json") }
 
-  nonisolated func claude(is status: String, for waitingFor: String? = nil, since: Any? = nil) throws {
+  nonisolated func claude(
+    is status: String, for waitingFor: String? = nil, since: Any? = nil, version: Any? = nil
+  ) throws {
     try FileManager.default.createDirectory(at: state.deletingLastPathComponent(), withIntermediateDirectories: true)
     var json: [String: Any] = ["pid": Int(getpid()), "sessionId": "made-up", "status": status]
     json["waitingFor"] = waitingFor
+    json["version"] = version
     json["statusUpdatedAt"] = (since as? Date).map { Int64($0.timeIntervalSince1970 * 1000) } ?? since
     try JSONSerialization.data(withJSONObject: json).write(to: state, options: .atomic)
   }

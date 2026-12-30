@@ -148,7 +148,7 @@ final class AccessibilityClient {
   }
 
   static func elements(in object: NSObject) -> [NSObject] {
-    if (object as? UICollectionViewCell)?.isHidden == true { return [] }
+    if (object as? UIView)?.isHidden == true { return [] }
     if object.isAccessibilityElement { return [object] }
     let children = object.accessibilityElements as? [NSObject] ?? (object as? UIView)?.subviews ?? []
     return children.flatMap(elements)
@@ -166,6 +166,18 @@ extension UIMenu {
   /// The items of the menu and its sections.
   fileprivate var actions: [UIAction] {
     children.flatMap { ($0 as? UIMenu)?.actions ?? [$0 as? UIAction].compactMap(\.self) }
+  }
+}
+
+extension NSObject {
+  /// SwiftUI's elements know what contains them, but not under a public type.
+  var scrollViewsAround: [UIScrollView] {
+    let container = Selector(("accessibilityContainer"))
+    let around = sequence(first: self) { here in
+      let next = here.responds(to: container) ? here.perform(container)?.takeUnretainedValue() as? NSObject : nil
+      return next ?? (here as? UIView)?.superview
+    }
+    return around.dropFirst().compactMap { $0 as? UIScrollView }
   }
 }
 

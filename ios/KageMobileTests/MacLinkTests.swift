@@ -23,13 +23,14 @@ struct MacLinkTests {
   @Test(.timeLimit(.minutes(1)))
   func afterCloseTheMacSeesTheConnectionEndWithinFiveSeconds() async throws {
     let link = try await open(running: "echo hello")
-    #expect(try await link.run(.snapshot) == KageSSHOutput(exitStatus: 0, output: Data("hello\n".utf8)))
+    let hello = KageSSHOutput(exitStatus: 0, output: Data("hello\n".utf8))
+    #expect(try await link.run(.snapshot, .whileConnected) == hello)
 
     await link.close()
     #expect(await macSawTheConnectionEnd())
     await link.closed()
     await link.close()
-    await #expect(throws: KageSSHError.closed) { try await link.run(.snapshot) }
+    await #expect(throws: KageSSHError.closed) { try await link.run(.snapshot, .whileConnected) }
     await #expect(throws: KageSSHError.closed) { try await Self.frames(of: link) }
   }
 
@@ -58,14 +59,14 @@ struct MacLinkTests {
         (sleep 1; : > \(stopped.path); kill -STOP $server; sleep 40; kill -KILL $server) </dev/null >/dev/null 2>&1 &
         echo stopping
         """)
-    #expect(try await link.run(.snapshot).output == Data("stopping\n".utf8))
+    #expect(try await link.run(.snapshot, .whileConnected).output == Data("stopping\n".utf8))
     try #require(await exists(stopped, within: 5))
 
     let clock = ContinuousClock()
     let since = clock.now
     #expect(await Self.happens(within: 25) { await link.closed() }, "the app still holds on to a Mac that is gone")
     #expect(clock.now - since > .seconds(5), "the app gave up a Mac that only paused")
-    await #expect(throws: KageSSHError.closed) { try await link.run(.snapshot) }
+    await #expect(throws: KageSSHError.closed) { try await link.run(.snapshot, .whileConnected) }
   }
 
   @Test(.timeLimit(.minutes(1)))
@@ -77,7 +78,7 @@ struct MacLinkTests {
         (sleep 1; kill -STOP $server; : > \(stopped.path); sleep 20; kill -KILL $server) </dev/null >/dev/null 2>&1 &
         echo stopping
         """)
-    #expect(try await link.run(.snapshot).output == Data("stopping\n".utf8))
+    #expect(try await link.run(.snapshot, .whileConnected).output == Data("stopping\n".utf8))
     try #require(await exists(stopped, within: 5))
 
     let clock = ContinuousClock()
@@ -89,7 +90,7 @@ struct MacLinkTests {
   @Test(.timeLimit(.minutes(1)))
   func aQuietConnectionToAMacThatAnswersIsKept() async throws {
     let link = try await open(running: "sleep 3; echo still here", heartbeat: Self.shortened)
-    #expect(try await link.run(.snapshot).output == Data("still here\n".utf8))
+    #expect(try await link.run(.snapshot, .whileConnected).output == Data("still here\n".utf8))
     await link.close()
   }
 
@@ -99,7 +100,7 @@ struct MacLinkTests {
     let endpoint = MacEndpoint(
       addresses: [LoopbackHost.address], port: busy.port, user: "contract", hostKeys: [busy.hostKey])
     let link = try await MacLink.open(endpoint, key: NIOSSHPrivateKey(p256Key: key), heartbeat: Self.shortened)
-    #expect(try await link.run(.snapshot).output.count == 20)
+    #expect(try await link.run(.snapshot, .whileConnected).output.count == 20)
     #expect(await Self.happens(within: 5) { await link.closed() }, "a Mac that fell silent was kept")
     try await busy.stop()
   }
@@ -117,7 +118,7 @@ struct MacLinkTests {
     let (begun, begin) = AsyncStream.makeStream(of: Void.self)
     let watching = Task { for try await _ in link.watch(Self.session) { begin.yield() } }
     await begun.first { true }
-    #expect(try await link.run(.snapshot).output == Data("projects\n".utf8))
+    #expect(try await link.run(.snapshot, .whileConnected).output == Data("projects\n".utf8))
     watching.cancel()
     await link.close()
   }
@@ -128,7 +129,7 @@ struct MacLinkTests {
       running: "cat > /dev/null", limits: KageSSH.Limits(command: .seconds(3)), heartbeat: Self.shortened)
     let clock = ContinuousClock()
     let asked = clock.now
-    await #expect(throws: KageSSHError.noAnswer) { try await link.run(.snapshot) }
+    await #expect(throws: KageSSHError.noAnswer) { try await link.run(.snapshot, .whileConnected) }
     #expect(clock.now - asked > .milliseconds(2_900))
     #expect(clock.now - asked < .seconds(10))
     #expect(link.traffic() == 0, "a reply to the heartbeat counts as something the app asked for")
@@ -152,7 +153,7 @@ struct MacLinkTests {
     let reads = ReadSizes()
     try await connection.channel.pipeline.addHandler(reads, position: .first)
     let link = try await MacLink.adopt(connection, heartbeat: .milliseconds(500))
-    await #expect(throws: KageSSHError.noAnswer) { try await link.run(.snapshot) }
+    await #expect(throws: KageSSHError.noAnswer) { try await link.run(.snapshot, .whileConnected) }
     #expect(reads.sizes.count > 5, "\(reads.sizes)")
     #expect(reads.sizes.allSatisfy { $0 <= LinkTraffic.largestReply }, "\(reads.sizes)")
     #expect(link.traffic() == 0)
@@ -171,7 +172,7 @@ struct MacLinkTests {
         esac
         """)
     #expect(link.traffic() == 0)
-    _ = try await link.run(.snapshot)
+    _ = try await link.run(.snapshot, .whileConnected)
     let afterTheSnapshot = link.traffic()
     #expect(afterTheSnapshot > 0)
     var frames = link.watch(Self.session).makeAsyncIterator()
@@ -191,13 +192,13 @@ struct MacLinkTests {
     let keys = SoftwareDeviceKeys.make()
     let request = DevicePairingRequest(name: "Link iPhone", view: keys.view.deviceKey, typing: keys.typing.deviceKey)
     let pairingKey = NIOSSHPrivateKey(p256Key: try P256.Signing.PrivateKey(rawRepresentation: invite.key))
-    #expect(try await KageSSH.run(request.command, on: endpoint, key: pairingKey).exitStatus == 0)
+    #expect(try await KageSSH.run(request.command, on: endpoint, key: pairingKey, permit: SendPermit()).exitStatus == 0)
     let code = DevicePairingCode.code(
       pairingID: invite.id, view: keys.view.deviceKey, typing: keys.typing.deviceKey)
     try #require(try await mac.typeCodeAtMac(code) == "added")
 
     let link = try await MacLink.open(endpoint, key: keys.view.signingKey)
-    let snapshot = try await link.run(.snapshot)
+    let snapshot = try await link.run(.snapshot, .whileConnected)
     #expect(try MacSnapshot.decode(snapshot.output).machineName == "Contract Mac")
 
     try await mac.remove(try #require(try mac.deviceIDs(withViewKey: keys.view.deviceKey).first))
@@ -227,7 +228,7 @@ struct MacLinkTests {
 
     var frames = link.watch(Self.session).makeAsyncIterator()
     #expect(try await frames.next() == screen)
-    #expect(try await link.run(.snapshot).output == Data("projects\n".utf8))
+    #expect(try await link.run(.snapshot, .whileConnected).output == Data("projects\n".utf8))
     try Data().write(to: finish)
     var rest: [SessionFrame] = []
     while let frame = try await frames.next() { rest.append(frame) }
@@ -366,7 +367,7 @@ struct MacLinkTests {
       try await watching.value
     }
     #expect(await exists(left, within: 5), "the Mac still sends a session nobody watches")
-    #expect(try await link.run(.snapshot).output == Data("projects\n".utf8))
+    #expect(try await link.run(.snapshot, .whileConnected).output == Data("projects\n".utf8))
     #expect(mac.timesAccepted(key.publicKey) == 1)
     await link.close()
   }
@@ -392,7 +393,7 @@ struct MacLinkTests {
     #expect(clock.now - began < .seconds(3), "the answer waited for the connection's thread")
     signature.release()
 
-    #expect(try await connection.run("kage1 snapshot").exitStatus == 0)
+    #expect(try await connection.run("kage1 snapshot", permit: .whileConnected).exitStatus == 0)
     #expect(try String(contentsOf: asked, encoding: .utf8) == "kage1 snapshot\n")
     await #expect(throws: CancellationError.self) { try await feed.next() }
     connection.close()
@@ -493,7 +494,7 @@ struct MacLinkTests {
   func theAppOpensItsConnectionsThroughTheLiveClient() async throws {
     try mac.authorize(key.publicKey, command: "echo live")
     let link = try await MacLinkClient.liveValue.open(try endpoint, NIOSSHPrivateKey(p256Key: key))
-    #expect(try await link.run(.snapshot).output == Data("live\n".utf8))
+    #expect(try await link.run(.snapshot, .whileConnected).output == Data("live\n".utf8))
     await link.close()
     #expect(await macSawTheConnectionEnd())
   }

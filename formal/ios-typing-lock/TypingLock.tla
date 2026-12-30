@@ -27,7 +27,12 @@
    that with its surroundings. *)
 EXTENDS Naturals, FiniteSets
 
-CONSTANTS MaxAsks, MaxAttempts, MaxLinks, MaxAttaches, Sessions, Macs, MacOf
+CONSTANTS MaxAsks, MaxAttempts, MaxLinks, MaxAttaches, Sessions, Macs, MacOf,
+  Follows,    \* whether the model follows each action and each batch of photos until it is handed to the connection
+  MaxEffects, \* how many of them it follows
+  Design,     \* "cancel": a step that cuts one off only cancels it. "permit": it withdraws its permit
+  Ways,       \* which cancels come to nothing: "actionBegun", "actionAsked", "photosBegun"
+  Guards      \* the parts of the permit's design; guards.sh leaves out one at a time
 
 VARIABLES
   scene,      \* "active" | "background"
@@ -80,8 +85,14 @@ Passes == {AppPass(a) : a \in 1..MaxAsks}
 \* resting: Macs whose typing connection or session ended by itself: only the user makes typing try them again.
 \* waiting: an action that waits for Face ID or for its connection. running: the Mac an action runs on.
 \* ran: what held when an action was sent to a Mac.
+\* effects: the actions and the batches of photos that were started, each on the connection to. "begun": its work hasn't
+\* started, and a cancel doesn't find it. "asked": it asked the Mac for a channel, or has more to hand over. "sent": all
+\* of it was handed over. cut: a step has cut it off since.
+\* begun: how many were started. withdrawn: the permits that count no more. late: what kind was handed over after the
+\* step that cut it off.
 NoWire == [link |-> None, links |-> 0, alive |-> {}, attach |-> None, attaches |-> 0, resting |-> {},
-           waiting |-> NoAction, running |-> 0, ran |-> {}]
+           waiting |-> NoAction, running |-> 0, ran |-> {},
+           effects |-> {}, begun |-> 0, withdrawn |-> {}, late |-> {}]
 
 Init ==
   /\ scene = "active" /\ app = "locked" /\ appAsk = 0 /\ appPrompt = 0 /\ appAnswers = {} /\ appGranted = {}
@@ -91,8 +102,45 @@ Init ==
   /\ covered = FALSE /\ picking = 0
   /\ harm = FALSE /\ live = FALSE
 
+Has(guard) == guard \in Guards
+
+\* An action has a permit of its own. Photos have that of their attach, because one step leaves them all.
+Permit(kind, no, attachNo) ==
+  IF ~Has("ownPermit") THEN <<kind, 0>> ELSE IF kind = "action" THEN <<kind, no>> ELSE <<kind, attachNo>>
+
+Begun(w, kind) ==
+  LET no == w.begun + 1
+      permit == Permit(kind, no, w.attach.no)
+  IN IF ~Follows THEN w
+     ELSE [w EXCEPT !.begun = no,
+                    !.withdrawn = IF Has("ownPermit") THEN w.withdrawn ELSE w.withdrawn \ {permit},
+                    !.effects = w.effects \cup {[no |-> no, kind |-> kind, at |-> "begun", permit |-> permit,
+                                                to |-> w.link.no, cut |-> FALSE]}]
+
+\* A cancel misses work that hasn't begun, because it isn't registered yet. One that is found while the channel opens
+\* comes too late: the command goes out as soon as the channel is open. Photos wait for the Mac's yes to their command.
+Escapes(e) ==
+  \/ e.kind = "action" /\ e.at = "begun" /\ "actionBegun" \in Ways
+  \/ e.kind = "action" /\ e.at = "asked" /\ "actionAsked" \in Ways
+  \/ e.kind = "photos" /\ e.at = "begun" /\ "photosBegun" \in Ways
+
+IsWithdrawn(e) == IF e.kind = "action" THEN Has("withdraws") ELSE Has("photosToo")
+
+\* With the permit, work that was cut off goes on as if no cancel had found it: only the permit stops it.
+Cut(w, kind) ==
+  LET mine == {e \in w.effects : e.kind = kind /\ ~e.cut /\ e.at # "sent"}
+      goesOn == IF Design = "cancel" THEN {e \in mine : Escapes(e)} ELSE mine
+      others == {e \in w.effects : e.kind # kind \/ e.cut}
+      ended == IF Design = "cancel" THEN {} ELSE {e \in mine : IsWithdrawn(e)}
+  IN [w EXCEPT !.effects = others \cup {[e EXCEPT !.cut = TRUE] : e \in goesOn},
+               !.withdrawn = w.withdrawn \cup {e.permit : e \in ended}]
+
+\* TypingLockFeature.cutOff and leaveAttach.
+CutOff(w) == [Cut(w, "action") EXCEPT !.running = 0]
+LeftAttach(w) == [Cut(w, "photos") EXCEPT !.attach = None]
+
 Closed(w) ==
-  [w EXCEPT !.link = None, !.attach = None, !.resting = {}, !.waiting = NoAction, !.running = 0]
+  [CutOff(LeftAttach(w)) EXCEPT !.link = None, !.resting = {}, !.waiting = NoAction]
 
 \* A held key goes on repeating, but for nobody.
 DropKeys == waits' = IF waits = 0 THEN 0 ELSE Elsewhere
@@ -121,7 +169,7 @@ Wanted(w, shown) ==
     [] OTHER -> w.link.to
 
 Moved(w, shown) ==
-  IF w.link.state # "none" /\ w.link.to # Wanted(w, shown) THEN [w EXCEPT !.link = None, !.attach = None] ELSE w
+  IF w.link.state # "none" /\ w.link.to # Wanted(w, shown) THEN [LeftAttach(w) EXCEPT !.link = None] ELSE w
 
 Dialled(w, shown) ==
   IF w.link.state = "none" /\ w.alive = {} /\ Wanted(w, shown) # 0
@@ -133,14 +181,14 @@ IsOutdated(action, shown) == action.outdated \/ (action.fits # 0 /\ action.fits 
 
 Started(w, shown) ==
   IF w.link.state = "open" /\ w.waiting # NoAction
-  THEN [w EXCEPT !.waiting = NoAction, !.running = w.waiting.mac,
+  THEN [Begun(w, "action") EXCEPT !.waiting = NoAction, !.running = w.waiting.mac,
                  !.ran = w.ran \cup {[inItsTurn |-> typing' = "unlocked" /\ w.waiting.for = pass',
                                       inTime |-> ~overdue', isCurrent |-> ~IsOutdated(w.waiting, shown)]}]
   ELSE w
 
 Attached(w, shown) ==
   LET to == IF w.link.state = "open" /\ Served(w, shown) # 0 /\ MacOf[shown] = w.link.to THEN shown ELSE 0
-      left == IF w.attach.state # "none" /\ w.attach.to # to THEN [w EXCEPT !.attach = None] ELSE w
+      left == IF w.attach.state # "none" /\ w.attach.to # to THEN LeftAttach(w) ELSE w
   IN IF left.attach.state = "none" /\ to # 0
      THEN [left EXCEPT !.attach = [state |-> "opening", no |-> w.attaches + 1, to |-> to],
                        !.attaches = w.attaches + 1]
@@ -151,7 +199,7 @@ Refused(w, shown) == IF IsOutdated(w.waiting, shown) THEN [w EXCEPT !.waiting = 
 
 Connect(w, shown) ==
   /\ wire' = Attached(Started(Dialled(Moved(Refused(w, shown), shown), shown), shown), shown)
-  /\ wire'.links <= MaxLinks /\ wire'.attaches <= MaxAttaches
+  /\ wire'.links <= MaxLinks /\ wire'.attaches <= MaxAttaches /\ wire'.begun <= MaxEffects
 
 \* Every step while unlocked looks at the 5 minutes first.
 Settle(w, shown) ==
@@ -234,10 +282,46 @@ PullRequestChanges ==
   /\ UNCHANGED <<over, scene, appVars, askVars, onScreen, stopped, opened, photos, harm, live>>
   /\ Settle([wire EXCEPT !.waiting.outdated = ~wire.waiting.outdated], onScreen)
 
+Uncut == {e \in wire.effects : e.kind = "action" /\ ~e.cut}
+
+\* The Mac's answer, or that the channel was refused.
 ActionAnswered ==
   /\ wire.running # 0
   /\ UNCHANGED <<over, scene, appVars, askVars, onScreen, stopped, opened, photos, harm, live>>
-  /\ Settle([wire EXCEPT !.running = 0], onScreen)
+  /\ IF ~Follows THEN Settle([wire EXCEPT !.running = 0], onScreen)
+     ELSE \E e \in Uncut :
+            /\ e.at # "begun"
+            /\ Settle([wire EXCEPT !.effects = wire.effects \ {e},
+                                   !.running = IF Uncut = {e} THEN 0 ELSE wire.running], onScreen)
+
+\* Where the permit is looked at: right before each handing over. Without looksLast only when the work begins.
+LooksAt == IF Has("looksLast") THEN "asked" ELSE "begun"
+Allows(e) == Design = "cancel" \/ e.permit \notin wire.withdrawn
+OnlyTheWire == UNCHANGED <<over, scene, appVars, turn, askVars, onScreen, stopped, opened, photos, harm, live>>
+
+\* The work begins and asks the Mac for a channel. A connection told to close takes that until it is gone.
+AsksForAChannel(e) ==
+  /\ e.at = "begun" /\ e.to \in wire.alive /\ (LooksAt = "begun" => Allows(e))
+  /\ wire' = [wire EXCEPT !.effects = (wire.effects \ {e}) \cup {[e EXCEPT !.at = "asked"]}]
+  /\ OnlyTheWire
+
+\* The channel is open and the app hands over the command with its line, or the next photo. There can be more to come.
+\* Only an action is followed on, until its answer.
+IsHandedOver(e) ==
+  /\ e.at = "asked" /\ e.to \in wire.alive /\ (LooksAt = "asked" => Allows(e))
+  /\ LET rest == wire.effects \ {e}
+         late == IF e.cut THEN wire.late \cup {e.kind} ELSE wire.late
+     IN \/ wire' = [wire EXCEPT !.late = late]
+        \/ wire' = [wire EXCEPT !.late = late,
+                                !.effects = IF e.kind = "action" /\ ~e.cut THEN rest \cup {[e EXCEPT !.at = "sent"]}
+                                            ELSE rest]
+  /\ OnlyTheWire
+
+\* The look finds the permit withdrawn: nothing is handed over, and the work ends.
+IsHeldBack(e) ==
+  /\ e.at = LooksAt /\ ~Allows(e)
+  /\ wire' = [wire EXCEPT !.effects = wire.effects \ {e}]
+  /\ OnlyTheWire
 
 FaceIDAnswers(ok) ==
   /\ prompt # 0 /\ prompt' = 0
@@ -275,10 +359,10 @@ HandleLinkOpened(n) ==
 HandleLinkGone(n) ==
   /\ n \in wire.alive
   /\ UNCHANGED <<over, scene, appVars, askVars, onScreen, stopped, opened, photos, harm, live>>
-  /\ LET left == [wire EXCEPT !.alive = wire.alive \ {n}]
+  /\ LET left == [wire EXCEPT !.alive = wire.alive \ {n}, !.effects = {e \in wire.effects : e.to # n}]
      IN Settle(IF wire.link.no = n
-               THEN [left EXCEPT !.link = None, !.attach = None, !.waiting = NoAction, !.running = 0,
-                                 !.resting = left.resting \cup {wire.link.to}]
+               THEN [CutOff(LeftAttach(left)) EXCEPT !.link = None, !.waiting = NoAction,
+                                                     !.resting = left.resting \cup {wire.link.to}]
                ELSE left, onScreen)
 
 \* The typing key can't sign with the Face ID typing has: that one is of no more use. An action the user waits for
@@ -358,7 +442,9 @@ PickPhoto ==
 SendPhoto ==
   /\ wire.attach.state = "open" /\ ~overdue /\ picking # 0
   /\ photos' = IF picking = onScreen THEN photos \cup {<<wire.attach.no, picking>>} ELSE photos
-  /\ UNCHANGED <<over, scene, appVars, turn, askVars, onScreen, stopped, wire, opened, harm, live>>
+  /\ wire' = IF picking = onScreen THEN Begun(wire, "photos") ELSE wire
+  /\ wire'.begun <= MaxEffects
+  /\ UNCHANGED <<over, scene, appVars, turn, askVars, onScreen, stopped, opened, harm, live>>
 
 \* The Mac answers with the photo's path: pasted only into the same attach, also while covered, as it was chosen
 \* for this session and is no key.
@@ -374,7 +460,7 @@ PhotoAnswered(p) ==
 \* with the actions on it, and typing rests on that Mac until the user opens another session or tries again.
 AttachEnds ==
   /\ wire.attach.state # "none"
-  /\ wire' = [wire EXCEPT !.attach = None, !.resting = wire.resting \cup {wire.link.to}]
+  /\ wire' = [LeftAttach(wire) EXCEPT !.resting = wire.resting \cup {wire.link.to}]
   /\ UNCHANGED <<over, scene, appVars, turn, askVars, onScreen, stopped, opened, photos, harm, live>>
 
 FiveMinutesPass ==
@@ -397,7 +483,7 @@ MacStops(m) ==
   /\ m \notin stopped /\ stopped' = stopped \cup {m}
   /\ UNCHANGED <<over, scene, appVars, askVars, opened, photos, harm>>
   /\ LET isShown == onScreen # 0 /\ MacOf[onScreen] = m
-         unlinked == IF wire.link.to = m THEN [wire EXCEPT !.link = None, !.attach = None, !.running = 0] ELSE wire
+         unlinked == IF wire.link.to = m THEN [CutOff(LeftAttach(wire)) EXCEPT !.link = None] ELSE wire
          left == IF wire.waiting.mac = m THEN [unlinked EXCEPT !.waiting = NoAction] ELSE unlinked
      IN /\ onScreen' = IF isShown THEN 0 ELSE onScreen
         /\ live' = (live /\ ~isShown)
@@ -430,6 +516,7 @@ Next ==
   \/ TapToType \/ \E m \in Macs, s \in Sessions \cup {0} : Act(m, s)
   \/ \E m \in Macs, stamp \in Passes : SendLater(m, stamp)
   \/ ActionAnswered \/ PullRequestChanges
+  \/ \E e \in wire.effects : AsksForAChannel(e) \/ IsHandedOver(e) \/ IsHeldBack(e)
   \/ \E ok \in BOOLEAN : FaceIDAnswers(ok)
   \/ \E a \in 1..MaxAttempts, ok \in BOOLEAN : HandleAnswer(a, ok)
   \/ \E s \in Sessions \cup {0} : Show(s)
@@ -546,5 +633,19 @@ OnlyTheUserTriesAgain ==
 \* Harm: a Close Tab that worked is reported as one nobody knows the end of, because its session ended first.
 SentActionsOutliveTheirSession == [][AttachEnds => wire'.running = wire.running]_vars
 
+\* Harm: an Allow Once, a message or a Close Tab reaches the Mac after typing was locked or the app was left, or photos
+\* are uploaded after their session was left.
+NothingGoesAfterItWasCutOff == wire.late = {}
+NoActionGoesAfterItWasCutOff == "action" \notin wire.late
+
+\* The two ways of counting running actions agree.
+RunningIsWhatRuns == Follows => ((wire.running # 0) <=> (Uncut # {}))
+
+(* Both of these are violated, which shows that what isn't cut off does go. guards.sh checks that. *)
+NoActionGoes == \A e \in wire.effects : e.at # "sent"
+NoPhotosGo == [][\A e \in wire.effects : e.kind = "photos" => ~IsHandedOver(e)]_vars
+
 TwoMacs == <<1, 1, 2>>
+OneMac == <<1, 1>>
+OneSessionEach == <<1, 2>>
 =============================================================================

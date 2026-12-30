@@ -52,11 +52,11 @@ extension TypingTargetTests {
     try #require(await phone.isReadyToType())
     #expect(phone.type("1"))
     #expect(await session.hasReceived(Data("1".utf8)))
+    let port = try #require(KageE2E.portLastAccepted(for: paired.keys.typing.publicKey, in: paired.bench.sshdLog))
     phone.send(.lockTapped)
     #expect(!phone.type("2"))
-    let key = paired.keys.typing.publicKey
     #expect(
-      try await KageE2E().waitForSSHDLog(within: 20) { KageE2E.connectionEnded(of: key, in: $0) },
+      await paired.bench.waitForSSHDLog(within: 20) { KageE2E.connectionEnded(from: port, in: $0) },
       "the typing connection outlives the lock")
     #expect(try await phone.shows(await session.write(Data(" still watched".utf8))))
     await phone.leave()
@@ -80,7 +80,7 @@ extension TypingTargetTests {
         group.addTask {
           let send: @Sendable (MacLink) async throws -> Duration = { link in
             let start = ContinuousClock.now
-            _ = try await link.upload(.png, image)
+            _ = try await link.upload(.png, image, .whileConnected)
             return start.duration(to: .now)
           }
           let first = try await open()
@@ -148,7 +148,7 @@ extension PairedPhone {
     let link = try await openLink()
     var isDone = false
     for _ in 0..<200 where !isDone {
-      _ = try await link.run(.snapshot)
+      _ = try await link.run(.snapshot, .whileConnected)
       isDone = try FileManager.default.contentsOfDirectory(atPath: gates.path(percentEncoded: false))
         .allSatisfy { !$0.hasPrefix("gate-") }
     }

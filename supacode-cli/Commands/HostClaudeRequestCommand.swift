@@ -58,8 +58,9 @@ nonisolated struct ClaudeRequestHook {
     case command(folder: String)
     /// Kage reads the file and refuses a change it can't show whole, so it gets Claude Code's message as it came.
     case change(tool: String, message: String)
-    /// Of Claude Code's message only the text goes to Kage.
-    case plan(ClaudePlan)
+    /// Of Claude Code's message only the text goes to Kage, and while devices may approve plans the place of the plan's
+    /// file, when the input can be handed back.
+    case plan(ClaudePlan, file: String?)
 
     var kind: ClaudeRequestKind {
       switch self {
@@ -81,7 +82,7 @@ nonisolated struct ClaudeRequestHook {
 
     /// Known here before Kage is asked, so that the text isn't sent.
     var isTooLong: Bool {
-      if case .plan(let plan) = self { plan.isTooLong } else { false }
+      if case .plan(let plan, _) = self { plan.isTooLong } else { false }
     }
 
     init?(_ event: Event, mode: String?, input: Data, message: Data) {
@@ -101,7 +102,7 @@ nonisolated struct ClaudeRequestHook {
         self = .change(tool: tool, message: message)
       case ClaudePlan.toolName:
         guard mode == ClaudePlan.mode, let plan = ClaudePlan(input: input) else { return nil }
-        self = .plan(plan)
+        self = .plan(plan, file: ClaudePlan.fileToApprove(input, of: message))
       default: return nil
       }
     }
@@ -113,17 +114,24 @@ nonisolated struct ClaudeRequestHook {
       }
     }
 
-    func decision(_ answer: ClaudeRequestAnswer.Content) -> [String: Any]? {
-      switch (self, answer) {
+    func decision(_ answer: ClaudeRequestAnswer, input: Data) -> [String: Any]? {
+      if let mode = answer.mode { return approval(in: mode, input: input) }
+      return switch (self, answer.content) {
       case (.questions(let questions), .choices(let choices)):
         questions.answered(with: choices).flatMap { try? JSONSerialization.jsonObject(with: $0) }
           .map { ["behavior": "allow", "updatedInput": $0] }
       case (.command, .decision(.allow)), (.change, .decision(.allow)): ["behavior": "allow"]
       case (.command, .decision(.deny(let words))), (.change, .decision(.deny(let words))):
         ["behavior": "deny"].merging(words.map { ["message": $0] } ?? [:]) { $1 }
-      case (.plan, _): ClaudePlan.words(in: answer).map { ["behavior": "deny", "message": $0] }
+      case (.plan, _): ClaudePlan.words(in: answer.content).map { ["behavior": "deny", "message": $0] }
       default: nil
       }
+    }
+
+    private func approval(in mode: ClaudeModeAfterPlan, input: Data) -> [String: Any]? {
+      guard case .plan(_, _?) = self, let input = try? JSONSerialization.jsonObject(with: input) else { return nil }
+      let change = ["type": "setMode", "mode": mode.rawValue, "destination": "session"]
+      return ["behavior": "allow", "updatedInput": input, "updatedPermissions": [change]]
     }
 
     func params(input: String) -> [String: String] {
@@ -131,8 +139,15 @@ nonisolated struct ClaudeRequestHook {
       case .questions: ["input": input]
       case .command(let folder): ["input": input, "tool": ClaudeCommand.toolName, "folder": folder]
       case .change(let tool, let message): ["tool": tool, "message": message]
-      case .plan(let plan): ["tool": ClaudePlan.toolName, "plan": plan.text]
+      case .plan(let plan, _): ["tool": ClaudePlan.toolName, "plan": plan.text]
       }
+    }
+
+    /// What Kage needs besides to let a device approve it.
+    func paramsToApprove(version: String?) -> [String: String]? {
+      guard case .plan(_, let file?) = self else { return nil }
+      let version = version.flatMap { ClaudePlanApproval.isWholeVersion($0) ? $0 : nil }
+      return [ClaudeRequestQuery.file: file].merging(version.map { [ClaudeRequestQuery.version: $0] } ?? [:]) { $1 }
     }
   }
 
@@ -140,6 +155,7 @@ nonisolated struct ClaudeRequestHook {
     var socket: String
     /// Kage's name for what the tab's Claude waits for just now, when that is the prompt of this hook.
     var wait: String?
+    var mayApprovePlans = false
   }
 
   private let id = UUID()
@@ -181,10 +197,12 @@ nonisolated struct ClaudeRequestHook {
 
   func answer() -> Data? {
     guard waitsForAnAnswer(), let kage = kageOfThisTerminal(), let reply = reply(of: kage),
-      reply.request == id, let decision = asked.decision(reply.content)
+      reply.request == id, let decision = asked.decision(reply, input: Data(input.utf8))
     else { return nil }
     let output: [String: Any] = ["hookEventName": "PermissionRequest", "decision": decision]
-    return try? JSONSerialization.data(withJSONObject: ["hookSpecificOutput": output])
+    return try? JSONSerialization.data(
+      withJSONObject: ["hookSpecificOutput": output],
+      options: reply.mode == nil ? [] : [.sortedKeys, .withoutEscapingSlashes])
   }
 
   private func waitsForAnAnswer() -> Bool {
@@ -217,7 +235,9 @@ nonisolated struct ClaudeRequestHook {
       let params = ["surfaceID": tab.uuidString]
       let says = ClaudeRequestSocket.ask(.owner, at: socket, params, timeoutSeconds: Self.timeForAKage)
       guard let says, says[asked.kind.mayAnswer] == "1" else { return nil }
-      return Kage(socket: socket, wait: says[ClaudeRequestQuery.wait])
+      return Kage(
+        socket: socket, wait: says[ClaudeRequestQuery.wait],
+        mayApprovePlans: says[ClaudeRequestQuery.mayApprovePlans] == "1")
     }
     guard mine.count == 1, var kage = mine.first else { return nil }
     if kage.wait != nil, !isOfTheOpenPrompt { kage.wait = nil }
@@ -230,17 +250,33 @@ nonisolated struct ClaudeRequestHook {
     _ = ClaudeRequestSocket.ask(.tooLong, at: kage.socket, params, timeoutSeconds: Self.timeForAKage)
   }
 
+  private nonisolated struct Question {
+    var data: Data
+    var canBeApproved = false
+  }
+
+  /// The place of a plan's file is left out where it doesn't fit, because the text goes first.
+  private func question(to kage: Kage) -> Question? {
+    let params = ["surfaceID": tab.uuidString, "id": id.uuidString].merging(asked.params(input: input)) { $1 }
+    if kage.mayApprovePlans, let more = asked.paramsToApprove(version: ClaudeState.of(claude, in: folder)?.version),
+      let whole = ClaudeRequestSocket.question(.ask, params.merging(more) { $1 }),
+      whole.count <= ClaudeRequestQuery.mostBytes
+    {
+      return Question(data: whole, canBeApproved: true)
+    }
+    return ClaudeRequestSocket.question(.ask, params).map { Question(data: $0) }
+  }
+
   private func reply(of kage: Kage) -> ClaudeRequestAnswer? {
     let replies = DispatchSemaphore(value: 0)
     let box = ReplyBox()
-    let params = ["surfaceID": tab.uuidString, "id": id.uuidString].merging(asked.params(input: input)) { $1 }
-    guard let question = ClaudeRequestSocket.question(.ask, params) else { return nil }
-    guard !asked.isTooLong, question.count <= ClaudeRequestQuery.mostBytes else {
+    guard let question = question(to: kage) else { return nil }
+    guard !asked.isTooLong, question.data.count <= ClaudeRequestQuery.mostBytes else {
       sayTooLong(to: kage)
       return nil
     }
     Thread.detachNewThread {
-      box.fill(ClaudeRequestSocket.send(question, to: kage.socket, timeoutSeconds: 0))
+      box.fill(ClaudeRequestSocket.send(question.data, to: kage.socket, timeoutSeconds: 0))
       replies.signal()
     }
     let end = DispatchTime.now() + longest
@@ -249,7 +285,10 @@ nonisolated struct ClaudeRequestHook {
     }
     let reply = box.reply
     if reply?.refusal == ClaudeWaiting.Reason.changeTooLong.rawValue { sayTooLong(to: kage) }
-    return reply?.data?["json"].flatMap { try? JSONDecoder().decode(ClaudeRequestAnswer.self, from: Data($0.utf8)) }
+    let answer = reply?.data?["json"].flatMap {
+      try? JSONDecoder().decode(ClaudeRequestAnswer.self, from: Data($0.utf8))
+    }
+    return answer?.mode == nil || question.canBeApproved ? answer : nil
   }
 }
 

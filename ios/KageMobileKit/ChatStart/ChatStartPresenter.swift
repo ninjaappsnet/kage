@@ -13,6 +13,7 @@ struct ChatStartPresenter: Reducer {
   enum CancelID: Hashable { case patience(MacWorktree) }
 
   @Dependency(\.continuousClock) var clock
+  @Dependency(\.date) var date
   @Dependency(\.uuid) var uuid
 
   var body: some Reducer<State, Action> {
@@ -171,7 +172,8 @@ struct ChatStartPresenter: Reducer {
 
   /// The text is the tab's draft from here on, and goes out once Claude is ready.
   private func wait(for tab: UUID, in place: MacWorktree, _ state: inout State) -> Effect<Action> {
-    let wait = ChatStartState.Wait(turn: state.typing.turn, text: moveText(to: tab, in: place, &state))
+    let text = moveText(to: tab, in: place, &state)
+    let wait = ChatStartState.Wait(turn: state.typing.turn, text: text, began: date.now)
     state.chatStart.starts[place]?.phase = .waiting(wait)
     let patience = Effect<Action>.run { [clock] send in
       try await clock.sleep(for: Self.patience)

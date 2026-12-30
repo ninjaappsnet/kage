@@ -22,7 +22,8 @@ struct HostKeyPinningTests {
     let started = clock.now
     var refusal: (any Error)?
     do {
-      _ = try await KageSSH.run("kage1 snapshot", on: endpoint, key: NIOSSHPrivateKey(p256Key: key))
+      _ = try await KageSSH.run(
+        "kage1 snapshot", on: endpoint, key: NIOSSHPrivateKey(p256Key: key), permit: SendPermit())
     } catch {
       refusal = error
     }
@@ -50,7 +51,8 @@ struct HostKeyPinningTests {
     let endpoint = MacEndpoint(
       addresses: ["127.0.0.1"], port: mac.port, user: mac.user, hostKeys: [other, try mac.hostKey])
 
-    let output = try await KageSSH.run("kage1 snapshot", on: endpoint, key: NIOSSHPrivateKey(p256Key: key))
+    let output = try await KageSSH.run(
+      "kage1 snapshot", on: endpoint, key: NIOSSHPrivateKey(p256Key: key), permit: SendPermit())
 
     #expect(output == KageSSHOutput(exitStatus: 0, output: Data("pinned\n".utf8)))
     #expect(FileManager.default.fileExists(atPath: ran.path))
@@ -63,7 +65,8 @@ struct HostKeyPinningTests {
     let mac = try KageE2E()
     let endpoint = MacEndpoint(addresses: ["127.0.0.1"], port: mac.port, user: mac.user, hostKeys: [try mac.hostKey])
     await #expect(throws: KageSSHError.notAccepted) {
-      try await KageSSH.run("kage1 snapshot", on: endpoint, key: NIOSSHPrivateKey(p256Key: .init()))
+      try await KageSSH.run(
+        "kage1 snapshot", on: endpoint, key: NIOSSHPrivateKey(p256Key: .init()), permit: SendPermit())
     }
   }
 
@@ -82,7 +85,7 @@ struct HostKeyPinningTests {
     let clock = ContinuousClock()
     let started = clock.now
     await #expect(throws: KageSSHError.hostIdentityChanged) {
-      try await KageSSH.run("kage1 snapshot", on: endpoint, key: NIOSSHPrivateKey(p256Key: key))
+      try await KageSSH.run("kage1 snapshot", on: endpoint, key: NIOSSHPrivateKey(p256Key: key), permit: SendPermit())
     }
     #expect(clock.now - started < Self.limitWithSchedulingSlack)
     #expect(mac.timesAccepted(key.publicKey) == 0)
@@ -99,7 +102,7 @@ struct HostKeyPinningTests {
       addresses: ["127.0.0.1"], port: mac.port, user: mac.user, hostKeys: hostKeys)
 
     await #expect(throws: KageSSHError.hostIdentityChanged) {
-      try await KageSSH.run("kage1 snapshot", on: endpoint, key: NIOSSHPrivateKey(p256Key: key))
+      try await KageSSH.run("kage1 snapshot", on: endpoint, key: NIOSSHPrivateKey(p256Key: key), permit: SendPermit())
     }
     #expect(mac.timesAccepted(key.publicKey) == 0)
     #expect(!FileManager.default.fileExists(atPath: ran.path))
@@ -114,7 +117,8 @@ struct HostKeyPinningTests {
       hostKeys: [Self.otherHostKey])
 
     await #expect(throws: KageSSHError.hostIdentityChanged) {
-      try await KageSSH.run("kage1 snapshot", on: endpoint, key: NIOSSHPrivateKey(p256Key: .init()))
+      try await KageSSH.run(
+        "kage1 snapshot", on: endpoint, key: NIOSSHPrivateKey(p256Key: .init()), permit: SendPermit())
     }
     let sent = try #require(await host.nextConversation())
     #expect(SSHGreeting.isOnlyVersionAndAlgorithms(sent))
@@ -130,7 +134,8 @@ struct HostKeyPinningTests {
     let clock = ContinuousClock()
     let started = clock.now
     await #expect(throws: KageSSHError.timedOut) {
-      try await KageSSH.run("kage1 snapshot", on: endpoint, key: NIOSSHPrivateKey(p256Key: .init()))
+      try await KageSSH.run(
+        "kage1 snapshot", on: endpoint, key: NIOSSHPrivateKey(p256Key: .init()), permit: SendPermit())
     }
     #expect(clock.now - started < Self.limitWithSchedulingSlack)
   }
@@ -158,7 +163,8 @@ struct HostKeyPinningTests {
       addresses: [LoopbackHost.address], port: host.port, user: "contract", hostKeys: [Self.otherHostKey])
 
     await #expect(throws: KageSSHError.hostIdentityChanged) {
-      try await KageSSH.run("kage1 snapshot", on: endpoint, key: NIOSSHPrivateKey(p256Key: .init()))
+      try await KageSSH.run(
+        "kage1 snapshot", on: endpoint, key: NIOSSHPrivateKey(p256Key: .init()), permit: SendPermit())
     }
     let sent = try #require(await host.nextConversation())
     #expect(SSHGreeting.isOnlyVersionAndKeyExchange(sent))
@@ -179,7 +185,7 @@ struct HostKeyPinningTests {
     let clock = ContinuousClock()
     let started = clock.now
     async let output = KageSSH.run(
-      "kage1 snapshot", on: endpoint, key: NIOSSHPrivateKey(p256Key: key))
+      "kage1 snapshot", on: endpoint, key: NIOSSHPrivateKey(p256Key: key), permit: SendPermit())
     _ = await silent.nextConversation()
     #expect(await mac.waitUntilAccepted(key.publicKey, times: 1, within: 10))
     #expect(clock.now - started < Self.wellWithinTheLimit)
@@ -204,7 +210,7 @@ struct HostKeyPinningTests {
     let clock = ContinuousClock()
     let started = clock.now
     let output = try await KageSSH.run(
-      "kage1 snapshot", on: endpoint, key: NIOSSHPrivateKey(p256Key: key))
+      "kage1 snapshot", on: endpoint, key: NIOSSHPrivateKey(p256Key: key), permit: SendPermit())
     #expect(output == KageSSHOutput(exitStatus: 0, output: Data("pinned\n".utf8)))
     #expect(clock.now - started < Self.wellWithinTheLimit)
     #expect(stranger.logins.isEmpty)
@@ -222,7 +228,7 @@ struct HostKeyPinningTests {
       addresses: addresses, port: watched.port, user: mac.user, hostKeys: [try mac.hostKey])
 
     let output = try await KageSSH.run(
-      "kage1 snapshot", on: endpoint, key: NIOSSHPrivateKey(p256Key: key))
+      "kage1 snapshot", on: endpoint, key: NIOSSHPrivateKey(p256Key: key), permit: SendPermit())
     #expect(output == KageSSHOutput(exitStatus: 0, output: Data("once\n".utf8)))
     try await mac.anotherConnectionEnds()
     let bothEnded = await watched.connectionsEnded(2, within: 10)
@@ -242,7 +248,8 @@ struct HostKeyPinningTests {
 
     let clock = ContinuousClock()
     let started = clock.now
-    let output = try? await KageSSH.run("kage1 snapshot", on: endpoint, key: NIOSSHPrivateKey(p256Key: key))
+    let output = try? await KageSSH.run(
+      "kage1 snapshot", on: endpoint, key: NIOSSHPrivateKey(p256Key: key), permit: SendPermit())
     #expect(output == KageSSHOutput(exitStatus: 0, output: Data("last\n".utf8)))
     #expect(clock.now - started < Self.wellWithinTheLimit)
     await silent.stop()
@@ -256,11 +263,12 @@ struct HostKeyPinningTests {
       hostKeys: [mac.hostKey])
 
     await #expect(throws: KageSSHError.notAccepted) {
-      try await KageSSH.authenticate(on: endpoint, key: NIOSSHPrivateKey(p256Key: .init()))
+      try await KageSSH.authenticate(on: endpoint, key: NIOSSHPrivateKey(p256Key: .init()), permit: SendPermit())
     }
     #expect(mac.logins == ["contract"])
     await #expect(throws: KageSSHError.notAccepted) {
-      try await KageSSH.run("kage1 snapshot", on: endpoint, key: NIOSSHPrivateKey(p256Key: .init()))
+      try await KageSSH.run(
+        "kage1 snapshot", on: endpoint, key: NIOSSHPrivateKey(p256Key: .init()), permit: SendPermit())
     }
     #expect(mac.logins == ["contract", "contract"])
     try await mac.stop()
@@ -276,7 +284,7 @@ struct HostKeyPinningTests {
     let clock = ContinuousClock()
     let started = clock.now
     await #expect(throws: KageSSHError.timedOut) {
-      try await KageSSH.authenticate(on: endpoint, key: NIOSSHPrivateKey(p256Key: .init()))
+      try await KageSSH.authenticate(on: endpoint, key: NIOSSHPrivateKey(p256Key: .init()), permit: SendPermit())
     }
     #expect(clock.now - started < Self.limitWithSchedulingSlack)
   }
@@ -287,7 +295,7 @@ struct HostKeyPinningTests {
     let endpoint = MacEndpoint(
       addresses: [LoopbackHost.address], port: mac.port, user: "contract", hostKeys: [mac.hostKey])
 
-    try await KageSSH.authenticate(on: endpoint, key: NIOSSHPrivateKey(p256Key: .init()))
+    try await KageSSH.authenticate(on: endpoint, key: NIOSSHPrivateKey(p256Key: .init()), permit: SendPermit())
     #expect(mac.logins == ["contract"])
   }
 
@@ -319,14 +327,14 @@ struct HostKeyPinningTests {
     let endpoint = MacEndpoint(addresses: ["127.0.0.1"], port: mac.port, user: mac.user, hostKeys: [try mac.hostKey])
 
     let connection = try await KageSSH.connect(to: endpoint, key: NIOSSHPrivateKey(p256Key: key))
-    async let first = connection.run("first")
-    async let second = connection.run("second")
+    async let first = connection.run("first", permit: .whileConnected)
+    async let second = connection.run("second", permit: .whileConnected)
     #expect(try await first.output == Data("first\n".utf8))
     #expect(try await second.output == Data("second\n".utf8))
-    #expect(try await connection.run("third").output == Data("third\n".utf8))
+    #expect(try await connection.run("third", permit: .whileConnected).output == Data("third\n".utf8))
     connection.close()
     #expect(mac.timesAccepted(key.publicKey) == 1)
-    await #expect(throws: KageSSHError.closed) { try await connection.run("too late") }
+    await #expect(throws: KageSSHError.closed) { try await connection.run("too late", permit: .whileConnected) }
   }
 
   @Test(.timeLimit(.minutes(1)))
@@ -337,7 +345,7 @@ struct HostKeyPinningTests {
     let clock = ContinuousClock()
     let started = clock.now
     await #expect(throws: KageSSHError.unreachable) {
-      try await KageSSH.authenticate(on: endpoint, key: NIOSSHPrivateKey(p256Key: .init()))
+      try await KageSSH.authenticate(on: endpoint, key: NIOSSHPrivateKey(p256Key: .init()), permit: SendPermit())
     }
     #expect(clock.now - started < Self.wellWithinTheLimit)
   }
@@ -350,7 +358,8 @@ struct HostKeyPinningTests {
       hostKeys: [Self.otherHostKey])
 
     let attempt = Task {
-      try await KageSSH.run("kage1 snapshot", on: endpoint, key: NIOSSHPrivateKey(p256Key: .init()))
+      try await KageSSH.run(
+        "kage1 snapshot", on: endpoint, key: NIOSSHPrivateKey(p256Key: .init()), permit: SendPermit())
     }
     await silent.nextArrival()
     let clock = ContinuousClock()
@@ -375,7 +384,7 @@ struct HostKeyPinningTests {
       addresses: ["127.0.0.1"], port: watched.port, user: mac.user, hostKeys: [try mac.hostKey])
 
     let attempt = Task {
-      try await KageSSH.run("kage1 snapshot", on: endpoint, key: NIOSSHPrivateKey(p256Key: key))
+      try await KageSSH.run("kage1 snapshot", on: endpoint, key: NIOSSHPrivateKey(p256Key: key), permit: SendPermit())
     }
     #expect(await FileWatch.until(mac.folder, within: 10) { FileManager.default.fileExists(atPath: running.path) })
     attempt.cancel()
@@ -395,7 +404,7 @@ struct HostKeyPinningTests {
     let store = Self.pairingStore(connection: .liveValue, clock: TestClock())
 
     await store.send(.inviteScanned(invite.text))
-    await store.receive(\.requestAnswered.failure, timeout: .seconds(10))
+    await store.receive(\.pairingFailed, timeout: .seconds(10))
     #expect(Self.saysTheIdentityChanged(store.state.step))
     #expect(mac.timesAccepted(pairing.publicKey) == 0)
   }
@@ -408,8 +417,8 @@ struct HostKeyPinningTests {
     let clock = TestClock()
     let store = Self.pairingStore(
       connection: MacConnectionClient(
-        run: { _, _, _ in KageSSHOutput(exitStatus: 0, output: Data()) },
-        authenticate: { _, _ in
+        run: { _, _, _, _ in KageSSHOutput(exitStatus: 0, output: Data()) },
+        authenticate: { _, _, _ in
           checks.withValue { $0 += 1 }
           throw KageSSHError.hostIdentityChanged
         }
@@ -418,7 +427,7 @@ struct HostKeyPinningTests {
     )
 
     await store.send(.inviteScanned(invite.text))
-    await store.receive(\.requestAnswered.success)
+    await store.receive(\.requestAnswered)
     await clock.advance(by: PairingFeature.confirmationPollInterval)
     await store.receive(\.pairingFailed)
     #expect(checks.value == 1)

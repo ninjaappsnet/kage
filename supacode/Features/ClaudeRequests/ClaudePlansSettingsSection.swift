@@ -7,10 +7,9 @@ struct ClaudePlansSettingsSection: View {
   static let explanation = [
     """
     When Claude has finished a plan and waits for your answer, the Kage app shows the whole plan. Send Back returns it \
-    to Claude with your words, and Claude goes on with them. This switch never approves a plan: approving also decides \
-    what Claude may do without asking, so it stays on this Mac or in the terminal, as before. Sending back works only \
-    while typing is unlocked on the device. The prompt also stays in the terminal, and whichever answer comes first \
-    counts.
+    to Claude with your words, and Claude goes on with them. This switch never approves a plan. Approving has a \
+    switch of its own below. Sending back works only while typing is unlocked on the device. The prompt also stays in \
+    the terminal, and whichever answer comes first counts.
     """,
     """
     This changes something on this Mac: in terminals you open from now on, /plan in Claude always uses plan mode with \
@@ -28,11 +27,11 @@ struct ClaudePlansSettingsSection: View {
     """,
   ]
 
-  @Shared(.sendsClaudesPlansBackFromDevices) private var isOn
+  @SharedReader(.sendsClaudesPlansBackFromDevices) private var isOn
 
   var body: some View {
     Section {
-      Toggle(Self.name, isOn: Binding($isOn))
+      Toggle(Self.name, isOn: Binding(get: { isOn }, set: { ClaudePlanSwitches.sendBack($0) }))
         .help(Self.help)
     } footer: {
       ClaudeSwitchParagraphs(paragraphs: Self.explanation)

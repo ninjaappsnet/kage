@@ -8,6 +8,9 @@ struct ChatLines: View {
   let hasOlder: Bool
   /// The edges of the screen without anything of the chat's between them and the messages.
   let reachesUnder: Edge.Set
+  var isJumpAway = false
+  /// Asked by each message itself, because UIKit hosts them apart from the views around the list.
+  var isResting: @MainActor () -> Bool = { false }
   let sent: SentMessageActions
   let onOpenFile: (ChatLine.ID, ChatFile) -> Void
   let onOpenTerminal: () -> Void
@@ -21,7 +24,7 @@ struct ChatLines: View {
       lines: lines, hasOlder: hasOlder, jumps: jumps, isAtEnd: $isAtEnd,
       onNearStart: { store.send(.olderWanted) },
       row: { line, hold in
-        VStack(alignment: .leading, spacing: 0) {
+        RestingLine(isResting: isResting) {
           ChatLineView(line: line, store: store, sent: sent) { step in
             hold()
             store.send(.stepTapped(step.toolUseID))
@@ -42,7 +45,7 @@ struct ChatLines: View {
       if message != nil { jumps += 1 }
     }
     .overlay(alignment: .bottomTrailing) {
-      if !isAtEnd { jumpButton }
+      if !isAtEnd { jumpButton.restsWithTheBox().away(isJumpAway) }
     }
   }
 
@@ -63,5 +66,15 @@ struct ChatLines: View {
     .accessibilityLabel("Jump to Newest")
     .help("Jump to the newest message")
     .padding(16)
+  }
+}
+
+private struct RestingLine<Content: View>: View {
+  let isResting: @MainActor () -> Bool
+  @ViewBuilder let content: Content
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 0) { content }
+      .disabled(isResting())
   }
 }

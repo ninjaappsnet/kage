@@ -45,7 +45,9 @@ struct ShownChat {
   }
 
   func goesOut() async -> Bool {
-    _ = await window.becomes(within: 3) { app.typing.connection?.stage == .opening }
+    _ = await window.becomes(within: 3) {
+      app.typing.connection?.stage == .opening || app.typing.runsInFlight == 1
+    }
     if app.typing.connection?.stage == .opening { app.typing.accept() }
     return await window.becomes { app.typing.runsInFlight == 1 }
   }

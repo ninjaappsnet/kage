@@ -2,6 +2,7 @@ import ComposableArchitecture
 import Foundation
 import NIOSSH
 import Synchronization
+import Testing
 
 @testable import KageMobileKit
 
@@ -37,6 +38,7 @@ final class ScriptedMac: Sendable {
     var listsChanges: Bool
     var tellsReasons: Bool
     var listsPlans: Bool
+    var listsApprovals: Bool
     var lists: AsyncThrowingStream<ClaudeRequestList, any Error>.Continuation
     var isOver = false
   }
@@ -55,7 +57,7 @@ final class ScriptedMac: Sendable {
     var key: CheckedContinuation<DeviceKeys, any Error>?
     var opening: CheckedContinuation<MacLink, any Error>?
     var closing: [CheckedContinuation<Void, Never>] = []
-    var asks: [Int: CheckedContinuation<KageSSHOutput, any Error>] = [:]
+    var asks: [UUID: CheckedContinuation<KageSSHOutput, any Error>] = [:]
     var asked = 0
     var channels: [Channel] = []
     var channelsOpened = 0
@@ -240,12 +242,12 @@ final class ScriptedMac: Sendable {
       script.calls += 1
       script.attempts += 1
       if script.stage != nil { script.problems.append("connects before the last connection has closed") }
-      script.stage = .key
+      if !holdsKeys { script.stage = .key }
       script.isToldToClose = false
     }
     guard holdsKeys else { return Self.deviceKeys }
     return try await withTaskCancellationHandler {
-      try await withCheckedThrowingContinuation { key in script.withLock { $0.key = key } }
+      try await withCheckedThrowingContinuation { key in script.withLock { ($0.key, $0.stage) = (key, .key) } }
     } onCancel: {
       script.withLock { $0.isToldToClose = true }
     }
@@ -256,11 +258,12 @@ final class ScriptedMac: Sendable {
       script.calls += 1
       if Task.isCancelled { script.problems.append("opens a connection after leaving") }
       if key.publicKey != Self.deviceKeys.view.signingKey.publicKey { script.problems.append("uses another key") }
-      script.stage = .opening
       script.endpoints.append(endpoint)
     }
     return try await withTaskCancellationHandler {
-      try await withCheckedThrowingContinuation { opening in script.withLock { $0.opening = opening } }
+      try await withCheckedThrowingContinuation { opening in
+        script.withLock { ($0.opening, $0.stage) = (opening, .opening) }
+      }
     } onCancel: {
       script.withLock { $0.isToldToClose = true }
     }
@@ -268,7 +271,7 @@ final class ScriptedMac: Sendable {
 
   private func link(_ id: Int) -> MacLink {
     MacLink(
-      run: { request in try await self.run(request, on: id) },
+      run: { request, _ in try await self.run(request, on: id) },
       watch: { session in self.watch(session, on: id) },
       chat: { session, lastRow, reportsStart in self.chat(session, lastRow, reportsStart, on: id) },
       close: {
@@ -288,11 +291,11 @@ final class ScriptedMac: Sendable {
         self.script.withLock { $0.problems.append("attaches over the view connection") }
         throw KageSSHError.closed
       },
-      say: { _, _ in
+      say: { _, _, _ in
         self.script.withLock { $0.problems.append("sends a message over the view connection") }
         throw KageSSHError.closed
       },
-      upload: { _, _ in
+      upload: { _, _, _ in
         self.script.withLock { $0.problems.append("sends an image over the view connection") }
         throw KageSSHError.closed
       },
@@ -304,7 +307,7 @@ final class ScriptedMac: Sendable {
         }
       },
       requests: requests(on: id),
-      answer: { _, _ in
+      answer: { _, _, _ in
         self.script.withLock { $0.problems.append("answers Claude over the view connection") }
         throw KageSSHError.closed
       })
@@ -312,8 +315,8 @@ final class ScriptedMac: Sendable {
 
   private func requests(
     on id: Int
-  ) -> @Sendable (String, Bool, Bool, Bool, Bool) -> AsyncThrowingStream<ClaudeRequestList, any Error> {
-    { session, listsCommands, listsChanges, tellsReasons, listsPlans in
+  ) -> @Sendable (String, Bool, Bool, Bool, Bool, Bool) -> AsyncThrowingStream<ClaudeRequestList, any Error> {
+    { session, listsCommands, listsChanges, tellsReasons, listsPlans, listsApprovals in
       let (stream, lists) = AsyncThrowingStream.makeStream(of: ClaudeRequestList.self)
       let index = self.script.withLock { script in
         script.calls += 1
@@ -323,7 +326,8 @@ final class ScriptedMac: Sendable {
         script.requests.append(
           Requests(
             number: script.requests.count + 1, session: session, listsCommands: listsCommands,
-            listsChanges: listsChanges, tellsReasons: tellsReasons, listsPlans: listsPlans, lists: lists))
+            listsChanges: listsChanges, tellsReasons: tellsReasons, listsPlans: listsPlans,
+            listsApprovals: listsApprovals, lists: lists))
         return script.requests.count - 1
       }
       lists.onTermination = { _ in
@@ -348,18 +352,25 @@ final class ScriptedMac: Sendable {
   }
 
   private func run(_ request: DeviceGateRequest, on id: Int) async throws -> KageSSHOutput {
-    let number = script.withLock { script in
-      script.calls += 1
-      script.asked += 1
-      if request != .snapshot { script.problems.append("asks for \(request)") }
-      if script.link != id || script.stage != .open { script.problems.append("asks on a connection that is over") }
-      if !script.asks.isEmpty { script.problems.append("asks for a snapshot while one is in flight") }
-      return script.asked
-    }
+    let call = UUID()
     return try await withTaskCancellationHandler {
-      try await withCheckedThrowingContinuation { ask in script.withLock { $0.asks[number] = ask } }
+      try await withCheckedThrowingContinuation { ask in
+        let isOver = script.withLock { script in
+          script.calls += 1
+          script.asked += 1
+          if request != .snapshot { script.problems.append("asks for \(request)") }
+          if script.link != id || script.stage != .open {
+            script.problems.append("asks on a connection that is over")
+          }
+          if !script.asks.isEmpty { script.problems.append("asks for a snapshot while one is in flight") }
+          guard !Task.isCancelled else { return true }
+          script.asks[call] = ask
+          return false
+        }
+        if isOver { ask.resume(throwing: CancellationError()) }
+      }
     } onCancel: {
-      script.withLock { $0.asks.removeValue(forKey: number) }?.resume(throwing: CancellationError())
+      script.withLock { $0.asks.removeValue(forKey: call) }?.resume(throwing: CancellationError())
     }
   }
 
@@ -512,6 +523,7 @@ extension MacSnapshot {
     fields["listsClaudesChanges"] = listsClaudesChanges
     fields["tellsClaudesReasons"] = tellsClaudesReasons
     fields["listsClaudesPlans"] = listsClaudesPlans
+    fields["listsPlanApprovals"] = listsPlanApprovals
     if let claudeAccounts {
       fields["claudeAccounts"] = claudeAccounts.map {
         ["id": $0.id, "name": $0.name, "menuTitle": $0.name, "isDefault": $0.isDefault] as [String: Any]
@@ -543,7 +555,10 @@ enum Settled {
     var last = calls()
     var quiet = 0
     while quiet < quietTurns {
-      uncheckedUseMainSerialExecutor = true
+      guard uncheckedUseMainSerialExecutor else {
+        Issue.record("Settled.after needs the main serial executor: give the suite the trait .onMainSerialExecutor")
+        return
+      }
       await Task.yield()
       let now = calls()
       quiet = now == last ? quiet + 1 : 0

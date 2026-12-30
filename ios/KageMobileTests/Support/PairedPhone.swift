@@ -41,7 +41,7 @@ struct PairedPhone: Sendable {
     let keys = SoftwareDeviceKeys.make()
     let request = DevicePairingRequest(name: name, view: keys.view.deviceKey, typing: keys.typing.deviceKey)
     let pairingKey = NIOSSHPrivateKey(p256Key: try P256.Signing.PrivateKey(rawRepresentation: invite.key))
-    let asked = try await KageSSH.run(request.command, on: endpoint, key: pairingKey)
+    let asked = try await KageSSH.run(request.command, on: endpoint, key: pairingKey, permit: SendPermit())
     try #require(asked.exitStatus == 0)
     let code = DevicePairingCode.code(pairingID: invite.id, view: keys.view.deviceKey, typing: keys.typing.deviceKey)
     try #require(try await bench.typeCodeAtMac(code) == "added")

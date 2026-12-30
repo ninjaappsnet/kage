@@ -460,7 +460,7 @@ extension ClaudeMCPRemovedServersTests {
       #expect(try await sync([:], .takes).contains("in no account any more"))
     }
     #expect(claude.refusals.value >= 5)
-    let logged = try await CommandLeavesNoTraceTests.logged(since: start)
+    let logged = try await OwnLog.messages(since: start)
     for hidden in [secret, claude.words] {
       #expect(!written.contains(hidden))
       #expect(!logged.contains { $0.contains(hidden) })

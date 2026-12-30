@@ -31,7 +31,9 @@ private struct FilePageView: View {
       if let content = current ?? leaving {
         FilePage(
           content: content, showsHidden: store.showsHidden, isOpen: current != nil, onTryAgain: refresh,
-          onBroken: { store.send(.videoStopped(VideoStop(video: $0, reason: .unplayable))) })
+          onBroken: { store.send(.videoStopped(VideoStop(video: $0, reason: .unplayable))) }
+        )
+        .tellsWhereItsTitleEnds()
       }
     }
     .refreshable { await store.send(.refreshed).finish() }
@@ -74,6 +76,7 @@ struct FilePage: View {
   var isOpen = true
   let onTryAgain: () -> Void
   var onBroken: (FileVideo) -> Void = { _ in }
+  @Environment(\.isResting) private var isResting
 
   var body: some View {
     Group {
@@ -88,27 +91,39 @@ struct FilePage: View {
       case .file(.text(let text)): FileTextView(text: text)
       case .file(.image(let image)):
         ZoomableImage(image: image, label: "\(content.title), \(image.width) by \(image.height) pixels")
+          .allowsHitTesting(!isResting)
           .ignoresSafeArea(edges: .bottom)
       case .file(.video(let video)):
         FileVideoView(video: video, isOpen: isOpen) { onBroken(video) }
           .id(ObjectIdentifier(video.loader))
+          .allowsHitTesting(!isResting)
           .ignoresSafeArea(edges: .bottom)
       case .file(.notShown(let size, let reason)):
         ContentUnavailableView(
           FileContent.Reason.title(size: size), systemImage: "doc.questionmark", description: Text(reason.message))
       case nil:
-        if let notice = content.notice { FilesNotice(notice: notice, onTryAgain: onTryAgain) }
+        if let notice = content.notice { PageNotice { FilesNotice(notice: notice, onTryAgain: onTryAgain) } }
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .safeAreaInset(edge: .top, spacing: 0) {
       if content.shown != nil, let notice = content.notice {
-        FilesNotice(notice: notice, onTryAgain: onTryAgain)
-          .padding(8)
-          .frame(maxWidth: .infinity)
+        PageNotice(margin: 8) { FilesNotice(notice: notice, onTryAgain: onTryAgain) }
           .background(.bar)
       }
     }
+  }
+}
+
+/// What a page says itself, in place of its contents or above them. Where a message box and its keyboard leave the page
+/// less room than it needs, it scrolls, and nothing of it leaves the page.
+struct PageNotice<Words: View>: View {
+  var margin: CGFloat = 0
+  @ViewBuilder let words: Words
+
+  var body: some View {
+    MarkedScroll(margin: margin) { words.padding(.horizontal, margin).frame(maxWidth: .infinity) }
+      .clipped()
   }
 }
 
@@ -128,6 +143,7 @@ private struct FilesNotice: View {
       if notice.offersTryAgain {
         Button("Try Again", action: onTryAgain)
           .buttonStyle(.bordered)
+          .restsWithTheBox()
           .help("Ask the Mac again")
       }
     }
@@ -142,6 +158,7 @@ private struct FolderList: View {
     List(rows) { row in
       if let place = row.place {
         NavigationLink(value: place) { FileRowLabel(row: row) }
+          .restsWithTheBox()
       } else {
         FileRowLabel(row: row)
           .foregroundStyle(.secondary)

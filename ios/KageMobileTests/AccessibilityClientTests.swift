@@ -47,4 +47,20 @@ struct AccessibilityClientTests {
 
     #expect(await title.value == "Home")
   }
+
+  @Test
+  func whatIsInAHiddenViewIsReadOnlyOnceItIsShown() throws {
+    let window = try ShownWindow(Text("A page"))
+    let reader = AccessibilityClient(window)
+    let word = UILabel()
+    word.text = "A word"
+    let box = UIView()
+    box.addSubview(word)
+    window.window.addSubview(box)
+    #expect(reader.labels.contains("A word"))
+    box.isHidden = true
+    #expect(!reader.labels.contains("A word"))
+    box.isHidden = false
+    #expect(reader.labels.contains("A word"))
+  }
 }

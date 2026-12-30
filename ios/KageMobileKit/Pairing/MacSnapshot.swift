@@ -62,6 +62,8 @@ public struct MacSnapshot: Decodable, Equatable, Sendable {
   var tellsClaudesReasons: Bool?
   /// The same for its word for plans.
   var listsClaudesPlans: Bool?
+  /// The same for its word for whether a plan can be approved.
+  var listsPlanApprovals: Bool?
 
   public init(machineName: String, repositories: [Project]) {
     self.machineName = machineName

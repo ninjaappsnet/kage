@@ -10,6 +10,9 @@ struct ChatAnswerSlot: View {
   var tellsOfWaiting = true
   /// A plan waits, and the bar says where it is answered.
   var saysPlanAnswer = false
+  var waitingGives = GivingWay.not
+  /// The app put the keyboard away a moment ago. An open card keeps its own times.
+  var isResting = false
   let onOpenTerminal: () -> Void
 
   @Environment(\.cardRoom) private var room
@@ -25,7 +28,8 @@ struct ChatAnswerSlot: View {
       VStack(spacing: 0) {
         CardScroll {
           if card.request.plan != nil {
-            ClaudePlanView(card: card, onOpenTerminal: onOpenTerminal)
+            ClaudePlanView(
+              card: card, tap: tap, mayApprove: answers.mayApprove(card), send: send, onOpenTerminal: onOpenTerminal)
           } else {
             ChatAnswerCard(
               card: card, tap: tap, mayChoose: mayChoose, mayAnswer: mayAnswer, mayDeny: mayDeny, mayAllow: mayAllow,
@@ -40,11 +44,13 @@ struct ChatAnswerSlot: View {
             card: card, tap: tap, mayWrite: mayChoose, maySendBack: mayDeny, send: send, onOpenTerminal: onOpenTerminal
           )
           .id(card.request.id)
+          .environment(\.isResting, isResting && !card.isLive)
           .layoutPriority(1)
         } else if !card.isLive {
           ClosedCardFoot(ending: ChatAnswerWords.ending(after: tap, on: card.request)) {
             projects.send(.chatAnswer(.putAwayTapped))
           }
+          .environment(\.isResting, isResting)
           .layoutPriority(1)
         }
       }
@@ -57,6 +63,8 @@ struct ChatAnswerSlot: View {
       ChatAnswerWaiting(waiting: waiting, saysPlanAnswer: saysPlanAnswer, onOpenTerminal: onOpenTerminal)
         .background(.bar)
         .overlay(alignment: .top) { Divider() }
+        .environment(\.isResting, isResting)
+        .gives(waitingGives)
     }
   }
 
@@ -67,24 +75,31 @@ struct ChatAnswerSlot: View {
 }
 
 /// Below what scrolls, so a card taller than its room says what became of it, and is put away, from wherever it was
-/// read. Where even the foot gets less room than its words need, as over a keyboard in large text, they scroll.
+/// read. Where even the foot gets less room than its words need, as over a keyboard in large text, they scroll. On a
+/// phone on its side Done stands beside them, because above it they would keep less than a line.
 private struct ClosedCardFoot: View {
   let ending: String
   let onDone: () -> Void
 
+  @Environment(\.verticalSizeClass) private var height
+
   var body: some View {
+    let isBeside = height == .compact
+    let layout =
+      isBeside
+      ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
     ViewThatFits(in: .horizontal) {
       HStack(spacing: 12) {
         words.lineLimit(1)
         Spacer(minLength: 0)
         done
       }
-      VStack(alignment: .leading, spacing: 8) {
+      layout {
         ViewThatFits(in: .vertical) {
-          whole
+          whole.frame(maxWidth: isBeside ? .infinity : nil, alignment: .leading)
           ScrollView { whole.frame(maxWidth: .infinity, alignment: .leading) }
         }
-        done.frame(maxWidth: .infinity, alignment: .trailing)
+        done.frame(maxWidth: isBeside ? nil : .infinity, alignment: .trailing)
           .layoutPriority(1)
       }
     }
@@ -103,6 +118,7 @@ private struct ClosedCardFoot: View {
   private var done: some View {
     Button("Done", action: onDone)
       .buttonStyle(.bordered)
+      .restsWithTheBox()
       .help("Put this card away")
   }
 }
@@ -116,6 +132,8 @@ private struct ChatAnswerCard: View {
   let mayAllow: Bool
   let send: @MainActor (ChatAnswerAction) -> Void
 
+  @Environment(\.verticalSizeClass) private var height
+
   var body: some View {
     VStack(alignment: .leading, spacing: 16) {
       if let command = card.request.command { ClaudeCommandView(command: command) }
@@ -124,7 +142,9 @@ private struct ChatAnswerCard: View {
         QuestionView(
           question: question, choice: card.picks[index], isEnabled: mayChoose,
           onPick: { send(.optionTapped(question: index, label: $0)) },
-          onOwnWords: { send(.ownWordsChanged(question: index, $0)) })
+          onOwnWords: { send(.ownWordsChanged(question: index, $0)) },
+          beside: { if sendsBesideTheField, index == card.request.questions.count - 1 { sendToClaude } }
+        )
       }
       if card.isLive, let tap { status(tap.says) }
       if card.picks.contains(where: { !$0.labels.isEmpty || $0.own != nil }) { told }
@@ -170,16 +190,28 @@ private struct ChatAnswerCard: View {
   @ViewBuilder private var buttons: some View {
     if let mayGoAgain {
       SendAgainButton(card: card, tap: mayGoAgain, send: send)
-    } else if tap.map(\.says.allowsAnotherTap) ?? true, card.request.isDecided {
+    } else if allowsATap, card.request.isDecided {
       ClaudeDecisionButtons(card: card, mayDeny: mayDeny, mayAllow: mayAllow, send: send)
-    } else if tap.map(\.says.allowsAnotherTap) ?? true {
-      Button("Send to Claude") { send(.sendTapped) }
-        .buttonStyle(.borderedProminent)
-        .disabled(!mayAnswer)
-        .help("Send these answers to Claude")
+    } else if allowsATap, !sendsBesideTheField {
+      sendToClaude
         .frame(maxWidth: .infinity, alignment: .trailing)
     }
   }
+
+  private var sendToClaude: some View {
+    Button {
+      send(.sendTapped)
+    } label: {
+      CardFieldButtonWords(words: "Send to Claude")
+    }
+    .buttonStyle(.borderedProminent)
+    .disabled(!mayAnswer)
+    .help("Send these answers to Claude")
+  }
+
+  private var allowsATap: Bool { tap.map(\.says.allowsAnotherTap) ?? true }
+
+  private var sendsBesideTheField: Bool { height == .compact && card.isLive && allowsATap && !card.request.isDecided }
 
   private func status(_ says: ChatAnswerState.Says) -> some View {
     HStack(spacing: 8) {
@@ -193,7 +225,7 @@ private struct ChatAnswerCard: View {
 }
 
 /// Sends a tap once more. An allowance waits for every line of the card, as Allow Once does; a refusal never.
-private struct SendAgainButton: View {
+struct SendAgainButton: View {
   let card: ChatAnswerState.Card
   let tap: ChatAnswerState.Tap
   let send: @MainActor (ChatAnswerAction) -> Void
@@ -204,7 +236,7 @@ private struct SendAgainButton: View {
     VStack(alignment: .leading, spacing: 12) {
       Button("Send Again") { send(.sendAgainTapped(tap.id)) }
         .buttonStyle(.bordered)
-        .disabled(!card.takesItsLastButton)
+        .disabled(!card.takes(tap))
         .help(isHeldForUnshownLines ? ChatAllowWords.unshown : "Send the same answer again")
         .waitsForEveryLine(in: isAnAllowance ? lines : nil)
         .background {
@@ -222,12 +254,15 @@ private struct SendAgainButton: View {
   private var isHeldForUnshownLines: Bool { isAnAllowance && lines?.unshown.isTold == true }
 }
 
-private struct QuestionView: View {
+private struct QuestionView<Beside: View>: View {
   let question: ClaudeQuestion
   let choice: ClaudeChoice
   let isEnabled: Bool
   let onPick: (String) -> Void
   let onOwnWords: (String) -> Void
+  @ViewBuilder let beside: Beside
+
+  @Environment(\.verticalSizeClass) private var height
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
@@ -261,12 +296,20 @@ private struct QuestionView: View {
         .disabled(!isEnabled)
         .accessibilityAddTraits(choice.labels.contains(option.label) ? .isSelected : [])
       }
-      TextField("Your own words", text: ownWords, axis: .vertical)
-        .textFieldStyle(.roundedBorder)
-        .disabled(!isEnabled)
-        .accessibilityLabel("Your own words")
+      if height == .compact {
+        Text(Self.ownWordsName)
+          .font(.caption)
+          .foregroundStyle(.secondary)
+          .accessibilityHidden(true)
+      }
+      CardFieldRow(
+        name: Self.ownWordsName, prompt: height == .compact ? "" : Self.ownWordsName, words: ownWords,
+        takesWords: isEnabled
+      ) { beside }
     }
   }
+
+  private static var ownWordsName: String { "Your own words" }
 
   private var ownWords: Binding<String> { Binding(get: { choice.own ?? "" }, set: onOwnWords) }
 

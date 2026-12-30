@@ -5,7 +5,7 @@ import UIKit
 @testable import KageMobileKit
 
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .onMainSerialExecutor)
 struct UseWatchTests {
   private final class Event: UIEvent {
     private let kind: UIEvent.EventType

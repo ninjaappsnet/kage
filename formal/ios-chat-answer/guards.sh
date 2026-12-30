@@ -8,7 +8,8 @@ Leaves out one guard of the design at a time and expects TLC to find the harm it
 to prevent. Exit 0: every one of them was found.
 afterTheLook is no guard: it shows that what nobody claims, a file nobody touches between
 Kage's last look and Claude's writing, really doesn't hold. theWordComes is none either: it
-shows that "too long" does reach the app in Size.cfg. SizeTap.cfg has the same guards.
+shows that "too long" does reach the app in Size.cfg. approvalComes is none either: it shows
+that a plan can be approved in Approve.cfg. SizeTap.cfg has the same guards.
 EOF
 }
 
@@ -53,6 +54,17 @@ boundAtTheTap Plan INVARIANT OnlyWhatWasMeant
 onceOnly Plan INVARIANT AtMostOnce
 onlyToThoseWhoAsk Plan INVARIANT OnlyToThoseWhoAsk
 itsOwnSwitch Plan PROPERTY NothingAfterTheSwitch
+plansAreOnlySentBack Approve INVARIANT OnlyTheModeChosen
+onlyTheChosenMode Approve INVARIANT OnlyTheModeChosen
+asksForTheModeLast Approve INVARIANT OnlyTheModeChosen
+settlesAfterAnotherMode Approve INVARIANT OnlyTheModeRead
+aRefusalStands Approve INVARIANT SaysOnlyWhatIsKnown
+looksAgain Approve INVARIANT OnlyTheFileShown
+inOneStep Approve INVARIANT OnlyTheFileShown
+modeOnlyIfAsked Approve INVARIANT TheModeGoesOnlyToThoseWhoAsk
+modeOnlyWhileOn Approve PROPERTY TheModeFollowsItsSwitch
+closesTheOtherPlans Approve PROPERTY OtherPlansClose
+approvalComes Approve INVARIANT NoPlanIsEverApproved
 goesWithTheReport Size INVARIANT TheWordIsOfItsPrompt
 boundToTheWait Size INVARIANT TheWordIsOfItsPrompt
 itsOwnPrompt Size INVARIANT TheWordIsOfItsPrompt
@@ -77,6 +89,11 @@ looksBeforeATap Sight INVARIANT NoStrayTap
 keysSkipNothing Sight PROPERTY PassesNoUnshownPart
 allowsOnlyWhatWasShown Sight INVARIANT TappedOnlyWhenWhole
 staysWhenTheKeyboardComes Sight PROPERTY PassesNoUnshownPart
+endsNameTheirTime Sight INVARIANT NoStrayTap
+stopsRetireTheNumber Sight INVARIANT SettledOnlyInSight
+numbersNeverRepeat Sight INVARIANT NoStrayTap
+noTimeEndsAnother Sight PROPERTY SettlesInTheEnd
+noTimeEndsAnother Sight PROPERTY AnOpenCardSettles
 '
 
 [[ $# -gt 0 && "$1" != -* ]] || { usage; exit 2; }

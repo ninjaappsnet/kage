@@ -7,10 +7,15 @@ struct WorktreeNews: ViewModifier {
 
   func body(content: Content) -> some View {
     content
-      .sheet(isPresented: $store.unread.isShown.sending(\.unread.shownChanged)) { UnreadView(store: store) }
-      .sheet(item: $store.pullRequests.shown.sending(\.pullRequests.shownChanged)) { _ in PullRequestView(store: store)
+      .sheet(isPresented: $store.unread.isShown.sending(\.unread.shownChanged)) {
+        UnreadView(store: store).gone(onceLocked: !store.isAllowed)
       }
-      .sheet(item: $store.chatStart.shown.sending(\.chatStart.shownChanged)) { ChatStartView(store: store, place: $0) }
+      .sheet(item: $store.pullRequests.shown.sending(\.pullRequests.shownChanged)) { _ in
+        PullRequestView(store: store).gone(onceLocked: !store.isAllowed)
+      }
+      .sheet(item: $store.chatStart.shown.sending(\.chatStart.shownChanged)) {
+        ChatStartView(store: store, place: $0).gone(onceLocked: !store.isAllowed)
+      }
   }
 }
 

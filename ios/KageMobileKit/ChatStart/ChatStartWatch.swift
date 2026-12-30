@@ -8,6 +8,8 @@ struct ChatStartWatch: Reducer {
   typealias Action = ProjectsFeature.Action
   typealias OpenTab = ProjectsFeature.OpenTab
 
+  @Dependency(\.date) var date
+
   var body: some Reducer<State, Action> {
     Reduce { state, _ in
       if let look = state.chatStart.look, look.tab != state.openTab { state.chatStart.look = nil }
@@ -38,6 +40,11 @@ struct ChatStartWatch: Reducer {
     return .none
   }
 
+  /// The timer of the patience stands still while the app is suspended.
+  private func hasRunOut(_ wait: ChatStartState.Wait) -> Bool {
+    Duration.seconds(date.now.timeIntervalSince(wait.began)) >= ChatStartPresenter.patience
+  }
+
   private func follow(
     _ wait: ChatStartState.Wait, for tab: OpenTab, in place: MacWorktree, _ state: inout State
   ) -> Effect<Action> {
@@ -50,7 +57,7 @@ struct ChatStartWatch: Reducer {
       if state.drafts[tab] != nil { state.chatSend.notices[tab] = .begunAlready }
       return endPatience(in: place)
     }
-    if state.isBetween(wait, for: tab) {
+    if state.isBetween(wait, for: tab) || hasRunOut(wait) {
       state.chatStart.starts[place]?.phase = .resting
       if state.drafts[tab] != nil, let id = state.chatStart.starts[place]?.tab {
         state.tellStarted(id, in: place, .sendIt)

@@ -29,7 +29,7 @@ enum ImageUpload {
   /// once nothing comes over the connection for that long, or once the image itself hasn't moved for
   /// `unanswered`, whatever else comes over the connection.
   static func send(
-    _ image: Data, as format: DeviceImageFormat, over connection: HeldConnection,
+    _ image: Data, as format: DeviceImageFormat, over connection: HeldConnection, permit: SendPermit,
     unanswered: TimeAmount
   ) async throws -> String {
     guard image.count <= DeviceImageInbox.largestImage else { throw ImageSendProblem.tooLarge }
@@ -40,8 +40,8 @@ enum ImageUpload {
       channel.eventLoop.makeCompletedFuture {
         try channel.pipeline.syncOperations.addHandler(
           ImageUploadHandler(
-            command: DeviceGateRequest.image(format).command, image: ByteBuffer(bytes: image), saved: saved,
-            progress: progress))
+            command: DeviceGateRequest.image(format).command, image: ByteBuffer(bytes: image), permit: permit,
+            saved: saved, progress: progress))
       }
     }
     opened.whenFailure { _ in saved.fail(KageSSHError.closed) }
@@ -122,6 +122,7 @@ private final class ImageUploadHandler: ChannelInboundHandler {
   private static let pieceLength = 32_768
 
   private let command: String
+  private let permit: SendPermit
   private let saved: FirstAnswer<String>
   private let progress: ImageUploadProgress
   private var image: ByteBuffer
@@ -129,9 +130,12 @@ private final class ImageUploadHandler: ChannelInboundHandler {
   private var reason = Data()
   private var exitStatus: Int?
 
-  init(command: String, image: ByteBuffer, saved: FirstAnswer<String>, progress: ImageUploadProgress) {
+  init(
+    command: String, image: ByteBuffer, permit: SendPermit, saved: FirstAnswer<String>, progress: ImageUploadProgress
+  ) {
     self.command = command
     self.image = image
+    self.permit = permit
     self.saved = saved
     self.progress = progress
   }
@@ -143,8 +147,14 @@ private final class ImageUploadHandler: ChannelInboundHandler {
   }
 
   func channelActive(context: ChannelHandlerContext) {
-    context.triggerUserOutboundEvent(
-      SSHChannelRequestEvent.ExecRequest(command: command, wantReply: true), promise: nil)
+    do {
+      try permit.handOver {
+        context.triggerUserOutboundEvent(
+          SSHChannelRequestEvent.ExecRequest(command: command, wantReply: true), promise: nil)
+      }
+    } catch {
+      saved.fail(error)
+    }
     context.fireChannelActive()
   }
 
@@ -183,12 +193,18 @@ private final class ImageUploadHandler: ChannelInboundHandler {
     guard context.channel.isActive else { return }
     guard image.readableBytes > 0, let piece = image.readSlice(length: min(image.readableBytes, Self.pieceLength))
     else { return context.close(mode: .output, promise: nil) }
-    progress.sent(piece.readableBytes)
     let loop = context.eventLoop.assumeIsolated()
-    context.writeAndFlush(wrapOutboundOut(SSHChannelData(type: .channel, data: .byteBuffer(piece))))
-      .assumeIsolated().whenSuccess {
-        loop.execute { self.sendNextPiece(context) }
+    do {
+      try permit.handOver {
+        progress.sent(piece.readableBytes)
+        context.writeAndFlush(wrapOutboundOut(SSHChannelData(type: .channel, data: .byteBuffer(piece))))
+          .assumeIsolated().whenSuccess {
+            loop.execute { self.sendNextPiece(context) }
+          }
       }
+    } catch {
+      saved.fail(error)
+    }
   }
 
   private static func path(in answer: Data) -> String? {

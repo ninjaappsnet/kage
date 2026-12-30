@@ -9,5 +9,5 @@ ios/KageMobileKit/SSH/HostDialer.swift	^private final class SendGate: 	95537f7e9
 ios/KageMobileKit/SSH/KageSSH.swift	^  private static let answeringThread	74f9fbfaf9fe11ac39975fc2ad4b909f61382eb6bb0b86988be67c299c96da84
 ios/KageMobileKit/SSH/KageSSH.swift	^  static func connect\($	4abf9c45944aa2101aff6bf92b0b0fcce4891d505864abddbab2cae846cd7efe
 ios/KageMobileKit/SSH/KageSSH.swift	^  public static func connect\(	6086d8598b9a69161d2a98e557ead22b13bacecd0518f1856b9e69f41bf5cf0f
-ios/KageMobileKit/SSH/KageSSH.swift	^  .*static func run\(	2dd9206db6838565c2288ad6ce5b11a344210e311f11c69fce823d2805bc678a
-ios/KageMobileKit/SSH/KageSSH.swift	^  .*static func authenticate\(	db84e912bcd3ab91ffed7ca2daf03d19f09b3a2b58ac204f7d7872ed1cfd95f7
+ios/KageMobileKit/SSH/KageSSH.swift	^  .*static func run\(	c3d0af3380d50f8c694c77e7b559a1469033bc00a3b2a16d9203b5942035fa69
+ios/KageMobileKit/SSH/KageSSH.swift	^  .*static func authenticate\(	f255ea311305c250d791ce1899981369cb10f199b92e9bac41932522b46b90fa

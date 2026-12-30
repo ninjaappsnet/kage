@@ -36,7 +36,7 @@ extension TypingLockFeature {
     state.attach?.photosOnTheirWay += photos.count
     let sending = Effect<Action>.run { send in
       for photo in photos {
-        let path = await Result { try await Self.upload(photo, over: link) }
+        let path = await Result { try await Self.upload(photo, over: link, attach.photosPermit) }
         await send(.photoAnswered(PhotoAnswer(attach: attach.number, path: path)))
       }
     }
@@ -74,7 +74,10 @@ extension TypingLockFeature {
     return true
   }
 
-  private static func upload(_ photo: ChosenImage, over link: MacLink) async throws -> String {
+  private static func upload(
+    _ photo: ChosenImage, over link: MacLink, _ permit: SendPermit
+  ) async throws -> String {
+    try permit.check()
     let data: Data
     do {
       data = try await photo.data()
@@ -82,7 +85,7 @@ extension TypingLockFeature {
       throw PhotoUnreadable()
     }
     guard let format = DeviceImageFormat(content: data) else { throw ImageSendProblem.notAnImage }
-    return try await link.upload(format, data)
+    return try await link.upload(format, data, permit)
   }
 
   private struct PhotoUnreadable: LocalizedError {

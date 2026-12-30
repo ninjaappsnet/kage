@@ -255,10 +255,9 @@ struct ClaudePlanSwitchTests {
         == "Show Claude's finished plans in the Kage app, to send them back with your words there")
     let first = """
       When Claude has finished a plan and waits for your answer, the Kage app shows the whole plan. Send Back returns \
-      it to Claude with your words, and Claude goes on with them. This switch never approves a plan: approving also \
-      decides what Claude may do without asking, so it stays on this Mac or in the terminal, as before. Sending back \
-      works only while typing is unlocked on the device. The prompt also stays in the terminal, and whichever answer \
-      comes first counts.
+      it to Claude with your words, and Claude goes on with them. This switch never approves a plan. Approving has a \
+      switch of its own below. Sending back works only while typing is unlocked on the device. The prompt also stays \
+      in the terminal, and whichever answer comes first counts.
       """
     let second = """
       This changes something on this Mac: in terminals you open from now on, /plan in Claude always uses plan mode \

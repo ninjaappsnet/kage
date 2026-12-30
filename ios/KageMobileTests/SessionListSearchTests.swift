@@ -251,8 +251,7 @@ struct SessionListSearchTests {
     }
     #expect(NoTrace.files(below: home, holding: word + "planted") == [planted.lastPathComponent])
     try FileManager.default.removeItem(at: planted)
-    let store = try OSLogStore(scope: .currentProcessIdentifier)
-    let logged = try store.getEntries(at: store.position(date: start)).map(\.composedMessage)
+    let logged = try await OwnLog.messages(since: start)
     #expect(logged.contains { $0.contains("planted-in-the-log") })
     #expect(written.contains("planted-in-the-output"))
     #expect(NoTrace.files(below: home, holding: word).isEmpty)

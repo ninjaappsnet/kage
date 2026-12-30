@@ -77,7 +77,7 @@ private enum Words {
 }
 
 extension ShownCard {
-  fileprivate static func withAPlan(
+  static func withAPlan(
     _ plan: String = PlanSamples.long, _ size: UIContentSizeCategory = .large,
     _ activity: MacSnapshot.Activity = .idle, isBeforeTheChat: Bool = false
   ) async throws -> ShownCard {
@@ -112,7 +112,7 @@ extension ShownCard {
     await passes()
   }
 
-  fileprivate func ends(_ ending: PlanEnding) async throws {
+  func ends(_ ending: PlanEnding) async throws {
     if ending != .withoutWords { try await write(Words.mine) }
     if let reply = ending.reply {
       try await settlesInSight()
@@ -348,21 +348,6 @@ extension ChatPlanTests {
   }
 
   @Test(.timeLimit(.minutes(1)), arguments: [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge])
-  func aClosedFootTallerThanItsRoomFlashesItsScrollIndicatorAlsoWhenCopiedTakesRoom(
-    _ size: UIContentSizeCategory
-  ) async throws {
-    let isTall = size.isAccessibilityCategory
-    let card = try await ShownCard.withAPlan(PlanSamples.tidy, size)
-    try await card.ends(.untouched)
-    #expect(await card.app.window.becomes(within: 2) { card.footIndicatorIsShown } == isTall, "when it closes")
-    #expect(await card.app.window.becomes(within: 5) { !card.footIndicatorIsShown }, "it stays")
-    try await card.chat.tap("Copy")
-    try #require(await card.reader.finds("Copied") != nil, "\(card.reader.labels.suffix(10))")
-    #expect(await card.app.window.becomes(within: 2) { card.footIndicatorIsShown } == isTall, "after Copy")
-    UIPasteboard.general.items = []
-  }
-
-  @Test(.timeLimit(.minutes(1)), arguments: [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge])
   func copyPutsTheWholeWordsOnThePasteboardAndOnlyThen(_ size: UIContentSizeCategory) async throws {
     let words = String(repeating: "Take step two out\u{202E}. ", count: 200)
     UIPasteboard.general.string = "before"
@@ -492,7 +477,9 @@ extension ChatPlanTests {
   @Test(.timeLimit(.minutes(2)), arguments: [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge])
   func uprightNothingButTheFingerMovesThePlan(_ size: UIContentSizeCategory) async throws {
     let card = try await ShownCard.withAPlan(PlanSamples.long, size)
+    try await card.windowSettles()
     let plan = try #require(card.planScroll)
+    let height = plan.contentSize.height
     plan.contentOffset.y = 120
     try #require(await card.app.window.becomes { plan.contentOffset.y == 120 })
     let field = try await card.ownWords()
@@ -502,7 +489,8 @@ extension ChatPlanTests {
     try await card.hearsTheMac()
     let read = { plan.contentOffset.y + plan.adjustedContentInset.top }
     let hasMoved = await card.app.window.becomes(within: 1) { abs(read() - 120) > 0.5 }
-    #expect(!hasMoved, "the plan moved from 120 to \(read())")
+    #expect(
+      !hasMoved, "the plan moved from 120 to \(read()), its height was \(height), then \(plan.contentSize.height)")
   }
 
   @Test(
@@ -649,16 +637,6 @@ extension ChatPlanTests {
 }
 
 extension ShownCard {
-  /// The foot's own scroll view comes after the card's.
-  fileprivate var footIndicatorIsShown: Bool {
-    let scrolls = app.window.window.all(UIScrollView.self).filter { !($0 is UICollectionView) && !($0 is UITextView) }
-    return scrolls.dropFirst().flatMap(\.subviews).contains {
-      String(describing: type(of: $0)).contains("ScrollIndicator") && $0.alpha > 0 && !$0.isHidden
-    }
-  }
-}
-
-extension ShownCard {
   /// What VoiceOver finds of the message box: its field, and why its last message came back.
   fileprivate func messageBox(_ reason: String) -> [String] {
     reader.labels.filter { $0 == "Message" || $0.hasPrefix(reason) }
@@ -696,10 +674,12 @@ extension ShownCard {
     app.window.window.all(UIScrollView.self).filter { !($0 is UICollectionView) && !($0 is UITextView) }
   }
 
-  /// Everything VoiceOver finds in the foot from the field on, also what has no label. The plan goes on behind it.
+  /// Everything VoiceOver finds in the foot from the field on, also what has no label. The plan goes on behind
+  /// it, and beside a list of sessions its place goes on under the list.
   fileprivate func partsOfTheFoot() -> [String] {
     guard let foot else { return [] }
-    let place = foot.placeOnScreen.inset(by: foot.adjustedContentInset)
+    let sides = UIEdgeInsets(top: 0, left: foot.safeAreaInsets.left, bottom: 0, right: foot.safeAreaInsets.right)
+    let place = foot.placeOnScreen.inset(by: foot.adjustedContentInset).inset(by: sides)
     return AccessibilityClient.elements(in: app.window.window)
       .filter { place.contains(CGPoint(x: $0.accessibilityFrame.midX, y: $0.accessibilityFrame.midY)) }
       .map { $0.accessibilityLabel ?? "without a label" }
@@ -764,5 +744,5 @@ extension UIView {
 }
 
 extension UIContentSizeCategory {
-  fileprivate static let allSizes = DynamicTypeSize.allCases.map(UIContentSizeCategory.init)
+  static let allSizes = DynamicTypeSize.allCases.map(UIContentSizeCategory.init)
 }

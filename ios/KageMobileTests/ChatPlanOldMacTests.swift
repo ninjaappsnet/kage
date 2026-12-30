@@ -151,7 +151,7 @@ struct ChatPlanOldMacTests {
     defer { session.removeTab() }
     let phone = try await PairedPhone.paired()
     let link = try await MacLink.open(phone.mac.endpoint, key: phone.keys.view.signingKey)
-    var lists = link.requests(session.name, true, true, true, listsPlans).makeAsyncIterator()
+    var lists = link.requests(session.name, true, true, true, listsPlans, false).makeAsyncIterator()
     #expect(try await lists.next() == ClaudeRequestList())
     let asked = try AskedOfKage().requests.filter {
       $0["query"] as? String == "claude-requests"
@@ -161,6 +161,20 @@ struct ChatPlanOldMacTests {
     #expect(asked.allSatisfy { ($0["plans"] as? String == "1") == listsPlans }, "\(asked)")
     await link.close()
     try await session.end()
+  }
+
+  /// The plan is read, approved, in doubt, approved again, and the app is left.
+  private static func approvesAPlan(about word: String) async throws {
+    let card = try await ShownCard.approvable(.auto, plan: "# \(word)\n\nRead the file.")
+    try await card.approves(.auto)
+    await card.hears(.failure(KageSSHError.closed))
+    try await card.jumpsToTheEnd()
+    try await card.chat.tap("Send Again")
+    try #require(await card.app.window.becomes { card.app.typing.runsInFlight == 1 })
+    await card.hears(.success(AnswerSamples.reply(.sent)))
+    #expect(card.app.typing.answered.map(\.answer.mode) == [.auto, .auto])
+    card.app.enter(.background)
+    await card.passes()
   }
 
   @Test(.timeLimit(.minutes(2)))
@@ -194,11 +208,11 @@ struct ChatPlanOldMacTests {
       await card.passes()
       card.app.enter(.background)
       await card.passes()
+      try await Self.approvesAPlan(about: word)
     }
     #expect(NoTrace.files(below: home, holding: word + "planted") == [planted.lastPathComponent])
     try FileManager.default.removeItem(at: planted)
-    let store = try OSLogStore(scope: .currentProcessIdentifier)
-    let logged = try store.getEntries(at: store.position(date: start)).map(\.composedMessage)
+    let logged = try await OwnLog.messages(since: start)
     #expect(logged.contains { $0.contains("planted-in-the-log") })
     #expect(written.contains("planted-in-the-output"))
     for secret in [word, words] {

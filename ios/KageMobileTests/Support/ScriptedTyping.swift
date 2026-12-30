@@ -46,6 +46,12 @@ final class ScriptedTyping: Sendable {
     var format: DeviceImageFormat
   }
 
+  private struct HeldUpload {
+    var call: UUID
+    var upload: Upload
+    var answer: CheckedContinuation<String, any Error>
+  }
+
   private struct Script {
     var connection: Connection?
     var connections = 0
@@ -54,24 +60,19 @@ final class ScriptedTyping: Sendable {
     var closing: [CheckedContinuation<Void, Never>] = []
     var attach: Attach?
     var attaches = 0
-    var attachOpening: CheckedContinuation<MacAttachment, any Error>?
+    var attachOpening: (call: UUID, answer: CheckedContinuation<MacAttachment, any Error>)?
     var attachEnd: CheckedContinuation<MacAttachment.End, Never>?
     var written: [Written] = []
-    var uploads: [(upload: Upload, answer: CheckedContinuation<String, any Error>)] = []
+    var uploads: [HeldUpload] = []
     var requests: [DeviceGateRequest] = []
     var said: [Said] = []
     var answered: [Answered] = []
-    var runs: [(number: Int, answer: CheckedContinuation<KageSSHOutput, any Error>)] = []
-    var numbers = 0
+    var runs: [(call: UUID, answer: CheckedContinuation<KageSSHOutput, any Error>)] = []
+    var uploadsBegun = 0
     var problems: [String] = []
     var calls = 0
 
     var isInUse: Bool { connection?.stage == .open && connection?.isToldToClose == false }
-
-    mutating func nextNumber() -> Int {
-      numbers += 1
-      return numbers
-    }
   }
 
   private let script = Mutex(Script())
@@ -128,7 +129,7 @@ final class ScriptedTyping: Sendable {
     for waiter in over.closing { waiter.resume() }
     for upload in over.uploads { upload.answer.resume(throwing: KageSSHError.closed) }
     for run in over.runs { run.answer.resume(throwing: KageSSHError.closed) }
-    over.attachOpening?.resume(throwing: KageSSHError.closed)
+    over.attachOpening?.answer.resume(throwing: KageSSHError.closed)
     over.attachEnd?.resume(returning: .failed)
   }
 
@@ -136,7 +137,7 @@ final class ScriptedTyping: Sendable {
     let (opening, number) = script.withLock { script in
       defer { script.attachOpening = nil }
       script.attach?.stage = .open
-      return (script.attachOpening, script.attach?.number ?? 0)
+      return (script.attachOpening?.answer, script.attach?.number ?? 0)
     }
     opening?.resume(returning: attachment(number))
   }
@@ -144,7 +145,7 @@ final class ScriptedTyping: Sendable {
   func refuseAttach(_ error: any Error) {
     let opening = script.withLock { script in
       defer { (script.attachOpening, script.attach) = (nil, nil) }
-      return script.attachOpening
+      return script.attachOpening?.answer
     }
     opening?.resume(throwing: error)
   }
@@ -160,17 +161,20 @@ final class ScriptedTyping: Sendable {
   }
 
   func open(_ endpoint: MacEndpoint, _ key: NIOSSHPrivateKey) async throws -> MacLink {
-    script.withLock { script in
-      script.calls += 1
-      script.connections += 1
-      if Task.isCancelled { script.problems.append("opens a connection after locking") }
-      if script.connection != nil { script.problems.append("opens a connection while another one exists") }
-      if key.publicKey != self.key { script.problems.append("types with another key") }
-      script.connection = Connection(number: script.connections, endpoint: endpoint)
-      script.endpoints.append(endpoint)
-    }
-    return try await withTaskCancellationHandler {
-      try await withCheckedThrowingContinuation { opening in script.withLock { $0.opening = opening } }
+    try await withTaskCancellationHandler {
+      try await withCheckedThrowingContinuation { opening in
+        script.withLock { script in
+          script.calls += 1
+          script.connections += 1
+          if Task.isCancelled { script.problems.append("opens a connection after locking") }
+          if script.connection != nil { script.problems.append("opens a connection while another one exists") }
+          if key.publicKey != self.key { script.problems.append("types with another key") }
+          script.connection = Connection(
+            number: script.connections, endpoint: endpoint, isToldToClose: Task.isCancelled)
+          script.endpoints.append(endpoint)
+          script.opening = opening
+        }
+      }
     } onCancel: {
       script.withLock { $0.connection?.isToldToClose = true }
     }
@@ -178,7 +182,10 @@ final class ScriptedTyping: Sendable {
 
   private func link(_ number: Int) -> MacLink {
     MacLink(
-      run: { try await self.run($0) },
+      run: { request, permit in
+        try permit.check()
+        return try await self.run(request)
+      },
       watch: { _ in
         self.script.withLock { $0.problems.append("watches over the typing connection") }
         return AsyncThrowingStream { $0.finish() }
@@ -204,19 +211,24 @@ final class ScriptedTyping: Sendable {
         return ScriptedFiles.none
       },
       type: { try await self.attach($0) },
-      say: { session, message in
-        self.script.withLock { $0.said.append(Said(session: session, message: message)) }
-        return try await self.run(.say(session: session))
+      say: { session, message, permit in
+        try permit.check()
+        return try await self.run(.say(session: session)) { $0.said.append(Said(session: session, message: message)) }
       },
-      upload: { format, _ in try await self.upload(format) },
+      upload: { format, _, permit in
+        try permit.check()
+        return try await self.upload(format)
+      },
       traffic: { 0 },
-      requests: { _, _, _, _, _ in
+      requests: { _, _, _, _, _, _ in
         self.script.withLock { $0.problems.append("lists Claude's requests over the typing connection") }
         return AsyncThrowingStream { $0.finish() }
       },
-      answer: { session, answer in
-        self.script.withLock { $0.answered.append(Answered(session: session, answer: answer)) }
-        return try await self.run(.answer(session: session))
+      answer: { session, answer, permit in
+        try permit.check()
+        return try await self.run(.answer(session: session)) {
+          $0.answered.append(Answered(session: session, answer: answer))
+        }
       })
   }
 
@@ -232,23 +244,28 @@ final class ScriptedTyping: Sendable {
   }
 
   private func attach(_ session: String) async throws -> MacAttachment {
-    let number = script.withLock { script in
-      script.calls += 1
-      script.attaches += 1
-      if !script.isInUse { script.problems.append("attaches without a connection") }
-      if script.attach != nil { script.problems.append("attaches to two sessions at once") }
-      script.attach = script.connection.map {
-        Attach(number: script.attaches, session: session, mac: $0.endpoint)
-      }
-      return script.attaches
-    }
+    let call = UUID()
     return try await withTaskCancellationHandler {
-      try await withCheckedThrowingContinuation { opening in script.withLock { $0.attachOpening = opening } }
+      try await withCheckedThrowingContinuation { opening in
+        let isOver = script.withLock { script in
+          script.calls += 1
+          script.attaches += 1
+          if !script.isInUse { script.problems.append("attaches without a connection") }
+          if script.attach != nil { script.problems.append("attaches to two sessions at once") }
+          guard !Task.isCancelled else { return true }
+          script.attach = script.connection.map {
+            Attach(number: script.attaches, session: session, mac: $0.endpoint)
+          }
+          script.attachOpening = (call, opening)
+          return false
+        }
+        if isOver { opening.resume(throwing: CancellationError()) }
+      }
     } onCancel: {
       let opening = script.withLock { script -> CheckedContinuation<MacAttachment, any Error>? in
-        guard script.attach?.number == number, script.attach?.stage == .opening else { return nil }
+        guard script.attachOpening?.call == call else { return nil }
         defer { (script.attach, script.attachOpening) = (nil, nil) }
-        return script.attachOpening
+        return script.attachOpening?.answer
       }
       opening?.resume(throwing: CancellationError())
     }
@@ -294,35 +311,48 @@ final class ScriptedTyping: Sendable {
   }
 
   private func upload(_ format: DeviceImageFormat) async throws -> String {
-    let number = script.withLock { script in
-      script.calls += 1
-      return script.nextNumber()
-    }
+    let call = UUID()
     return try await withTaskCancellationHandler {
       try await withCheckedThrowingContinuation { answer in
-        script.withLock { $0.uploads.append((Upload(number: number, format: format), answer)) }
+        let isOver = script.withLock { script in
+          script.calls += 1
+          script.uploadsBegun += 1
+          guard !Task.isCancelled else { return true }
+          let upload = Upload(number: script.uploadsBegun, format: format)
+          script.uploads.append(HeldUpload(call: call, upload: upload, answer: answer))
+          return false
+        }
+        if isOver { answer.resume(throwing: CancellationError()) }
       }
     } onCancel: {
       let answer = script.withLock { script -> CheckedContinuation<String, any Error>? in
-        guard let index = script.uploads.firstIndex(where: { $0.upload.number == number }) else { return nil }
+        guard let index = script.uploads.firstIndex(where: { $0.call == call }) else { return nil }
         return script.uploads.remove(at: index).answer
       }
       answer?.resume(throwing: CancellationError())
     }
   }
 
-  private func run(_ request: DeviceGateRequest) async throws -> KageSSHOutput {
-    let number = script.withLock { script in
-      script.calls += 1
-      if !script.isInUse { script.problems.append("runs \(request) without a connection") }
-      script.requests.append(request)
-      return script.nextNumber()
-    }
+  private func run(
+    _ request: DeviceGateRequest, noting note: @Sendable (inout Script) -> Void = { _ in }
+  ) async throws -> KageSSHOutput {
+    let call = UUID()
     return try await withTaskCancellationHandler {
-      try await withCheckedThrowingContinuation { answer in script.withLock { $0.runs.append((number, answer)) } }
+      try await withCheckedThrowingContinuation { answer in
+        let isOver = script.withLock { script in
+          script.calls += 1
+          if !script.isInUse { script.problems.append("runs \(request) without a connection") }
+          script.requests.append(request)
+          note(&script)
+          guard !Task.isCancelled else { return true }
+          script.runs.append((call, answer))
+          return false
+        }
+        if isOver { answer.resume(throwing: CancellationError()) }
+      }
     } onCancel: {
       let answer = script.withLock { script -> CheckedContinuation<KageSSHOutput, any Error>? in
-        guard let index = script.runs.firstIndex(where: { $0.number == number }) else { return nil }
+        guard let index = script.runs.firstIndex(where: { $0.call == call }) else { return nil }
         return script.runs.remove(at: index).answer
       }
       answer?.resume(throwing: CancellationError())
