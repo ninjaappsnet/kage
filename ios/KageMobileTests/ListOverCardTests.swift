@@ -33,6 +33,8 @@ struct ListOverCardTests {
   func aCardThatCameUnderTheListIsNotSeenBeforeTheListIsGone() async throws {
     let card = try await ShownCard(answering: .withPlans())
     try card.fillsTheScreen()
+    _ = try await card.chat.box()
+    await card.rests()
     try await card.onAWideScreen {
       try await card.showsTheListOfTabs(false)
       try await card.pullsTheListOver()
