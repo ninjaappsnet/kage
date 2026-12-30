@@ -13,6 +13,18 @@ nonisolated enum OwnLog {
     }
   }
 
+  /// A line can reach the log's store later than its writer goes on, on a busy Mac by seconds.
+  static func arrived(
+    since start: Date, holding words: String,
+    reading: @escaping @Sendable (Date?, String?) throws -> [String] = { try read(since: $0, holding: $1) }
+  ) async throws -> [String] {
+    while true {
+      try Task.checkCancellation()
+      let found = try await messages(since: start, holding: words, reading: reading)
+      if !found.isEmpty { return found }
+    }
+  }
+
   private static func read(since start: Date?, holding words: String?) throws -> [String] {
     let store = try OSLogStore(scope: .currentProcessIdentifier)
     let isWanted = words.map { NSPredicate(format: "composedMessage CONTAINS %@", $0) }

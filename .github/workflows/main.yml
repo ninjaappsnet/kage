@@ -440,6 +440,7 @@ jobs:
           cp "$NOTES_FILE" "$STAGING/$ARCHIVE_BASE.md"
 
           curl -fsSL "https://github.com/ninjaappsnet/kage/releases/latest/download/appcast.xml" -o "$STAGING/appcast.xml" || true
+          if [ -f "$STAGING/appcast.xml" ]; then python3 .github/scripts/stable_appcast.py "$STAGING/appcast.xml"; fi
 
           SEEN_VERSIONS=""
           for i in $(seq 1 $MAX_DELTAS); do
