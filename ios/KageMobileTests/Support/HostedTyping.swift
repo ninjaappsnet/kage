@@ -77,6 +77,16 @@ final class HostedTyping {
   /// The list of tabs beside the session has the keys.
   var isListFocused: Bool { focused is UICollectionViewCell }
 
+  /// The page of the first Mac's project, which lists shells too, with the keys on its first tab.
+  func focusesTheFirstTabOfItsProject() async throws {
+    let page = SessionListPage.project(ProjectPlace(mac: phone.studio.id, project: "/app"))
+    await phone.send(.projects(.sessionList(.pagesChanged([page]))))
+    try #require(await window.becomes { AccessibilityClient(self.window).labels.contains { $0.contains("zsh") } })
+    _ = try terminal().resignFirstResponder()
+    try press(.tab)
+    try #require(await window.becomes { isListFocused }, "no tab takes the focus")
+  }
+
   func writes(_ texts: [String]) async -> Bool { await window.becomes { self.written == texts } }
 
   /// Something is presented, and the list of tabs beside the session has noticed.
