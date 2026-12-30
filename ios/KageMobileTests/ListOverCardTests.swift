@@ -177,11 +177,9 @@ extension ShownCard {
 
   /// How far the list is drawn over the card's room.
   fileprivate func listLook() throws -> ListLook {
-    let list = try #require(split.viewController(for: .primary)?.view, "no list")
     let chatBegins = app.window.window.safeAreaInsets.left
-    let drawn = list.window == nil ? nil : list.layer.presentation()
-    let place = drawn?.convert(drawn?.bounds ?? .zero, to: app.window.window.layer.presentation()) ?? .zero
-    return ListLook(over: place.maxX - chatBegins, width: place.width - chatBegins, isSeen: allowing?.view != nil)
+    let width = try #require(split.viewController(for: .primary)?.view, "no list").bounds.width - chatBegins
+    return ListLook(over: listIsDrawnTo - chatBegins, width: width, isSeen: allowing?.view != nil)
   }
 
   fileprivate func watchesTheList(_ change: () async throws -> Void) async throws -> [ListLook] {
