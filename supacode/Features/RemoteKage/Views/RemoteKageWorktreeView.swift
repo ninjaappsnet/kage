@@ -514,7 +514,7 @@ private struct RemoteKageTabButton: View {
             .padding(.vertical, 1)
             .background(.quaternary, in: .capsule)
             .fixedSize()
-            .help("Claude Code in this tab runs as \(accountTag)")
+            .help(ClaudeAccountTabTag.help(name: accountTag))
             .accessibilityLabel("Claude account \(accountTag)")
         }
         AgentAvatarGroupView(instances: RemoteKageSidebarModel.agentInstances(for: [tab]).known, size: 12)

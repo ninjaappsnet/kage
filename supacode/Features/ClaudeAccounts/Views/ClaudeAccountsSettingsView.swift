@@ -19,6 +19,7 @@ struct ClaudeAccountsSettingsView: View {
             status: store.statuses[account.id],
             usage: store.usages[account.id]?.usage,
             isDefault: store.file.defaultAccountID == account.id,
+            unnamedLogin: store.state.unnamedLogin(in: account.id),
             onLogin: { store.send(.loginButtonTapped(account.id)) },
             onLogout: { store.send(.logoutButtonTapped(account.id)) },
             onRename: { store.send(.renameAccount(account.id, $0)) },
@@ -137,6 +138,7 @@ struct ClaudeAccountRow: View {
   let status: ClaudeAccountsFeature.StatusEntry?
   let usage: ClaudeUsage?
   let isDefault: Bool
+  var unnamedLogin: ClaudeUnnamedLogin?
   let onLogin: () -> Void
   let onLogout: () -> Void
   let onRename: (String) -> Void
@@ -167,6 +169,9 @@ struct ClaudeAccountRow: View {
               .foregroundStyle(.secondary)
               .fixedSize()
           }
+        }
+        if let unnamedLogin {
+          ClaudeUnnamedLoginView(login: unnamedLogin, onName: onRename)
         }
         Text(account.configDirectoryPath.map(Self.abbreviated) ?? "~/.claude")
           .font(.caption.monospaced())
