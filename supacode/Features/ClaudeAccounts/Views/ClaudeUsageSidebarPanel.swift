@@ -40,6 +40,7 @@ struct ClaudeUsageSidebarPanel: View {
       statuses: store.statuses,
       usages: store.usages,
       usageFailures: store.usageFailures,
+      nameOnThisMac: { store.state.nameOnThisMac(of: $0) },
       logIn: { store.send(.logInAgainTapped($0)) }
     )
   }
@@ -49,6 +50,7 @@ struct ClaudeUsageSidebarPanel: View {
     statuses: [ClaudeAccountID: ClaudeAccountsFeature.StatusEntry],
     usages: [ClaudeAccountID: ClaudeAccountsFeature.UsageSnapshot],
     usageFailures: [ClaudeAccountID: ClaudeUsageError],
+    nameOnThisMac: (ClaudeAccount) -> String = { $0.name },
     logIn: @escaping (ClaudeAccountID) -> Void
   ) -> [ClaudeUsageAccountLine] {
     accounts.map { account in
@@ -59,7 +61,8 @@ struct ClaudeUsageSidebarPanel: View {
         weekly: usages[account.id]?.usage?.sevenDay,
         status: status,
         usageFailure: failure,
-        logIn: needsLogin(status: status, usageFailure: failure) ? { logIn(account.id) } : nil
+        logIn: needsLogin(status: status, usageFailure: failure) ? { logIn(account.id) } : nil,
+        nameOnThisMac: nameOnThisMac(account)
       )
     }
   }
@@ -154,11 +157,18 @@ struct ClaudeUsageAccountLine: Identifiable {
   let status: ClaudeAccountsFeature.StatusEntry?
   let usageFailure: ClaudeUsageError?
   let logIn: (() -> Void)?
+  var nameOnThisMac: String?
 
   var id: ClaudeAccountID { account.id }
 
   var help: String {
-    ClaudeUsageSidebarPanel.lineHelp(name: account.name, status: status, usageFailure: usageFailure)
+    ClaudeUsageSidebarPanel.lineHelp(
+      name: nameOnThisMac ?? account.name, status: status, usageFailure: usageFailure)
+  }
+
+  func usageHelp(now: Date) -> String {
+    weekly.map { ClaudeUsageSidebarPanel.compactHelp(name: nameOnThisMac ?? account.name, weekly: $0, now: now) }
+      ?? help
   }
 }
 
@@ -200,7 +210,7 @@ struct ClaudeUsageSidebarFooter: View {
                 placeholder: ClaudeUsageSidebarPanel.placeholder(
                   status: line.status, usageFailure: line.usageFailure),
                 help: line.help,
-                now: context.date,
+                rowHelp: line.usageHelp(now: context.date),
                 logIn: line.logIn
               )
             }
@@ -306,12 +316,8 @@ private struct ClaudeUsageCompactLine: View {
   let weekly: ClaudeUsage.Window?
   let placeholder: String
   let help: String
-  let now: Date
+  let rowHelp: String
   let logIn: (() -> Void)?
-
-  private var rowHelp: String {
-    weekly.map { ClaudeUsageSidebarPanel.compactHelp(name: name, weekly: $0, now: now) } ?? help
-  }
 
   var body: some View {
     Text(name)

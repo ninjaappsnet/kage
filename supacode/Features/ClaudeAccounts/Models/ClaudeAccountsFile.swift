@@ -74,6 +74,14 @@ nonisolated struct ClaudeAccountsFile: Codable, Equatable, Sendable {
     return account(id: defaultAccountID) ?? mainAccount
   }
 
+  mutating func rename(_ accountID: ClaudeAccountID, to name: String) {
+    if accountID == ClaudeAccount.mainID {
+      mainAccountName = name
+    } else if let index = accounts.firstIndex(where: { $0.id == accountID }) {
+      accounts[index].name = name
+    }
+  }
+
   /// Drops every reference to `accountID` so removed accounts leave no dangling choice.
   mutating func removeAccount(_ accountID: ClaudeAccountID) {
     guard accountID != ClaudeAccount.mainID else { return }

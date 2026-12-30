@@ -13,6 +13,11 @@ struct ClaudeAccountsFeature {
   @ObservableState
   struct State: Equatable {
     @Shared(.claudeAccountsFile) var file = ClaudeAccountsFile()
+    @Shared(.claudeLoginNames) var loginNames = ClaudeLoginNames()
+    /// What the last look at each folder found; in memory only.
+    var loginLooks: [ClaudeAccountID: FolderLook] = [:]
+    /// Folders whose login just changed: nothing is asked about them yet.
+    var settlingAccountIDs: Set<ClaudeAccountID> = []
     var statuses: [ClaudeAccountID: StatusEntry] = [:]
     /// Last plan usage fetched per logged-in account. A failed fetch keeps the
     /// previous value: the endpoint is undocumented and a stale number beats none.
@@ -85,6 +90,7 @@ struct ClaudeAccountsFeature {
 
   enum Action: BindableAction {
     case binding(BindingAction<State>)
+    case logins(LoginsAction)
     case task
     case tick
     case refreshStatuses
@@ -154,8 +160,12 @@ struct ClaudeAccountsFeature {
   /// Minimum gap between two reminders about the same account.
   nonisolated static let reminderInterval: TimeInterval = 24 * 60 * 60
 
-  private nonisolated enum CancelID: Hashable, Sendable {
+  nonisolated enum CancelID: Hashable, Sendable {
     case periodicRefresh
+    case periodicLoginLook
+    case loginLook
+    case settling(ClaudeAccountID)
+    case status(ClaudeAccountID)
     case usage(ClaudeAccountID)
     case usagePanel
     case login
@@ -177,16 +187,21 @@ struct ClaudeAccountsFeature {
       case .binding:
         return .none
 
+      case .logins(let action):
+        return reduceLogins(&state, action)
+
       case .task:
         // Tab assignments outlive their tabs; drop the ones no saved layout holds.
         if case .file(let layouts) = LayoutsFile.readPersisted(from: defaultAppStorage) {
           state.$file.withLock { _ = $0.pruneTabAssignments(toTabsIn: layouts) }
         }
         let accounts = state.file.accounts
+        let firstLook = Self.loginLook(&state)
         return .merge(
           // Re-link on every launch: Claude Code replacing a linked file with a
           // real one (an atomic save) would otherwise silently stop sharing it.
           .run { [client] send in
+            if let firstLook { await send(.logins(.seen(await firstLook.changedFolders()))) }
             client.removeLeftoverTrials()
             for account in accounts {
               guard let directory = account.configDirectoryURL else { continue }
@@ -200,26 +215,24 @@ struct ClaudeAccountsFeature {
               await send(.tick)
             }
           }
-          .cancellable(id: CancelID.periodicRefresh, cancelInFlight: true)
+          .cancellable(id: CancelID.periodicRefresh, cancelInFlight: true),
+          .run { [clock] send in
+            for await _ in clock.timer(interval: Self.loginLookInterval) {
+              await send(.logins(.look))
+            }
+          }
+          .cancellable(id: CancelID.periodicLoginLook, cancelInFlight: true)
         )
 
       case .tick:
         return .merge(.send(.refreshStatuses), .send(.syncMCPServersButtonTapped))
 
       case .refreshStatuses:
-        let accounts = state.file.allAccounts
+        let accounts = state.file.allAccounts.filter { !state.settlingAccountIDs.contains($0.id) }
         for account in accounts where state.statuses[account.id] == nil {
           state.statuses[account.id] = .loading
         }
-        return .run { [client] send in
-          await withTaskGroup(of: Void.self) { group in
-            for account in accounts {
-              group.addTask {
-                await send(.statusLoaded(account.id, Result { try await client.authStatus(account) }))
-              }
-            }
-          }
-        }
+        return .merge(accounts.map { askStatus(of: $0, state) })
 
       case .statusLoaded(let id, .success(let status)):
         state.statuses[id] = .loaded(status)
@@ -235,16 +248,13 @@ struct ClaudeAccountsFeature {
         return .merge(reminder, .send(.refreshUsage(id)))
 
       case .refreshUsage(let id):
-        guard let account = state.file.account(id: id) else { return .none }
+        guard let account = state.file.account(id: id), !state.settlingAccountIDs.contains(id) else { return .none }
         if let last = state.usages[id]?.fetchedAt, now.timeIntervalSince(last) < Self.usageMinimumInterval {
           return .none
         }
         // Stamped up front so a burst of refreshes sends one request.
         state.usages[id, default: UsageSnapshot(usage: nil, fetchedAt: now)].fetchedAt = now
-        return .run { [client] send in
-          await send(.usageLoaded(id, Result { try await client.usage(account) }))
-        }
-        .cancellable(id: CancelID.usage(id), cancelInFlight: true)
+        return askUsage(of: account, state)
 
       case .usageLoaded(let id, .success(let usage)):
         guard state.file.account(id: id) != nil else { return .none }
@@ -328,14 +338,7 @@ struct ClaudeAccountsFeature {
       case .renameAccount(let id, let name):
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return .none }
-        state.$file.withLock { file in
-          if id == ClaudeAccount.mainID {
-            file.mainAccountName = trimmed
-            return
-          }
-          guard let index = file.accounts.firstIndex(where: { $0.id == id }) else { return }
-          file.accounts[index].name = trimmed
-        }
+        state.rename(id, to: trimmed)
         return .none
 
       case .removeAccountButtonTapped(let id):
@@ -365,9 +368,11 @@ struct ClaudeAccountsFeature {
         state.$file.withLock { $0.removeAccount(id) }
         state.statuses[id] = nil
         state.usages[id] = nil
-        return .run { [client] _ in
-          try? await client.logout(account)
-        }
+        return .merge(
+          forgetLogin(of: id, &state),
+          .run { [client] _ in
+            try? await client.logout(account)
+          })
 
       case .alert:
         return .none
@@ -414,7 +419,8 @@ struct ClaudeAccountsFeature {
         if status == 0 {
           state.login?.phase = .succeeded
           state.statuses[accountID] = .loading
-          return .merge(.send(.refreshStatuses), .send(.syncMCPServersButtonTapped))
+          return .merge(
+            .send(.logins(.look)), .send(.refreshStatuses), .send(.syncMCPServersButtonTapped))
         }
         state.login?.phase = .failed("claude auth login exited with status \(status).")
         return .none

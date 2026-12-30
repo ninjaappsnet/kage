@@ -561,6 +561,7 @@ struct ClaudeAccountsFeatureTests {
       ClaudeAccountsFeature()
     } withDependencies: {
       $0.date = .constant(Date(timeIntervalSince1970: 1_000_000))
+      $0[ClaudeLoginClient.self] = MadeUpLogins().client
       $0[ClaudeAccountsClient.self].startLogin = { _ in events }
       $0[ClaudeAccountsClient.self].sendLoginInput = { line in inputs.withValue { $0.append(line) } }
       $0[ClaudeAccountsClient.self].authStatus = { _ in ClaudeAuthStatus(loggedIn: true) }
