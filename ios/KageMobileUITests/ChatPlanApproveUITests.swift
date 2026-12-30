@@ -169,8 +169,29 @@ final class ChatPlanApproveUITests: PlanCardTestCase {
     picture("19-a-plan-under-the-list")
     XCTAssertFalse(button.isEnabled, "it was read under the list")
     app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5)).tap()
+    XCTAssertTrue(waitUntil(10) { !self.isTheListThere }, "the list stays")
+    reach(button)
     XCTAssertTrue(waitUntil(20) { button.isEnabled }, "it doesn't come on without the list, so this run shows nothing")
     tells("19, the list is gone")
+  }
+
+  /// The recording shows the button while the list is held half-way.
+  func testTheListHeldHalfWayOverALivePlan() throws {
+    openPlan("held list")
+    turn(to: .landscapeLeft)
+    defer { turn(to: .portrait) }
+    hidesTheList()
+    readToTheEnd("Auto Mode")
+    tells("20, before the pull")
+    ask("record-20-the-list-held-half-way")
+    defer { ask("stop-record") }
+    let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0.002, dy: 0.5))
+    let middle = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 200, dy: app.frame.midY))
+    edge.press(forDuration: 0.05, thenDragTo: middle, withVelocity: .slow, thenHoldForDuration: 2)
+    sleep(3)
+    tells("20, after it was let go")
+    if isTheListThere { app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5)).tap() }
+    XCTAssertTrue(waitUntil(20) { self.approve("Auto Mode").isEnabled }, "it never comes on again")
   }
 
   private var listButton: XCUIElement {
