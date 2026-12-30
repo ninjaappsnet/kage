@@ -1,5 +1,6 @@
 import Clocks
 import ConcurrencyExtras
+import CoreServices
 import Foundation
 import Testing
 
@@ -116,7 +117,7 @@ nonisolated struct RemoteFileServeCLITests {
     let exceeded = await #expect(throws: ServeStepLimit.Exceeded.self) {
       try await limit.wait(for: "the answer to watch") { for await _ in AsyncStream<Void>.never {} }
     }
-    #expect(exceeded?.description == "Waited 30.0 seconds for the answer to watch. Events seen: \(seen).")
+    #expect(exceeded?.description == "Waited 12.0 seconds for the answer to watch. Events seen: \(seen).")
   }
 
   @Test(.timeLimit(.minutes(2)))
@@ -151,9 +152,16 @@ nonisolated struct RemoteFileServeCLITests {
     #expect(read.result?.data == Data("from viewer".utf8))
     #expect(read.result?.mtime == write.result?.mtime)
 
+    let macOS = try #require(MacOSFolderEvents(folder: watched))
+    defer { macOS.stop() }
     let watch = try await serve.answer(as: RemoteFileEmptyResult.self) { .watch(id: $0, paths: [watched]) }
     #expect(watch.isSuccess)
     try scratch.makeFile("watched/touched.txt", contents: "x")
+    let macOSLimit = Duration.seconds(20)
+    guard await serveEventually(timeout: macOSLimit, { macOS.reportedChange.value }) else {
+      try #require(try await serve.exitStatusAfterClosingInput() == 0)
+      try Test.cancel("macOS held the file event back for \(macOSLimit), so the push of a change was not checked.")
+    }
     try await serve.pushed(.changed(paths: [watched]))
     #expect(serve.limit.eventsSeen.value.contains(.treeChanged(root: watched)))
 
@@ -174,7 +182,7 @@ nonisolated struct ServeStepLimit: Sendable {
   }
 
   var clock: any Clock<Duration> = ContinuousClock()
-  var duration: Duration = .seconds(30)
+  var duration: Duration = .seconds(12)
   let eventsSeen = LockIsolated<[RemoteFileEvent]>([])
 
   func wait<Value: Sendable>(
@@ -190,5 +198,54 @@ nonisolated struct ServeStepLimit: Sendable {
       guard let value = try await group.next() else { throw CancellationError() }
       return value
     }
+  }
+}
+
+nonisolated final class MacOSFolderEvents: @unchecked Sendable {
+  let reportedChange = LockIsolated(false)
+  private let folder: String
+  private var stream: FSEventStreamRef?
+
+  init?(folder: String) {
+    self.folder = folder
+    var context = FSEventStreamContext(
+      version: 0,
+      info: Unmanaged.passUnretained(self).toOpaque(),
+      retain: { info in
+        guard let info else { return nil }
+        return UnsafeRawPointer(Unmanaged<MacOSFolderEvents>.fromOpaque(info).retain().toOpaque())
+      },
+      release: { info in
+        guard let info else { return }
+        Unmanaged<MacOSFolderEvents>.fromOpaque(info).release()
+      },
+      copyDescription: nil
+    )
+    let callback: FSEventStreamCallback = { _, info, _, paths, _, _ in
+      guard let info else { return }
+      let events = Unmanaged<MacOSFolderEvents>.fromOpaque(info).takeUnretainedValue()
+      let paths = Unmanaged<CFArray>.fromOpaque(paths).takeUnretainedValue() as? [String] ?? []
+      guard paths.contains(where: { $0 == events.folder || $0 == events.folder + "/" }) else { return }
+      events.reportedChange.setValue(true)
+    }
+    guard
+      let stream = FSEventStreamCreate(
+        nil, callback, &context, [folder] as CFArray, FSEventStreamEventId(kFSEventStreamEventIdSinceNow), 0.2,
+        FSEventStreamCreateFlags(kFSEventStreamCreateFlagUseCFTypes | kFSEventStreamCreateFlagWatchRoot))
+    else { return nil }
+    FSEventStreamSetDispatchQueue(stream, DispatchQueue(label: "net.ninjaapps.kage.tests.macos-folder-events"))
+    self.stream = stream
+    guard FSEventStreamStart(stream) else {
+      stop()
+      return nil
+    }
+  }
+
+  func stop() {
+    guard let stream else { return }
+    self.stream = nil
+    FSEventStreamStop(stream)
+    FSEventStreamInvalidate(stream)
+    FSEventStreamRelease(stream)
   }
 }
