@@ -121,7 +121,7 @@ struct ChatPlanApproveCardTests {
   @Test(.timeLimit(.minutes(2)))
   func aSentenceOfTheSameHeightCountsAsUnread() async throws {
     let card = try await ShownCard.approvable(.alwaysAsks)
-    if await isPhone() { card.app.window.window.frame.size.width = 402 }
+    if await Self.isPhone() { card.app.window.window.frame.size.width = 402 }
     await card.rests()
     let height = { (mode: ClaudeModeAfterPlan) in card.frame(mode.sentences[0])?.height }
     let first = try #require(height(.alwaysAsks))
