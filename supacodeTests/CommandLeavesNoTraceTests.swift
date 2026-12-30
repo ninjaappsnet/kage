@@ -90,7 +90,7 @@ struct CommandLeavesNoTraceTests {
     .map(\.path)
   }
 
-  @Test func theSearchFindsWhatIsThere() async throws {
+  @Test(.timeLimit(.minutes(2))) func theSearchFindsWhatIsThere() async throws {
     let folder = URL(filePath: "/tmp/kn-\(UUID().uuidString.prefix(8))", directoryHint: .isDirectory)
     try FileManager.default.createDirectory(at: folder.appending(path: "a"), withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: folder) }
@@ -103,7 +103,7 @@ struct CommandLeavesNoTraceTests {
       Logger(subsystem: "net.ninjaapps.kage.tests", category: "NoTrace").notice("planted-in-the-log")
     }
     #expect(written.contains("planted-in-the-output"))
-    #expect(try await OwnLog.messages(since: start).contains { $0.contains("planted-in-the-log") })
+    #expect(try await OwnLog.arrived(since: start, holding: "planted-in-the-log").isEmpty == false)
   }
 
   @Test(.timeLimit(.minutes(2)), arguments: [true, false])

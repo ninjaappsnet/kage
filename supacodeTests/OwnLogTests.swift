@@ -25,12 +25,24 @@ struct OwnLogTests {
     withExtendedLifetime(store) {}
   }
 
-  @Test func aLineIsFoundByItsTimeAndByItsWords() async throws {
+  @Test func aLineThatComesLateIsWaitedFor() async throws {
+    let reads = LockIsolated(0)
+    let found = try await OwnLog.arrived(since: Date(), holding: "late") { _, _ in
+      reads.withValue {
+        $0 += 1
+        return $0 < 3 ? [] : ["late"]
+      }
+    }
+    #expect(found == ["late"])
+    #expect(reads.value == 3)
+  }
+
+  @Test(.timeLimit(.minutes(2))) func aLineIsFoundByItsTimeAndByItsWords() async throws {
     let mark = "kagemark-\(UUID().uuidString)"
     let start = Date()
     Logger(subsystem: "net.ninjaapps.kage.tests", category: "OwnLog").notice("x \(mark, privacy: .public)")
+    #expect(try await OwnLog.arrived(since: start, holding: mark) == ["x \(mark)"])
     #expect(try await OwnLog.messages(since: start).contains("x \(mark)"))
-    #expect(try await OwnLog.messages(since: start, holding: mark) == ["x \(mark)"])
     #expect(try await OwnLog.messages(holding: mark) == ["x \(mark)"])
     #expect(try await OwnLog.messages(holding: "\(mark)-not-there").isEmpty)
   }

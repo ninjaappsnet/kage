@@ -58,6 +58,15 @@ whose `MARKETING_VERSION` differs, and prints the force-push.
 `detect` reads the tag after the build, so push it before that run's build
 ends, or re-run the run afterwards. Tests: `scripts/bump-version_test.sh`.
 
+A run whose tests fail still publishes its build as a nightly, so re-running the
+failed job releases a build the feed already lists on the `tip` channel.
+`generate_appcast` keeps such an item as it is, and v2.9.1 (2026-12-30) was
+published without being offered until its item was added by hand. Since then
+`publish-stable` starts from the feed without its nightlies
+(`.github/scripts/stable_appcast.py`). After every release check that the live
+feed's first item is the new version. Tests:
+`python3 .github/scripts/stable_appcast_test.py`.
+
 ## Syncing from upstream
 
 Run the `/pull-upstream` skill (`.claude/skills/pull-upstream/`). It fetches,
