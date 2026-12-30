@@ -1,0 +1,13 @@
+diff --git a/src/termio/Exec.zig b/src/termio/Exec.zig
+index 2dfb1e5..e8bfb85 100644
+--- a/src/termio/Exec.zig
++++ b/src/termio/Exec.zig
+@@ -504,7 +504,7 @@ pub const ThreadData = struct {
+         req: xev.WriteRequest,
+ 
+         /// The buffer for the data being written.
+-        buf: [64]u8,
++        buf: [256]u8,
+     };
+ 
+     /// Process start time and boolean of whether its already exited.

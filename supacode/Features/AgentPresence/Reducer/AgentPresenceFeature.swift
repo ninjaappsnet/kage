@@ -75,6 +75,12 @@ struct AgentPresenceFeature {
     /// record by idling its activity, but the program is still blocked until it
     /// reports otherwise, so the lifecycle reads this instead.
     case programStatus(ProgramStatusReport.State)
+    /// Kage found the process itself, with this in Claude Code's own file, because it never reported.
+    case process(ClaudeSessionFile.Status)
+
+    var isProcess: Bool {
+      if case .process = self { true } else { false }
+    }
 
     /// The persisted `SurfaceAgentRecord.source` of a program status record.
     static let programStatusRawValue = "program_status"
@@ -131,6 +137,7 @@ struct AgentPresenceFeature {
     /// `restoreFromSnapshotChecked` so `kill(2)` never runs on the main actor.
     case restoreFromSnapshot(staged: [PresenceKey: StagedRestore])
     case restoreFromSnapshotChecked(records: [PresenceKey: RestoredRecord])
+    case runningClaudesFound([RunningClaude])
 
     enum Delegate: Equatable, Sendable {
       /// Surfaces whose presence record was added, removed, or had its activity flip.
@@ -202,6 +209,7 @@ struct AgentPresenceFeature {
             await send(.livenessSweepTick)
           }
         }
+        .merge(with: Self.lookForRunningClaudes())
         .cancellable(id: CancelID.livenessSweep, cancelInFlight: true)
 
       case .stop:
@@ -236,6 +244,9 @@ struct AgentPresenceFeature {
       case .restoreFromSnapshotChecked(let records):
         let changed = Self.applyRestore(records: records, into: &state)
         return Self.surfacesChangedEffect(changed)
+
+      case .runningClaudesFound(let claudes):
+        return Self.surfacesChangedEffect(state.take(claudes))
       }
     }
   }
@@ -591,7 +602,7 @@ extension AgentPresenceFeature.State {
   func agentsBySurface() -> [UUID: [TerminalLayoutSnapshot.SurfaceAgentRecord]] {
     guard !records.isEmpty else { return [:] }
     var result: [UUID: [TerminalLayoutSnapshot.SurfaceAgentRecord]] = [:]
-    for (key, record) in records {
+    for (key, record) in records where !record.source.isProcess {
       let entry = TerminalLayoutSnapshot.SurfaceAgentRecord(
         agent: key.agent.rawValue,
         pids: record.pids.sorted(),

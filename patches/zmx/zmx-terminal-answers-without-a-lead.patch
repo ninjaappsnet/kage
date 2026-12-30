@@ -1,0 +1,63 @@
+diff --git a/src/loop.zig b/src/loop.zig
+index a90561d..7f5e834 100644
+--- a/src/loop.zig
++++ b/src/loop.zig
+@@ -661,6 +661,13 @@ pub const Daemon = struct {
+         return false;
+     }
+ 
++    fn firstTerminalClient(self: *const Daemon) ?*Client {
++        for (self.clients.items) |c| {
++            if (c.is_terminal) return c;
++        }
++        return null;
++    }
++
+     pub fn closeClient(self: *Daemon, gpa: std.mem.Allocator, client: *Client, i: usize, shutdown_on_last: bool) bool {
+         const fd = client.socket_fd;
+         // leader is disconnected, remove ref and let another client claim leader on input
+@@ -908,6 +915,8 @@ pub const Daemon = struct {
+         if (asks_for_lead or util.isUserInput(payload)) {
+             try self.setLeader(gpa, client);
+             self.queuePtyInput(gpa, payload);
++        } else if (self.leader_client_fd == null and self.firstTerminalClient() == client) {
++            self.queuePtyInput(gpa, payload);
+         }
+     }
+ 
+@@ -1551,6 +1560,35 @@ test "input with no bytes takes the lead and types nothing" {
+     }
+ }
+ 
++test "without a leader the first terminal answers for the session and takes no lead" {
++    const alloc = std.testing.allocator;
++    const answer = "\x1b]7501;?:states=idle\x1b\\";
++    var daemon = testDaemon();
++    defer daemon.clients.deinit(alloc);
++    defer daemon.pty_write_buf.deinit(alloc);
++    const a = try lib_posix.pipe2(.{});
++    const b = try lib_posix.pipe2(.{});
++    const tail = try testClient(alloc, a[0], false);
++    const first = try testClient(alloc, a[1], true);
++    const second = try testClient(alloc, b[0], true);
++    const leader = try testClient(alloc, b[1], true);
++    for ([_]*Client{ tail, first, second, leader }) |client| try daemon.clients.append(alloc, client);
++    defer daemon.handleDetachAll(alloc);
++    daemon.leader_client_fd = leader.socket_fd;
++
++    try daemon.handleInput(alloc, first, answer);
++    try std.testing.expectEqualStrings("", daemon.pty_write_buf.items);
++
++    _ = daemon.closeClient(alloc, leader, 3, false);
++    try daemon.handleInput(alloc, tail, answer);
++    try daemon.handleInput(alloc, second, answer);
++    try std.testing.expectEqualStrings("", daemon.pty_write_buf.items);
++    try daemon.handleInput(alloc, first, answer);
++    try std.testing.expectEqualStrings(answer, daemon.pty_write_buf.items);
++    try std.testing.expectEqual(@as(?i32, null), daemon.leader_client_fd);
++    try std.testing.expectEqual(@as(usize, 0), first.write_buf.items.len);
++}
++
+ test "handleEnvGet returns leader client's environment variables including unsets" {
+     const alloc = std.testing.allocator;
+     var cfg = Cfg{
